@@ -46,8 +46,8 @@ def paint(name,cast=0.0,rubber=False,steel=False,gloss=0.0):
         h=s.m('ADD',s.m('MULTIPLY',fin,.0010),s.m('ADD',s.m('MULTIPLY',s.mr(cut,.60,.72),-.0022),s.m('MULTIPLY',gr,.0002)));rough=s.mr(dust,0,.8,.72,.93)
         bump=s.n('Bump',i={'Height':h,'Distance':1.0,'Strength':1});s.t.links.new(col,b.inputs['Base Color']);s.t.links.new(rough,b.inputs['Roughness']);s.t.links.new(bump.outputs[0],b.inputs['Normal']);SOCK[name]=(s,col,rough,0.0,out);return m
     # ---- coat: RAL 8000 Gelbbraun with RAL 7008 Graugruen fields, sun-faded
-    camo=s.noise(co,.95,2,.4,.35);cm=s.mr(camo,.535,.56);coat=s.mix(s.m('MULTIPLY',cm,0.0 if steel else .62),srgb('9d8059'),srgb('766a4a'))
-    coat=s.mix(s.m('MULTIPLY',s.mr(big,.35,.72),.35),coat,srgb('ae9068'));coat=s.mix(s.m('MULTIPLY',s.mr(mid,.42,.75),.22),coat,srgb('876d49'))
+    camo=s.noise(co,.95,2,.4,.35);cm=s.mr(camo,.535,.56);coat=s.mix(s.m('MULTIPLY',cm,0.0 if steel else .62),srgb('9a7f50'),srgb('716846'))
+    coat=s.mix(s.m('MULTIPLY',s.mr(big,.35,.72),.35),coat,srgb('aa8d5e'));coat=s.mix(s.m('MULTIPLY',s.mr(mid,.42,.75),.22),coat,srgb('836a41'))
     if not steel:
         # number, both sides (planar from the side; F = -y)
         u=s.mr(s.m('MULTIPLY',xyz.outputs[1],-1),-.135,.27,0,1,False);v=s.mr(xyz.outputs[2],2.10,2.38,0,1,False)
@@ -68,7 +68,7 @@ def paint(name,cast=0.0,rubber=False,steel=False,gloss=0.0):
     dirt=s.m('MULTIPLY',s.mr(ao,.35,.92,1,0),s.mr(mid,.25,.65,.45,1));col=s.mix(s.m('MULTIPLY',dirt,.62),col,srgb('4a3c2a'))
     vert=s.mr(s.m('ABSOLUTE',nz),.35,.8,1,0);col=s.mix(s.m('MULTIPLY',s.m('MULTIPLY',s.mr(stre,.56,.80),vert),.14),col,srgb('5c4a33'))
     col=s.mix(s.m('MULTIPLY',s.m('MULTIPLY',s.mr(stre,.24,.42,1,0),vert),.06),col,srgb('bda27a'))
-    dust=s.m('MULTIPLY',s.mr(nz,.45,.98),s.mr(s.m('ADD',s.m('MULTIPLY',mid,.5),s.m('MULTIPLY',big,.5)),.35,.62,.25,.70));col=s.mix(dust,col,srgb('bfa684'))
+    dust=s.m('MULTIPLY',s.mr(nz,.45,.98),s.mr(s.m('ADD',s.m('MULTIPLY',mid,.5),s.m('MULTIPLY',big,.5)),.35,.62,.15,.58));col=s.mix(dust,col,srgb('bfa684'))
     col=s.mix(.10,col,s.n('CombineColor',i={0:gr,1:gr,2:gr}).outputs[0],'OVERLAY')
     rough=s.m('ADD',s.mr(mid,.3,.7,.47,.62),s.m('ADD',s.m('MULTIPLY',dust,.28),s.m('MULTIPLY',dirt,.18)));rough=s.m('SUBTRACT',rough,s.m('ADD',s.m('MULTIPLY',core,.18),gloss),clamp=True)
     # relief: castings lumpy and pitted, rolled plate nearly flat with scale; brushed paint on both

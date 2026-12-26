@@ -29,6 +29,8 @@ def corners(o,w):
 def boolean(o,cut,op='DIFFERENCE',selfx=False):
     n=len(o.data.polygons);m=o.modifiers.new('x','BOOLEAN');m.object=cut;m.operation=op;m.solver='EXACT';m.use_self=selfx;apply(o,m);bpy.data.objects.remove(cut,do_unlink=True)
     if n and not o.data.polygons: raise SystemExit('boolean emptied '+o.name)
+def outward(o):
+    bm=bmesh.new();bm.from_mesh(o.data);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(o.data);bm.free()
 def npz(name,mat):
     d=np.load(name+'.npz');v=d['v'].copy();v=np.stack([v[:,0],-v[:,1],v[:,2]],1);f=d['f']
     me=bpy.data.meshes.new(name);me.from_pydata(v.tolist(),[],f.tolist());me.update()
@@ -50,7 +52,7 @@ def lathe(name,prof,origin,axis,mat,seg=64,smooth=32,closed=False):
             else: bm.faces.new((A[k],B[k],B[j],A[j]))
     bmesh.ops.recalc_face_normals(bm,faces=bm.faces);return obj(name,bm,mat,smooth)
 def boxo(name,M,size,mat,bev=.003,seg=2):
-    bm=bmesh.new();bmesh.ops.create_cube(bm,size=1);bmesh.ops.scale(bm,vec=size,verts=bm.verts);bm.transform(M);o=obj(name,bm,mat)
+    bm=bmesh.new();bmesh.ops.create_cube(bm,size=1);bmesh.ops.scale(bm,vec=size,verts=bm.verts);bm.transform(M);bm.normal_update();bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o=obj(name,bm,mat)
     if bev: bevel(o,bev,seg)
     sm(o,30);return o
 def bead(name,pts,r,mat,seed=0,closed=False,step=.007):
@@ -100,7 +102,7 @@ def turret(M):
     bmesh.ops.recalc_face_normals(c,faces=c.faces);boolean(o,obj('c',c))
     # opening behind the mantlet
     boolean(o,boxo('c',Matrix.Translation(V(0,1.80,2.228)),(1.30,.5,.40),None,0))
-    bevel(o,.0045,2,28);sm(o,34);out.append(o)
+    bevel(o,.0045,2,28);outward(o);sm(o,34);out.append(o)
     # roof seam: plate let into the wall, bead round it
     pts=[V(x,F,roofz(F)+.0005) for x,F in outline(.034)][:-2]+[V(-.80,1.61,roofz(1.61)),V(-.735,1.74,roofz(1.74))]
     pts=[p for p in pts];pts+= [V(.735,1.74,roofz(1.74)),V(.80,1.61,roofz(1.61))]
@@ -116,7 +118,7 @@ def turret(M):
         x=rng.uniform(-.70,.72) if _<14 else rng.uniform(-.05,.72);s=rng.uniform(.004,.011) if _<14 else rng.uniform(.008,.019);bmesh.ops.create_icosphere(cb,subdivisions=2,radius=1,matrix=Matrix.Translation(V(x,1.780,roofz(1.777)+rng.uniform(-.004,.004)))@Matrix.Rotation(rng.uniform(-.5,.5),4,'Y')@Matrix.Diagonal((s,.012,.010,1)))
     boolean(o,obj('c',cb),selfx=True)
     # ring under the turret
-    out.append(lathe('ring',[(0,.0),(0,.93),(.06,.93),(.06,0)],V(0,FC,1.80),(0,0,1),M['dark'],64))
+    out.append(lathe('ring',[(0,.80),(0,.93),(.06,.93),(.06,.80)],V(0,FC,1.80),(0,0,1),M['dark'],64,32,True))
     # trunnion caps
     for s in(-1,1):
         t=Vector((s*(CX-R0),-(CF-FC),0));no=Vector((s*(CF-FC),-(R0-CX),0)).normalized()
