@@ -36,7 +36,7 @@ a{color:var(--sand)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head><body>
 <main id="stage">
-  <div id="frame"><div class="ph" id="photo" role="img" aria-label="Tiger 131 на ходу в Бовингтоне" hidden></div><canvas id="view" tabindex="0" aria-label="3D-модель, вращай мышью"></canvas><div class="ph" id="photoTop" hidden></div><i id="line" hidden></i><span class="tag" id="tagA" style="left:10px" hidden>Фото</span><span class="tag" id="tagB" style="right:10px" hidden>Наша модель в том же кадре</span></div>
+  <div id="frame"><div class="ph" id="photo" role="img" aria-label="Tiger 131 на ходу в Бовингтоне" hidden></div><canvas id="view" tabindex="0" aria-label="3D-модель, вращай мышью"></canvas><div class="ph" id="photoTop" hidden></div><i id="line" hidden></i><span class="tag" id="tagA" style="left:10px" hidden>Фото</span><span class="tag" id="tagB" style="right:10px" hidden>Модель</span></div>
   <header id="head"><h1>Tiger 131, пробный кусок</h1><p>Башня, маска пушки и каток. Вращай мышью, колесом приближай.</p></header>
   <div id="fps"><b id="num">…</b><span id="ms"></span><br><span id="gpu"></span></div>
   <div id="wait"><p id="msg">Загружаю модель…</p></div>
@@ -44,7 +44,7 @@ a{color:var(--sand)}
 <nav>
   <button data-v="hangar" aria-pressed="true">Ангар</button><button data-v="mantlet" aria-pressed="false">Маска вблизи</button><button data-v="wheel" aria-pressed="false">Каток</button><button data-v="photo" aria-pressed="false">Башня и фото</button><button data-v="photow" aria-pressed="false">Катки и фото</button>
   <label for="mix" id="mixl" hidden>Фото / модель</label><input id="mix" type="range" min="0" max="100" value="50" hidden>
-  <small>Фото: Simon Q, <a href="https://commons.wikimedia.org/wiki/File:Tiger_131_(7527948486).jpg">Wikimedia Commons</a>, CC BY 2.0. Свет ангара и бетон: Poly Haven, CC0.</small>
+  <small>Фото: Simon Q, <a href="https://www.flickr.com/photos/simononly/7527948486/">Flickr</a>, CC BY-NC 2.0, кадр обрезан. Свет ангара и бетон: Poly Haven, CC0.</small>
 </nav>
 <script type="module">
 import * as THREE from 'three';
@@ -75,8 +75,10 @@ const b=(w,h,d,x,y,z,ry=0,rx=0,rz=0)=>{const o=new THREE.Mesh(new THREE.BoxGeome
 for(const z of[-.62,.88]){b(2,.12,.14,0,.985,z);b(2.2,.1,.18,0,.05,z);for(const x of[-.86,.86])b(.12,.9,.12,x,.5,z)}
 for(const x of[-.86,.86]){b(.13,.12,1.4,x,.985,.13);b(.07,1.62,.07,x,.5,.13,0,1.03)}}
 const env=new THREE.PMREMGenerator(r);let hang,mode='hangar',pix='';
-const sun=new THREE.DirectionalLight(0xfff0dc,7),sky=new THREE.HemisphereLight(0xdde2ea,0xb49c84,2.2);
-sun.position.set(.55,1,.035).multiplyScalar(12);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-4,right:4,top:4,bottom:-4,near:1,far:30});sun.shadow.bias=-.0002;sun.shadow.normalBias=.006;scene.add(sun,sun.target,sky);
+const sun=new THREE.DirectionalLight(0xffe8e4,7),sky=new THREE.HemisphereLight(0xdfe2fa,0xc0a4a4,2.2);
+// the hull hides the turret ring in the photo, so cut it off there
+const hull=[new THREE.Plane(new THREE.Vector3(0,1,0),-1.864)];
+sun.position.set(.55,1,-.01).multiplyScalar(12);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-4,right:4,top:4,bottom:-4,near:1,far:30});sun.shadow.bias=-.0002;sun.shadow.normalBias=.006;scene.add(sun,sun.target,sky);
 const key=new THREE.SpotLight(0xfff3e2,210,16,.62,.75,2),rim=new THREE.SpotLight(0xdfe9ff,110,16,.7,.9,2);
 key.position.set(-3.6,6.2,4.6);key.target.position.set(0,1.3,.6);key.castShadow=true;key.shadow.mapSize.set(4096,4096);key.shadow.bias=-.00015;key.shadow.normalBias=.008;key.shadow.radius=5;key.shadow.camera.near=2;key.shadow.camera.far=14;
 rim.position.set(4.6,4.4,-3.4);rim.target.position.set(0,1.4,.4);scene.add(key,key.target,rim,rim.target);
@@ -84,14 +86,18 @@ const prep=g=>g.scene.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveSha
 new RGBELoader(mgr).load('hangar.hdr',t=>{t.mapping=THREE.EquirectangularReflectionMapping;hang=t;scene.environment=env.fromEquirectangular(t).texture;scene.background=t;});
 const gl=new GLTFLoader(mgr);
 gl.load('turret.glb',g=>{prep(g);tur.add(g.scene)});
-gl.load('wheel.glb',g=>{prep(g);wh.add(g.scene);for(let k=0;k<4;k++){const w=g.scene.clone();w.position.set(-1.725,.51,2.2096-1.03*k);w.rotation.x=k*.9;row.add(w)}});
+// in the photo the wheels wear dry field dust: a pale layer over the paint only, the rubber is baked dusty already
+const dusty=m=>{m=m.clone();m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+ vec3 dc=diffuseColor.rgb;float hi=max(dc.r,max(dc.g,dc.b)),sat=(hi-min(dc.r,min(dc.g,dc.b)))/max(hi,.001);
+ diffuseColor.rgb=mix(dc,vec3(.40,.355,.27),.72*smoothstep(.35,.6,sat));`)};return m};
+gl.load('wheel.glb',g=>{prep(g);wh.add(g.scene);const dm=new Map;for(let k=0;k<4;k++){const w=g.scene.clone();w.traverse(o=>{if(o.isMesh){if(!dm.has(o.material))dm.set(o.material,dusty(o.material));o.material=dm.get(o.material)}});w.position.set(-1.725,.51,2.2096-1.03*k);w.rotation.x=k*.9;row.add(w)}});
 function look(v){mode=v;const P=v.startsWith('photo');for(const b of document.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',b.dataset.v===v);
  for(const i of['photo','photoTop','line','tagA','tagB','mix','mixl'])$(i).hidden=!P;$('head').hidden=P;
  room.visible=!P;wh.visible=!P;tur.visible=v!=='photow';row.visible=v==='photow';tur.position.y=P?0:-.80;
  wh.position.set(-1.62,.40,1.75);wh.rotation.set(0,.72,0);
- sun.visible=sky.visible=P;key.visible=rim.visible=!P;scene.background=P?null:hang;sun.intensity=v==='photow'?0:11;sky.intensity=v==='photow'?1.5:2.2;scene.environmentIntensity=P?.2:.5;scene.backgroundIntensity=.42;scene.backgroundBlurriness=.07;r.toneMappingExposure=P?1:.80;ctl.enabled=!P;
+ r.clippingPlanes=v==='photo'?hull:[];sun.visible=sky.visible=P;key.visible=rim.visible=!P;scene.background=P?null:hang;sun.intensity=v==='photow'?0:11;sky.intensity=v==='photow'?1.5:2.2;scene.environmentIntensity=P?.2:.5;scene.backgroundIntensity=.42;scene.backgroundBlurriness=.07;r.toneMappingExposure=P?1:.80;ctl.enabled=!P;
  const V={hangar:[[-5.0,2.2,6.7],[.30,1.10,2.1]],mantlet:[[-1.55,1.75,3.75],[-.12,1.42,1.95]],wheel:[[-2.75,.72,2.95],[-1.58,.40,1.72]]}[v];
- if(V){cam.position.set(...V[0]);ctl.target.set(...V[1]);ctl.update()}pix='';mix()}
+ if(V){const n=stage.clientWidth<stage.clientHeight&&v==='hangar';cam.position.set(...V[0]);ctl.target.set(...(n?[-.35,1.0,1.1]:V[1]));ctl.update()}pix='';mix()}
 function mix(){const x=+$('mix').value;$('photoTop').style.clipPath=`inset(0 ${100-x}% 0 0)`;$('line').style.left=x+'%'}
 function size(){const W=stage.clientWidth,H=stage.clientHeight,P=CROP[mode];let w=W,h=H;if(P){const a=P[2]/P[3];if(W/H>a)w=H*a;else h=W/a}
  const k=[W,H,mode,devicePixelRatio].join();if(k===pix)return;pix=k;Object.assign(frame.style,{width:w+'px',height:h+'px',left:(W-w)/2+'px',top:(H-h)/2+'px'});

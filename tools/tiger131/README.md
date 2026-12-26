@@ -2,7 +2,7 @@
 
 Blender (Python) sources of the turret with the gun and one road wheel. Not used by the game yet.
 
-The reference is a photo of the real tank (Simon Q, Wikimedia Commons, CC BY 2.0, `Tiger 131 (7527948486).jpg`).
+The reference is a photo of the real tank (Simon Q, <https://www.flickr.com/photos/simononly/7527948486/>, CC BY-NC 2.0 on Flickr; not included here).
 `cam.py` recovers its camera from known dimensions, and the turret is measured through that camera.
 Dimensions read off the photo carry an error of a few centimetres.
 
