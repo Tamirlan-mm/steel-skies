@@ -2191,7 +2191,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
     }
   })();
   function gpuBegin() {
-    if (!gpuQ || !auto.on || passHook || gpuQ.pending.length > 6) return false;
+    if (!gpuQ || !(auto.on || opts.timeGpu) || passHook || gpuQ.pending.length > 6) return false;
     // someone else (the bench) owns the timer: its whole-frame query may be
     // open, and TIME_ELAPSED queries cannot nest
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -2419,7 +2419,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
     // --- the chain -------------------------------------------------------
     render(dt) {
       if (!active()) {
-        const lowAuto = quality === 'low' && enabled && auto.on;
+        const lowAuto = quality === 'low' && enabled && (auto.on || !!opts.timeGpu);
         if (lowAuto) {
           gpuPoll();
           steerScale();

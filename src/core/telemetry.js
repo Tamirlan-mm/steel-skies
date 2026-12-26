@@ -167,6 +167,15 @@ function noteFrameGap() {
   tickGap = true;
 }
 
+// A paused battle draws nothing: its frames are neither slow nor fast, and must
+// not count into the samples.
+let logPaused = false;
+export function setLogPaused(on) {
+  if (logPaused === !!on) return;
+  logPaused = !!on;
+  noteFrameGap();
+}
+
 export function setLogRenderer(r, extra = null) {
   renderer = r;
   getExtra = extra;
@@ -710,7 +719,7 @@ export function initTelemetry() {
     last = t;
     const gap = tickGap;
     tickGap = false;
-    if (document.visibilityState === 'visible' && dt < 5000 && !gap) {
+    if (document.visibilityState === 'visible' && dt < 5000 && !gap && !logPaused) {
       frames.push(dt);
       // a battle frame is reported (with its breakdown) by reportFrame();
       // this bare line only covers frames nobody reports

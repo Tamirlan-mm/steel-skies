@@ -1260,13 +1260,22 @@ export class Garage {
     let scaleRow = '';
     if (api && typeof api.getRenderScale === 'function' && typeof api.setRenderScale === 'function') {
       let v = 1;
+      let isAuto = false;
       try { v = Number(api.getRenderScale()) || 1; } catch (e) { v = 1; }
+      try { isAuto = api.renderScaleChoice?.() === 'auto'; } catch (e) { isAuto = false; }
+      // the slider pins a scale; without this button nothing here unpinned it
+      const autoBtn = typeof api.setRenderScaleChoice === 'function'
+        ? `<button class="gxPick${isAuto ? ' active' : ''}" data-rscaleauto="1" aria-pressed="${isAuto}">AUTO</button>`
+        : '';
       scaleRow = `
           <div class="gxSet gxSetWrap">
             <label>RENDER SCALE</label>
             <input type="range" min="0.5" max="1" step="0.05" value="${v}" data-rscale="1">
-            <span class="gxVal" data-val="renderScale">${Math.round(v * 100)}%</span>
-          </div>`;
+            <span class="gxVal" data-val="renderScale">${isAuto ? 'AUTO' : `${Math.round(v * 100)}%`}</span>
+            ${autoBtn}
+          </div>
+          <div class="gxHint">AUTO keeps the frame rate by lowering the resolution when it has to. The slider
+          fixes it: 100% is the sharpest and the slowest.</div>`;
     }
     return `
       <div class="gxCard gxSettingsCard">
@@ -1660,6 +1669,11 @@ export class Garage {
     }
     // last, because a whole card can carry an action while the controls inside
     // it carry their own — the specific ones above must get first refusal
+    if (t.closest('[data-rscaleauto]')) {
+      try { this.graphicsApi?.setRenderScaleChoice?.('auto'); } catch (err) { /* keep */ }
+      this.renderKeepScroll();
+      return;
+    }
     if ((el = t.closest('[data-gfx]'))) {
       this.setGraphicsChoice(el.dataset.gfx);
       this.renderKeepScroll();
@@ -1787,6 +1801,11 @@ export class Garage {
       try { this.graphicsApi?.setRenderScale?.(v); } catch (err) { /* keep */ }
       const out = this.root.querySelector('[data-val="renderScale"]');
       if (out) out.textContent = `${Math.round(v * 100)}%`;
+      const auto = this.root.querySelector('[data-rscaleauto]');
+      if (auto) {
+        auto.classList.remove('active');
+        auto.setAttribute('aria-pressed', 'false');
+      }
       return;
     }
     if (!el || !el.dataset || !el.dataset.set) return;

@@ -23,7 +23,7 @@ import { SPEC_INDEX, CREW_SKILLS, CREW_MAX_LEVEL, CREW_QUALS } from './game/prog
 import { MOD_DEFS } from './game/mods.js';
 import {
   initTelemetry, logEvent, setLogContext, setLogRenderer, watchContext, toggleLogPanel,
-  reportFrame, watchCamera, resetCameraWatch,
+  reportFrame, watchCamera, resetCameraWatch, setLogPaused,
 } from './core/telemetry.js';
 
 // Diagnostics log (F8 / #logs): errors, hitches and perf samples for bug reports.
@@ -77,6 +77,8 @@ watchContext(renderer.domElement);
 setLogRenderer(renderer, () => ({
   scale: postfx && postfx.renderScale != null ? +(+postfx.renderScale).toFixed(2) : null,
   graphics: readGraphics(),
+  // 'auto' or the share the player pinned: a scale of 1 alone does not say which
+  scaleMode: renderScaleChoice(),
 }));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -94,6 +96,7 @@ renderer.toneMappingExposure = 1.3;
 // should depend on.
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.domElement.classList.add('game');
+renderer.domElement.addEventListener('webglcontextrestored', () => redrawPaused());
 app.prepend(renderer.domElement);
 
 // The procedural material factory needs a live context to know how much
@@ -118,6 +121,16 @@ touch.init({
 });
 let battle = null;
 let paused = false;
+// A paused battle is a still picture, and the canvas keeps the last one it was
+// given: it is drawn a few times and then left alone, instead of spending a
+// whole battle frame of GPU on it every refresh (telemetry: 12 minutes of pause
+// at 375 draw calls a frame). Whatever changes or clears the picture meanwhile
+// (a setting, a resize, the tab coming back) asks for it again.
+const PAUSE_DRAWS = 3;
+let pauseDraws = PAUSE_DRAWS;
+function redrawPaused() {
+  pauseDraws = PAUSE_DRAWS;
+}
 let currentMode = 'ground';
 
 // ---------- shell-side battle bookkeeping ----------
@@ -337,6 +350,7 @@ function applySettings() {
   // probe tells the sensitivity which aim context the battle is in
   input.configure(s);
   input.setAimProbe(() => battle);
+  redrawPaused();
 }
 
 // ---------- graphics quality ----------
@@ -415,6 +429,7 @@ function applyGraphics(level) {
   } catch (e) {
     /* a chain that cannot retier keeps the one it has */
   }
+  redrawPaused();
   pushMaterialQuality();
 }
 
@@ -468,6 +483,8 @@ function ensurePostFX() {
         // never scaled). Off in the hangar, which builds its own chain.
         aoScale: 0.5,
         autoScale: renderScaleChoice() === 'auto',
+        // a pinned scale is still timed, for the log and the watchdog
+        timeGpu: true,
         // wave 8: the GPU budget of a 60 Hz frame (the GPU runs beside the
         // main thread, not after it). The old 12 / 8 / 5 ms sent every tier to
         // its floor at 1440p, well above 60 fps' need and at the cost of the
@@ -765,6 +782,7 @@ function applyRenderScale(c = renderScaleChoice()) {
     postfx.setAutoScale?.({ enabled: false });
     postfx.setRenderScale?.(c);
   }
+  redrawPaused();
 }
 
 let battleSerial = 0;
@@ -1522,6 +1540,7 @@ function pauseBattle(reason) {
 // through the pointer lock the browser takes away)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && touch.active) pauseBattle('hidden');
+  if (!document.hidden) redrawPaused();
 });
 
 // click on canvas re-locks during battle (e.g. after spectating)
@@ -1542,6 +1561,7 @@ window.addEventListener('resize', () => {
   // the whole battle keeps being drawn at the old resolution and stretched
   postfx?.setSize(window.innerWidth, window.innerHeight);
   battle?.resize();
+  redrawPaused(); // setSize cleared the canvas
 });
 
 // ---------- dev server: no reload in the middle of a battle ----------
@@ -1724,7 +1744,7 @@ function shadersWarming() {
 // 250 ms) never count.
 const PERF_SLOW_MS = 28;
 const PERF_WINDOW_MS = 10000;
-const perfWatch = { battle: null, t: 0, slow: 0, last: NaN, shown: false, el: null, timer: 0 };
+const perfWatch = { battle: null, hold: 0, t: 0, slow: 0, last: NaN, shown: false, el: null, timer: 0 };
 function watchFrameRate(live) {
   const now = performance.now();
   const iv = Number.isFinite(perfWatch.last) ? now - perfWatch.last : NaN;
@@ -1734,7 +1754,9 @@ function watchFrameRate(live) {
     perfWatch.t = 0;
     perfWatch.slow = 0;
     perfWatch.shown = false;
+    perfWatch.hold = 0;
   }
+  if (now < perfWatch.hold) return;
   if (!live || externalDriver || perfWatch.shown || !(iv > 0) || iv > 250) return;
   perfWatch.t += iv;
   if (iv > PERF_SLOW_MS) perfWatch.slow += iv;
@@ -1742,13 +1764,20 @@ function watchFrameRate(live) {
   const share = perfWatch.slow / perfWatch.t;
   perfWatch.t = 0;
   perfWatch.slow = 0;
-  if (share < 0.75 || gfxWanted === 'low') return;
+  if (share < 0.75) return;
   // A slow frame rate the graphics tier cannot fix is not worth a word: the
   // chain found that lowering its resolution did not speed frames up (a rAF
   // cap such as a 30 fps energy saver, no GPU timer), or its GPU timer says
   // the chain is well inside budget at full resolution.
   const st = postfx?.autoScaleState;
   if (st && (st.capped || (st.timerLive && st.scale >= 1 && st.ema < st.target * 0.8))) return;
+  // the resolution goes before the tier: it costs the picture less. The dynamic
+  // resolution gets its time to settle, and only then is the tier looked at.
+  if (unpinScaleOnce()) {
+    perfWatch.hold = now + 15000;
+    return;
+  }
+  if (gfxWanted === 'low') return;
   perfWatch.shown = true;
   if (lowerGraphicsOnce()) return;
   showPerfToast(gfxWanted === 'high' ? 'MEDIUM' : 'LOW');
@@ -1776,7 +1805,33 @@ function lowerGraphicsOnce() {
     return false;
   }
 }
+// The same for a render scale pinned above the tier's floor. A pin need not have
+// been meant as one: the hangar slider had no way back to AUTO, and an older
+// build's slider left a 1 that reads as a pin (telemetry: Iris Xe at 1440p on
+// high, every sample at scale 1 and 28 fps on average). Once per browser;
+// a scale pinned after that is the player's for good.
+const RSCALE_UNPINNED_KEY = 'steelSkies.renderScaleAutoOnce';
+function unpinScaleOnce() {
+  try {
+    const c = renderScaleChoice();
+    if (c === 'auto' || !window.localStorage) return false;
+    if (window.localStorage.getItem(RSCALE_UNPINNED_KEY)) return false;
+    if (c <= (renderScaleFloors()[gfxWanted || readGraphics()] || 1)) return false;
+    window.localStorage.setItem(RSCALE_UNPINNED_KEY, String(c));
+    logEvent('event', 'render scale set to auto once', { from: c });
+    setRenderScaleChoice('auto');
+    showToast('LOW FRAME RATE · RENDER SCALE SET TO AUTO (ESC › RENDER SCALE TO CHANGE)');
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 function showPerfToast(lower, done = false) {
+  showToast(done
+    ? `LOW FRAME RATE · GRAPHICS SET TO AUTO: ${lower} (ESC › GRAPHICS TO CHANGE)`
+    : `LOW FRAME RATE · TRY GRAPHICS QUALITY ${lower} (ESC › GRAPHICS)`);
+}
+function showToast(text) {
   if (typeof document === 'undefined') return;
   let el = perfWatch.el;
   if (!el) {
@@ -1793,9 +1848,7 @@ function showPerfToast(lower, done = false) {
     document.body.appendChild(el);
     perfWatch.el = el;
   }
-  el.textContent = done
-    ? `LOW FRAME RATE · GRAPHICS SET TO AUTO: ${lower} (ESC › GRAPHICS TO CHANGE)`
-    : `LOW FRAME RATE · TRY GRAPHICS QUALITY ${lower} (ESC › GRAPHICS)`;
+  el.textContent = text;
   el.style.display = 'block';
   clearTimeout(perfWatch.timer);
   perfWatch.timer = setTimeout(() => {
@@ -1894,8 +1947,11 @@ function frame(dt) {
   const prog0 = infoP ? infoP.length : 0;
   const tex0 = renderer.info.memory.textures;
   const geo0 = renderer.info.memory.geometries;
+  // time spent paused is not the game's frame rate
+  const held = !!battle && paused && !externalDriver;
+  setLogPaused(held);
   frameBody(dt);
-  if (!battle || externalDriver) return;
+  if (!battle || externalDriver || held) return;
   const r = frameRec;
   r.ts = Number.isFinite(frameTs) ? frameTs : tA;
   r.dt = dt;
@@ -1915,6 +1971,18 @@ function frame(dt) {
   reportFrame(r);
 }
 const frameMarks = { upd: 0, rnd: 0 };
+
+// Should this frame draw the battle? (see PAUSE_DRAWS; the debug modules read
+// pixels and drive cameras in a paused battle, so they are always drawn)
+function drawsBattle() {
+  if (!paused || externalDriver || DEBUG_FLAGS.bench || DEBUG_FLAGS.calib) {
+    pauseDraws = PAUSE_DRAWS;
+    return true;
+  }
+  if (pauseDraws <= 0) return false;
+  pauseDraws--;
+  return true;
+}
 
 function frameBody(dt) {
   frameMarks.upd = frameMarks.rnd = performance.now();
@@ -1959,7 +2027,7 @@ function frameBody(dt) {
       /* an instrument never costs the frame */
     }
   }
-  if (battle) {
+  if (battle && drawsBattle()) {
     // Post-processing draws the world; the HUD is DOM and a 2D canvas stacked
     // over this one, so nothing in the chain can reach it. When the chain is
     // bypassed (low tier), refused to build or died on a frame, this is the
