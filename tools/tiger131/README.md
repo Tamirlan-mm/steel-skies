@@ -14,8 +14,10 @@ venv/bin/python bake.py turret 4096 glb/turret    # high poly -> light mesh, bak
 venv/bin/python bake.py wheel 2048 glb/wheel
 ```
 
-`viewer/index.html` is the browser page: put `turret.glb`, `wheel.glb`, the photo as `photo.jpg`, `hangar.hdr`
+`viewer/index.html` is the browser page: in a `view/` folder, put `turret.glb`, `wheel.glb`, the photo as `photo.jpg`, `hangar.hdr`
 (Poly Haven, `small_hangar_01`, CC0) and the `concrete_floor_damaged_01` textures from `public/media/tex/1024` beside it.
 
 `shot1.py` renders the high-poly model from the photo's viewpoint; it needs an outdoor HDRI at `hdr/farmland.hdr`
 (Poly Haven, `farmland_overcast`, CC0).
+
+`pack.py` turns the `.glb` and `.hdr` files in `view/` into the JSON files the page loads and copies the finished page to `pub/`.

@@ -61,7 +61,8 @@ const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,.05,200),pcam
 ctl.enableDamping=!matchMedia('(prefers-reduced-motion:reduce)').matches;ctl.minDistance=.6;ctl.maxDistance=11;ctl.maxPolarAngle=1.62;
 const mgr=new THREE.LoadingManager(),tl=new THREE.TextureLoader(mgr);
 mgr.onProgress=(u,n,t)=>{$('msg').textContent=`Загружаю модель: файл ${n} из ${t}`};
-mgr.onError=u=>{$('msg').textContent='Не загрузился файл '+u.split('/').pop()+'. Обнови страницу.'};
+let failed=false;
+mgr.onError=u=>{failed=true;$('wait').hidden=false;$('msg').textContent='Не загрузился файл '+u.split('/').pop()+'. Обнови страницу.'};
 const aniso=r.capabilities.getMaxAnisotropy();
 const tex=(n,c)=>{const t=tl.load(n);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(9,9);t.anisotropy=aniso;if(c)t.colorSpace=THREE.SRGBColorSpace;return t};
 const arm=tex('concrete_floor_damaged_01_arm.webp');
@@ -83,14 +84,18 @@ const key=new THREE.SpotLight(0xfff3e2,210,16,.62,.75,2),rim=new THREE.SpotLight
 key.position.set(-3.6,6.2,4.6);key.target.position.set(0,1.3,.6);key.castShadow=true;key.shadow.mapSize.set(4096,4096);key.shadow.bias=-.00015;key.shadow.normalBias=.008;key.shadow.radius=5;key.shadow.camera.near=2;key.shadow.camera.far=14;
 rim.position.set(4.6,4.4,-3.4);rim.target.position.set(0,1.4,.4);scene.add(key,key.target,rim,rim.target);
 const prep=g=>g.scene.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;const m=o.material;m.aoMap=m.roughnessMap;m.aoMapIntensity=.9;for(const t of[m.map,m.normalMap,m.roughnessMap])if(t)t.anisotropy=aniso});
-new RGBELoader(mgr).load('hangar.hdr',t=>{t.mapping=THREE.EquirectangularReflectionMapping;hang=t;scene.environment=env.fromEquirectangular(t).texture;scene.background=t;});
+// models and light come as base64 JSON (see pack.py), because some hosts do not serve .glb and .hdr to a page
+async function pack(name,use){mgr.itemStart(name);try{const q=await fetch(name);if(!q.ok)throw Error(q.status);
+  const t=atob((await q.json()).b64),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);await use(b.buffer)}
+ catch(e){console.error(name,e);mgr.itemError(name)}mgr.itemEnd(name)}
+pack('hangar.json',b=>{const d=new RGBELoader().parse(b),t=new THREE.DataTexture(d.data,d.width,d.height,THREE.RGBAFormat,d.type);t.colorSpace=THREE.LinearSRGBColorSpace;t.minFilter=t.magFilter=THREE.LinearFilter;t.flipY=true;t.needsUpdate=true;t.mapping=THREE.EquirectangularReflectionMapping;hang=t;scene.environment=env.fromEquirectangular(t).texture;scene.background=t});
 const gl=new GLTFLoader(mgr);
-gl.load('turret.glb',g=>{prep(g);tur.add(g.scene)});
+pack('turret.json',async b=>{const g=await gl.parseAsync(b,'');prep(g);tur.add(g.scene)});
 // in the photo the wheels wear dry field dust: a pale layer over the paint only, the rubber is baked dusty already
 const dusty=m=>{m=m.clone();m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
  vec3 dc=diffuseColor.rgb;float hi=max(dc.r,max(dc.g,dc.b)),sat=(hi-min(dc.r,min(dc.g,dc.b)))/max(hi,.001);
  diffuseColor.rgb=mix(dc,vec3(.40,.355,.27),.72*smoothstep(.35,.6,sat));`)};return m};
-gl.load('wheel.glb',g=>{prep(g);wh.add(g.scene);const dm=new Map;for(let k=0;k<4;k++){const w=g.scene.clone();w.traverse(o=>{if(o.isMesh){if(!dm.has(o.material))dm.set(o.material,dusty(o.material));o.material=dm.get(o.material)}});w.position.set(-1.725,.51,2.2096-1.03*k);w.rotation.x=k*.9;row.add(w)}});
+pack('wheel.json',async b=>{const g=await gl.parseAsync(b,'');prep(g);wh.add(g.scene);const dm=new Map;for(let k=0;k<4;k++){const w=g.scene.clone();w.traverse(o=>{if(o.isMesh){if(!dm.has(o.material))dm.set(o.material,dusty(o.material));o.material=dm.get(o.material)}});w.position.set(-1.725,.51,2.2096-1.03*k);w.rotation.x=k*.9;row.add(w)}});
 function look(v){mode=v;const P=v.startsWith('photo');for(const b of document.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',b.dataset.v===v);
  for(const i of['photo','photoTop','line','tagA','tagB','mix','mixl'])$(i).hidden=!P;$('head').hidden=P;
  room.visible=!P;wh.visible=!P;tur.visible=v!=='photow';row.visible=v==='photow';tur.position.y=P?0:-.80;
@@ -111,7 +116,7 @@ let n=0,t0=0,ready=false;
 const G=r.getContext(),TQ=G.getExtension('EXT_disjoint_timer_query_webgl2'),wait=[];let gms=0,open=null;
 const gBegin=()=>{if(!TQ||open||wait.length>6)return;open=G.createQuery();G.beginQuery(TQ.TIME_ELAPSED_EXT,open)};
 const gEnd=()=>{if(open){G.endQuery(TQ.TIME_ELAPSED_EXT);wait.push(open);open=null}while(wait.length&&G.getQueryParameter(wait[0],G.QUERY_RESULT_AVAILABLE)){const q=wait.shift();if(!G.getParameter(TQ.GPU_DISJOINT_EXT)){const v=G.getQueryParameter(q,G.QUERY_RESULT)/1e6;gms=gms?gms*.9+v*.1:v}G.deleteQuery(q)}};
-mgr.onLoad=()=>{ready=true;look('hangar');$('wait').hidden=true;document.body.dataset.ready='1'};
+mgr.onLoad=()=>{if(failed)return;ready=true;look('hangar');$('wait').hidden=true;document.body.dataset.ready='1'};
 function tick(t){requestAnimationFrame(tick);if(!ready||document.hidden)return;size();ctl.enabled&&ctl.update();gBegin();r.render(scene,mode.startsWith('photo')?pcam:cam);gEnd();n++;if(t-t0>1000){$('num').textContent=Math.round(n*1000/(t-t0))+' fps';$('ms').textContent=gms?`видеокарта ${gms.toFixed(1)} мс на кадр, ${r.domElement.width}×${r.domElement.height}`:`${r.domElement.width}×${r.domElement.height}`;n=0;t0=t}}
 requestAnimationFrame(tick);
 window.__v={look,r,scene,cam};
