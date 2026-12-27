@@ -91,9 +91,9 @@ def hb(p,ax,mat='bare',d=.012,washer=True,h=None,rot=0): return hexbolt('bolt',p
 def ss(p,ax,mat='bare',r=.006,h=.003,rot=.4): return slotscrew('screw',p,ax,M[mat],r,h,rot)
 def rv(p,ax,mat='grey',r=.004): return rivet('rivet',p,ax,M[mat],r)
 def dome(p,ax,r,h,mat,seg=12,n='stud'): return lathe(n,[(0,r),(h*.45,r*.86),(h*.82,r*.5),(h,0)],Vector(p),ax,M[mat],seg,180)
-FONT=next((f for f in('/usr/share/fonts/truetype/crosextra/Carlito-Bold.ttf','/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf') if os.path.exists(f)),None)
-FONTB=next((f for f in('/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf','/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf') if os.path.exists(f)),FONT)
-FONTR=next((f for f in('/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf',) if os.path.exists(f)),FONT)
+FONT=next((f for f in('fonts/crosextra/Carlito-Bold.ttf','fonts/dejavu/DejaVuSans.ttf') if os.path.exists(f)),None)
+FONTB=next((f for f in('fonts/liberation/LiberationSans-Bold.ttf','fonts/dejavu/DejaVuSans-Bold.ttf') if os.path.exists(f)),FONT)
+FONTR=next((f for f in('fonts/crosextra/Carlito-Regular.ttf',) if os.path.exists(f)),FONT)
 def ink(F_,s,size,mat='ink',width=None,off=.0004,n='txt',font=None):
     o=text(n,s,F_@Matrix.Translation((0,off,0)),size,M[mat],.0005,font or FONT,width=width);o['lo']=0;return o
 def label(F_,s,size,w,h,width=None):

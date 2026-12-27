@@ -1,0 +1,9 @@
+{"world":1.0,
+ "lamps":[
+  {"name":"roof lamp, loader","at":[-0.585,0.654,2.535],"W":8,"rgb":[1,0.86,0.68],"r":0.03},
+  {"name":"roof lamp, commander","at":[0.697,0.342,2.540],"W":8,"rgb":[1,0.86,0.68],"r":0.03},
+  {"name":"front crew, under the roof","at":[0.0,1.95,1.735],"W":7,"rgb":[1,0.88,0.72],"r":0.05},
+  {"name":"hangar key, as in the page x2","at":[-5.4,7.2,8.6],"to":[0,0.4,1.0],"half":0.62,"blend":0.75,"W":10556,"rgb":[1,0.90,0.76],"r":0.25},
+  {"name":"hangar rim, as in the page x2","at":[6.6,-5.6,6.2],"to":[0,0,1.1],"half":0.70,"blend":0.9,"W":5780,"rgb":[0.74,0.82,1],"r":0.25}],
+ "open":{"lid_driver":100,"lid_radio":100,"deck_hatch":-72},
+ "shut":{"cupola_lid": 106.0, "loader_lid": -90.0}}

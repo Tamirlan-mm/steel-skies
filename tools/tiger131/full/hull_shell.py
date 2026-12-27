@@ -18,6 +18,7 @@ R_=S.REAR_PLATE_FRAME;rp=lambda s,o=0:(R_[0]+R_[1]*s+R_[2]*o,R_[3]+R_[4]*s+R_[5]
 fr=lambda z,o=0:rp((R_[3]+R_[5]*o-z)/-R_[4],o)[0]                                                  # F on the plane o=const at height z
 under=lambda F:ipt(S.SPONSON_BOTTOM,F);flo=lambda F:ipt(S.SPONSON_FLOOR_IN,F)
 
+BELLY_DRAINS=((-.593,2.322),(.360,-1.910),(-.360,-1.910));BELLY_COVERS=((.300,-1.420),(-.300,-1.420));BELLY_HOLE_R=.125   # tiger1.info, Engine Access
 # ------------------------------------------------------------------ plate making
 def ext(name,poly,x0,x1,mat):
     """(F,z) polygon extruded across the vehicle from x0 to x1"""
@@ -113,6 +114,7 @@ def melt(o,P,size=.0028,it=7):
         if any((v.co-p).length<r*.8 for p,r in P): v.co+=v.normal*(.0009*nz(v.co*95)+.0005*nz(v.co*240))
     bm.to_mesh(o.data);bm.free();sm(o,38);return o
 def join(L,name=None):
+    C=bpy.context.scene.collection.objects;[C.link(o) for o in L if o.name not in C]
     bpy.ops.object.select_all(action='DESELECT')
     for o in L: o.select_set(True)
     bpy.context.view_layer.objects.active=L[0]
@@ -190,7 +192,7 @@ def front(M):
     O+=[lathe('lip',[(-.004,.0),(-.002,.0150*q),(.0022,.0172*q),(.0012,.0205*q),(-.004,.024*q)],B(x,z),ax,m,28,70) for x,z,q in()]
     # plugged sight holes: rough rings with a small pit
     for i,x in enumerate((.450,.556)):
-        p=B(x,1.7535,-.0010);q=ringpts(p,ax,.0125,20);O.append(seam('sight%d'%i,[p+(a-p)*.55 for a in q],[p+(a-p)*2.05 for a in q],ax,.0042,c,40+i,.0052,.0016,.0014,9,.10,.003,True));O.append(seam('sightp%d'%i,[p+(a-p)*.10 for a in q],[p+(a-p)*.75 for a in q],ax,.0014,c,44+i,.005,.0012,.0014,6,.1,.003,True))
+        p=B(x,1.7535,-.0004);q=ringpts(p,ax,.0125,24);O.append(seam('sight%d'%i,[p+(a-p)*1.08 for a in q],[p+(a-p)*1.86 for a in q],ax,.0013,c,40+i,.0046,.0009,.0013,8,.22,.003,True,1.8));O.append(lathe('sightp%d'%i,[(-.003,0),(-.003,.0150),(.0002,.0147),(.0008,.0115),(.0009,.005),(.0008,0)],p,ax,m,36,60))
     # glacis: lies between the side plates, its rear edge let into the driver plate
     gn=Vector((0,(_f[1]-B_[1])/(B_[0]-_f[0]),1)).normalized();gn=V(0,math.sin(math.atan2(_f[1]-B_[1],B_[0]-_f[0])),math.cos(math.atan2(_f[1]-B_[1],B_[0]-_f[0])));t=S.T_GLACIS;dn=lambda F,q:(F-gn[1]*-1*-q*1.0,gl(F)-gn.z*q)
     dn=lambda F,q:(F-abs(gn.y)*q,gl(F)-gn.z*q);SF=3.3145;xw=.8985
@@ -206,9 +208,7 @@ def front(M):
     # ---- seams
     O.append(seam('foot',[B(x,1.4565) for x in(-.965,-.3,.3,.965)],[V(x,_f[0]+.0165,gl(_f[0]+.0165)) for x in(-.965,-.3,.3,.965)],(V(0,.75,.66)),.0022,c,1,.0085,.0013,.0026,7))
     e=.0002;ws=[(-.945,3.297),(-.5,3.302),(0,3.309),(.4,3.316),(.875,3.321)];W=[]   # skewed seam behind the glacis edge
-    for i,(a,b) in enumerate(zip(ws,ws[1:])):
-        for k in range(5):
-            u0,u1=k/5+.012,(k+1)/5-(.004 if k%2 else .03);p,q=[lerp(a[0],b[0],u) for u in(u0,u1)],[lerp(a[1],b[1],u) for u in(u0,u1)];W.append(seam('gn%d%d'%(i,k),[V(p[j],q[j]+.0075,gl(q[j]+.0075)) for j in(0,1)],[V(p[j],q[j]-.0075,gl(q[j]-.0075)) for j in(0,1)],gn,.0008,c,i*9+k,.010,.0013,.0028,6,.16))
+    W.append(seam('gn',[V(x,F+.0055,gl(F+.0055)) for x,F in ws],[V(x,F-.0075,gl(F-.0075)+.0004) for x,F in ws],gn,.0011,c,9,.0085,.0007,.0026,6,.05,.009,blob=1.0))
     O+=W
     # paint rubbed off the crest of that seam and off the front edge: short bright dashes
     T=rays([o for o in O if o.name.startswith(('glacis','nose','weld_gn'))]);bm=bmesh.new();vv={};dx,dF=.0030,.0014
@@ -216,7 +216,7 @@ def front(M):
         k=(i,round(j+f0/dF))
         if k not in vv: h=T.ray_cast(V(-.95+i*dx,k[1]*dF,1.45),Vector((0,0,-1)),.4);vv[k]=bm.verts.new((h[0] if h[0] else V(-.95+i*dx,k[1]*dF,1.31))+Vector((0,0,.0003)))
         return vv[k]
-    for lin,hw,th in((lambda x:float(np.interp(x,[w[0] for w in ws],[w[1] for w in ws])),.0034,-.04),):
+    for lin,hw,th in((lambda x:float(np.interp(x,[w[0] for w in ws],[w[1] for w in ws])),.0026,-.26),):
         for i in range(14,620):
             x=-.95+i*dx
             if not -.88<x<.86 or nz(Vector((x*46,hw*900,3.3)))+.5*nz(Vector((x*9,1.7,hw*500)))<th: continue
@@ -231,7 +231,7 @@ def front(M):
     for s in(1,-1):   # glacis edge to the side plates, ground down
         O.append(seam('gs%d'%s,[V(s*.889,F,gl(F)) for F in(2.62,3.0,3.352)],[V(s*.909,F,gl(F)-.0008) for F in(2.62,3.0,3.352)],gn,.0006,c,20+s,.011,.0010,.003,6,.12))
         nn=V(0,math.cos(math.radians(25)),-math.sin(math.radians(25)));fN=lambda z:B_[0]-(B_[1]-z)*math.tan(math.radians(25))
-        O.append(seam('ns%d'%s,[V(s*.878,fN(z),z) for z in(1.262,1.0,.70)],[V(s*.9005,fN(z)+.022,z-.004) for z in(1.262,1.0,.70)],(nn+Vector((-s*.9,0,0))).normalized(),.002,c,25+s,.011,.0014,.0034,7))
+        O.append(seam('ns%d'%s,[V(s*.8885,fN(z)-.0005,z) for z in(1.262,1.0,.70)],[V(s*.9006,fN(z)+.0125,z-.002) for z in(1.262,1.0,.70)],(nn+Vector((-s*.9,0,0))).normalized(),-.0021,c,25+s,.010,.0003,.0034,6,.03,blob=.5))
     O.append(seam('nl',[V(x,C_[0]-.030-.012,C_[1]-.0205) for x in(-.89,0,.89)][:0] or [V(x,J[0]+.012,J[1]+.012*ls) for x in(-.89,0,.89)],[V(x,J[0]-.016,J[1]-.016*ls) for x in(-.89,0,.89)],V(0,.454,-.891),.0015,c,30,.012,.0014,.0036,7))
     return O
 def sides(M):
@@ -251,26 +251,26 @@ def sides(M):
         scars(o,sc);O.append(o);sideplates[s]=o
         # ---- lower side with tow plate in front and tow lug behind
         T=S.TOW_PLATE_FRONT;arc=lambda c0,r,a0,a1,n:[(c0[0]+r*math.cos(math.radians(lerp(a0,a1,i/n))),c0[1]+r*math.sin(math.radians(lerp(a0,a1,i/n)))) for i in range(n+1)]
-        fc=(3.3445,gl(3.3445)-.0465);P=[(2.612,gl(2.612)-.0012),(3.336,gl(3.336)-.0012)]+arc(fc,.0455,80,2,7)+[(3.3925,1.20),(3.4015,1.05),(3.4105,.930),(3.4105,.900)]
-        W=[(3.4105,.900),(3.404,.862),(3.389,.822),(3.3665,.775),(3.343,.726),(3.320,.672),(3.292,.614),(3.262,.571),(3.225,.533),(3.182,.502),(3.142,.4855),(3.105,.4775),(3.05,.4775)]
-        for _ in(0,1): W=[W[0]]+[q for a,b in zip(W,W[1:]) for q in((lerp(a[0],b[0],.25),lerp(a[1],b[1],.25)),(lerp(a[0],b[0],.75),lerp(a[1],b[1],.75)))]+[W[-1]]
-        P=P[:-1]+W+[(2.86,.483)]
-        P+=[(2.699,.487),(-2.110,.487),(fr(.645,.004),.645),rp(1.205,.036),rp(1.05,.036),rp(.958,.0375),rp(.950,.041),rp(.9455,.049),rp(.9435,.070),rp(.940,.0845),rp(.930,.0945),rp(.915,.1005)]
+        fc=(3.3445,gl(3.3445)-.0465);P=[(2.612,gl(2.612)-.0012),(3.336,gl(3.336)-.0012)]+arc(fc,.0455,80,2,7)+[(3.3925,1.20),(3.4015,1.05)]
+        # the tow plate ends just below the shackle eye; behind it the plate follows the final-drive drum as a disc (photos 01/04, 01/08)
+        SC=(S.SPROCKET_F,S.SPROCKET_Z);RD=.3875;zn=.888;P+=arc((3.4105-.030,zn+.030),.030,0,-90,7)+[(3.300,zn-.0005),(3.2895,zn-.002),(3.2835,zn-.0065)]+arc(SC,RD,9.0,-122.4,54)
+        P+=[(-2.110,.487),(fr(.645,.004),.645),rp(1.205,.036),rp(1.05,.036),rp(.958,.0375),rp(.950,.041),rp(.9455,.049),rp(.9435,.070),rp(.940,.0845),rp(.930,.0945),rp(.915,.1005)]
         P+=[rp(.832+.099*math.cos(a),.0265+.099*math.sin(a)) for a in np.linspace(math.radians(56),math.radians(180),15)]
         P+=[(fr(1.122,-.02),1.1215),(-1.2,flo(-1.2)-.026)]+[(F,flo(F)-.0255) for F in(-.718,.324,1.442,2.485)]+[(2.487,1.3325),(2.612,1.3325)]
         o=ext('lower_%s'%('l' if s>0 else 'r'),P,s*S.LOWER_X_IN,s*S.LOWER_X_OUT,m);X=Vector((s,0,0))
         boolean(o,cyl(V(s*.93,*S.SHACKLE_BOLT),X,.0265,.0265,-.06,.06,40));q=rp(.832,.028);boolean(o,cyl(V(s*.93,*q),X,.036,.036,-.06,.06,40))
         boolean(o,cyl(V(s*.93,S.FINAL_SHAFT_F,S.FINAL_SHAFT_Z),X,.100,.100,-.06,.06,72));boolean(o,cyl(V(s*.93,S.IDLER_CRANK_F,S.IDLER_CRANK_Z),X,.100,.100,-.06,.06,72))
         boolean(o,cyl(V(s*.954,S.SPROCKET_F,S.SPROCKET_Z),X,.312,.312,0,.05,96));boolean(o,cyl(V(s*.954,S.FINAL_SHAFT_F,S.FINAL_SHAFT_Z),X,.162,.162,0,.05,72))   # shallow machined bed of the final drive
-        hl=[(S.SHACKLE_BOLT,.0265),(q,.036),((S.FINAL_SHAFT_F,S.FINAL_SHAFT_Z),.10),((S.IDLER_CRANK_F,S.IDLER_CRANK_Z),.10),((S.SPROCKET_F,S.SPROCKET_Z),.312),((S.FINAL_SHAFT_F,S.FINAL_SHAFT_Z),.162)];plate(o,.0035,(0,.029,.034),.0009,.0014,keep=lambda p:.12 if any(abs(math.hypot(-p.y-c[0],p.z-c[1])-r)<.006 for c,r in hl) else 1);crust(o,lambda f:abs(f.normal.x)<.35 and (f.calc_center_median().y<-3.15 or f.calc_center_median().y>2.31) and abs(f.calc_center_median().x)>.9,.0052,lambda p:.0008*nz(Vector((p.x*9,p.y*230,p.z*230)))+.0007*nz(p*70));O.append(o)
+        g=arc(SC,.361,7,-126,48)+[(q_[0],q_[1]) for q_ in arc(SC,.46,-126,7,30)];boolean(o,ext('c',g,s*.880,s*.9235,None))   # its inboard edge is stepped back
+        hl=[(SC,RD),(SC,.361),(S.SHACKLE_BOLT,.0265),(q,.036),((S.FINAL_SHAFT_F,S.FINAL_SHAFT_Z),.10),((S.IDLER_CRANK_F,S.IDLER_CRANK_Z),.10),((S.SPROCKET_F,S.SPROCKET_Z),.312),((S.FINAL_SHAFT_F,S.FINAL_SHAFT_Z),.162)];plate(o,.0035,(0,.029,.034),.0009,.0014,keep=lambda p:.12 if any(abs(math.hypot(-p.y-c[0],p.z-c[1])-r)<.006 for c,r in hl) else 1);crust(o,lambda f:abs(f.normal.x)<.35 and (f.calc_center_median().y<-3.15 and f.calc_center_median().z>.92 or f.calc_center_median().y>2.31) and abs(f.calc_center_median().x)>.9,.0052,lambda p:.0008*nz(Vector((p.x*9,p.y*230,p.z*230)))+.0007*nz(p*70));O.append(o)
         # hull side below: interlocked tabs of the nose and rear plates, weld round each
         def slot(nm,cF,cz,ang,hl,hw,sd):
             d=(math.sin(math.radians(ang)),math.cos(math.radians(ang)));e=(d[1],-d[0]);Q=[]
             for k in range(28):
                 a=2*math.pi*k/28;ca,sa=math.cos(a),math.sin(a);l=(hl-hw)*(1 if sa>=0 else -1);Q.append((ca,sa,l))
             f=lambda w:[V(s*.9602,cF+e[0]*ca*(hw+w)+d[0]*(l+sa*(hw+w)),cz+e[1]*ca*(hw+w)+d[1]*(l+sa*(hw+w))) for ca,sa,l in Q]
-            O.append(seam(nm+str(s),f(-.005),f(.006),X,.0012,c,sd,.008,.0012,.003,5,.16,.003,True))
-        slot('tabn',3.252,1.155,25,.105,.045,50+s);slot('tabr',fr(.93,-.096),.93,-9,.115,.031,60+s);slot('tabu',2.545,1.385,-9,.05,.03,64+s) if 0 else None
+            O.append(seam(nm+str(s),f(-.006),f(.006),X,.0026,c,sd,.0056,.0017,.0013,8,.12,.004,True,1.0))
+        slot('tabn',3.249,1.1475,25,.099,.045,50+s);slot('tabr',fr(.93,-.096),.93,-9,.115,.031,60+s);slot('tabu',2.545,1.385,-9,.05,.03,64+s) if 0 else None
         # ---- scalloped flange iron: horizontal leg with rivets, vertical leg cut in arches
         tooth=[2.069,1.912,1.741,1.587,(1.430,1.326),1.163,1.004,.840,.680,.520,.365,(.262,.150),-.010,-.170,-.330,-.490,-.650,-.810,-.970,-1.130,(-1.232,-1.340),-1.500,-1.660,-1.820,-1.980,-2.140]
         top=.094;E=[];cen=[];prev=None;E+=[(2.290,.018),(2.262,.030),(2.215,.052),(2.170,.066)]
@@ -310,7 +310,7 @@ def sides(M):
     # rear corner: coarse vertical seam on the rear face, 40-45 wide; and the seam plate / tow lug
     rn=V(0,R_[2],R_[5]);q=lambda x,s_,o:V(x,*rp(s_,o))
     for s in(1,-1):
-        ss=(.012,.2,.4,.6,.722);O.append(seam('rear%d'%s,[q(s*(1.503-.004*k%.007),a,.0005) for k,a in enumerate(ss)],[q(s*1.5455,a,.0005) for a in ss],rn,.0030,c,100+s,.0088,.0020,.0019,13,.06,.006,blob=2.0))
+        ss=(.012,.2,.4,.6,.722);O.append(seam('rear%d'%s,[q(s*(1.503-.004*k%.007),a,.0005) for k,a in enumerate(ss)],[q(s*1.5455,a,.0005) for a in ss],rn,.0028,c,100+s,.0078,.0032,.0015,13,.05,.006,blob=.6))
         O.append(seam('rlug%d'%s,[q(s*.898,a,.026) for a in(.755,.9,1.05,1.20)],[q(s*.872,a,.0) for a in(.755,.9,1.05,1.20)],(rn+Vector((-s,0,0))).normalized(),.002,c,104+s,.0105,.0018,.0028,8,.07))
         Fz=(1.352,1.395,1.504);O.append(seam('rtab%d'%s,[q(s*x,a,.0004) for x,a in((1.50,.600),(1.385,.600),(1.365,.62),(1.365,.728))],[q(s*x,a,.0004) for x,a in((1.50,.588),(1.379,.588),(1.352,.615),(1.352,.728))],rn,.0012,c,106+s,.009,.0012,.003,5,.14))
     return O,sideplates
@@ -334,12 +334,20 @@ def rearbelly(M):
     for s in(1,-1): boolean(o,cyl(V(s*S.EXHAUST_X,fr(1.155,0),1.155),V(0,-1,0),.080,.080,-.2,.1,56))
     q=rp(S.STARTER_PORT[1]);boolean(o,cyl(V(S.STARTER_PORT[0],*q),V(0,-1,0),.062,.062,-.2,.1,48))
     plate(o,.0035,(.028,0,.034),.0009,.0014);rng=np.random.default_rng(12);scars(o,[(V(x,*rp(s_)),V(0,R_[2],R_[5]),r,r*.35,i,(st,1),.25) for i,(x,s_,r,st) in enumerate([(rng.uniform(-1.45,1.45),rng.uniform(.03,1.1),rng.uniform(.003,.007),rng.uniform(.8,3)) for _ in range(20)])]);O.append(o)
-    b=A_['belly_rear'];L=S.HULL_INNER_POLY;o=ext('rear_lower',[(kn[0]-.002,kn[1]+.001),(b[0]-.004,b[1]+.0035),(L[5][0],L[5][1]),(fr(.6555,-.0796)+.0008,.6535)],-.8985,.8985,m);O.append(plate(o,.003,(.03,.04,0),.0009,.0013))
+    b=A_['belly_rear'];L=S.HULL_INNER_POLY;o=ext('rear_lower',[(kn[0]+.0012,kn[1]+.0035),(b[0]-.004,b[1]+.0035),(L[5][0],L[5][1]),(fr(.6555,-.0796)+.0008,.6565)],-.8985,.8985,m);O.append(plate(o,.003,(.03,.04,0),.0009,.0013))
     o=boxo('belly',Matrix.Translation(V(0,(lb0:=(A_['lower_nose_to_belly'][0]+.0)+b[0])/2,.5045)),(1.797,A_['lower_nose_to_belly'][0]-b[0]-.004,.025),m,0)
-    boolean(o,cyl(V(-.593,2.322,.49),V(0,0,1),.030,.030,-.02,.05,32));boolean(o,cyl(V(-.593,2.322,.4915),V(0,0,1),.043,.030,-.002,.0125,32));O.append(plate(o,.002,(.085,.085,0),.0010,.0008))
-    O.append(lathe('drain',[(0,0),(0,.026),(.009,.0365),(.013,.0365),(.022,.027),(.022,0)],V(-.593,2.322,.4945),V(0,0,1),c,36,30))
+    U=V(0,0,1)
+    for x,F in BELLY_DRAINS: boolean(o,cyl(V(x,F,.49),U,.030,.030,-.02,.05,32));boolean(o,cyl(V(x,F,.4915),U,.043,.030,-.002,.0125,32))
+    for x,F in BELLY_COVERS: boolean(o,cyl(V(x,F,.492),U,BELLY_HOLE_R,BELLY_HOLE_R,-.01,.05,96));boolean(o,cyl(V(x,F,.492),U,.1575,.1575,-.01,.0125,96))
+    O.append(plate(o,.002,(.085,.085,0),.0010,.0008))
+    for x,F in BELLY_DRAINS: O.append(lathe('drain',[(0,0),(0,.026),(.009,.0365),(.013,.0365),(.022,.027),(.022,0)],V(x,F,.4945),U,c,36,30));O+=[lathe('drainh',[(0,0),(0,.0085),(-.0035,.0085),(-.0045,.0072),(-.0045,0)][::-1],V(x,F,.4945),U,m,4,20)]
+    for k,(x,F) in enumerate(BELLY_COVERS):   # engine access covers: 310 disc over a 250 opening, let in flush, 8 bolts on 275
+        d=lathe('belly_cover%d'%k,[(.0126,0),(.0126,.1545),(.0010,.1550),(-.0006,.1530),(-.0008,.10),(-.0008,0)],V(x,F,.492),U,m,120,30)
+        for a in range(8): boolean(d,cyl(V(x+.1375*math.cos(math.radians(22.5+45*a)),F+.1375*math.sin(math.radians(22.5+45*a)),.492),U,.0125,.0125,-.02,.0080,24))
+        sm(d,30);O.append(d)
+        for a in range(8): O+=hexbolt('bellyb',V(x+.1375*math.cos(math.radians(22.5+45*a)),F+.1375*math.sin(math.radians(22.5+45*a)),.5001),-U,c,.0115,False,.0072,rot=a*1.3+k)
     # seams: rear plate to lower plate, belly edges
-    X=(-.89,0,.89);O.append(seam('rk',[V(x,*rp(1.196,.0004)) for x in X],[V(x,kn[0]+.019,kn[1]-.0165) for x in X],V(0,-.86,-.5),.0008,c,110,.012,.0014,.0036,7,.08))
+    X=(-.89,0,.89);O.append(seam('rk',[V(x,*rp(1.196,.0013)) for x in X],[V(x,kn[0]+.019,kn[1]-.0165) for x in X],V(0,-.86,-.5),.0032,c,110,.0095,.0011,.0028,8,.07,.006))
     O.append(seam('bf',[V(x,2.708,.4925) for x in X],[V(x,2.675,.492) for x in X],V(0,0,-1),.001,c,111,.013,.0014,.0045,6));O.append(seam('br',[V(x,-2.092,.492) for x in X],[V(x,-2.122,.4965) for x in X],V(0,-.2,-1).normalized(),.001,c,112,.013,.0014,.0045,6))
     for s in(1,-1): O.append(seam('be%d'%s,[V(s*.900,F,.4920) for F in(2.66,0,-2.08)],[V(s*.870,F,.4920) for F in(2.66,0,-2.08)],V(0,0,-1),.002,c,113+s,.014,.0015,.008,4))
     return O
@@ -436,7 +444,7 @@ def inner(M):
     dn=lambda F,q:(F-.1734*q,gl(F)-.98485*q);t=S.T_GLACIS;O.append(skin('in_glacis',[V(-xl,*dn(3.253,t)),V(xl,*dn(3.253,t)),V(xl,*dn(2.62,t)),V(-xl,*dn(2.62,t))][::-1],gr,[],(.05,.05,0),.0010,5))
     L=S.HULL_INNER_POLY
     O.append(skin('in_nose',[V(-xl,*L[2]),V(xl,*L[2]),V(xl,*L[3]),V(-xl,*L[3])],gr,[],(.05,0,.05),.0010,6));O.append(skin('in_nose2',[V(-xl,*L[3]),V(xl,*L[3]),V(xl,*L[4]),V(-xl,*L[4])],gr,[],(.05,.05,0),.0010,7))
-    O.append(skin('in_floor',[V(-xl,*L[4]),V(xl,*L[4]),V(xl,*L[5]),V(-xl,*L[5])],gr,[cyl(V(-.593,2.322,.517),U,.030,.030,-.02,.02,32)],(.07,.07,0),.0012,8))
+    O.append(skin('in_floor',[V(-xl,*L[4]),V(xl,*L[4]),V(xl,*L[5]),V(-xl,*L[5])],gr,[cyl(V(x,F,.517),U,.030,.030,-.02,.02,32) for x,F in BELLY_DRAINS]+[cyl(V(x,F,.517),U,BELLY_HOLE_R-.0006,BELLY_HOLE_R-.0006,-.02,.02,72) for x,F in BELLY_COVERS],(.07,.07,0),.0012,8))
     O.append(skin('in_rear2',[V(-xl,*L[5]),V(xl,*L[5]),V(xl,*L[6]),V(-xl,*L[6])],gr,[],(.06,.04,0),.0010,9))
     FR=lambda z:ipt([(L[6][1],L[6][0]),(L[7][1],L[7][0])],z);zs=flo(-2.32)
     h=[cyl(V(s*S.EXHAUST_X,FR(1.155),1.155),V(0,-1,0),.080,.080,-.05,.05,56) for s in(1,-1)]+[cyl(V(S.STARTER_PORT[0],FR(rp(.975)[1]),rp(.975)[1]),V(0,-1,0),.062,.062,-.05,.05,48)]
@@ -566,7 +574,43 @@ def brace(M,fi,flo):
     for s in(1,-1):
         for d,F in((1,F1),(-1,F0)): O.append(seam('in_brf',[V(s*x,F,zf+.013) for x in(.945,1.41)],[V(s*x,F+d*.013,flo(F+d*.013)+.0008) for x in(.945,1.41)],(V(0,d,0)+V(0,0,1)).normalized(),.0022,iv,254+s+3*d,.010,.0014,.0045,5));O.append(seam('in_brl',[V(s*(xl_:=.8995)-s*.011,F,z) for z in(zf-.045,.99)],[V(s*.8990,F+d*.012,z) for z in(zf-.045,.99)],(V(0,d,0)+Vector((-s,0,0))).normalized(),.002,gr,260+s+3*d,.010,.0014,.0045,5))
     return O
+# ------------------------------------------------------------------ speed
+class quick:
+    """while this module builds, finished parts stay out of the scene: every bpy operator re-evaluates the whole scene, which made the build time grow with the square of the part count.  Same meshes, same results; everything is put back at the end."""
+    def __enter__(s):
+        import build as B_,lib as L_
+        s.tmp=bpy.data.scenes.new('quick');s.col=s.tmp.collection.objects;s.new=[];s.old=[];ap=B_.apply
+        def link_(o,mat=None):
+            s.new.append(o)
+            if mat: o.data.materials.append(mat)
+            return o
+        def sm_(o,ang=30):
+            me=o.data
+            if ang>=180: me.shade_smooth();return
+            a=me.attributes.get('sharp_edge');n=len(me.edges);k=np.zeros(n,bool)
+            if a: a.data.foreach_get('value',k)
+            me.shade_smooth();me.set_sharp_from_angle(angle=math.radians(ang))
+            if k.any():
+                a=me.attributes.get('sharp_edge') or me.attributes.new('sharp_edge','BOOLEAN','EDGE');q=np.zeros(n,bool);a.data.foreach_get('value',q);a.data.foreach_set('value',q|k)
+        def apply_(o,m):
+            L=[o]+([m.object] if getattr(m,'object',None) else []);[s.col.link(q) for q in L]
+            with bpy.context.temp_override(scene=s.tmp,view_layer=s.tmp.view_layers[0],object=o,active_object=o,selected_objects=[o]): bpy.ops.object.modifier_apply(modifier=m.name)
+            [s.col.unlink(q) for q in L]
+        for md in(B_.__dict__,L_.__dict__,globals()):
+            for n,f in(('link',link_),('sm',sm_),('apply',apply_)):
+                if n in md: s.old.append((md,n,md[n]));md[n]=f
+        return s
+    def __exit__(s,*a):
+        for md,n,f in s.old[::-1]: md[n]=f
+        have=set(bpy.data.objects);C=bpy.context.scene.collection.objects
+        for o in s.new:
+            try:
+                if o in have and o.name not in C: C.link(o)
+            except ReferenceError: pass
+        bpy.data.scenes.remove(s.tmp)
 def build(M):
+    with quick(): return build_(M)
+def build_(M):
     t=time.time();H=front(M);t1=time.time();sd,pl=sides(M);H+=sd;t2=time.time();H+=rearbelly(M)+roof(M);t3=time.time()
     for s in(1,-1): pl['w%d'%s]=[o for o in H if o.name.startswith('weld_front%d'%s) or (s>0 and o.name=='weld_front1')]
     H+=marks(M,pl);t4=time.time();I=inner(M);print('hull_shell seconds front %.0f sides %.0f rear+roof %.0f marks %.0f inner %.0f'%(t1-t,t2-t1,t3-t2,t4-t3,time.time()-t4),flush=True)

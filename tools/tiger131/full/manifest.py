@@ -1,11 +1,11 @@
-"""venv/bin/python full/manifest.py <pubdir>   writes tank.json (which sets exist, photo cameras in viewer terms) and the comparison photos with their lens distortion taken out"""
+"""venv/bin/python full/manifest.py <pubdir> [folder of the bakes]   writes tank.json (which sets exist, photo cameras in viewer terms) and the comparison photos with their lens distortion taken out"""
 import sys,json,os,numpy as np
 from PIL import Image
-pub=sys.argv[1];C=json.load(open('spec/cameras.json'));ORDER=['hull','rear','run','turret','liner','turin','front','bay','engine','demo','old'];PROBE=dict(turin='turret',liner='turret',front='front',bay='turret',engine='engine',demo='turret')
+pub=sys.argv[1];D=sys.argv[2] if len(sys.argv)>2 else 'd2';C=json.load(open('spec/cameras.json'));ORDER=['hull','fit','rear','run','turret','liner','turin','front','bay','engine','demo','old'];PROBE=dict(turin='turret',liner='turret',front='front',bay='turret',engine='engine',demo='turret')
 sets={}
 for n in ORDER:
     if os.path.exists(f'{pub}/{n}.json') and os.path.exists(f'{pub}/{n}_c.webp'):
-        L=f'glb/{n}_light.json';sets[n]=dict(light=round(json.load(open(L))['scale'],4),probe=PROBE.get(n)) if os.path.exists(f'{pub}/{n}_l.webp') else {}
+        L=next((q for q in(f'{D}/{n}_light.json',f'glb/{n}_light.json') if os.path.exists(q)),'');sets[n]=dict(light=round(json.load(open(L))['scale'],4),probe=PROBE.get(n)) if os.path.exists(f'{pub}/{n}_l.webp') else {}
 W='https://commons.wikimedia.org/wiki/File:'
 PH=[('ref/big1920.jpg','На ходу, справа спереди',1,[60,120,1720,1100],{},f'Фото: Simon Q, <a href="https://www.flickr.com/photos/simononly/7527948486/">Flickr</a>, CC BY-NC 2.0, кадр обрезан.'),
  ('01_exterior_museums/04_bovington_tiger131_hall_01.jpg','Зал, слева спереди',0,None,{},f'Фото: <a href="{W}Panzerkampfwagen_VI_in_the_Bovington_Tank_Museum_01.jpg">Wikimedia Commons</a>, CC BY-SA 3.0, искажения объектива убраны.'),

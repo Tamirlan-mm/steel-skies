@@ -2,7 +2,8 @@
 SETS={
  'old':dict(parts=[('old','turret'),('old','mantlet')],tris=60000),
  'demo':dict(parts=[('demo2','*')],tris=12000,inside=1),
- 'hull':dict(parts=[('hull_shell','hull'),('hull_fit','*')],tris=320000),
+ 'hull':dict(parts=[('hull_shell','hull')],tris=130000),
+ 'fit':dict(parts=[('hull_fit','*')],tris=230000),
  'rear':dict(parts=[('rear','*')],tris=260000),
  'run':dict(parts=[('running','*')],tris=150000,ao=.12),
  'turret':dict(parts=[('turret',g) for g in('turret','mantlet','barrel','cupola_lid','loader_lid','escape_lid','bin')],tris=230000),

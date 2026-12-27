@@ -9,7 +9,7 @@ GEARBOX_REAR=1.150                # rear face of the gearbox as front_in builds 
 SLIPRING_HEAD=False                # the platform passes through the slip ring: turret_in builds its turning half (z over 1.015, 'collector'). True shows the whole ring with the turret lifted out
 CLOSED=dict(left_front=False,left_rear=False,right_front=True,right_rear=True)
 if _os.environ.get('BAY_CLOSED'): CLOSED.update({k:True for k in _os.environ['BAY_CLOSED'].split(',')})      # 03/23 shows the left rear cover shut: BAY_CLOSED=left_rear for that comparison
-FONT='/usr/share/fonts/truetype/liberation/LiberationSansNarrow-Bold.ttf'
+FONT='fonts/liberation/LiberationSansNarrow-Bold.ttf'
 FONT=FONT if _os.path.exists(FONT) else None
 import build as _bl
 def fsm(o,ang=30):
@@ -675,8 +675,8 @@ def firewall(M):
     # tabs that carried the corner floor frames
     for x,z in((-.510,.995),(-.700,.960),(.524,.995),(.700,.965)): out.append(B('floortab',x-.020,x+.020,f-.001,f+.050,z-.003,z+.003,g,.001));out.append(B('floortab',x-.020,x-.014,f-.001,f+.044,z-.040,z,g,.001)) ;out+=hexh('floortab',x+.004,f+.030,z+.003,UP,g,.013,.005)
     # ---- lettering by hand
-    t=text('wasser','Wasserfahrt',frame(V(-.161,f+.0002,1.703),y),.019,M['ink'],font='/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf' if _os.path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf') else FONT,width=.105);out.append(t)
-    t=text('land','Landfahrt',frame(V(.313,f+.0002,1.637),y),.020,M['ink'],font='/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf' if _os.path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf') else FONT,width=.070);out.append(t)
+    t=text('wasser','Wasserfahrt',frame(V(-.161,f+.0002,1.703),y),.019,M['ink'],font='fonts/dejavu/DejaVuSans-Oblique.ttf' if _os.path.exists('fonts/dejavu/DejaVuSans-Oblique.ttf') else FONT,width=.105);out.append(t)
+    t=text('land','Landfahrt',frame(V(.313,f+.0002,1.637),y),.020,M['ink'],font='fonts/dejavu/DejaVuSans-Oblique.ttf' if _os.path.exists('fonts/dejavu/DejaVuSans-Oblique.ttf') else FONT,width=.070);out.append(t)
     out+=bilge(M)+bottles(M);return out
 def bilge(M):
     g,iv=M['grey'],M['ivory'];f=FW;c=f+.032;out=[];x0,x1=-.622,-.852;P=[V(x0,f-.02,1.700),V(x0,f+.012,1.700),V(x0,c-.002,1.688),V(x0,c,1.660),V(x0,c,1.45),V(x0,c,1.345),V(x0-.010,c,1.290),V(x0-.045,c,1.245),V(x0-.100,c,1.224),V(x1+.070,c,1.206),V(x1+.018,c,1.172),V(x1,c,1.115),V(x1,c,.97)]

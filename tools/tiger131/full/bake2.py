@@ -64,20 +64,6 @@ def join(L,nm):
     if len(L)>1: bpy.ops.object.join()
     o=bpy.context.view_layer.objects.active;o.name=nm;return o
 H_=join([o for L in G.values() for o in L],'high');L_=join(lows,'low');log('tris high',ntris([H_]),'low',ntris([L_]),'groups',list(G))
-def sel(o): bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
-sel(L_)
-while L_.data.uv_layers: L_.data.uv_layers.remove(L_.data.uv_layers[0])
-L_.data.uv_layers.new(name='UVMap');bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');mg=1.6/res*2
-bpy.ops.uv.smart_project(angle_limit=math.radians(60),island_margin=mg,area_weight=.3,correct_aspect=False,scale_to_bounds=False);bpy.ops.uv.select_all(action='SELECT');bpy.ops.uv.average_islands_scale();bpy.ops.uv.pack_islands(rotate=True,margin=mg,shape_method='AABB');bpy.ops.object.mode_set(mode='OBJECT');log('uv')
-L_.data.materials.clear();mt=bpy.data.materials.new('t131_'+name);mt.use_nodes=True;L_.data.materials.append(mt);nt=mt.node_tree;L_.data.polygons.foreach_set('material_index',[0]*len(L_.data.polygons))
-s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.use_denoising=False;s.world=bpy.data.worlds.new('w');s.render.threads_mode='FIXED';s.render.threads=int(os.environ.get('THREADS','4'))
-def bake(key,typ,spp,noncolor):
-    im=bpy.data.images.new(name+'_'+key,res,res,alpha=False);im.colorspace_settings.name='Non-Color' if noncolor else 'sRGB';n=nt.nodes.new('ShaderNodeTexImage');n.image=im;nt.nodes.active=n
-    bpy.ops.object.select_all(action='DESELECT');H_.select_set(True);L_.select_set(True);bpy.context.view_layer.objects.active=L_;s.cycles.samples=spp
-    bpy.ops.object.bake(type=typ,use_selected_to_active=True,cage_extrusion=S.get('cage',.006),max_ray_distance=S.get('ray',.016),margin=max(4,res//256),normal_space='TANGENT')
-    im.filepath_raw=os.path.abspath(f'{out}_{key}.png');im.file_format='PNG';im.save();log(key);return n
-def emit(fn):
-    for k,(S_,col,ro,me,o) in mats.SOCK.items(): e=S_.n('Emission',i={'Color':fn(S_,col,ro,me)});S_.t.links.new(e.outputs[0],o.inputs[0])
 if LIDS:
     for S_,*_ in mats.SOCK.values():
         for n in [n for n in S_.t.nodes if n.bl_idname=='ShaderNodeTexCoord']:
@@ -86,6 +72,22 @@ if LIDS:
                 q=S_.n('VectorMath',operation='SUBTRACT',i={0:n.outputs['Object'],1:S_.n('Attribute',attribute_name='aside').outputs['Vector']}).outputs[0]
                 for t in to: S_.t.links.new(q,t)
     shift(1)
+def sel(o): bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
+sel(L_)
+while L_.data.uv_layers: L_.data.uv_layers.remove(L_.data.uv_layers[0])
+L_.data.uv_layers.new(name='UVMap');bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');
+bpy.ops.uv.smart_project(angle_limit=math.radians(62),island_margin=0,area_weight=0,correct_aspect=False,scale_to_bounds=False);bpy.ops.object.mode_set(mode='OBJECT');log('unfolded')
+import uvpack;uvpack.repack(L_,res,name,bool(S.get('inside')),log=log);log('uv')
+if os.environ.get('UVONLY'): sys.exit()
+L_.data.materials.clear();mt=bpy.data.materials.new('t131_'+name);mt.use_nodes=True;L_.data.materials.append(mt);nt=mt.node_tree;L_.data.polygons.foreach_set('material_index',[0]*len(L_.data.polygons))
+s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.use_denoising=False;s.world=bpy.data.worlds.new('w');import gpu;gpu.setup(s)
+def bake(key,typ,spp,noncolor):
+    im=bpy.data.images.new(name+'_'+key,res,res,alpha=False);im.colorspace_settings.name='Non-Color' if noncolor else 'sRGB';n=nt.nodes.new('ShaderNodeTexImage');n.image=im;nt.nodes.active=n
+    bpy.ops.object.select_all(action='DESELECT');H_.select_set(True);L_.select_set(True);bpy.context.view_layer.objects.active=L_;s.cycles.samples=spp
+    bpy.ops.object.bake(type=typ,use_selected_to_active=True,cage_extrusion=S.get('cage',.006),max_ray_distance=S.get('ray',.016),margin=max(3,res//1024),margin_type='EXTEND',normal_space='TANGENT')
+    im.filepath_raw=os.path.abspath(f'{out}_{key}.png');im.file_format='PNG';im.save();log(key);return n
+def emit(fn):
+    for k,(S_,col,ro,me,o) in mats.SOCK.items(): e=S_.n('Emission',i={'Color':fn(S_,col,ro,me)});S_.t.links.new(e.outputs[0],o.inputs[0])
 nn=bake('normal','NORMAL',4,True);emit(lambda S_,c,r,m:c);nc=bake('color','EMIT',4,False)
 emit(lambda S_,c,r,m:S_.n('CombineColor',i={0:S_.n('AmbientOcclusion',samples=8,i={'Distance':S.get('ao',.22)}).outputs['AO'],1:r,2:m}).outputs[0])
 no=bake('orm','EMIT',8,True)

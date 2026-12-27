@@ -56,11 +56,45 @@ def mani(o,cut):
     n=len(o.data.polygons);faceout(cut);m=o.modifiers.new('x','BOOLEAN');m.object=cut;m.operation='DIFFERENCE';m.solver='MANIFOLD';apply(o,m);bpy.data.objects.remove(cut,do_unlink=True)
     if len(o.data.polygons)<n*.9: print('PROBLEM boolean',o.name,n,len(o.data.polygons))
 _weld=weld
-def weld(name,pts,w,mat,seed=0,closed=False,step=None,curve=False): return _weld(name,pts,w,mat,seed,closed,step or max(.0022,w*.17),curve)
+def weld(name,pts,w,mat,seed=0,closed=False,step=None,curve=False):
+    o=_weld(name,pts,w,mat,seed,closed,step or max(.0022,w*.17),curve);me=o.data;n=len(me.vertices)//10
+    if n<3: return o
+    bm=bmesh.new();bm.from_mesh(me);V_=list(bm.verts)
+    if closed: [bm.faces.new((V_[10*(n-1)+k],V_[10*(n-1)+(k+1)%10],V_[(k+1)%10],V_[k])) for k in range(10)]      # the ring closes on itself
+    else:
+        for a,b in((0,1),(n-1,n-2)):
+            R0=[V_[10*a+k] for k in range(10)];c=sum((v.co for v in R0),Vector())/10;d=c-sum((V_[10*b+k].co for k in range(10)),Vector())/10;d=d.normalized() if d.length>1e-9 else Vector();L=min(.010,w*.75);A=R0
+            for t,q in((.30,.93),(.62,.70),(.88,.38)):
+                B=[bm.verts.new(c+d*L*t+(v.co-c)*q) for v in R0];[bm.faces.new((A[k],A[(k+1)%10],B[(k+1)%10],B[k])) for k in range(10)];A=B
+            e=bm.verts.new(c+d*L);[bm.faces.new((A[k],A[(k+1)%10],e)) for k in range(10)]
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(me);bm.free();sm(o,180);return o
 def faceout(o):
     bm=bmesh.new();bm.from_mesh(o.data)
     if bm.calc_volume(signed=True)<0: bmesh.ops.reverse_faces(bm,faces=bm.faces);bm.to_mesh(o.data)
     bm.free();return o
+def hexcone(name,p,ax,af,h0,h1,mat,rot=0,n=60):
+    """bolt head: short hexagon that runs out into a six-sided point"""
+    p=Vector(p);a=Vector(ax).normalized();u=a.orthogonal().normalized();w=a.cross(u);bm=bmesh.new();L=[]
+    for z,f,k in((-.004,1,1),(h0*.86,1,1),(h0,.985,1),(h0+(h1-h0)*.10,.935,1),(h0+(h1-h0)*.35,.70,.9),(h0+(h1-h0)*.65,.40,.7),(h0+(h1-h0)*.88,.17,.4),(h0+(h1-h0)*.97,.07,0),(h1,.022,0)):
+        L.append([bm.verts.new(p+a*z+(u*math.cos(t+rot)+w*math.sin(t+rot))*f*(k*min((af/2)/math.cos((t+pi/6)%(pi/3)-pi/6),af*.562)+(1-k)*af*.5)) for t in(2*pi*i/n for i in range(n))])
+    for A,B in zip(L,L[1:]): [bm.faces.new((A[i],A[(i+1)%n],B[(i+1)%n],B[i])) for i in range(n)]
+    bm.faces.new(L[0]);bm.faces.new(L[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);return obj(name,bm,mat,24)
+def scales(name,mat,seed=5):
+    """the fillet weld round the sleeve root: crescent scales of uneven length, width and height, laid in five runs (01/12)"""
+    rg=np.random.default_rng(seed);C_=2*pi*.186;S_=[];x=0
+    while x<C_: S_.append(x);x+=.0088*rg.uniform(.62,1.42)
+    S_=np.array(S_+[C_]);am=rg.uniform(.55,1.45,len(S_))*.0021;wi=rg.uniform(.78,1.25,len(S_));sl=rg.normal(0,.0035,len(S_));stops=np.array([.09,.31,.47,.70,.88])*C_;m=860;q=15;bm=bmesh.new();G=[];smo=lambda A:(A+np.roll(A,1)+np.roll(A,-1))/3
+    wi=smo(wi)
+    for i in range(m):
+        s0=C_*i/m;ang=2*pi*i/m;wb=1+.13*math.sin(ang*5+1)+.09*math.sin(ang*11);ring=[]
+        for j in range(q):
+            t=j/(q-1);c=2*t-1;r_,v_=.1745+.0206*wb*(1-t),1.5315+.0275*wb*t;l=(s0+.0050*(c*c)+sl[min(len(sl)-1,int(np.searchsorted(S_,s0,'right')-1))]*c)%C_;k=min(int(np.searchsorted(S_,l,'right')-1),len(S_)-2);f=(l-S_[k])/(S_[k+1]-S_[k])
+            pr=(1-f)**.7*min(1,f/.10);e=max(0,1-abs(c/wi[k])**5);near=np.abs((s0-stops+C_/2)%C_-C_/2).min();blob=math.exp(-(near/.008)**2);h=.0004+e*(am[k]*pr+.0012)-(.0030 if 0 else .0016)*blob*(1 if (s0*97)%2<1 else -.4)-(1-e)*.0016+noise.noise(Vector((s0*160,t*4,seed)))*.0005
+            r2,v2=r_+.8*h,v_+.6*h;ring.append(bm.verts.new(P(r2*math.cos(ang),v2,GZ+r2*math.sin(ang))))
+        for r2,v2 in((.170,1.553),(.170,1.528),(.190,1.526)): ring.append(bm.verts.new(P(r2*math.cos(ang),v2,GZ+r2*math.sin(ang))))
+        G.append(ring)
+    k=len(G[0]);[bm.faces.new((G[i][j],G[i][(j+1)%k],G[(i+1)%m][(j+1)%k],G[(i+1)%m][j])) for i in range(m) for j in range(k)]
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces);return faceout(obj(name,bm,mat,40))
 # ------------------------------------------------------------------------------------------------ numbers as thin paint laid on a finished surface
 def digits(h=.264,step=.0042,seed=1,w=.0170):
     """'131' as a thin solid: returns vertices (a across, b up from the foot, t 0/1) and faces"""
@@ -74,7 +108,7 @@ def digits(h=.264,step=.0042,seed=1,w=.0170):
         e=[np.hypot(A-cx-r*math.cos(math.radians(q)),B-cy-r*math.sin(math.radians(q))) for q in(a0,a1)];cut=np.minimum(*[np.maximum(rr,np.where(m,-1,q)) for q in e]);return np.where(m,rr,np.maximum(rr,np.minimum(*e)))
     cx=.196;three=np.minimum(arc(cx-.002,h-.017-.0505,.0505,-68,172),arc(cx,.017+.056,.056,196,75));three=np.minimum(three,np.maximum(np.maximum(cx-.022-A,A-(cx+.028)),np.abs(B-.1335-(A-cx)*.05)-.0125-e_*.7))
     f=np.minimum(np.minimum(one(0),three),one(.315));rng=np.random.default_rng(seed);from scipy.ndimage import gaussian_filter as G
-    n1,n2=G(rng.standard_normal(f.shape),.9),G(rng.standard_normal(f.shape),2.6);n1/=n1.std();n2/=n2.std();f=f+n1*.0003+n2*.00025;f=np.maximum(f,(n1*.6+n2*.75-2.75)*.004)      # wavering edge, flaked spots
+    n1,n2=G(rng.standard_normal(f.shape),.9),G(rng.standard_normal(f.shape),2.6);n1/=n1.std();n2/=n2.std();f=f+n1*.0003+n2*.00025;n3=G(rng.standard_normal(f.shape),5.);n3/=n3.std();f=np.maximum(f,(n1*.45+n2*.70+n3*.45-1.22)*.004)      # wavering edge; an eighth of the paint has flaked away
     vol=np.stack([np.maximum(f,.001)]+[f]*2+[np.maximum(f,.001)],2);v,fa,_,_=marching_cubes(vol,0,spacing=(step,step,1));v[:,0]+=a[0];v[:,1]+=b[0];return v,fa
 def lay(name,vf,fn,mat,tree=None,up=.0005,out=None):
     """drop the digits on a surface: fn(a,b) -> (start point outside, direction inwards)"""
@@ -99,7 +133,7 @@ def shell(M):
     for i,(a,b) in enumerate(zip(cuts,cuts[1:])): out.append(weld('roof%d'%i,[p-Vector((0,0,.0022 if i in(1,5) else 0)) for _,p in pts[int(a*len(pts)):int(b*len(pts))+1]],wd[i],R,20+i))
     out+=[weld('roof_f%d'%i,[P(a,1.0985,zroof(1.0985)-q),P(b,1.0985,zroof(1.0985)-q)],w,R,31+i) for i,(a,b,w,q) in enumerate(((-.756,-.41,.0125,.0040),(-.41,.13,.0110,.0044),(.13,.55,.0130,.0036),(.55,.872,.0120,.0044)))]
     for s,x in((sL,1),(sR,-1)):                       # cheek tops against the bar ends
-        out.append(weld('bar%d'%x,[wp(s(1.100),zroof(1.10)-.001,-.006),wp(s(1.100),zroof(1.10)-.001,-.045)],.012,C,33+x));out.append(weld('barf%d'%x,[wp(s(1.222),zroof(1.222)-.002,-.007),wp(s(1.222),zroof(1.222)-.001,-.05)],.012,C,36+x))
+        out.append(weld('bar%d'%x,[wp(s(1.100),zroof(1.10)-.001,-.006),wp(s(1.100),zroof(1.10)-.001,-.045)],.012,C,33+x));out.append(weld('barf%d'%x,[wp(s(1.222),zroof(1.222)-.0065,-.007)+D3(0,-.004,0),wp(s(1.222),zroof(1.222)-.0060,-.05)+D3(0,-.004,0)],.012,C,36+x))
     # plate that closes the raised underside ahead of the ring
     n=40;arc=[(.955*math.cos(t),.955*math.sin(t)) for t in(math.radians(40+100*k/n) for k in range(n+1))];pl=arc+[(-.755,.72),(-.755,1.148),(.845,1.148),(.845,.72)]
     out.append(slab('chin',[P(x,v,1.9515) for x,v in pl],.012,M['dark'],.001))
@@ -125,36 +159,38 @@ def smoke(M):
         s0=(sL if sg>0 else sR)(.812+dv);wx_=path(s0);legz=2.3205+dz;foot=P(wx_[0]-sg*.004,.812+dv,legz);v0=.812+dv
         roof_end=P(sg*(abs(-.961)+dx-.150),v0,zroof(v0)+.0085);up=P(sg*(.961+dx),v0,zroof(v0)+.0085+.012)
         st=bent('smoke_strip',[roof_end,up-D3(0,0,.004),lo,foot],.098,.0145,R,fw,.0022,.018);out.append(st)
-        t=(lo-up).normalized();nn=t.cross(fw).normalized();nn=nn if nn.x*sg>0 else -nn;Fm=frame((up+lo)/2+nn*.0074,nn,-t);L_=(lo-up).length
+        t=(lo-up).normalized();nn=t.cross(fw).normalized();nn=nn if nn.x*sg>0 else -nn;Fm=frame((up+lo)/2+nn*.0062,nn,-t);L_=(lo-up).length
         # carrier plate bolted on the strip, runs back behind the tubes
-        sx=1 if (Fm.to_3x3()@Vector((1,0,0))).dot(fw)>0 else -1;poly=[(sx*a,b) for a,b in((.045,L_/2-.034),(.026,L_/2+.012),(-.056,L_/2+.012),(-.112,L_/2-.030),(-.112,-L_/2+.040),(-.082,-L_/2-.018),(.008,-L_/2-.026),(.046,-L_/2+.006))]
+        sx=1 if (Fm.to_3x3()@Vector((1,0,0))).dot(fw)>0 else -1;poly=[(sx*a,b) for a,b in(((.050,L_/2-.046),(-.022,L_/2+.026),(-.034,L_/2+.022),(-.047,L_/2-.010),(-.122,-.004),(-.122,-L_/2+.040),(-.094,-L_/2-.014),(.010,-L_/2-.026),(.050,-L_/2+.012)) if sg<0 else ((.050,L_/2-.046),(-.022,L_/2+.026),(-.034,L_/2+.022),(-.152,.085),(-.152,-.010),(-.122,-L_/2+.040),(-.094,-L_/2-.014),(.010,-L_/2-.026),(.050,-L_/2+.012)))]
         pl=prism('smoke_plate',poly,0,.0075,Fm,R,.0014);out.append(pl)
-        for b in(-.075,.075):
-            p=Fm@Vector((sx*.004,.0075,b));out+=hexbolt('smoke_b',p,nn,C,.013,True,None,b*9);out.append(lathe('smoke_n',[(0,0),(0,.0125),(.010,.0125),(.0112,.011),(.0112,0)],p-nn*.0224,-nn,C,6,20))
+        for a_,b in((.012,-.108),(-.004,.062)):
+            p=Fm@Vector((sx*a_,.0075,b));out+=hexbolt('smoke_b',p,nn,C,.013,True,None,b*9);out.append(lathe('smoke_n',[(0,0),(0,.0125),(.010,.0125),(.0112,.011),(.0112,0)],p-nn*.0224,-nn,C,6,20))
         # three discharger cups
         for i,m in enumerate(Mz):
             p=X(*m)
             if sg>0: p,d=((P(1.284,.873,2.469),D3(.483,.647,.590)),(P(1.221,.857,2.560),D3(.257,.756,.603)),(P(1.214,.770,2.652),D3(.523,.454,.721)))[i];d=d.normalized()
             o=lathe('cup%d'%i,[(-.182,0),(-.182,.0430),(-.178,.0470),(-.172,.0486),(-.012,.0486),(0,.0483),(.0006,.0463),(-.002,.0446),(-.160,.0446),(-.160,0)],p,d,R,56,32);side=d.cross(Vector((0,0,1))).normalized();oth=d.cross(side).normalized();rr=np.random.default_rng(10*i+sg+3)
-            for a,w,h_ in((.6+i*1.9,.0075,.020),(3.6+i*1.1,.013,.0085),(5.2-i*.7,.017,.0045)):
-                e=side*math.cos(a)+oth*math.sin(a);boolean(o,boxo('c',frame(p+e*.048,e,d),(w,.022,h_*2),None,.0012))
+            # two notches at the mouth, opposite each other, with round ends: inboard and outboard
+            e0=(D3(-sg*.55,.14,.235)+side*rr.uniform(-.08,.08));e0=(e0-d*e0.dot(d)).normalized();tn=d.cross(e0)
+            for e,w,h_ in((e0,rr.uniform(.0125,.0150),rr.uniform(.012,.016)),((-e0+tn*rr.uniform(-.10,.10)).normalized(),rr.uniform(.0095,.0120),rr.uniform(.010,.014))):
+                boolean(o,prism('c',[(-w*.62,.010),(-w*.50,-h_+w*.5)]+[(-w*.5*math.cos(u_),-h_+w*.5-w*.5*math.sin(u_)) for u_ in(.5,1.05,1.57,2.09,2.64)]+[(w*.50,-h_+w*.5),(w*.62,.010)],.034,.062,frame(p,e,d),None,0,2,0))
             sm(o,32);out.append(o);b=p-d*.182
             out.append(lathe('cupend',[(-.0065,0),(-.0065,.0180),(-.0055,.0190),(.002,.0190)],b,d,M['black'],20))
             out.append(boxo('cupbar',frame(b-d*.004,d,oth),(.074,.007,.012),C,.0012));out+=[cyl('cuprv',b+e*.030-d*.007,-d,.0055,.005,C,12,.001) for e in(side,-side)]
-            # foot: two ribs from the cup to the carrier plate
-            for off in(-.064,-.030):
-                q=p-d*(.105-off);h_=(q-Fm.translation).dot(nn)-.0075;foot_=q-nn*h_;e=(foot_-q);c0=q+e.normalized()*.045
-                if (foot_-c0).dot(e)>0: out.append(boxo('cuprib',frame((c0+foot_)/2,d,e),(.026,.0045,(foot_-c0).length+.004),R,.0008))
-            w0=p-d*.170+oth*(.0465)*(1 if oth.z<0 else -1);out.append(tube('fuse_wire',[b-d*.006,b-d*.020-nn*.012,b-nn*.05-d*.012+oth*.012,Fm@Vector((sx*-.045,.012,-.06+.05*i)),Fm@Vector((sx*-.030,.0095,-.05+.05*i))],.0022,M['wire'],8))
-            out.append(cyl('igniter',Fm@Vector((sx*-.028,.0070,-.05+.05*i)),nn,.0085,.013,C,12))
+            # each cup sits on one short web, out of sight between the cup and the carrier plate
+            q=p-d*.150;h_=(q-Fm.translation).dot(nn)-.0075;foot_=q-nn*(h_+.002);e=foot_-q;c0=q+e.normalized()*.0450
+            if (foot_-c0).dot(e)>0: out.append(boxo('cuprib',frame((c0+foot_)/2,d,e),(.034,.006,(foot_-c0).length),R,.0008))
+            # firing leads of the two lower cups: straight thin wires from the cup foot to the plate
+            if i<2:
+                q=Fm@Vector((sx*(-.010+.006*i),.0085,-.092+.112*i));out.append(tube('fuse_wire',[b-d*.004,b-d*.013+(q-b)*.10,q+Fm.to_3x3()@Vector((sx*-.062,.026,.002)),q+Fm.to_3x3()@Vector((sx*-.012,.0035,0)),q-nn*.003],.0019,M['wire'],8));out.append(lathe('fuse_end',[(-.003,0),(-.003,.0052),(.0025,.0050),(.0040,.0030),(.0042,0)],q-nn*.0005,nn,C,14,40))
         zs=zroof(v0);out.append(weld('smk1',[P(sg*(.961+dx-.150),v0-.05,zs+.003),P(sg*(.961+dx-.150),v0+.05,zroof(v0+.05)+.003)],.011,C,60+sg));out.append(weld('smk1b',[P(sg*(.961+dx-.150),v0+.050,zroof(v0+.05)+.004),P(sg*(.961+dx-.045),v0+.050,zroof(v0+.05)+.004)],.012,C,62+sg));out.append(weld('smk1c',[P(sg*(.961+dx-.150),v0-.050,zroof(v0-.05)+.003),P(sg*(.961+dx-.045),v0-.050,zroof(v0-.05)+.003)],.012,C,64+sg))
-        for z in(-.0085,.0085): out.append(weld('smk2',[wp(s0+k*.050,legz+z,.002) for k in(-1,1)],.013,C,66+sg+int(z*999)))
-        for k in(-1,1): out.append(weld('smk3',[wp(s0+k*.0505,legz-.009,.002),wp(s0+k*.0505,legz+.009,.002)],.010,C,68+k))
+        for z in(-.0085,.0085): out.append(weld('smk2',[wp(s0+k*.050,legz+z*(1.25+.25*math.sin(k*40)),.003) for k in(-1,-.75,-.5,-.25,0,.25,.5,.75,1)],.0205,C,66+sg+int(z*999)))
+        for k in(-1,1): out.append(weld('smk3',[wp(s0+k*.0505,legz-.009,.002),wp(s0+k*.0505,legz+.009,.002)],.016,C,68+k))
     return out
 def cupola(M):
     out=[];C=M['cast'];cx,cv=S.CUPOLA_X,S.CUPOLA_V;c0=P(cx,cv,ZR);z=Vector((0,0,1));dirn=lambda a:D3(math.cos(a),math.sin(a),0)
     prof=[(-.030,.3475),(-.030,.4225),(-.001,.4225),(-.001,.4500),(.003,.4482),(.009,.4430),(.015,.4390),(.022,.4362),(.0485,.4352),(.0497,.4310),(.0517,.4310),(.0530,.4352),(.150,.4350),(.1600,.4338),(.1650,.4318),(.1880,.4218),(.1905,.4186),(.1925,.4186),(.1945,.4202),(.2560,.4200),(.2620,.4172),(.2650,.4120),(.2650,.2700),(.2635,.2640),(.2560,.2600),(.2560,.2450),(.2500,.2360),(.2420,.2320),(.2150,.2320),(.2110,.2360),(.2110,.3500),(.2050,.3600),(.055,.3600),(.052,.3475)]
-    d=lathe('cupola',prof,c0,z,C,180,26,True)
+    d=lathe('cupola',prof,c0,z,M['rolled'],180,26,True)
     for k in range(5):
         a=pi/2+2*pi/5*k;n=dirn(a);F_=frame(c0+n*.40+z*S.CUPOLA_SLIT_H,n);boolean(d,prism('c',rrect(.188,.0150,.0072,6),-.10,.10,F_,None))
         out.append(boxo('cglass',frame(c0+n*.3385+z*S.CUPOLA_SLIT_H,n),(.150,.038,.066),M['glass'],.003))
@@ -167,7 +203,7 @@ def cupola(M):
     for a,zz,w,h,t in((1.43,.075,.010,.018,.006),(1.30,.118,.013,.018,.004),(1.62,.028,.026,.010,.005),(1.33,.024,.030,.010,.006),(1.50,.056,.018,.006,.004),(1.15,.205,.014,.009,.003),(1.78,.150,.008,.012,.0025),(2.6,.10,.009,.015,.002),(3.6,.13,.015,.008,.002),(5.1,.10,.012,.015,.002)):
         n=dirn(a);rad=np.interp(zz,[p[0] for p in prof[4:19]],[p[1] for p in prof[4:19]]);b0=len(cb.verts);bmesh.ops.create_icosphere(cb,subdivisions=3,radius=1,matrix=frame(c0+n*(rad+t*.35)+z*zz,n)@Matrix.Rotation(r.uniform(-.8,.8),4,'Y')@Matrix.Diagonal((w,t,h,1)));cb.verts.ensure_lookup_table()
         for v in cb.verts[b0:]: v.co+=Vector([noise.noise(v.co*90+Vector((j*7,a,0))) for j in range(3)])*.004
-    for _ in range(26):
+    for _ in range(11):
         a=r.uniform(0,2*pi);n=dirn(a);w=r.uniform(.003,.012);bmesh.ops.create_icosphere(cb,subdivisions=2,radius=1,matrix=frame(c0+n*.4175+z*.264,n)@Matrix.Diagonal((w,.004,.0035,1)))
     bmesh.ops.recalc_face_normals(cb,faces=cb.faces);boolean(d,obj('c',cb),selfx=True);bevel(d,.0010,1,50);sm(d,24);paint_in(d,M['ivory'],lambda x,F,Z_,a,b,c_:(np.hypot(x-cx,F-TF-cv)<.366)&(Z_<ZR+.2115)&((a*(x-cx)+b*(F-TF-cv)<0)|(np.abs(c_)>.5)));out.append(d)
     ring=[c0+dirn(2*pi*k/140)*(.4495+.0015*math.sin(k*.35))+z*-.0010 for k in range(141)]
@@ -190,7 +226,7 @@ CUP_OPEN,LOAD_OPEN=106.,90.
 def cup_lid(M,h):
     """built shut, then swung open about the hinge"""
     ph,t,n=h;C=M['cast'];z=Vector((0,0,1));c=ph-n*.262-z*.018;out=[]                    # c: centre of the seat plane (cupola top)
-    b=lathe('clid',[(.0010,0),(.0010,.2050),(.0040,.2090),(.0040,.2185),(-.0060,.2200),(-.0060,.2340),(.0020,.2360),(.0020,.2530),(.0040,.2555),(.0170,.2555),(.0205,.2520),(.0225,.2440),(.0230,.2180),(.0262,.2100),(.0265,0)],c,z,C,144,24);out.append(b)
+    b=lathe('clid',[(.0010,0),(.0010,.2050),(.0040,.2090),(.0040,.2185),(-.0060,.2200),(-.0060,.2340),(.0020,.2360),(.0020,.2530),(.0040,.2555),(.0170,.2555),(.0205,.2520),(.0225,.2440),(.0230,.2180),(.0262,.2100),(.0265,0)],c,z,M['rolled'],144,24);out.append(b)
     out.append(lathe('clid_seal',[(-.0075,.2215),(-.0100,.2245),(-.0100,.2295),(-.0075,.2325),(-.002,.2325),(-.002,.2215)],c,z,M['rubber'],96,50,True))
     F_=frame(c+z*.0262,z,n)     # local X along the hinge, Y up out of the lid, Z towards the hinge
     # hinge plate with two raised straps, recess with the catch lever between them
@@ -198,8 +234,8 @@ def cup_lid(M,h):
     for k,k2,z2 in((.076,.020,.010),(-.076,-.070,.150)):                        # one strap runs up to the knob, the other is short
         out.append(prism('clid_str',[(k-.021,.262),(k2-.017,z2+.012),(k2-.009,z2),(k2+.009,z2),(k2+.017,z2+.012),(k+.021,.262)],-.002,.0125,F_,C,.0030));out.append(lathe('clid_kn',[(-.0215,.0092),(-.0215,.0160),(-.0200,.0172),(.0200,.0172),(.0215,.0160),(.0215,.0092)],ph+t*k,t,C,28,40,True));out.append(boxo('clid_kb',frame(ph+t*k-n*.012-z*.004,t,z),(.034,.040,.018),C,.003))
         for q in((.110,.205) if z2<.1 else (.205,)): out+=rivet('clid_rv',F_@Vector((k2+(k-k2)*(q-z2)/(.262-z2),.0120,q)),z,C,.0125)
-    out.append(lathe('clid_knob',[(0,0),(0,.0175),(.018,.0165),(.030,.0150),(.034,.0110),(.0350,0)],F_@Vector((.012,.007,.020)),z,C,28,40));out.append(bent('clid_lev',[F_@Vector((.012,.018,.018)),F_@Vector((.010,.020,-.05)),F_@Vector((.006,.012,-.115))],.018,.009,C,t,.0025,.02))
-    out.append(prism('clid_slot',rrect(.026,.120,.012,6,.006,-.055),-.004,.0012,F_,M['dark'],0))
+    out.append(lathe('clid_knob',[(0,0),(0,.0175),(.018,.0165),(.030,.0150),(.034,.0110),(.0350,0)],F_@Vector((.012,.007,.020)),z,C,28,40));out.append(bent('clid_lev',[F_@Vector((.012,.0135,.030)),F_@Vector((.011,.0125,.004)),F_@Vector((.009,-.0015,-.030)),F_@Vector((.005,-.0030,-.112))],.0165,.0080,C,t,.0025,.02))
+    boolean(b,prism('c',rrect(.036,.138,.0165,8,.007,-.062),-.0100,.02,F_,None,0,2,0));bevel(b,.0012,2,45);sm(b,24)          # closed at the bottom, 10 mm deep
     # outer handle, two bosses, padlock fork
     q=[(-.080,-.001,-.195),(-.080,.030,-.192),(-.070,.040,-.190),(.070,.040,-.190),(.080,.030,-.192),(.080,-.001,-.195)];out.append(tube('clid_h',[F_@Vector(v) for v in q],.0088,C,16));out+=[weld('clid_h',ringpts(F_@Vector((k,.001,-.195)),z,.0095,14),.006,C,4,True) for k in(-.08,.08)]
     for a in(50,-50): out.append(lathe('clid_boss',[(-.004,0),(-.004,.020),(.006,.0195),(.009,.016),(.0095,0)],F_@Vector((.190*math.sin(math.radians(a)),0,.190*math.cos(math.radians(a))*0+.02)),z,C,24,40))
@@ -216,20 +252,20 @@ def loader(M):
     sx=1 if (F_.to_3x3()@Vector((1,0,0))).x>0 else -1
     def ring(name,o_,i_,h0,h1,mat,bev,rot=False):
         a=prism(name,o_,h0,h1,F_,mat,0,2,0);boolean(a,prism('c',i_,h0-.02,h1+.02,F_,None,0,2,0));bevel(a,bev,3,35);sm(a,32);return a
-    out.append(ring('lframe',rrect(.668,.520,.150,14),rrect(.500,.350,.100,12),-.001,.0235,C,.0085))
-    out.append(ring('lframe2',rrect(.596,.446,.135,14),rrect(.512,.362,.105,12),.0205,.0290,C,.0025))
-    out.append(ring('lseal',rrect(.548,.398,.122,12),rrect(.520,.370,.108,12),.0270,.0355,M['rubber'],.0035))
+    out.append(ring('lframe',rrect(.668,.520,.150,14),rrect(.500,.350,.100,12),-.001,.0310,C,.0050))
+    out.append(ring('lframe2',rrect(.596,.446,.135,14),rrect(.512,.362,.105,12),.0280,.0338,C,.0022))
+    out.append(ring('lseal',rrect(.548,.398,.122,12),rrect(.520,.370,.108,12),.0300,.0362,M['rubber'],.0028))
     o_=rrect(.668,.520,.150,14);n_=len(o_)
     for i,(a,b) in enumerate(((0,17),(17,30),(30,47),(47,60))): out.append(weld('lframe%d'%i,[F_@Vector((o_[k%n_][0]*1.004,.002,o_[k%n_][1]*1.004)) for k in range(a,b+1)],(.017,.014,.018,.015)[i],C,70+i))
     for k in range(10):
-        a=2*pi*k/10+.31;c,s=math.cos(a),math.sin(a);p=min(.311/abs(c) if c else 9,.236/abs(s) if s else 9);r=min(p,.336);out+=slotscrew('lscr',F_@Vector((r*c*.985,.0232,r*s*.985)),z,M['steel'],.0085,.0022,k*1.3)
+        a=2*pi*k/10+.31;c,s=math.cos(a),math.sin(a);p=min(.311/abs(c) if c else 9,.236/abs(s) if s else 9);r=min(p,.336);out+=slotscrew('lscr',F_@Vector((r*c*.985,.0307,r*s*.985)),z,M['steel'],.0085,.0022,k*1.3)
     # hinge lugs, pins, wedge clamps between
     pv=.125-hv;ph=F_@Vector((0,.0640,pv))
     for e in(-.0955,.0955):
         e2=e+.010*sx
         for k in(-.0385,.0385): out.append(prism('llug',[(-.052,-.002),(.040,-.002),(.036,.016),(.014,.046),(.0,.0535),(-.014,.046),(-.030,.020)],-.0135,.0135,frame(F_@Vector((e2+k,.0215,pv)),Vector((1,0,0)),z) if 1 else 0,C,.0025))
-        out.append(boxo('lfront',F_@Matrix.Translation((e2,.0325,pv+.0385)),(.060,.021,.020),C,.003));out.append(boxo('lfoot',F_@Matrix.Translation((e2,.0265,pv+.004)),(.104,.012,.092),C,.004));out.append(weld('lfoot',[F_@Vector((e2+a,.0235,pv+b)) for a,b in((-.053,.05),(.053,.05),(.053,-.04),(-.053,-.04))],.009,C,75,True));out.append(cyl('lpin',ph+Vector((e2*sx-.056,0,0)),(1,0,0),.0092,.112,M['steel'],20))
-    for a,b,r_ in((.0,-.022,.0),): out.append(prism('lwedge',[(-.030,-.001),(.030,-.001),(.020,.030),(-.014,.034)],-.022,.022,frame(F_@Vector((a,.023,pv+b)),Vector((math.cos(r_),math.sin(r_),0)),z),C,.004))
+        out.append(boxo('lfront',F_@Matrix.Translation((e2,.0325,pv+.0385)),(.060,.021,.020),C,.003));out.append(boxo('lfoot',F_@Matrix.Translation((e2,.0315,pv+.004)),(.104,.012,.092),C,.004));out.append(weld('lfoot',[F_@Vector((e2+a,.0312,pv+b)) for a,b in((-.053,.05),(.053,.05),(.053,-.04),(-.053,-.04))],.009,C,75,True));out.append(cyl('lpin',ph+Vector((e2*sx-.056,0,0)),(1,0,0),.0092,.112,M['steel'],20))
+    for a,b,r_ in((.0,.018,.0),): out.append(prism('lwedge',[(-.030,-.001),(.030,-.001),(.020,.030),(-.014,.034)],-.022,.022,frame(F_@Vector((a,.030,pv+b)),Vector((math.cos(r_),math.sin(r_),0)),z),C,.004))
     # ---- lid, built shut
     L=[];lc=-.0035;Lf=F_@Matrix.Translation((0,.0355,lc));L.append(prism('llid',rrect(.550,.391,.105,14,0,.011),0,.0105,Lf,C,.0030,3))
     L.append(pan('llidpan',lambda i:rrect(.502-2*i,.343-2*i,max(.02,.086-i),12,0,.011),[(0,.004),(0,.0108),(.003,.0128),(.007,.0160),(.012,.0194),(.018,.0222),(.025,.0241),(.034,.0252),(.050,.0258),(.120,.0262)],Lf,C,60))
@@ -262,11 +298,11 @@ def fan(M):
     out.append(tube('fan_loop',[c+D3(a,.030,b) for a,b in((-.045,.063),(-.045,.092),(-.036,.104),(.036,.104),(.045,.092),(.045,.063))],.0042,M['steel'],10));return out
 def escape(M):
     C=M['cast'];s=sA(-135);n=wn(s);F_=wf(s,2.292);z=Vector((0,0,1));out=[];L=[]
-    d=lathe('ehatch',[(-.0800,0),(-.0800,.2340),(-.0780,.2370),(-.0520,.2450),(-.0480,.2500),(-.0460,.2760),(-.0300,.2745),(.0270,.2745),(.0310,.2712),(.0325,.2660),(.0325,0)],wp(s,2.292),n,M['rolled'],144,26)
+    d=lathe('ehatch',[(-.0620,0),(-.0620,.2340),(-.0600,.2370),(-.0340,.2450),(-.0300,.2500),(-.0280,.2760),(-.0120,.2745),(.0240,.2745),(.0295,.2700),(.0325,.2630),(.0325,0)],wp(s,2.292,-.018),n,M['rolled'],144,26)
     sm(d,28);L.append(d)
-    st=[(-.0690,-.330),(-.0690,-.112),(-.0500,-.0830),(.0500,-.0830),(.0690,-.112),(.0690,-.330)];L.append(prism('estrap',st,.012,.0475,F_,C,.0035,3))
-    for e in(-1,1): boolean(L[-1],prism('c',[(e*.071,-.095),(e*.071,-.340),(e*.036,-.340),(e*.042,-.275),(e*.064,-.110)],.0340,.07,F_@Matrix.Rotation(0,4,'Z'),None,0,2,0))
-    bevel(L[-1],.0015,2,35);sm(L[-1],32);L.append(weld('estrap',[F_@Vector((a,.0328,b)) for a,b in((-.0690,-.258),(-.0690,-.113),(-.0505,-.0825),(.0505,-.0825),(.0690,-.113),(.0690,-.258))],.012,C,90))
+    Fs=wf(s,2.292,-.018);st=[(-.0760,-.330),(-.0760,-.112),(-.0540,-.0800),(.0540,-.0800),(.0760,-.112),(.0760,-.330)];L.append(prism('estrap',st,.012,.0530,Fs,C,.0035,3))
+    for e in(-1,1): boolean(L[-1],prism('c',[(e*.079,-.100),(e*.079,-.340),(e*.040,-.340),(e*.046,-.275),(e*.071,-.118)],.0360,.08,Fs,None,0,2,0))
+    bevel(L[-1],.0015,2,35);sm(L[-1],32);L.append(weld('estrap',[Fs@Vector((a,.0335,b)) for a,b in((-.0775,-.250),(-.0775,-.113),(-.0550,-.0780),(.0550,-.0780),(.0775,-.113),(.0775,-.250))],.018,C,90))
     ph=wp(s,1.9830,.0310);t=n.cross(z).normalized();L.append(prism('eknuckle',[(-.030,-.021),(.014,-.021),(.0215,-.012),(.0215,.010),(.006,.027),(-.030,.030)],-.0720,.0720,frame(ph,t,z),C,.0025));L.append(boxo('ekb',F_@Matrix.Translation((0,.0200,-.292)),(.132,.036,.048),C,.004))
     for e in(-1,1): out.append(prism('elug',[(-.024,-.040),(.024,-.040),(.024,.012),(.016,.022),(-.016,.022),(-.024,.012)] if 0 else [(e*.0745,-.050),(e*.1090,-.050),(e*.1090,.022),(e*.1010,.031),(e*.0820,.031),(e*.0745,.022)],-.004,.0560,wf(s,1.983),C,.004));out.append(weld('elug',[wf(s,1.983)@Vector((a,.003,b)) for a,b in((e*.0745,-.046),(e*.1100,-.046),(e*.1100,.023),(e*.1010,.032),(e*.0820,.032),(e*.0745,.023))],.010,C,91+e))
     out.append(cyl('epin',ph-t*.1125,t,.0115,.225,M['steel'],20));out.append(prism('eblock',[(-.0740,-.052),(.0740,-.052),(.0740,-.028),(-.0740,-.028)],-.003,.030,wf(s,1.983),C,.003))
@@ -344,15 +380,16 @@ def rearbin(M,wallrays):
     ztop=lambda v:np.interp(-v,[1.003,1.398],[zi,zt])
     for sg in(1,-1):
         a,b=S.BIN_CORNERS[0],S.BIN_CORNERS[1];p=[P(sg*a[0],a[1],zb),P(sg*b[0],b[1],zb),P(sg*b[0],b[1],zt),P(sg*a[0],a[1],zi)];d=(p[1]-p[0]).normalized();nn=d.cross(Vector((0,0,1)));nn=nn if nn.x*sg>0 else -nn
-        o=slab('binside',p if (p[1]-p[0]).cross(p[2]-p[1]).dot(nn)>0 else p[::-1],.0022,Sh);grid(o,.013);wobble(o,.0024,4,sg*3);r=np.random.default_rng(20+sg);D_=[(p[0].lerp(p[1],r.uniform(.12,.9))+Vector((0,0,r.uniform(.05,.6))),r.uniform(.022,.07),r.uniform(.0012,.0045)*(1 if r.random()<.75 else -.6)) for _ in range(11)]
-        for v in o.data.vertices: v.co-=nn*sum(d_*math.exp(-2.2*((v.co-q_).length/r__)**2) for q_,r__,d_ in D_)
+        o=slab('binside',p if (p[1]-p[0]).cross(p[2]-p[1]).dot(nn)>0 else p[::-1],.0022,M['rolled']);grid(o,.013);wobble(o,.0034,4,sg*3);r=np.random.default_rng(20+sg);D_=[(p[0].lerp(p[1],r.uniform(.12,.9))+Vector((0,0,r.uniform(.05,.6))),r.uniform(.035,.13),r.uniform(.0030,.0085)*(1 if r.random()<.72 else -.45)) for _ in range(12)];K_=[(p[0].lerp(p[1],r.uniform(.45,.95))+Vector((0,0,r.uniform(.30,.60))),r.uniform(-.5,.3),r.uniform(.06,.14),r.uniform(.002,.0045)) for _ in range(5)]
+        fr_=lambda co:max(0,min(1,(co-p[0]).dot(d)/.03,(p[1]-co).dot(d)/.03,(co.z-zb)/.03,(ztop(co.y*-1-TF)-co.z)/.03))      # edges stay where they are
+        for v in o.data.vertices:
+            h_=sum(d_*math.exp(-2.2*((v.co-q_).length/r__)**2) for q_,r__,d_ in D_)
+            for q_,a_,l_,d_ in K_: e_=v.co-q_;u_=e_.dot(d);w_=e_.z;x_=u_*math.cos(a_)+w_*math.sin(a_);y_=-u_*math.sin(a_)+w_*math.cos(a_);h_+=d_*math.exp(-(x_/l_)**2*2)*(math.exp(-(y_/.016)**2)-.5*math.exp(-((y_-.026)/.02)**2))      # creases
+            v.co-=nn*h_*fr_(v.co)
         o.data.update()
         sm(o,40);out.append(o);out.append(weld('bincorner',[p[1]+Vector((0,0,.003)),p[2]-Vector((0,0,.004))],.0045,Sh,100+sg))
         F_=frame(p[0].lerp(p[1],.5),nn);w=.41
-        out+=[x for i in range(11) for x in rivet('binrv',p[3].lerp(p[2],.04+i*.092)-Vector((0,0,.024)),nn,Sh,.0052)]
-        if sg>0:
-            q=[p[3].lerp(p[2],f)-Vector((0,0,h_)) for f,h_ in((.12,.107),(.29,.103),(.46,.100),(.125,.174),(.30,.170),(.48,.166))];boolean(out[-2],lathe('c',[(-.02,0),(-.02,.0042),(.02,.0042),(.02,0)],p[3].lerp(p[2],.135)-Vector((0,0,.068)),nn,None,12));out+=[x for e in q for x in rivet('binrv2',e,nn,Sh,.0050)]
-            pp=p[3].lerp(p[2],.155)-Vector((0,0,.300));Mo=frame(pp+nn*.0015,nn)@Matrix.Rotation(math.radians(58),4,'Y');o=prism('binplate',rrect(.070,.024,.0118,6),0,.003,Mo,Sh,.0008);boolean(o,prism('c',rrect(.030,.006,.0028,4),-.01,.02,Mo,None,0,2,0));out.append(o);out+=[x for e in(-.026,.026) for x in rivet('binpr',Mo@Vector((e,.0028,0)),nn,Sh,.0048)]
+        out+=[x for i in range(11) for x in rivet('binrv',p[3].lerp(p[2],.04+i*.092)-Vector((0,0,.024)),nn,M['rolled'],.0040 if sg>0 else .0030)]
         # carriers above and below, bolted to the turret wall
         for ang in(14.3,17.3): pass
     n=36;arc=[(RO-.0015)*D3(math.sin(t),-math.cos(t),0) for t in(math.radians(-26.4+52.8*k/n) for k in range(n+1))];inr=[(R_+.0025)*D3(math.sin(t),-math.cos(t),0) for t in(math.radians(-30.1+60.2*k/n) for k in range(n+1))]
@@ -415,17 +452,21 @@ def gunmount(M):
     """the casting; its smooth turned sleeve gets the barrel's paint, except round the bare scars that only 'cast' knows"""
     o=cast('mantlet',M['cast']);o.data.materials.append(M['steel']);n=len(o.data.polygons);c=np.zeros(n*3,np.float32);o.data.polygons.foreach_get('center',c);c=c.reshape(-1,3);x,F,z=c[:,0],-c[:,1],c[:,2];k=(np.hypot(x,z-GZ)<.172)&(F>TF+1.735)
     for a,b,d,rx,rf,rz in TP.SCARS: k&=(np.abs(F-b)>rf*1.5)|(np.hypot(x-a,z-d)>.045)
-    i=np.zeros(n,np.int32);i[k]=1;o.data.polygons.foreach_set('material_index',i);o.data.update();return o
+    i=np.zeros(n,np.int32);i[k]=1;o.data.polygons.foreach_set('material_index',i);o.data.update();C=M['cast'];ax=(0,-1,0);out=[o,scales('weld_sleeve',C)];out[1]['w']=.03
+    for i,a in enumerate((0,45,135,180,225,315)): a=math.radians(a);out.append(hexcone('mbolt',P(.240*math.cos(a),1.5320,GZ+.240*math.sin(a)*.985),ax,.0465,.0165,.0430,C,(.2,.5,.9,.1,.35,.75)[i]))
+    # turned mouth of the sleeve with a bush set back in it: 4 mm of shadow, then 1.5 mm of air round the barrel
+    out.append(lathe('sleeve_mouth',[(2.2800,.1185),(2.2800,.1540),(2.2866,.1553),(2.3220,.1552),(2.3320,.1540),(2.3420,.1495),(2.3850,.1262),(2.3915,.1222),(2.3935,.1205),(2.3940,.1190),(2.3932,.1172),(2.3915,.1158),(2.3720,.1156),(2.3715,.1124),(2.3000,.1124),(2.2800,.1130)],P(0,0,GZ),ax,M['steel'],200,20,True));return out
 def barrel(M):
     St=M['steel'];g=lathe('barrel',[(2.30,0),(2.30,.1108),(3.00,.1104),(3.106,.1101),(3.1075,.1086),(3.1105,.1086),(3.1120,.1101),(3.158,.1099),(3.170,.1090),(3.1795,.1060),(3.1860,.1010),(3.1885,.0965),(3.1905,.0945),(3.1935,.0945),(3.1955,.0950),(3.2140,.0880),(3.2380,.0822),(3.2550,.0801),(3.30,.0790),(3.60,.0762),(4.20,.0722),(4.690,.0690),(4.700,.0690),(4.700,.050),(4.700,0)],P(0,0,GZ),(0,-1,0),St,144,24)
-    out=[g,cast('brake',St)];r=np.random.default_rng(6)
+    bk=cast('brake',St);paint_in(bk,M['bare'],lambda x,F,z,a,b,c:(np.hypot(x,z-GZ)<.0560)&(F>TF+5.262));paint_in(bk,M['toolsteel'],lambda x,F,z,a,b,c:(np.hypot(x,z-GZ)<.0530)&(F<=TF+5.262)&(F>TF+4.7));paint_in(bk,M['red'],lambda x,F,z,a,b,c:(np.hypot(x,z-GZ)>.0528)&(np.hypot(x,z-GZ)<.0600)&(b>.5)&(F>TF+5.285)&(F<TF+5.300))
+    out=[g,bk,cyl('borehole',P(0,4.7006,GZ),(0,-1,0),.0505,.003,M['black'],48,.0005)];r=np.random.default_rng(6)
     # witness marks at the step and on the locking ring, scuffs
     for a in(.15,3.3): out.append(boxo('mark',frame(P(.1101*math.cos(a),3.135,GZ+.1101*math.sin(a)),D3(math.cos(a),0,math.sin(a)),(0,-1,0)),(.0022,.0012,.022),M['black'],0));out[-1]['lo']=0
     return out
 def inner(M):
     I=M['ivory'];out=[];n=150;ss=[sL(1.28)+(sR(1.28)-sL(1.28))*k/n for k in range(n+1)];d0,d1=-.0802,-.0820;bm=bmesh.new();R=[]
     for s in ss:
-        x,v,a,b=path(s);zr=zroof(v+b*d1)-.0262;zb=np.interp(v,[.600,.622,.77,.9],[1.832,1.909,1.934,1.937])+.001;R.append([bm.verts.new(wp(s,z,d)) for z,d in((zb,d0),(zr,d0),(zr,d1),(zb,d1))])
+        x,v,a,b=path(s);zr=zroof(v+b*d1)-.0262;zb=np.interp(v,[.600,.622,.77,.9],[1.8368,1.910,1.934,1.937])+.001;R.append([bm.verts.new(wp(s,z,d)) for z,d in((zb,d0),(zr,d0),(zr,d1),(zb,d1))])
     for A,B in zip(R,R[1:]):
         for k in range(4): bm.faces.new((A[k],A[(k+1)%4],B[(k+1)%4],B[k]))
     bm.faces.new(R[0]);bm.faces.new(R[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o=obj('in_wall',bm,I)
@@ -445,6 +486,9 @@ def inner(M):
     # painted rims of the hatch openings
     out.append(lathe('in_ehole',[(-.0815,.2600),(-.0815,.2650),(-.0835,.2650),(-.0835,.2600)],wp(sA(-135),2.292),wn(sA(-135)),I,96,30,True));return out
 PIVOTS={}
+# lowest elevation (degrees) the barrel may take at a given traverse |yaw|: it must clear the air cleaners at the rear corners
+def elev_min(yaw): return float(np.interp(abs((yaw+180)%360-180),[0,120,140,180],[-8,-8,-2,-2]))
+INFO=dict(elev_max=15,elev_min=-8,elev_min_by_yaw=[[0,-8],[120,-8],[140,-2],[180,-2]])
 def build(M):
     sh,tree=shell(M);cu,h=cupola(M);ld,ll,lph=loader(M);es,el,(eph,et)=escape(M);out=sh+smoke(M)+cu+ld+fan(M)+es
     dig=digits(w=.0195)
@@ -455,4 +499,4 @@ def build(M):
         return f
     out+=[lay('num_l',dig,side(0,1),M['inkred'],tree),lay('num_r',digits(seed=5,w=.0195),side(0,-1),M['inkred'],tree)]
     T=lambda p:(p.x,-p.y,p.z);PIVOTS.update(cupola_lid=(T(h[0]),T(h[1])),loader_lid=(T(lph),(1,0,0)),escape_lid=(T(eph),T(et)))
-    return dict(turret=out,turret_inner=inner(M),mantlet=[gunmount(M)],barrel=barrel(M),cupola_lid=cup_lid(M,h),loader_lid=ll,escape_lid=el,bin=rearbin(M,tree))
+    return dict(turret=out,turret_inner=inner(M),mantlet=gunmount(M),barrel=barrel(M),cupola_lid=cup_lid(M,h),loader_lid=ll,escape_lid=el,bin=rearbin(M,tree))

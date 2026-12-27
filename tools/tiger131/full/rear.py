@@ -175,7 +175,7 @@ def exhaust(m,M):
     for k in range(5):
         a=math.pi*.5+2*math.pi*k/5;x,o=xc+.0735*math.cos(a),.205+.0735*math.sin(a);out.append(RP.lathe('post',[(-.004,0),(-.004,.011),(.150,.011),(.150,0)],(x,top,o),ex,(0,-1,0),12));out+=RP.hex((x,top-.1555,o),ex,.013,(0,-1,0),stud=.018,rot=k)
     out.append(RP.lathe('baffle',[(0,0),(0,.094),(.0015,.0965),(.0045,.0965),(.006,.095),(.006,0)],(xc,top-.149,.205),ex,(0,-1,0),56))
-    fl=RP.lathe('flap',[(0,0),(0,.048),(.004,.048),(.007,.03),(.007,0)],(xc,top-.035,.18),ex,(0,-.75,.66),32);out.append(fl);out.append(RP.box('flaparm',(xc-.007,xc+.007),(top-.05,top+.004),(.115,.150),ex,.002))
+    fl=RP.lathe('flap',[(0,0),(0,.048),(.004,.048),(.007,.03),(.007,0)],(xc,top-.035,.18),ex,(0,-.75,.66),32);out.append(fl);out.append(RP.box('flaparm',(xc-.007,xc+.007),(top-.050,top-.032),(.118,.182),ex,.002));out.append(RP.lathe('flappin',[(0,0),(0,.0050),(.100,.0050),(.100,0)],(xc-.050,top-.041,.124),ex,(1,0,0),14))
     return out
 def shield(m,M):
     """U-shaped sheet guard, battered as today"""
@@ -233,23 +233,26 @@ def feifel(m,M):
     sh=M['feifel'];out=[];X=1.243;xi,xo=X-.158,X+.158;P=lambda x: m*x;dX=0 if m>0 else -.006;st=M['steel']
     # upper cylinders: u = arc length, u=0 inboard, going over the REAR to outboard
     def cyl(xc,r,s0,s1,holes,dfn,name):
-        us=np.linspace(0,2*math.pi*r,121)[:-1];vs=np.linspace(s0,s1,27)
+        us=np.linspace(0,2*math.pi*r,151)[:-1];vs=np.linspace(s0,s1,30)
         def f(u,s_):
             a=u/r;q=.0008*nz(u,s_,9,9,xc)+dfn(u,s_);rx=(r if m>0 or xc<X else .1275);return P(xc-0-(rx+q)*np.cos(a)),s_+0*u,FXO+(r+q)*np.sin(a)
         return skin(name,f,us,vs,.0022,sh,FE,holes,True,.002)
     r=.1300;U=lambda deg: math.radians(deg)*r        # deg 0 inboard, 90 rear, 180 outboard, 270 plate side
     if m<0:
-        din=lambda u,s_: -crease(u,s_,(U(24),-.20),(U(30),-.09),.014,.006)-G(u,s_,U(60),-.17,.05,.03,.002)
-        dout=lambda u,s_: -G(u,s_,U(118),-.185,.05,.022,.006)-crease(u,s_,(U(140),-.195),(U(150),-.12),.016,.004)-cone(u,s_,U(165),-.17,.03,.04,.008)-G(u,s_,U(95),-.12,.05,.02,.004)
-        ho=[[(U(d),s_) for d,s_ in((66,-.203),(72,-.2052),(94,-.2055),(105,-.205),(107,-.192),(101,-.173),(97,-.164),(90,-.169),(82,-.178),(72,-.187),(66,-.194))],[(U(d),s_) for d,s_ in((22,-.198),(30,-.198),(31,-.186),(27,-.176),(21,-.182))]];hi=[]
+        din=lambda u,s_: -crease(u,s_,(U(24),-.20),(U(30),-.09),.014,.006)-G(u,s_,U(60),-.17,.05,.03,.002)-fold(u,s_,(U(214),-.203),(U(272),-.170),.009,.032,.012)-crease(u,s_,(U(262),-.176),(U(300),-.206),.014,.007)-G(u,s_,U(236),-.196,.04,.016,.006)
+        def dout(u,s_):
+            q=-G(u,s_,U(118),-.185,.05,.022,.006)-crease(u,s_,(U(140),-.195),(U(150),-.12),.016,.004)-cone(u,s_,U(165),-.17,.03,.04,.008)-G(u,s_,U(95),-.12,.05,.02,.004)
+            q=q-pyr(u,s_,(U(186),-.150),(U(256),-.205),(U(226),-.080),.018,(U(228),-.152))-fold(u,s_,(U(212),-.108),(U(258),-.176),.010,.034,.009)-crease(u,s_,(U(262),-.214),(U(300),-.186),.018,.008)-G(u,s_,U(203),-.205,.030,.018,.007)     # outboard and front side: one deep buckle, torn in its middle
+            return q-crease(u,s_,(U(196),-.09),(U(232),-.10),.016,.005)+.0022*nz(u,s_,13,12,8)*np.clip((u-U(150))/.05,0,1)
+        ho=[[(U(d),s_) for d,s_ in((66,-.203),(72,-.2052),(94,-.2055),(105,-.205),(107,-.192),(101,-.173),(97,-.164),(90,-.169),(82,-.178),(72,-.187),(66,-.194))],[(U(d),s_) for d,s_ in((22,-.198),(30,-.198),(31,-.186),(27,-.176),(21,-.182))],[(U(d),s_) for d,s_ in((236,-.180),(240,-.176),(245,-.181),(250,-.177),(247,-.171),(249,-.160),(251,-.147),(247,-.146),(244,-.158),(241,-.167),(236,-.171))]];hi=[]
     else:
         din=lambda u,s_: -crease(u,s_,(U(52),-.20),(U(66),-.13),.022,.010)-G(u,s_,U(100),-.19,.05,.02,.005)
         def dout(u,s_):
             q=0*u-G(u,s_,U(120),-.15,.12,.05,.006)
             for a,b,ws,wl,h in(((78,-.215),(86,-.095),.012,.045,.013),((112,-.215),(104,-.130),.013,.040,.010),((128,-.12),(112,-.215),.014,.05,.010),((176,-.205),(158,-.12),.016,.06,.011),((205,-.10),(190,-.20),.010,.05,.010)): q=q-fold(u,s_,(U(a[0]),a[1]),(U(b[0]),b[1]),ws,wl,h)
             q=q-pyr(u,s_,(U(86),-.215),(U(118),-.215),(U(98),-.165),.010)
-            return q-crease(u,s_,(U(215),-.20),(U(205),-.10),.035,.008)+.0028*nz(u,s_,13,10,6)
-        ho=[ragged(U(292),-.150,.013,.012,9,2)];hi=[]
+            return q-crease(u,s_,(U(215),-.20),(U(205),-.10),.035,.008)-fold(u,s_,(U(232),-.182),(U(182),-.118),.010,.038,.008)-crease(u,s_,(U(262),-.10),(U(224),-.092),.014,.006)+.0030*nz(u,s_,15,12,6)
+        ho=[ragged(U(243),-.131,.0095,.0085,9,2,.5)];hi=[]
     out.append(cyl(xi,r,-.206,-.072,hi,din,'cyl_in'));out.append(cyl(xo,r,-.206,-.072,ho,dout,'cyl_out'))
     # lids: flat sheet with a rolled rim that follows the crushed cylinder
     for xc,dfn,nm in((xi,din,'lid_in'),(xo,dout,'lid_out')):
@@ -269,15 +272,15 @@ def feifel(m,M):
         x=np.where(A|E,-hl-R_*np.cos(th),np.where(C,hl-R_*np.cos(th),np.where(B,-hl+(t-q1/2),hl-(t-1.5*q1-q0))));o=np.where(A|C|E,R_*np.sin(th),np.where(B,R_,-R_));return x,o
     ur=lambda x: q1/2+(x-(X+dX-HL)) ;uo=lambda deg: q1/2+q0+math.radians(deg)*HR       # rear face at x ; outboard end, deg 0 = rear, 90 = outboard
     if m<0:
-        dc=lambda u,s_: -G(u,s_,ur(1.12),.02,.12,.05,.004)-crease(u,s_,(ur(1.06),-.05),(ur(1.075),.08),.03,.005)-G(u,s_,uo(60),.03,.05,.05,.004)+.0015*nz(u,s_,6,8,2)
+        dc=lambda u,s_: -fold(u,s_,(uo(36),-.060),(uo(88),.010),.011,.040,.010)-crease(u,s_,(uo(120),-.05),(uo(96),.055),.020,.006)-G(u,s_,ur(1.33),.045,.05,.03,.005)-G(u,s_,ur(1.12),.02,.12,.05,.004)-crease(u,s_,(ur(1.06),-.05),(ur(1.075),.08),.03,.005)-G(u,s_,uo(60),.03,.05,.05,.004)+.0015*nz(u,s_,6,8,2)
         hc=[[(ur(x),s_) for x,s_ in((1.130,-.0745),(1.112,-.067),(1.092,-.063),(1.075,-.055),(1.066,-.044),(1.054,-.038),(1.046,-.044),(1.040,-.058),(1.050,-.071),(1.09,-.0748))],ragged(ur(1.407),.080,.016,.0065,11,7)]
     else:
         def dc(u,s_):
             q=-fold(u,s_,(uo(28),-.066),(uo(78),.022),.016,.062,.026)-fold(u,s_,(uo(-14),.070),(uo(24),-.066),.017,.050,.017)
-            q=q-fold(u,s_,(uo(-30),.078),(uo(-20),-.03),.014,.030,.009)-G(u,s_,uo(22),.02,.085,.045,.014)+G(u,s_,uo(30),.062,.09,.022,.006)-fold(u,s_,(uo(112),-.04),(uo(92),.06),.018,.05,.008)-G(u,s_,ur(1.02),-.02,.05,.04,.004)-crease(u,s_,(ur(1.0),.02),(ur(1.03),.09),.02,.003)
+            q=q-fold(u,s_,(uo(-30),.078),(uo(-20),-.03),.014,.030,.009)-G(u,s_,uo(22),.02,.085,.045,.014)+G(u,s_,uo(30),.062,.09,.022,.006)-fold(u,s_,(uo(112),-.04),(uo(92),.06),.018,.05,.008)-fold(u,s_,(uo(140),-.060),(uo(66),-.030),.010,.030,.013)-crease(u,s_,(uo(66),-.030),(uo(118),.034),.018,.009)-crease(u,s_,(uo(84),-.066),(uo(150),-.052),.012,.007)-G(u,s_,ur(1.02),-.02,.05,.04,.004)-crease(u,s_,(ur(1.0),.02),(ur(1.03),.09),.02,.003)
             return q+.0014*nz(u,s_,7,8,4)
         hc=[]
-    us=np.linspace(0,Lc,240)[:-1];vs=np.linspace(-.0755,.0985,34)
+    us=np.linspace(0,Lc,256)[:-1];vs=np.linspace(-.0755,.0985,34)
     def f(u,s_):
         q=dc(u,s_);x,o=oval(u,HR+q);w=.0022*nz(u,u*0,10,1,5+m)*(1 if m>0 else .5);return P(X+dX+x),s_+w*np.where(s_<0,1,.4),FXO+o
     out.append(skin('chamber',f,us,vs,.0022,sh,FE,hc,True,.004))
@@ -377,7 +380,7 @@ def jack(M):
     for x in(-.796,-.739):
         for o in(-.022,.022): out+=rivet('r',RP.p(x,sc-.0398,O+o),RP.v(0,-1,0),M['steel'],.002)
     d0=sc-.038;out.append(RP.tube('handle',[(-.708,d0+.002,O-.028),(-.710,d0-.024,O-.030),(-.714,d0-.041,O-.022),(-.734,d0-.043,O+.014),(-.739,d0-.026,O+.024),(-.741,d0+.001,O+.025)],.0060,ca,12))
-    out.append(RP.box('foot',(-.760,-.715),(sc+.043,sc+.050),(O+.004,O+.026),ca,.002))
+    out.append(RP.box('foot',(-.760,-.715),(sc+.034,sc+.050),(O+.004,O+.026),ca,.002))
     # pressed two-half gear housing
     pl=[(-.860,.092),(-.862,.170),(-.885,.205),(-.935,.232),(-1.095,.236),(-1.135,.222),(-1.235,.172),(-1.292,.168),(-1.292,.092),(-1.215,.060),(-.93,.060)];fl=rpoly([(x,o) for x,o in pl],[.004,.004,.03,.05,.03,.03,.04,.004,.004,.04,.04])
     for a,b in((sc-.0072,sc-.0036),(sc-.0033,sc-.0002),(sc+.0002,sc+.0036)): out.append(RP.plan('flangeplate',fl,a,b,ca,.0010))
@@ -416,8 +419,8 @@ def jack(M):
     out.append(RP.plan('ratchet',tooth,sc-.087,sc-.072,ca,.001));out.append(RP.tube('split',[(hx-.014,sc-.154,ho),(hx-.004,sc-.153,ho+.002),(hx+.012,sc-.154,ho-.001)],.0022,st,6))
     ds=sc-.116;gx,go=-.690,.082;ax=Vector((gx-hx,go-ho)).normalized();px_=Vector((-ax.y,ax.x));arm=[(hx+px_.x*.030,ho+px_.y*.030),(hx+ax.x*.06+px_.x*.020,ho+ax.y*.06+px_.y*.020),(gx+px_.x*.017,go+px_.y*.017),(gx+ax.x*.022+px_.x*.012,go+ax.y*.022+px_.y*.012),(gx+ax.x*.022-px_.x*.012,go+ax.y*.022-px_.y*.012),(gx-px_.x*.017,go-px_.y*.017),(hx+ax.x*.06-px_.x*.020,ho+ax.y*.06-px_.y*.020),(hx-px_.x*.030,ho-px_.y*.030)]
     out.append(RP.plan('arm',arm,ds-.006,ds+.006,ca,.002))
-    pw=[(hx+.028,ho+.030),(hx+.080,ho+.048),(hx+.100,ho+.080),(hx+.088,ho+.104),(hx+.052,ho+.108),(hx+.060,ho+.088),(hx+.070,ho+.076),(hx+.050,ho+.066),(hx+.018,ho+.052)];out.append(RP.plan('pawl',rpoly(pw,.008,3),sc-.082,sc-.066,ca,.003));out.append(RP.lathe('pawlpin',[(0,0),(0,.013),(.030,.013),(.032,.010),(.032,.006),(.040,.006),(.041,0)],(hx+.070,sc-.052,ho+.096),ca,(0,-1,0),18))
-    pw=[(hx-.02,ho+.026),(hx-.055,ho+.044),(hx-.075,ho+.030),(hx-.066,ho+.012),(hx-.030,ho+.008)];out.append(RP.plan('pawl2',rpoly(pw,.006,3),sc-.082,sc-.066,ca,.003));out.append(RP.tube('spring',[(hx+.075,sc-.104,ho+.004),(hx+.080,sc-.085,ho+.010),(hx+.076,sc-.060,ho+.014)],.0017,st,6))
+    pw=[(hx+.028,ho+.030),(hx+.080,ho+.048),(hx+.100,ho+.080),(hx+.088,ho+.104),(hx+.052,ho+.108),(hx+.060,ho+.088),(hx+.070,ho+.076),(hx+.050,ho+.066),(hx+.018,ho+.052)];out.append(RP.plan('pawl',rpoly(pw,.008,3),sc-.082,sc-.066,ca,.003));out.append(RP.lathe('pawlpin',[(0,0),(0,.013),(.044,.013),(.046,.010),(.046,.006),(.054,.006),(.055,0)],(hx+.070,sc-.038,ho+.096),ca,(0,-1,0),18))
+    pw=[(hx-.02,ho+.026),(hx-.055,ho+.044),(hx-.075,ho+.030),(hx-.066,ho+.012),(hx-.030,ho+.008)];out.append(RP.plan('pawl2',rpoly(pw,.006,3),sc-.082,sc-.066,ca,.003));out.append(RP.tube('spring',[(hx+.075,sc-.104,ho+.004),(hx+.080,sc-.085,ho+.010),(hx+.076,sc-.060,ho+.014),(hx+.072,sc-.040,ho+.018)],.0017,st,6));out.append(RP.lathe('springlug',[(0,0),(0,.0055),(.016,.0055),(.018,.004),(.018,0)],(hx+.072,sc-.036,ho+.018),ca,(0,-1,0),14))
     out.append(RP.lathe('gripring',[(0,0),(0,.0215),(.016,.0215),(.017,.020),(.017,0)],(gx,ds-.004,go),ca,(0,-1,0),28))
     wd=RP.lathe('grip',[(.010,0),(.010,.0195),(.03,.0205),(.07,.0190),(.12,.0187),(.165,.0200),(.180,.0200),(.182,.018),(.182,0)],(gx,ds,go),M['woodburnt'],(0,-1,0),36);wobble(grid(wd,.012),.0012,40,3);out.append(wd);out.append(RP.lathe('gripcap',[(.180,0),(.180,.011),(.186,.011),(.186,.0205),(.1895,.0205),(.192,.012),(.194,.008),(.194,0)],(gx+.001,ds,go),st,(0,-1,0),30))
     # hinged strap clip round the grip
@@ -495,7 +498,9 @@ def mudguard(m,M):
     bmesh.ops.triangulate(bm,faces=[f for f in bm.faces if len(f.verts)>4]);vo=FL.v(0,0,1)
     for v in bm.verts: q_=v.co-o0_;v.co=bp(q_.dot(vx),q_.dot(vd),q_.dot(vo))
     bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(o.data);bm.free();outward(o)
-    warp(o,.0028,3.5,m+3,MG.v(0,0,1));dent(o,MG.p(X(1.30),.28,0),.15,.005*(1 if m<0 else .6),MG.v(0,0,-1));dent(o,MG.p(X(1.12),.40,0),.08,.004,MG.v(0,0,-1));sm(o,30);out.append(o)
+    hs_=[v.co.copy() for v in o.data.vertices];warp(o,.0028,3.5,m+3,MG.v(0,0,1))
+    for v,c_ in zip(o.data.vertices,hs_): v.co=c_.lerp(v.co,min(1,max(0,(1.538-abs(c_.x))/.05)))
+    dent(o,MG.p(X(1.30),.28,0),.15,.005*(1 if m<0 else .6),MG.v(0,0,-1));dent(o,MG.p(X(1.12),.40,0),.08,.004,MG.v(0,0,-1));sm(o,30);out.append(o)
     # turned-down lips along the bottom edge
     def lip(n,L,h=.028,t=.0036):      # L: points on the slope; sheet folded down over a 5 mm radius
         for (xa,da),(xb,db_) in zip(L,L[1:]):
@@ -515,17 +520,21 @@ def mudguard(m,M):
         bm.faces.new(A[0]);bm.faces.new(A[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);r_=obj('rib',bm,sh);outward(r_);bevel(r_,.001,2,50);sm(r_,30);out.append(r_)
         for sg in(-.003,.003): out.append(weld('w',[bp(xs(D)+sg,D,.003) for D in(.03,.08,DB-.004,DB+.006,.25,.42,.58)],.0055,sh,int(x*50+sg*900)))
     # outer flap on a long pin hinge with flat strips and slotted screws, its two free edges turned down
-    d0,d1=-.003,yl;hx=lambda d:1.5825-.007*(d-d0)/(d1-d0);xo=lambda d:1.797
-    o=win([(hx(d0)+.006,d0),(xo(d0),d0),(xo(d1),d1),(hx(d1)+.006,d1)],-.002,.0015,[],sh,0,MG,'flap');cells(o,.03,MG);warp(o,.0030,5,m+6,MG.v(0,0,1));dent(o,MG.p(X(1.70),.34,0),.08,.004,MG.v(0,0,-1));sm(o,35);out.append(o)
-    lip('flip',[(hx(d1)+.007,d1-.001),(xo(d1)-.001,d1-.001)]);LS=-1;lip('flip',[(xo(d0)-.001,d0+.002),(xo(d1)-.001,d1-.002)])
-    n=8;L=(d1-d0-.012)/n
-    for k in range(n):
-        a_=d0+.004+k*L;b_=a_+L-.0012
-        if k!=4: out.append(MG.tube('hk',[(X(hx(a_)),a_,.0062),(X(hx(b_)),b_,.0062)],.0058,sh,12,smooth=False))
-        sg=-1 if k%2 else 1
-        out.append(win([(hx(a_)+sg*.001,a_),(hx(a_)+sg*.030,a_),(hx(b_)+sg*.030,b_),(hx(b_)+sg*.001,b_)],.0012,.0040,[],sh,.0005,MG,'strip'))
-        if 2.5<k<4.5: continue
-        out+=slotscrew('ss',MG.p(X(hx(a_)+sg*.018),a_+L*.5,.0036),MG.v(0,0,1),sh,.0068,.0016,k*1.3+.3)
+    d0,d1=-.003,yl;hx=lambda d:1.5815-.007*(d-d0)/(d1-d0);xo=lambda d:1.797
+    o=win([(hx(d0)+.0022,d0),(xo(d0),d0),(xo(d1),d1),(hx(d1)+.0022,d1)],-.002,.0015,[],sh,0,MG,'flap');cells(o,.03,MG);hs_=[v.co.copy() for v in o.data.vertices];warp(o,.0030,5,m+6,MG.v(0,0,1))
+    for v,c_ in zip(o.data.vertices,hs_): v.co=c_.lerp(v.co,min(1,max(0,(abs(c_.x)-1.618)/.05)))      # flat under the hinge
+    dent(o,MG.p(X(1.70),.34,0),.08,.004,MG.v(0,0,-1));sm(o,35);out.append(o)
+    lip('flip',[(hx(d1)+.004,d1-.001),(xo(d1)-.001,d1-.001)]);LS=-1;lip('flip',[(xo(d0)-.001,d0+.002),(xo(d1)-.001,d1-.002)])
+    HR=[(d0+.004,.2175),(.2365,d1-.004)]          # two lengths, 19 mm gap at the latch
+    for a0,b0 in HR:
+        nk=max(4,round((b0-a0)/.034));L=(b0-a0)/nk;out.append(MG.tube('hrod',[(X(hx(a0+.001)),a0+.001,.0050),(X(hx(b0-.001)),b0-.001,.0050)],.0022,M['steel'],8,smooth=False))
+        for k in range(nk): a_,b_=a0+k*L+.0004,a0+(k+1)*L-.0004;e=.0003*(1 if k%2 else -1);out.append(MG.tube('hk',[(X(hx(a_)+e),a_,.0050),(X(hx(b_)+e),b_,.0050)],.0044,sh,14,smooth=False))
+        for sg in(-1,1):
+            f=lambda d,w: hx(d)+sg*w
+            out.append(win([(f(a0,.0030),a0),(f(a0,.0330),a0),(f(b0,.0330),b0),(f(b0,.0030),b0)],.0010,.0044,[],sh,.0010,MG,'strip'))
+            out.append(win([(f(a0,.0060),a0+.004),(f(a0,.0360),a0+.004),(f(b0,.0360),b0-.004),(f(b0,.0060),b0-.004)],-.0056,-.0016,[],sh,.0010,MG,'strip_u'))
+            for k in range(4 if b0>.4 else 4):
+                d=a0+(b0-a0)*(k+.5)/4;out+=slotscrew('ss',MG.p(X(f(d,.020)),d,.0042),MG.v(0,0,1),sh,.0062,.0014,k*1.3+sg);out.append(MG.lathe('sn',[(0,0),(0,.0068),(.0035,.0062),(.0055,.0040),(.0060,0)],(X(f(d,.021)),d,-.0052),sh,(0,0,-1),14))
     # sliding bolt: slotted strip, hex screw, finger tab
     d=.227;z=.0125;sl=win([(1.552,d-.0125),(1.690,d-.0125),(1.690,d+.0125),(1.552,d+.0125)],z,z+.003,[rrect(1.585,1.668,d-.0045,d+.0045,.004,3)],sh,.0006,MG,'bolt');out.append(sl);out.append(MG.plan('tab',[(X(1.688),z),(X(1.703),z+.004),(X(1.711),z+.018),(X(1.708),z+.019),(X(1.700),z+.007),(X(1.687),z+.003)],d-.0125,d+.0125,sh,.0006));out+=MG.hex((X(1.651),d,z+.003),M['bolt'],.0085,stud=.010);out.append(MG.box('pad',sorted((X(1.632),X(1.667))),(d-.012,d+.012),(.001,z),sh,.001));out.append(MG.lathe('stop',[(0,0),(0,.0055),(.017,.0055),(.018,.004),(.018,0)],(X(1.560),d,.001),M['bolt'],seg=12))
     for x,dd in((1.60,.055),(1.786,.012),(1.783,.115),(1.783,.215),(1.783,.33),(1.783,.445)): out+=rivet('r',MG.p(X(x),dd,.0012),MG.v(0,0,1),sh,.0045)
@@ -601,14 +610,14 @@ def side_casting(M):
     boolean(g,DK.lathe('c',[(-.02,0),(-.02,.0205),(-.004,.0205),(.004,.027),(.03,.030),(.03,0)],(1.497,1.503,1.834),None,seg=28));out+=sockbolt(1.497,1.503,1.826,M['steel'],.0165)
     sm(g,35)
     out.append(capo('fuelcap',[(-.02,0),(-.02,.085),(.004,.085),(.010,.080),(.013,.070),(.0145,.05),(.0145,0)],(CX,.898,zt-.006),ca,.100,.026,.009));out.append(lathe('capring',[(-.02,.086),(-.02,.108),(.001,.108),(.004,.103),(.004,.091),(.001,.086)],DK.p(CX,.898,zt-.001),Vector((0,0,1)),ca,64,32,True))
-    out.append(mesh(M,x0+.030,x1-.055,f0+.045,f1-.004,zt+.0015))
+    out.append(mesh(M,x0+.030,x1-.055,f0+.045,f1-.004,zt+.0015));out+=meshborder(M,zt)
     # ---- solid panel: heavy casting swelling to the hinge
     h=1.926;p0=1.5315;z0=1.7975;Rk=.0370;zk=z0+Rk+.0003
     def zf(x,d):
         t=np.clip((d-p0)/(h-p0),0,1.2);z=1.8415+.006*sm01(t/.45)+.024*sm01((t-.55)/.40);px=np.abs(x-CX);jg=.004*nz(x,d,60,60,5);pad=sm01((.143+jg-px)/.008)*sm01((d-1.597+jg)/.009);z=np.maximum(z+0*pad,z*(1-pad)+pad*np.maximum(z,1.8630));z=z-.0045*sm01((1.590-d)/.006)*sm01((x-.64)/.02)
         ed=x1-x;zz=1.8165+.004*t+.046*sm01((t-.22)/.62);z=np.minimum(z,zz+np.clip(ed-.004,0,1)*.30+.02*np.clip((ed-.10)/.02,0,1)**2)
         ed=x-x0;z=np.minimum(z,1.838+.028*sm01((t-.45)/.5)+ed*.5);z=z-.010*np.clip(1-(d-p0)/.010,0,1)**2
-        return z+.0022*nz(x,d,28,28,1)+.0020*nz(x,d,8,8,2)+.0007*nz(x,d,95,95,3)-.004*np.exp(-((x-1.42)/.05)**2-((d-1.83)/.035)**2)
+        return z+.0022*nz(x,d,28,28,1)+.0020*nz(x,d,8,8,2)+.0007*nz(x,d,95,95,3)-.0009*np.exp(-((x-1.42)/.08)**2-((d-1.80)/.07)**2)
     pan=heightfield('panel',np.linspace(x0,x1,190),np.linspace(p0,h-.041,72),zf,z0,ca)
     # hinge knuckles: panel outside, grille in the middle
     def barrel(xa,xb,dstart):
@@ -653,9 +662,11 @@ def side_casting(M):
     out.append(DK.lathe('hp',[(0,0),(0,.011),(.066,.011),(.066,0)],(hx-.030,hd,zg+.026),M['steel'],(1,0,0),20));out+=DK.hex((hx+.024,hd,zg+.026),M['steel'],.016,(1,0,0),stud=.018)
     out.append(DK.side('hook',hookprof(zg+.028,hd),hx-.0115,hx+.0115,ca,.004,3))
     # tow-cable clamps on the panel
-    for x,d in((1.405,1.768),(.650,1.768)): out+=cableclamp(x,d,zb(x,d)-.003,M)
-    return out
-def cableclamp(x,d,z,M):
+    CLAMP_Z['z']=[zb(1.405,1.768),zb(.700,1.678)];return out
+CLAMP_Z={}
+def cableclamps(M):
+    a,b=CLAMP_Z['z'];return cableclamp(1.405,1.768,a-.003,M,math.radians(-41))+cableclamp(-.700,1.678,b-.003,M,math.radians(-47))
+def cableclamp(x,d,z,M,rot=0.):
     ca=M['rolled'];st=M['steel'];o=[DK.box('ccb',(x-.040,x+.040),(d-.020,d+.020),(z,z+.030),ca,.002),DK.box('cct',(x-.040,x+.040),(d-.017,d+.017),(z+.0660,z+.0712),ca,.0015)]
     for sx,wing in((-1,True),(1,False)):
         q=(x+sx*.026,d,z+.026);o.append(DK.lathe('ccs',[(0,0),(0,.0052),(.076 if wing else .052,.0052),(.077 if wing else .053,.004),(.077 if wing else .053,0)],q,st,seg=12))
@@ -663,7 +674,17 @@ def cableclamp(x,d,z,M):
             o.append(DK.lathe('wn',[(0,0),(0,.010),(.012,.0085),(.012,0)],(q[0],d,z+.0708),ca,seg=20))
             for s_ in(-1,1): o.append(DK.side('wing',rpoly([(z+.074,d+s_*.004),(z+.076,d+s_*.014),(z+.090,d+s_*.021),(z+.102,d+s_*.020),(z+.103,d+s_*.014),(z+.086,d+s_*.006)],.003,3),q[0]-.0018,q[0]+.0018,ca,.0008))
         else: o+=DK.hex((q[0],d,z+.0708),st,.0115,stud=.011)
+    T=Matrix.Translation(DK.p(x,d,0))@Matrix.Rotation(rot,4,'Z')@Matrix.Translation(-DK.p(x,d,0))
+    for q in o: q.data.transform(T);q.data.update()
     return o
+def meshborder(M,zt):
+    """flat strips 16 mm wide that hold the mesh down all round, and a ring round the filler boss"""
+    ca=M['rolled'];o=[];X0,X1,D0,D1=.5375+.030,1.5275-.055,.762+.045,1.5295-.004;w=.016;z0,z1=zt-.0006,zt+.0038
+    c=CX;g=.112;B=[('x',D1-w+.001,X0-.004,X1+.004),('d',X0-.004,D0-.002,D1+.001),('d',X1+.004-w,D0-.002,D1+.001),('x',D0-.002,X0-.004,c-g+.002),('x',D0-.002,c+g-.002,X1+.004)]
+    for i,(k,a,b0,b1) in enumerate(B):
+        e=.0004*(i%2);x,d=((b0,b1),(a,a+w)) if k=='x' else ((a,a+w),(b0,b1));q=DK.box('mstrip',x,d,(z0,z1+e),ca,.0008);grid(q,.04);out_=DK.v(0,0,1);warp(q,.0007,9,i,out_);sm(q,30);o.append(q);n=max(2,round((b1-b0)/.13))
+        for j in range(n): t=b0+(b1-b0)*(j+.5)/n;p=(t,a+w/2) if k=='x' else (a+w/2,t);o+=slotscrew('msc',DK.p(p[0],p[1],z1-.0004),DK.v(0,0,1),M['steel'],.0045,.0014,j*1.7+i)
+    an=np.linspace(math.radians(-55),math.radians(235),40);ri=.1085;ro=ri+.013;ring=[(c+ro*math.cos(a),.898+ro*math.sin(a)) for a in an]+[(c+ri*math.cos(a),.898+ri*math.sin(a)) for a in an[::-1]];o.append(DK.poly('mring',ring,z0,z1+.0006,ca,.0008));return o
 def mesh(M,x0,x1,d0,d1,z):
     """modern expanded metal: diamonds 45 mm long fore and aft, 21 mm wide ; cut round the filler cap, slightly buckled"""
     A,B=.0225,.0105;w=.0016;t=.0014;nx=int((x1-x0)/B);nd=int((d1-d0)/A);bm=bmesh.new();cap=(CX,.898)
@@ -675,7 +696,7 @@ def mesh(M,x0,x1,d0,d1,z):
                 a=(i+(j%2 if s_==0 else 2-(j%2)),j);b=(i+((j+1)%2 if s_==0 else 2-((j+1)%2)),j+1)
                 if a[0]>nx or b[0]>nx: continue
                 pa,pb=node(*a),node(*b);mx=((pa[0]+pb[0])/2-cap[0],(pa[1]+pb[1])/2-cap[1])
-                if math.hypot(*mx)<.108 or(abs(mx[0])<.108 and mx[1]<0): continue
+                if math.hypot(*mx)<.112 or(abs(mx[0])<.110 and mx[1]<0): continue
                 da=1 if b[0]>a[0] else -1;V_=[]
                 for q,e in((pa,-1),(pb,1)):
                     for dx,dz in((-w,-t),(w,-t*.2),(w,t),(-w,t*.2)): V_.append(bm.verts.new(DK.p(q[0]+dx+da*e*.0002,q[1]+e*.0012,q[2]+dz+s_*.0006)))
@@ -771,29 +792,29 @@ def hoses(M):
         """kind 0: fine folded ribs, slightly many-sided; kind 1: smooth interlocked metal hose with thin grooves"""
         pitch=.0057 if kind==0 else .0084;L=(b-a).length;pts=[a,a+na*L*.10,a.lerp(b,.34)+(na-nb)*L*.030+Vector((0,0,sag)),a.lerp(b,.68)+(na-nb)*L*.030+Vector((0,0,sag*.8)),b-nb*L*.10,b];S_=smooth_path(pts,.004);A=[0]
         for p,q in zip(S_,S_[1:]): A.append(A[-1]+(q-p).length)
-        n=int(A[-1]/pitch);prof=((0,0),(.30,.0016),(.70,.0016),(.999,0)) if kind==0 else ((0,-.0011),(.07,-.0011),(.12,.0004),(.94,0));ts=[];rs=[]
+        n=int(A[-1]/pitch);prof=tuple((k/6,.0019*(.5-.5*math.cos(2*math.pi*k/6))**.65) for k in range(6)) if kind==0 else ((0,-.0014),(.05,-.0014),(.10,-.0001),(.24,.0006),(.72,.0007),(.92,.0002));ts=[];rs=[]
         for i in range(n):
             for u,h in prof: ts.append((i+u)*pitch);rs.append(r+h)
         P=[];j=0
         for t in ts:
             while j<len(A)-2 and A[j+1]<t: j+=1
             P.append(S_[j].lerp(S_[j+1],(t-A[j])/(A[j+1]-A[j])))
-        seg=18 if kind==0 else 24;bm=bmesh.new();N0=None;R=[]
+        seg=48;q_=len(prof);bm=bmesh.new();N0=None;R=[];CS=[(math.cos(2*math.pi*k/seg),math.sin(2*math.pi*k/seg)) for k in range(seg)]
         for i,p in enumerate(P):
-            t=(P[min(i+4,len(P)-1)]-P[max(i-4,0)]).normalized();N0=t.orthogonal().normalized() if N0 is None else (N0-t*N0.dot(t)).normalized();w=t.cross(N0);R.append([bm.verts.new(p+(N0*math.cos(g)+w*math.sin(g))*rs[i]) for g in(2*math.pi*k/seg for k in range(seg))])
+            t=(P[min(i+q_,len(P)-1)]-P[max(i-q_,0)]).normalized();N0=t.orthogonal().normalized() if N0 is None else (N0-t*N0.dot(t)).normalized();w=t.cross(N0);R.append([bm.verts.new(p+(N0*c_+w*s_)*rs[i]) for c_,s_ in CS])
         for A_,B_ in zip(R,R[1:]):
             for k in range(seg): bm.faces.new((A_[k],A_[(k+1)%seg],B_[(k+1)%seg],B_[k]))
-        bm.faces.new(R[0]);bm.faces.new(R[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o=obj(name,bm,mat,25 if kind==0 else 35);o['lo']=.18;return o,P
+        bm.faces.new(R[0]);bm.faces.new(R[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o=obj(name,bm,mat,60);o['lo']=.08;return o,P
     tan,blk=M['hosetan'],M['hoseblack']
     for m in(1,-1):
         E,n=upper_end(m);S_,d=SP(m);o,_=hose('hose_out',E+n*.012,n,S_-d*.004,-d,.004,tan if m>0 else blk,kind=0);out.append(o)
         out.append(lathe('cuff',[(-.010,.050),(-.010,.0615),(.012,.0615),(.016,.0585),(.016,.050)],E+n*.012,n,tan if m>0 else blk,36,40,True))
         out.append(lathe('cuff',[(-.030,.0560),(-.030,.0600),(-.026,.0615),(.010,.0615),(.014,.0590),(.014,.0560)],S_-d*.004,d,blk,36,40,True))
-        E,n=lower_end(m);F_=V(m*.240,-1.815,1.948);dn=V(-m*.60,.80,-.02).normalized();fn=V(-m*.985,-.12,.0).normalized();o,_=hose('hose_in',E+n*.012,n,F_,dn,-.016,blk,kind=1);out.append(o);out.append(lathe('cuff',[(-.010,.050),(-.010,.0615),(.012,.0615),(.016,.0585),(.016,.050)],E+n*.012,n,blk,36,40,True))
+        E,n=lower_end(m);F_=V(m*.2761,-1.8407,1.951);dn=V(-m*.60,.80,-.02).normalized();fn=V(-m*.985,-.12,.0).normalized();o,_=hose('hose_in',E+n*.012,n,F_,dn,-.016,blk,kind=1);out.append(o);out.append(lathe('cuff',[(-.010,.050),(-.010,.0615),(.012,.0615),(.016,.0585),(.016,.050)],E+n*.012,n,blk,36,40,True))
         q=F_+dn*.030+fn*.030;dm=M['disctan'] if m<0 else blk;out.append(lathe('cuff',[(-.03,.0560),(-.03,.0600),(.006,.0610),(.010,.0585),(.010,.056)],F_,dn,blk,36,40,True));out.append(tube('endpipe',[F_-dn*.004,F_+dn*.022,F_+dn*.028+fn*.016,q+fn*.001],.0555,blk,32,.006));out.append(lathe('disc',[(0,0),(0,.0985),(.0012,.1),(.0032,.1),(.0045,.0985),(.0045,0)],q,fn,dm,56))
         for p in ringpts(q+fn*.0040,fn,.078,4,.6): out+=hexbolt('db',p,fn,M['bolt'],.008,True)
         # modern clamp over both hoses
-        fa,fb=((.500,1.708),(.200,1.868)) if m>0 else ((-.480,1.678),(-.240,1.888));bk=M['blackpaint'];z=1.8225;zt=2.022;A=DK.p(*fa,0);B=DK.p(*fb,0);u=(B-A).normalized();w=Vector((-u.y,u.x,0));L=(B-A).length;Mx=lambda p:Matrix((u,w,Vector((0,0,1)))).transposed().to_4x4() if 0 else Matrix.Translation(p)@Matrix((u,w,Vector((0,0,1)))).transposed().to_4x4()
+        fa,fb=((.505,1.700),(.222,1.905)) if m>0 else ((-.490,1.672),(-.226,1.905));bk=M['blackpaint'];z=1.8225;zt=2.022;A=DK.p(*fa,0);B=DK.p(*fb,0);u=(B-A).normalized();w=Vector((-u.y,u.x,0));L=(B-A).length;Mx=lambda p:Matrix((u,w,Vector((0,0,1)))).transposed().to_4x4() if 0 else Matrix.Translation(p)@Matrix((u,w,Vector((0,0,1)))).transposed().to_4x4()
         out.append(boxo('bar',Mx((A+B)/2+Vector((0,0,zt))),(L+.050,.028,.006),bk,.0015));mid=(A+B)/2
         for p in(A,B):
             out.append(boxo('foot',Mx(p+Vector((0,0,z+.005))),(.036,.036,.013),bk,.002));out.append(lathe('stud',[(0,0),(0,.0060),(zt+.030-z,.0060),(zt+.032-z,.0045),(zt+.032-z,0)],p+Vector((0,0,z)),(0,0,1),bk,14));out+=hexbolt('n',p+Vector((0,0,zt+.003)),(0,0,1),M['bolt'],.012,True);out+=hexbolt('n',p+Vector((0,0,zt-.003)),(0,0,-1),bk,.012,True);out+=hexbolt('n',p+Vector((0,0,z+.0115)),(0,0,1),bk,.013,False)
@@ -802,6 +823,40 @@ def hoses(M):
             q=[(-l/2,-h/2),(l/2,-h/2),(l/2,h/2),(-l/2,h/2)];o=prism('sec',q,-.014,.014,Mx(p),bk,0);boolean(o,prism('c',[(a_*(1-2*t/l),b_*(1-2*t/h)) for a_,b_ in q],-.03,.03,Mx(p),None));bevel(o,.0008,1);sm(o,30);return o
         out.append(boxsec(A.lerp(B,.62)+Vector((0,0,zt-.003-.015)),.050,.030));out.append(boxsec(A.lerp(B,.70)+Vector((0,0,z+.020)),.050,.040));out.append(boxsec(A.lerp(B,.18)+Vector((0,0,zt-.003-.020)),.036,.040));out.append(boxsec(A.lerp(B,.22)+Vector((0,0,z+.012)),.040,.024))
     return out
+# ------------------------------------------------------------------ speed
+class quick:
+    """while this module builds, finished parts stay out of the scene: every bpy operator re-evaluates the whole scene, which made the build time grow with the square of the part count.  Same meshes, same results; everything is put back at the end."""
+    def __enter__(s):
+        import build as B_,lib as L_
+        s.tmp=bpy.data.scenes.new('quick');s.col=s.tmp.collection.objects;s.new=[];s.old=[];ap=B_.apply
+        def link_(o,mat=None):
+            s.new.append(o)
+            if mat: o.data.materials.append(mat)
+            return o
+        def sm_(o,ang=30):
+            me=o.data
+            if ang>=180: me.shade_smooth();return
+            a=me.attributes.get('sharp_edge');n=len(me.edges);k=np.zeros(n,bool)
+            if a: a.data.foreach_get('value',k)
+            me.shade_smooth();me.set_sharp_from_angle(angle=math.radians(ang))
+            if k.any():
+                a=me.attributes.get('sharp_edge') or me.attributes.new('sharp_edge','BOOLEAN','EDGE');q=np.zeros(n,bool);a.data.foreach_get('value',q);a.data.foreach_set('value',q|k)
+        def apply_(o,m):
+            L=[o]+([m.object] if getattr(m,'object',None) else []);[s.col.link(q) for q in L]
+            with bpy.context.temp_override(scene=s.tmp,view_layer=s.tmp.view_layers[0],object=o,active_object=o,selected_objects=[o]): bpy.ops.object.modifier_apply(modifier=m.name)
+            [s.col.unlink(q) for q in L]
+        for md in(B_.__dict__,L_.__dict__,globals()):
+            for n,f in(('link',link_),('sm',sm_),('apply',apply_)):
+                if n in md: s.old.append((md,n,md[n]));md[n]=f
+        return s
+    def __exit__(s,*a):
+        for md,n,f in s.old[::-1]: md[n]=f
+        have=set(bpy.data.objects);C=bpy.context.scene.collection.objects
+        for o in s.new:
+            try:
+                if o in have and o.name not in C: C.link(o)
+            except ReferenceError: pass
+        bpy.data.scenes.remove(s.tmp)
 # ================================================================== BUILD
 def own_mats(M):
     import mats2;c=lambda n,*a,**k: n in M or M.__setitem__(n,mats2.coat(n,*a,**k))
@@ -810,14 +865,15 @@ def own_mats(M):
     c('hoseblack','413f40','4b4844',cast=0,wear=1.4,primer='6a5a42',bare='8d8984',dust=.3,rough=(.4,.6));c('disctan','8a7a5c','7a6d55',cast=.05,wear=1.6,primer='45433f',bare='5a5753',dust=.25,spot=1.2);c('bolt','8f8a80','7f7a70',cast=0,wear=1,primer='6a5a42',bare='b0aca6',dust=.2,rough=(.35,.5),metal=.5)
     c('strap','8c7a50','7c6b46',cast=.1,wear=.5,primer='5a4a34',bare='8a7a58',dust=.35,rough=(.65,.8),grain=1.8);c('castprimer','a29066','8d8258',cast=.8,wear=1.6,primer='a3b592',bare='8fae96',dust=.5);c('woodburnt','5a432e','3a2e25',cast=0,wear=.7,primer='7a5a40',bare='8a6a4c',rough=(.55,.75),grain=1.8)
     c('sootrolled','7f6f50','665a42',camo=.4,cast=.12,wear=.9,primer='6a5a42',dust=.45,dustc='6f6350',dirt=.95,dirtc='332c22',rough=(.6,.82),spot=.5);c('sootcast','7d6e52','62573f',camo=.4,cast=.7,wear=.9,primer='6a5a42',dust=.45,dustc='736650',dirt=.95,dirtc='332c22',rough=(.62,.85),spot=.5)
-    c('feifel','9a7f50','716846',camo=.55,cast=.02,wear=.45,spot=.25,dust=.5)
+    c('feifel','87734b','655d40',camo=.55,cast=.02,wear=.6,spot=.35,dust=.35,dustc='7d6c4c',dirt=.7,dirtc='3a3226')
     return M
 PARTS=dict(exhaust=lambda M:exhaust(1,M)+exhaust(-1,M),shield=lambda M:shield(1,M)+shield(-1,M),feifel=lambda M:feifel(1,M)+feifel(-1,M),mudguard=lambda M:mudguard(1,M)+mudguard(-1,M),starter=lambda M:starter(M),jack=lambda M:jack(M),toolbox=lambda M:toolbox(M),lower=lambda M:lower(M),
- sides=lambda M:(lambda L:L+mirrored(L))(side_casting(M)),deckplate=lambda M:deckplate(M),hatch=lambda M:hatch(M),hoses=lambda M:hoses(M))
+ sides=lambda M:(lambda L:L+mirrored(L)+cableclamps(M))(side_casting(M)),deckplate=lambda M:deckplate(M),hatch=lambda M:hatch(M),hoses=lambda M:hoses(M))
 WHERE=dict(sides='deck',deckplate='deck',hatch='deck_hatch',hoses='hoses')
 def partial(M,names):
     """only some parts, for quick previews"""
     import time;own_mats(M);G_={}
-    for n in names: t=time.time();L=PARTS[n](M);G_.setdefault(WHERE.get(n,'rear'),[]).extend(L);print('T %-10s %5.1fs %7d'%(n,time.time()-t,ntris(L)),flush=True)
+    with quick():
+        for n in names: t=time.time();L=PARTS[n](M);G_.setdefault(WHERE.get(n,'rear'),[]).extend(L);print('T %-10s %5.1fs %7d'%(n,time.time()-t,ntris(L)),flush=True)
     return G_
 def build(M): return partial(M,list(PARTS))

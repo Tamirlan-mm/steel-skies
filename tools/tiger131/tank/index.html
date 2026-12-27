@@ -73,13 +73,22 @@ const root=new THREE.Group(),G={hull:new THREE.Group(),turret:new THREE.Group(),
 root.add(G.hull,G.turret);G.turret.add(G.gun);G.gun.add(G.recoil);scene.add(root);for(const g of[root,...Object.values(G)])g.matrixAutoUpdate=false;
 const P3=(x,F,z)=>new THREE.Vector3(x,z,F),about=(p,ax,deg)=>new THREE.Matrix4().makeTranslation(p).multiply(new THREE.Matrix4().makeRotationAxis(ax.clone().normalize(),deg*rad)).multiply(new THREE.Matrix4().makeTranslation(p.clone().negate()));
 const TUR=P3(0,.282,1.832),TRU=P3(0,1.462,2.215);let yaw=0,elev=0,rec=0,dirty=true;
-function pose(){G.turret.matrix.copy(about(TUR,new THREE.Vector3(0,1,0),yaw));G.gun.matrix.copy(about(TRU,new THREE.Vector3(-1,0,0),elev));G.recoil.matrix.makeTranslation(0,0,-rec);for(const g of Object.values(G))g.matrixWorldNeedsUpdate=true;dirty=true}
+function pose(){U.aYaw.value.set(Math.cos(yaw*rad),Math.sin(yaw*rad));G.turret.matrix.copy(about(TUR,new THREE.Vector3(0,1,0),yaw));G.gun.matrix.copy(about(TRU,new THREE.Vector3(-1,0,0),elev));G.recoil.matrix.makeTranslation(0,0,-rec);for(const g of Object.values(G))g.matrixWorldNeedsUpdate=true;dirty=true}
 // ---- shade: a small 3D table says how much sky each point round the tank sees
-const U={aVol:{value:null},aLo:{value:new THREE.Vector3},aSz:{value:new THREE.Vector3},aOn:{value:1},inK:{value:1},gT:{value:null},gK:{value:1}};
+const U={aVol:{value:null},aLo:{value:new THREE.Vector3},aSz:{value:new THREE.Vector3},aVot:{value:null},tLo:{value:new THREE.Vector3},tSz:{value:new THREE.Vector3},aYaw:{value:new THREE.Vector2(1,0)},aOn:{value:1},inK:{value:1},gT:{value:null},gK:{value:1}};
 const strip=THREE.ShaderChunk.lights_fragment_begin.replace(/#if \( NUM_(POINT|SPOT|DIR|RECT_AREA|HEMI)[\s\S]*?#pragma unroll_loop_end\s*#endif|#if \( NUM_RECT_AREA_LIGHTS[\s\S]*?#endif/g,'').replace(/#if \( NUM_HEMI_LIGHTS[\s\S]*?#endif/g,'');
 const indoorMaps=THREE.ShaderChunk.lights_fragment_maps.replace('lightMapTexel.rgb * lightMapIntensity','lightMapTexel.rgb * lightMapTexel.rgb * lightMapIntensity * inK').replace(/iblIrradiance \+= getIBLIrradiance\( geometryNormal \);/,'');
-const VOL=`uniform highp sampler3D aVol;uniform vec3 aLo,aSz;uniform float aOn;varying vec3 vAp,vAn;
-float skySeen(){vec3 n=normalize(vAn),q=vAp+n*.06,w=(vec3(q.x,-q.z,q.y)-aLo)/aSz;if(aOn<.5||any(lessThan(w,vec3(0.)))||any(greaterThan(w,vec3(1.))))return 1.;vec4 s=texture(aVol,w);return clamp(s.x+dot(s.yzw*2.-1.004,vec3(n.x,-n.z,n.y)),0.,1.);}`;
+// two tables, hull and turret (in the turret's own frame): multiplied through the turret angle, so the shade under the turret turns with it
+const VOL=`uniform highp sampler3D aVol,aVot;uniform vec3 aLo,aSz,tLo,tSz;uniform vec2 aYaw;uniform float aOn;varying vec3 vAp,vAn;
+float sky1(highp sampler3D v,vec3 lo,vec3 sz,vec3 p,vec3 n){vec3 w=(vec3(p.x,-p.z,p.y)-lo)/sz;if(any(lessThan(w,vec3(0.)))||any(greaterThan(w,vec3(1.))))return 1.;vec4 s=texture(v,w);return clamp(s.x+dot(s.yzw*2.-1.004,vec3(n.x,-n.z,n.y)),0.,1.);}
+vec3 turn(vec3 v,float s){return vec3(v.x*aYaw.x+s*v.z*aYaw.y,v.y,v.z*aYaw.x-s*v.x*aYaw.y);}
+float skySeen(){if(aOn<.5)return 1.;vec3 n=normalize(vAn),p=vAp+n*.05,c=vec3(0.,0.,.282);
+#ifdef ON_TURRET
+return sky1(aVot,tLo,tSz,p,n)*sky1(aVol,aLo,aSz,turn(p-c,1.)+c,turn(n,1.));
+#else
+return sky1(aVol,aLo,aSz,p,n)*sky1(aVot,tLo,tSz,turn(p-c,-1.)+c,turn(n,-1.));
+#endif
+}`;
 // close up a 4K atlas runs out of pixels, so a fine paint grain takes over within a few metres
 const GV=`#ifdef USE_INSTANCING
  vGp=(instanceMatrix*vec4(transformed,1.)).xyz;vGn=mat3(instanceMatrix)*normal;
@@ -87,14 +96,14 @@ const GV=`#ifdef USE_INSTANCING
  vGp=transformed;vGn=normal;
  #endif`,GF=`uniform sampler2D gT;uniform float gK;varying vec3 vGp,vGn;
 vec4 grain(vec3 o){vec3 a=abs(vGn),p=(vGp+o)*4.,x=dFdx(vGp)*4.,y=dFdy(vGp)*4.;return a.x>a.y&&a.x>a.z?textureGrad(gT,p.zy,x.zy,y.zy):a.y>a.z?textureGrad(gT,p.xz,x.xz,y.xz):textureGrad(gT,p.xy,x.xy,y.xy);}`;
-function grain(s){s.uniforms.gT=U.gT;s.uniforms.gK=U.gK;
+function grain(s,kb='1.',kc='.34'){s.uniforms.gT=U.gT;s.uniforms.gK=U.gK;
  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vGp,vGn;').replace('#include <begin_vertex>','#include <begin_vertex>\n'+GV);
  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+GF)
- .replace('#include <map_fragment>','#include <map_fragment>\n float gA=gK*(1.-smoothstep(1.2,5.,length(vViewPosition)));vec4 gS=grain(vec3(0.));diffuseColor.rgb*=1.+(gS.g-.5)*.34*gA;')
+ .replace('#include <map_fragment>','#include <map_fragment>\n float gA=gK*(1.-smoothstep(1.2,5.,length(vViewPosition)));vec4 gS=grain(vec3(0.));diffuseColor.rgb*=1.+(gS.g-.5)*'+kc+'*gA;')
  .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n material.specularF90=mix(1.,.04,smoothstep(.42,.66,roughnessFactor));')   // dusty matt paint has no sheen at a glancing angle
  .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=clamp(roughnessFactor*(1.+(gS.b-.5)*.7*gA),.04,1.);')
  .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
- if(gA>.01){vec3 sx=dFdx(vViewPosition),sy=dFdy(vViewPosition);float h0=gS.r,hx=(grain(dFdx(vGp)).r-h0)*.0008*gA,hy=(grain(dFdy(vGp)).r-h0)*.0008*gA;vec3 r1=cross(-sy,normal),r2=cross(normal,-sx);float dt=dot(-sx,r1);if(abs(dt)>1e-14)normal=normalize(abs(dt)*normal-sign(dt)*(hx*r1+hy*r2));}`)}
+ float gB=gA*${kb};if(gB>.004){vec3 sx=dFdx(vViewPosition),sy=dFdy(vViewPosition);float h0=gS.r,hx=(grain(dFdx(vGp)).r-h0)*.0008*gB,hy=(grain(dFdy(vGp)).r-h0)*.0008*gB;vec3 r1=cross(-sy,normal),r2=cross(normal,-sx);float dt=dot(-sx,r1);if(abs(dt)>1e-14)normal=normalize(abs(dt)*normal-sign(dt)*(hx*r1+hy*r2));}`)}
 function outside(m,ground){m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);if(!ground)grain(s);
  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vAp,vAn;').replace('#include <begin_vertex>',`#include <begin_vertex>
  ${ground?'vAp=(modelMatrix*vec4(transformed,1.)).xyz;vAn=vec3(0.,1.,0.);':`#ifdef USE_INSTANCING
@@ -104,7 +113,7 @@ function outside(m,ground){m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);if(
  #endif`}`);
  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+VOL).replace('#include <aomap_fragment>',`#include <aomap_fragment>
  float sky=skySeen();reflectedLight.indirectDiffuse*=sky;reflectedLight.indirectSpecular*=min(1.,sky*1.25);`)};return m}
-function inside(m){m.onBeforeCompile=s=>{grain(s);s.uniforms.inK=U.inK;s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float inK;').replace('#include <lights_fragment_begin>',strip).replace('#include <lights_fragment_maps>',indoorMaps)};return m}
+function inside(m){m.onBeforeCompile=s=>{grain(s,'.22*smoothstep(.3,.75,roughnessFactor)','.12');s.uniforms.inK=U.inK;s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float inK;').replace('#include <lights_fragment_begin>',strip).replace('#include <lights_fragment_maps>',indoorMaps)};return m}
 // ---- geometry: see pack2.py
 function groups(b,list){const out=[];for(const g of list){let k=g.at;const n=g.v,m=g.t*3,col=()=>{const a=new Uint16Array(n);let v=0;for(let i=0;i<n;i++){const z=b[k+i]|b[k+n+i]<<8;v=(v+((z>>>1)^-(z&1)))&65535;a[i]=v}k+=2*n;return a};
  const X=col(),Y=col(),Z=col(),A=col(),B=col(),S=col(),T=col(),pos=new Float32Array(n*3),nor=new Int16Array(n*3),uv=new Float32Array(n*2),ix=new Uint32Array(m);
@@ -115,7 +124,7 @@ function groups(b,list){const out=[];for(const g of list){let k=g.at;const n=g.v
 const C=new THREE.Matrix4().set(1,0,0,0,0,0,1,0,0,-1,0,0,0,0,0,1),Ci=C.clone().invert(),probes={};
 async function loadSet(n,info){try{const[j,c,no,o,l]=await Promise.all([json(n+'.json'),tex(n+'_c.webp',1),tex(n+'_n.webp'),tex(n+'_o.webp'),info.light?tex(n+'_l.webp'):null]);step();
  const m=new THREE.MeshStandardMaterial({map:c,normalMap:no,roughnessMap:o,metalnessMap:o,aoMap:o,roughness:1,metalness:1});m.name=n;
- if(l){m.lightMap=l;m.lightMapIntensity=info.light*Math.PI;m.aoMapIntensity=.45;if(probes[info.probe])m.envMap=probes[info.probe];inside(m)}else{m.aoMapIntensity=.9;outside(m)}
+ if(l){m.lightMap=l;m.lightMapIntensity=info.light*Math.PI;m.aoMapIntensity=.45;if(probes[info.probe])m.envMap=probes[info.probe];inside(m)}else{m.aoMapIntensity=.9;if(n==='turret')m.defines={...m.defines,ON_TURRET:1};outside(m)}
  const holder=sets[n]=[];for(const[g,geo]of groups(await gunzip(bytes(j.b64)),j.groups)){let o;
   if(g.layout){o=new THREE.InstancedMesh(geo,m,g.layout.length);g.layout.forEach((a,i)=>o.setMatrixAt(i,C.clone().multiply(new THREE.Matrix4().set(...a)).multiply(Ci)))}else o=new THREE.Mesh(geo,m);
   o.name=g.name;o.castShadow=!info.light;o.receiveShadow=!info.light;o.matrixAutoUpdate=false;if(g.pivot&&!g.layout)lids[g.name]={o,p:P3(...g.pivot[0]),a:P3(...g.pivot[1])};G[g.frame].add(o);holder.push(o)}
@@ -171,7 +180,7 @@ function tick(t){requestAnimationFrame(tick);if(!ready||document.hidden)return;
  total=Object.keys(man.sets).length+3+Object.keys(man.probes||{}).length;$('which').innerHTML=man.photos.map((p,i)=>`<option value="${i}">${p.name}</option>`).join('');
  await Promise.all([json('hangar.json').then(j=>{hang=equi(bytes(j.b64));scene.environment=env.fromEquirectangular(hang).texture;scene.background=hang;step()}).catch(e=>bad('hangar.json',e)),
   tex('grain.webp').then(t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;U.gT.value=t;step()}).catch(e=>bad('grain.webp',e)),
-  json('shade.json').then(async j=>{const t=new THREE.Data3DTexture(await gunzip(bytes(j.b64)),...j.size);t.format=THREE.RGBAFormat;t.minFilter=t.magFilter=THREE.LinearFilter;t.unpackAlignment=1;t.needsUpdate=true;U.aVol.value=t;U.aLo.value.set(...j.lo);U.aSz.value.set(...j.hi).sub(U.aLo.value);step()}).catch(e=>bad('shade.json',e)),
+  json('shade.json').then(async J=>{for(const[k,v,l,z]of[['hull','aVol','aLo','aSz'],['turret','aVot','tLo','tSz']]){const j=J[k],t=new THREE.Data3DTexture(await gunzip(bytes(j.b64)),...j.size);t.format=THREE.RGBAFormat;t.minFilter=t.magFilter=THREE.LinearFilter;t.unpackAlignment=1;t.needsUpdate=true;U[v].value=t;U[l].value.set(...j.lo);U[z].value.set(...j.hi).sub(U[l].value)}step()}).catch(e=>bad('shade.json',e)),
   ...Object.entries(man.probes||{}).map(([k,f])=>json(f).then(j=>{probes[k]=env.fromEquirectangular(equi(bytes(j.b64))).texture;step()}).catch(e=>bad(f,e))),
   Promise.all([floorTex('concrete_floor_damaged_01_c.webp',1),floorTex('concrete_floor_damaged_01_n.webp'),floorTex('concrete_floor_damaged_01_arm.webp')]).then(([c,nn,a])=>{const m=outside(new THREE.MeshStandardMaterial({map:c,normalMap:nn,roughnessMap:a,color:0x8f8a82,transparent:true}),1),k=document.createElement('canvas');k.width=k.height=256;const x=k.getContext('2d'),g=x.createRadialGradient(128,128,40,128,128,127);g.addColorStop(0,'#fff');g.addColorStop(1,'#000');x.fillStyle=g;x.fillRect(0,0,256,256);m.alphaMap=new THREE.CanvasTexture(k);const f=new THREE.Mesh(new THREE.CircleGeometry(20,64),m);f.rotation.x=-Math.PI/2;f.receiveShadow=true;room.add(f)}).catch(e=>bad('concrete',e))]);
  await Promise.all(Object.entries(man.sets).map(([k,v])=>loadSet(k,v)));if(failed)return;

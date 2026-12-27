@@ -267,7 +267,7 @@ def selector(M):
     dp=lambda r,a,h=0:D@Vector((-r*math.sin(a),h,r*math.cos(a)))
     O.append(lathe('sel_disc',[(-.010,0),(-.010,.0540),(-.006,.0620),(.0000,.0640),(.0022,.0634),(.0026,.0610),(.0016,.0500),(-.0020,.0470),(-.0050,.0400),(-.0068,.0200),(-.0070,0)],c,ax,gl,96,40))
     for i,s in enumerate('87654321'):
-        a=math.radians(-34+13.4*i);Mx=Matrix.Translation(dp(.0553,a,.0024))@D.to_3x3().to_4x4()@Matrix.Rotation(a,4,'Y');O+=flatmark(text('sel_no',s,Mx,.0150,M['fi_worn'],.0004))
+        a=math.radians(-34+13.4*i);Mx=Matrix.Translation(dp(.0553,a,.0024))@D.to_3x3().to_4x4()@Matrix.Rotation(a,4,'Y');O+=flatmark(text('sel_no',s,Mx,.0150,M['fi_grey2'],.0004))
     O+=slotscrew('ps',dp(.034,math.radians(128),-.0064),ax,M['toolsteel'],.0052,.0035,.9);O+=slotscrew('ps',dp(.033,math.radians(-42),-.0064),ax,bk,.0030,.0020,.3)
     # toothed drum behind the disc: notches at the front rim, long slots in the skin
     dr=lathe('sel_drum',[(-.012,.0665),(-.010,.0690),(-.078,.0700),(-.080,.0690),(-.080,0)][:0]+[(-.0120,.0640),(-.0120,.0700),(-.0800,.0715),(-.0800,.0640)],c,ax,g,120,30,True)
@@ -928,8 +928,8 @@ def operator(M):
             n=len(v);s=1 if (i//1)%2 else -1;L,W=.0105,.0036;v+=[V(x-W,F,zp-.0004),V(x,F-L,zp-.0004),V(x+W,F,zp-.0004),V(x,F+L,zp-.0004),V(x,F-L*.5,zp+.0014),V(x,F+L*.5,zp+.0014)];f+=[(n,n+1,n+4),(n+1,n+2,n+4),(n+2,n+5,n+4),(n+2,n+3,n+5),(n+3,n,n+5),(n,n+4,n+5),(n+3,n+2,n+1,n)]
     me=bpy.data.meshes.new('tread');me.from_pydata(v,[],f);me.update();o=link(bpy.data.objects.new('op_tread',me),M['tread']);bm=bmesh.new();bm.from_mesh(me);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(me);bm.free();o['lo']=0;O.append(o)
     for a,bq in((V(x0,F0+.02,zp-.024),V(x1,F0+.02,zp-.024)),(V(x0,F1-.02,zp-.024),V(x1,F1-.02,zp-.024)),(V(x0+.02,F0,zp-.024),V(x0+.02,F1,zp-.024)),(V(x1-.02,F0,zp-.024),V(x1-.02,F1,zp-.024))): d=bq-a;O.append(boxo('op_l',frame((a+bq)/2,V(0,0,1),up=d),(.0040,.040,d.length-.002),g,.0008))
-    for x in(x0+.024,x1-.024):
-        for F in(F0+.024,F1-.024): O.append(BX('op_leg',(x,F,(zp-.006+.517)/2),(.034,.034,zp-.006-.517),g,.002));O.append(BX('op_ft',(x,F,.521),(.070,.070,.008),g,.002))
+    for x in(-.795,x1-.024):
+        for F in(1.385,1.975): O.append(BX('op_leg',(x,F,(zp-.006+.517)/2),(.034,.034,zp-.006-.517),g,.002));O.append(BX('op_ft',(x,F,.521),(.070,.070,.008),g,.002))
     # cushion on the panel, piped, slightly sat in
     cx,cF=-.630,1.800;c=BX('op_cush',(cx,cF,zp+.045),(.400,.370,.092),le,0);grid(c,.016)
     for vv in c.data.vertices:
@@ -939,6 +939,7 @@ def operator(M):
     wobble(c,.0026,15,9);sm(c,60);O.append(c)
     for z in(zp+.079,zp+.012): O.append(tube('op_pipe',[V(cx+.2015*math.copysign(min(1,abs(math.cos(a))*1.34),math.cos(a)),cF+.1865*math.copysign(min(1,abs(math.sin(a))*1.34),math.sin(a)),z) for a in np.linspace(0,2*math.pi,41)[:-1]],.0034,le,8,.012,closed=True))
     # curved padded back rest on its cast arm (03/02 lower right)
+    n0=len(O)
     pa=[V(-.900,1.6100,1.2480),V(-.900,1.6060,1.3300),V(-.900,1.5960,1.4200),V(-.900,1.6040,1.5000),V(-.900,1.6240,1.5700),V(-.900,1.6400,1.6060)];P=smooth_path(pa,.010);n=len(P);m=28;bm=bmesh.new();R=[]
     for i,p in enumerate(P):
         t=i/(n-1);d=(P[min(n-1,i+1)]-P[max(0,i-1)]).normalized();u=V(1,0,0);w=d.cross(u).normalized();e=min(1,min(t,1-t)/.075);e=.62+.38*math.sqrt(max(0,1-(1-e)**2));row_=[]
@@ -953,9 +954,13 @@ def operator(M):
     ar=prism('br_arm',[(1.500,1.4620),(1.470,1.4620),(1.462,1.4500),(1.462,1.2000),(1.468,.9400),(1.505,.9400),(1.520,1.2300),(1.498,1.3300),(1.500,1.3900)],-.022,.022,frame(V(-.880,0,0),V(1,0,0)),g,.009,4);O.append(ar)
     O.append(BX('br_cl',(-.880,1.5190,1.4350),(.042,.046,.058),g,.006,None,3));cr=BX('br_rub',(-.8585,1.5190,1.4350),(.006,.032,.040),M['fi_brown'],.003);O.append(cr);O.append(CY('br_rb',V(-.8570,1.5190,1.4350),V(-.8530,1.5190,1.4350),.0090,M['copper'],24,.001));O.append(BX('br_plate',(-.880,1.5490,1.4350),(.110,.012,.090),g,.003))
     O.append(CY('br_piv',V(-.898,1.4870,.9700),V(-.840,1.4870,.9700),.0300,g,36,.004));O+=hexbolt('brp',V(-.840,1.4870,.9700),V(1,0,0),M['fi_nut'],.0150)
+    # the same picture from camera 03/02, but 13 cm further inboard so that the pad clears the hull wall
+    ey=V(1.007,2.052,1.680);K=Matrix.Translation(ey)@Matrix.Scale(.932,4)@Matrix.Translation(-ey)
+    for o in O[n0:]: o.data.transform(K if o.matrix_basis==Matrix() else o.matrix_basis.inverted()@K@o.matrix_basis);o.data.update()
+    pv=K@V(-.880,1.4870,.9700);O.append(CY('br_axle',V(-.9005,1.4870+.0365,pv.z),V(pv.x-.012,1.4870+.0365,pv.z),.0190,g,32,.003));O.append(CY('br_axf',V(-.9010,1.5235,pv.z),V(-.8900,1.5235,pv.z),.0420,g,40,.003))
     # transformers below the floor panel: two EUa on plates, U10a
-    for nm,x,F,(a,b_,h_) in(('EUa',-.780,1.470,(.130,.200,.125)),('EUa',-.780,1.700,(.130,.200,.125)),('U10a',-.560,1.560,(.160,.270,.150))):
-        z=.530;O.append(BX('tr_pl',(x,F,z),(a+.040,b_+.050,.005),g,.001));O.append(BX('tr_b',(x,F,z+.006+h_*.35),(a,b_,h_*.7),M['fi_radio'],.004,None,3));O.append(BX('tr_l',(x,F,z+.006+h_*.84),(a+.006,b_+.006,h_*.30),M['fi_radio'],.008,None,3));O.append(CY('tr_so',V(x+.02,F+b_/2,z+.055),V(x+.02,F+b_/2+.030,z+.055),.0190,M['bakeblack'],32,.003))
+    for nm,x,F,(a,b_,h_) in(('EUa',-.710,1.708,(.180,.120,.125)),('EUa',-.660,1.942,(.180,.112,.125)),('U10a',-.412,1.464,(.235,.108,.150))):   # in the gaps between the torsion bars
+        z=.530;O.append(BX('tr_pl',(x,F,z),(a+.040,b_+.040,.005),g,.001));O.append(BX('tr_b',(x,F,z+.006+h_*.35),(a,b_,h_*.7),M['fi_radio'],.004,None,3));O.append(BX('tr_l',(x,F,z+.006+h_*.84),(a+.006,b_+.006,h_*.30),M['fi_radio'],.008,None,3));O.append(CY('tr_so',V(x+a/2-.001,F,z+.045),V(x+a/2+.021,F,z+.045),.0170,M['bakeblack'],32,.003))
         for sF in(1,-1): O+=toggle(M,V(x+a/2+.003,F+sF*b_*.30,z+.006+h_*.70),V(1,0,0),.045)
         O+=[text('rst','Umformer\n'+nm,frame(V(x,F,z+.0062+h_*.99),V(0,0,1),up=(-1,0,0)),.016,M['inkwhite'],.0003)];O+=[h for sx in(1,-1) for sF in(1,-1) for h in hexbolt('trb',V(x+sx*(a/2+.012),F+sF*(b_/2+.014),z+.0025),V(0,0,1),g,.008)]
     return O
@@ -1058,7 +1063,7 @@ def materials(M):
     c('fi_brown','312a28','3a322f',cast=.08,wear=.3,primer='5a4a42',bare='6a5850',dust=.15,dustc='7d6f62',dirt=.35,dirtc='1c1614',rough=(.40,.55))
     c('fi_gun','1e1f22','26272a',cast=.03,wear=1.1,primer='2e2d2c',bare='7a7874',dust=.10,dirt=.3,dirtc='0c0c0c',rough=(.26,.38),metal=.5)
     c('fi_oldbrass','7a5a3a','6a4a34',cast=.1,wear=.8,primer='5a3a2a',bare='b9955e',dust=.1,dirt=.5,dirtc='2a1f17',rough=(.3,.46),metal=.7)
-    c('fi_primer','8a4334','74382b',cast=.10,wear=.4,primer='7c4636',bare='b5b09c',dust=.1,dirt=.3,dirtc='4a2018',rough=(.45,.6))
+    c('fi_primer','5e2a20','4c2118',cast=.10,wear=.4,primer='7c4636',bare='b5b09c',dust=.1,dirt=.3,dirtc='4a2018',rough=(.45,.6))
     c('fi_padl','25211f','2e2825',cast=.25,wear=.9,primer='7a5a4a',bare='b59a84',dust=.12,dirt=.4,dirtc='120e0c',rough=(.24,.42))
     c('fi_padw','5e5049','85776c',cast=.2,wear=1.6,primer='94857a',bare='c2b6a8',dust=.1,dirt=.4,dirtc='2a1c16',rough=(.40,.55))
     c('fi_vinyl','121213','18181a',cast=.05,wear=.2,primer='1c1c1c',bare='303030',dust=.12,dirt=.2,rough=(.22,.36))
