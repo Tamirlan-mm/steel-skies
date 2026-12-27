@@ -77,7 +77,7 @@ def faceout(o):
     bm=bmesh.new();bm.from_mesh(o.data)
     if bm.calc_volume(signed=True)<0: bmesh.ops.reverse_faces(bm,faces=bm.faces);bm.to_mesh(o.data)
     bm.free();return o
-def hexcone(name,p,ax,af,h0,h1,mat,rot=0,n=60):
+def hexcone(name,p,ax,af,h0,h1,mat,rot=0,n=36):
     """bolt head: short hexagon that runs out into a six-sided point"""
     p=Vector(p);a=Vector(ax).normalized();u=a.orthogonal().normalized();w=a.cross(u);bm=bmesh.new();L=[]
     for z,f,k in((-.004,1,1),(h0*.86,1,1),(h0,.985,1),(h0+(h1-h0)*.10,.935,1),(h0+(h1-h0)*.35,.70,.9),(h0+(h1-h0)*.65,.40,.7),(h0+(h1-h0)*.88,.17,.4),(h0+(h1-h0)*.97,.07,0),(h1,.022,0)):
@@ -88,7 +88,7 @@ def scales(name,mat,seed=5):
     """the fillet weld round the sleeve root: crescent scales of uneven length, width and height, laid in five runs (01/12)"""
     rg=np.random.default_rng(seed);C_=2*pi*.186;S_=[];x=0
     while x<C_: S_.append(x);x+=.0088*rg.uniform(.62,1.42)
-    S_=np.array(S_+[C_]);am=rg.uniform(.55,1.45,len(S_))*.0021;wi=rg.uniform(.78,1.25,len(S_));sl=rg.normal(0,.0035,len(S_));stops=np.array([.09,.31,.47,.70,.88])*C_;m=860;q=15;bm=bmesh.new();G=[];smo=lambda A:(A+np.roll(A,1)+np.roll(A,-1))/3
+    S_=np.array(S_+[C_]);am=rg.uniform(.55,1.45,len(S_))*.0021;wi=rg.uniform(.78,1.25,len(S_));sl=rg.normal(0,.0035,len(S_));stops=np.array([.09,.31,.47,.70,.88])*C_;m=640;q=13;bm=bmesh.new();G=[];smo=lambda A:(A+np.roll(A,1)+np.roll(A,-1))/3
     wi=smo(wi)
     for i in range(m):
         s0=C_*i/m;ang=2*pi*i/m;wb=1+.13*math.sin(ang*5+1)+.09*math.sin(ang*11);ring=[]
@@ -128,9 +128,16 @@ def lay(name,vf,fn,mat,tree=None,up=.0005,out=None):
         except ValueError: pass
     bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o=obj(name,bm,mat,60);o['lo']=0;return o
 # ------------------------------------------------------------------------------------------------ shell
+def olive(M):
+    """clean outside olive on the throats of cupola and loader's hatch: photos 03/05 and 03/18 show it without a chip"""
+    if 'hatcholive' not in M: import mats2;M['hatcholive']=mats2.coat('hatcholive','7c7149','746a45',cast=.04,wear=.3,dust=.12,dirt=.4,rough=(.34,.46))
+    return M['hatcholive']
 def shell(M):
     C,R=M['cast'],M['rolled'];out=[cast('wall',R),cast('roof',R),cast('bars',C)];wall=out[0]
-    paint_in(wall,M['dark'],lambda x,F,z,a,b,c_:((z<1.96)&(c_<-.80))|((z<1.862)&(a*x+b*(F-TF)<-.3)))      # grease and dirt under the lower edge
+    # crew side of the front beams: rear faces and the reveal of the gun opening
+    paint_in(out[2],M['ivory'],lambda x,F,z,a,b,c_:(z>1.950)&(z<2.525)&(F<1.412)&((b<-.25)|((c_<-.25)&(z>2.30))|((c_>.25)&(z<2.10))))
+    paint_in(out[1],M['ivory'],lambda x,F,z,a,b,c_:(z<ZR-.003)&(np.abs(x-S.LOADER_HATCH[0])<.262)&(np.abs(F-TF-S.LOADER_HATCH[1])<.187)&(np.abs(c_)<.6))      # reveal of the loader's hatch in the roof plate
+    paint_in(wall,M['dark'],lambda x,F,z,a,b,c_:((z<np.interp(F-TF,[.600,.622,.77,.9],[1.8368,1.910,1.934,1.937])+.012)&(c_<-.80))|((z<1.862)&(a*x+b*(F-TF)<-.3)))      # grease and dirt under the lower edge
     paint_in(out[1],M['ivory'],lambda x,F,z,a,b,c_:(z<ZR-.004)&(np.hypot(x-S.CUPOLA_X,F-TF-S.CUPOLA_V)<.50)&(np.abs(c_)<.5))      # reveal of the cupola hole
     # seam between roof plate and wall: four different hands, two gaps ground flush
     pts=[]
@@ -143,8 +150,8 @@ def shell(M):
     # plate that closes the raised underside ahead of the ring
     n=40;arc=[(.955*math.cos(t),.955*math.sin(t)) for t in(math.radians(40+100*k/n) for k in range(n+1))];pl=arc+[(-.755,.72),(-.755,1.148),(.845,1.148),(.845,.72)]
     out.append(slab('chin',[P(x,v,1.9515) for x,v in pl],.012,M['dark'],.001))
-    # glass behind the vision slits
-    for s in(sL(.592),sR(.458)): out.append(boxo('vglass',wf(s,2.2985,-.030),(.150,.030,.070),M['glass'],.002));out.append(boxo('vblk',wf(s,2.2985,-.0605),(.162,.030,.090),M['black'],.002))
+    # the slits are open right through; the glass blocks belong to turret_in (visionport, visblock).  Black frame in the bore of the side slits
+    for s in(sL(.592),sR(.458)): q=boxo('vblk',wf(s,2.2985,-.0605),(.162,.030,.090),M['black'],0);boolean(q,boxo('c',wf(s,2.2985,-.0605),(.146,.1,.066),None,0));bevel(q,.0015,2);sm(q,30);out.append(q)
     # four small studs above the numbers
     for s,z in((sA(0)-.268,2.398),(sA(0)+.067,2.394),(sA(-180)+.185,2.354),(sA(-180)-.190,2.355)):
         n=wn(s);p=wp(s,z,-.002);tilt=(n+Vector((0,0,.10))).normalized();out.append(lathe('stud',[(0,0),(0,.0050),(.022,.0046),(.023,.0082),(.0265,.0086),(.030,.0060),(.0305,0)],p,tilt,C,14,30));out.append(weld('stud',ringpts(wp(s,z,.0005),n,.0062,10),.0055,C,3,True))
@@ -170,7 +177,7 @@ def smoke(M):
         sx=1 if (Fm.to_3x3()@Vector((1,0,0))).dot(fw)>0 else -1;poly=[(sx*a,b) for a,b in(((.050,L_/2-.046),(-.022,L_/2+.026),(-.034,L_/2+.022),(-.047,L_/2-.010),(-.122,-.004),(-.122,-L_/2+.040),(-.094,-L_/2-.014),(.010,-L_/2-.026),(.050,-L_/2+.012)) if sg<0 else ((.050,L_/2-.046),(-.022,L_/2+.026),(-.034,L_/2+.022),(-.152,.085),(-.152,-.010),(-.122,-L_/2+.040),(-.094,-L_/2-.014),(.010,-L_/2-.026),(.050,-L_/2+.012)))]
         pl=prism('smoke_plate',poly,0,.0075,Fm,R,.0014);out.append(pl)
         for a_,b in((.012,-.108),(-.004,.062)):
-            p=Fm@Vector((sx*a_,.0075,b));out+=hexbolt('smoke_b',p,nn,C,.013,True,None,b*9);out.append(lathe('smoke_n',[(0,0),(0,.0125),(.010,.0125),(.0112,.011),(.0112,0)],p-nn*.0224,-nn,C,6,20))
+            p=Fm@Vector((sx*a_,.0075,b));out+=hexbolt('smoke_b',p,nn,C,.013,True,None,b*9);out.append(lathe('smoke_n',[(0,0),(0,.0125),(.010,.0125),(.0112,.011),(.0112,0)],p-nn*.0208,-nn,C,6,20))
         # three discharger cups
         for i,m in enumerate(Mz):
             p=X(*m)
@@ -199,7 +206,6 @@ def cupola(M):
     d=lathe('cupola',prof,c0,z,M['rolled'],180,26,True)
     for k in range(5):
         a=pi/2+2*pi/5*k;n=dirn(a);F_=frame(c0+n*.40+z*S.CUPOLA_SLIT_H,n);boolean(d,prism('c',rrect(.188,.0150,.0072,6),-.10,.10,F_,None))
-        out.append(boxo('cglass',frame(c0+n*.3385+z*S.CUPOLA_SLIT_H,n),(.150,.038,.066),M['black'],.003))
         if k==0: out.append(cyl('aimwire',c0+n*.4335+z*(S.CUPOLA_SLIT_H-.013)+D3(.002,0,0),z,.0016,.028,C,8,.0005))
     for k in range(10):
         a=pi/2+math.radians(18+36*k);n=dirn(a)
@@ -211,7 +217,7 @@ def cupola(M):
         for v in cb.verts[b0:]: v.co+=Vector([noise.noise(v.co*90+Vector((j*7,a,0))) for j in range(3)])*.004
     for _ in range(11):
         a=r.uniform(0,2*pi);n=dirn(a);w=r.uniform(.003,.012);bmesh.ops.create_icosphere(cb,subdivisions=2,radius=1,matrix=frame(c0+n*.4175+z*.264,n)@Matrix.Diagonal((w,.004,.0035,1)))
-    bmesh.ops.recalc_face_normals(cb,faces=cb.faces);boolean(d,obj('c',cb),selfx=True);bevel(d,.0010,1,50);sm(d,24);paint_in(d,M['ivory'],lambda x,F,Z_,a,b,c_:(np.hypot(x-cx,F-TF-cv)<.366)&(Z_<ZR+.2115)&((a*(x-cx)+b*(F-TF-cv)<0)|(np.abs(c_)>.5)));out.append(d)
+    bmesh.ops.recalc_face_normals(cb,faces=cb.faces);boolean(d,obj('c',cb),selfx=True);bevel(d,.0010,1,50);sm(d,24);paint_in(d,M['ivory'],lambda x,F,Z_,a,b,c_:(np.hypot(x-cx,F-TF-cv)<.366)&(Z_<ZR+.2115)&((a*(x-cx)+b*(F-TF-cv)<0)|(np.abs(c_)>.5)));paint_in(d,olive(M),lambda x,F,Z_,a,b,c_:(np.hypot(x-cx,F-TF-cv)<.2665)&(Z_>=ZR+.2115)&(Z_<ZR+.2575)&((a*(x-cx)+b*(F-TF-cv)<0)|(np.abs(c_)>.5)));out.append(d)
     ring=[c0+dirn(2*pi*k/140)*(.4495+.0015*math.sin(k*.35))+z*-.0010 for k in range(141)]
     for i,(a,b) in enumerate(((0,38),(38,61),(61,97),(97,140))): out.append(weld('cup%d'%i,ring[a:b+1],(.011,.0095,.012,.010)[i],C,40+i))
     # support for the scissors telescope: a pin on the front rim
@@ -266,6 +272,7 @@ def loader(M):
     for k in range(10):
         a=2*pi*k/10+.31;c,s=math.cos(a),math.sin(a);p=min(.311/abs(c) if c else 9,.236/abs(s) if s else 9);r=min(p,.336);out+=slotscrew('lscr',F_@Vector((r*c*.985,.0307,r*s*.985)),z,M['steel'],.0085,.0022,k*1.3)
     # hinge lugs, pins, wedge clamps between
+    for o in out[:2]: paint_in(o,olive(M),lambda x,F,Z_,a,b,c_:(np.abs(x-hx)<.262)&(np.abs(F-TF-hv)<.187)&((a*(x-hx)+b*(F-TF-hv)<0)&(np.abs(c_)<.8)|(c_<-.5)))      # throat of the frame
     pv=.125-hv;ph=F_@Vector((0,.0640,pv))
     for e in(-.0955,.0955):
         e2=e+.010*sx
@@ -302,19 +309,35 @@ def fan(M):
         n=(p-c).normalized();t=n.cross(z);out.append(tube('fan_hook',[p+z*.012-n*.004,p+z*.014+n*.012,p+z*.030+n*.012,p+z*.088+n*.004],.0042,M['steel'],10));out.append(boxo('fan_clip',frame(p+z*.064-n*.010,n),(.026,.050,.006),C,.0015));q=p+z*.068+n*.006;out.append(cyl('fan_nut',q,z,.0085,.010,C,14))
         for e in(-1,1): out.append(prism('fan_wing',[(0,0),(e*.018,.010),(e*.021,.020),(e*.013,.022),(e*.004,.010)],-.0022,.0022,frame(q+z*.002,(n*math.cos(i*1.1)+t*math.sin(i*1.1)),z),C,.0010))
     out.append(tube('fan_loop',[c+D3(a,.030,b) for a,b in((-.045,.063),(-.045,.092),(-.036,.104),(.036,.104),(.045,.092),(.045,.063))],.0042,M['steel'],10));return out
+EH=lambda:wf(sA(-135),2.292)@Vector((-EHU,0,-.010));EHU=.008*(1 if (wf(sA(-135),2.292).to_3x3()@Vector((1,0,0))).dot(D3(.7071,-.7071,0))>0 else -1)      # centre of the inner disc: 03/08 puts it 8 to 20 mm towards the front of the tank and about 10 mm lower
+def edisc(name,prof,mat,close=True,n=160):
+    """disc or ring round EH() that follows the bend of the turret wall (inner radius 1.078): prof = (radius, depth below the outer face)"""
+    F_=wf(sA(-135),2.292);c=EH();bm=bmesh.new();R=[]
+    for r,d in prof:
+        L=[]
+        for k in range(n):
+            a=2*pi*k/n;u,w=r*math.cos(a)-EHU,r*math.sin(a)-.010;L.append(bm.verts.new(F_@Vector((u,d-(1.078-math.sqrt(1.078**2-u*u)),w))))
+        R.append(L)
+    for A,B in zip(R,R[1:]):
+        for k in range(n): bm.faces.new((A[k],A[(k+1)%n],B[(k+1)%n],B[k]))
+    if close: bm.faces.new(R[-1])
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.normal_update();i=wn(sA(-135))
+    if sum(f.normal.dot(i)*f.calc_area() for f in bm.faces)>0: bmesh.ops.reverse_faces(bm,faces=bm.faces)
+    o=obj(name,bm,mat,30);return o
 def escape(M):
     C=M['cast'];s=sA(-135);n=wn(s);F_=wf(s,2.292);z=Vector((0,0,1));out=[];L=[]
     d=lathe('ehatch',[(-.0620,0),(-.0620,.2340),(-.0600,.2370),(-.0340,.2450),(-.0300,.2500),(-.0280,.2760),(-.0120,.2745),(.0240,.2745),(.0295,.2700),(.0325,.2630),(.0325,0)],wp(s,2.292,-.018),n,M['rolled'],144,26)
     sm(d,28);L.append(d)
     Fs=wf(s,2.292,-.018);st=[(-.0760,-.330),(-.0760,-.112),(-.0540,-.0800),(.0540,-.0800),(.0760,-.112),(.0760,-.330)];L.append(prism('estrap',st,.012,.0530,Fs,C,.0035,3))
-    for e in(-1,1): boolean(L[-1],prism('c',[(e*.079,-.100),(e*.079,-.340),(e*.040,-.340),(e*.046,-.275),(e*.071,-.118)],.0360,.08,Fs,None,0,2,0))
+    bm=bmesh.new();[bm.verts.new(Fs@Vector(q)) for q in((-.0640,.0540,-.112),(-.0800,.0500,-.104),(-.0200,.0540,-.276),(-.0290,.0400,-.290),(-.0780,.0175,-.276),(-.0800,.0175,-.290),(-.130,.050,-.20),(-.080,.110,-.20))];bmesh.ops.convex_hull(bm,input=bm.verts);boolean(L[-1],obj('c',bm))      # long sloping facet on the rear side of the lug (01/07)
+    for e in(1,): boolean(L[-1],prism('c',[(e*.079,-.100),(e*.079,-.340),(e*.040,-.340),(e*.046,-.275),(e*.071,-.118)],.0360,.08,Fs,None,0,2,0))
     bevel(L[-1],.0015,2,35);sm(L[-1],32);L.append(weld('estrap',[Fs@Vector((a,.0335,b)) for a,b in((-.0775,-.250),(-.0775,-.113),(-.0550,-.0780),(.0550,-.0780),(.0775,-.113),(.0775,-.250))],.018,C,90))
     ph=wp(s,1.9830,.0310);t=n.cross(z).normalized();L.append(prism('eknuckle',[(-.030,-.021),(.014,-.021),(.0215,-.012),(.0215,.010),(.006,.027),(-.030,.030)],-.0720,.0720,frame(ph,t,z),C,.0025));L.append(boxo('ekb',F_@Matrix.Translation((0,.0200,-.292)),(.132,.036,.048),C,.004))
     for e in(-1,1): out.append(prism('elug',[(-.024,-.040),(.024,-.040),(.024,.012),(.016,.022),(-.016,.022),(-.024,.012)] if 0 else [(e*.0745,-.050),(e*.1090,-.050),(e*.1090,.022),(e*.1010,.031),(e*.0820,.031),(e*.0745,.022)],-.004,.0560,wf(s,1.983),C,.004));out.append(weld('elug',[wf(s,1.983)@Vector((a,.003,b)) for a,b in((e*.0745,-.046),(e*.1100,-.046),(e*.1100,.023),(e*.1010,.032),(e*.0820,.032),(e*.0745,.023))],.010,C,91+e))
     out.append(cyl('epin',ph-t*.1125,t,.0115,.225,M['steel'],20));out.append(prism('eblock',[(-.0740,-.052),(.0740,-.052),(.0740,-.028),(-.0740,-.028)],-.003,.030,wf(s,1.983),C,.003))
     for a in(-.05,0,.05): out+=hexbolt('ebolt',wf(s,1.983)@Vector((a,.0295,-.0385)),n,C,.0085,False,None,a*20)
-    # inside: seal, dished face, locking bar
-    L.append(lathe('eseal',[(-.0800,.2140),(-.0800,.2300),(-.0860,.2290),(-.0880,.2220),(-.0860,.2150)],wp(s,2.292),n,M['rubber'],96,50,True));L.append(lathe('einner',[(-.0795,0),(-.0795,.2110),(-.0830,.2100),(-.0835,0)],wp(s,2.292),n,M['ivory'],96,30));return out,L,(ph,t)
+    # inside: one flat ivory disc, flush with the wall, only a hairline round it (03/08, 03/17)
+    L.append(edisc('einner',[(.2526,-.0790),(.2546,-.0790),(.2546,-.0808),(.2540,-.0820),(.2526,-.0826)]+[(.2526*k/12,-.0826) for k in range(11,0,-1)],M['ivory']));return out,L,(ph,t)
 # ------------------------------------------------------------------------------------------------ rear bin
 def rearbin(M,wallrays):
     from scipy.ndimage import gaussian_filter as G
@@ -386,7 +409,7 @@ def rearbin(M,wallrays):
     ztop=lambda v:np.interp(-v,[1.003,1.398],[zi,zt])
     for sg in(1,-1):
         a,b=S.BIN_CORNERS[0],S.BIN_CORNERS[1];p=[P(sg*a[0],a[1],zb),P(sg*b[0],b[1],zb),P(sg*b[0],b[1],zt),P(sg*a[0],a[1],zi)];d=(p[1]-p[0]).normalized();nn=d.cross(Vector((0,0,1)));nn=nn if nn.x*sg>0 else -nn
-        o=slab('binside',p if (p[1]-p[0]).cross(p[2]-p[1]).dot(nn)>0 else p[::-1],.0022,M['rolled']);grid(o,.0085);buckle(o,.0034,4,sg*3,nn);r=np.random.default_rng(20+sg);D_=[(p[0].lerp(p[1],r.uniform(.12,.9))+Vector((0,0,r.uniform(.05,.6))),r.uniform(.070,.16),r.uniform(.0035,.0080)*(1 if r.random()<.72 else -.45)) for _ in range(12)];D_=[(a,b_,math.copysign(min(abs(c_),1.25*b_*b_),c_)) for a,b_,c_ in D_];K_=[(p[0].lerp(p[1],r.uniform(.45,.95))+Vector((0,0,r.uniform(.30,.60))),r.uniform(-.5,.3),r.uniform(.06,.14),r.uniform(.0018,.0032)) for _ in range(5)]
+        o=slab('binside',p if (p[1]-p[0]).cross(p[2]-p[1]).dot(nn)>0 else p[::-1],.0022,M['rolled']);grid(o,.0105);buckle(o,.0034,4,sg*3,nn);r=np.random.default_rng(20+sg);D_=[(p[0].lerp(p[1],r.uniform(.12,.9))+Vector((0,0,r.uniform(.05,.6))),r.uniform(.070,.16),r.uniform(.0035,.0080)*(1 if r.random()<.72 else -.45)) for _ in range(12)];D_=[(a,b_,math.copysign(min(abs(c_),1.25*b_*b_),c_)) for a,b_,c_ in D_];K_=[(p[0].lerp(p[1],r.uniform(.45,.95))+Vector((0,0,r.uniform(.30,.60))),r.uniform(-.5,.3),r.uniform(.06,.14),r.uniform(.0018,.0032)) for _ in range(5)]
         fr_=lambda co:max(0,min(1,(co-p[0]).dot(d)/.03,(p[1]-co).dot(d)/.03,(co.z-zb)/.03,(ztop(co.y*-1-TF)-co.z)/.03))      # edges stay where they are
         for v in o.data.vertices:
             h_=sum(d_*math.exp(-2.2*((v.co-q_).length/r__)**2) for q_,r__,d_ in D_)
@@ -395,7 +418,8 @@ def rearbin(M,wallrays):
         o.data.update()
         sm(o,40);out.append(o);out.append(weld('bincorner',[p[1]+Vector((0,0,.003)),p[2]-Vector((0,0,.004))],.0045,Sh,100+sg))
         F_=frame(p[0].lerp(p[1],.5),nn);w=.41
-        out+=[x for i in range(11) for x in rivet('binrv',p[3].lerp(p[2],.04+i*.092)-Vector((0,0,.024)),nn,M['rolled'],.0040 if sg>0 else .0030)]
+        sd_=rays([o]);hit=lambda q:sd_.ray_cast(q+nn*.05,-nn,.1)[0] or q
+        out+=[x for i in range(11) for x in rivet('binrv',hit(p[3].lerp(p[2],.04+i*.092)-Vector((0,0,.024))),nn,M['rolled'],.0040 if sg>0 else .0030)]
         # carriers above and below, bolted to the turret wall
         for ang in(14.3,17.3): pass
     n=36;arc=[(RO-.0015)*D3(math.sin(t),-math.cos(t),0) for t in(math.radians(-26.4+52.8*k/n) for k in range(n+1))];inr=[(R_+.0025)*D3(math.sin(t),-math.cos(t),0) for t in(math.radians(-30.1+60.2*k/n) for k in range(n+1))]
@@ -456,9 +480,9 @@ def rearbin(M,wallrays):
     return out
 def gunmount(M):
     """the casting; its smooth turned sleeve gets the barrel's paint, except round the bare scars that only 'cast' knows"""
-    o=cast('mantlet',M['cast']);o.data.materials.append(M['steel']);n=len(o.data.polygons);c=np.zeros(n*3,np.float32);o.data.polygons.foreach_get('center',c);c=c.reshape(-1,3);x,F,z=c[:,0],-c[:,1],c[:,2];k=(np.hypot(x,z-GZ)<.172)&(F>TF+1.735)
+    o=cast('mantlet',M['cast']);hole=M['black'];o.data.materials.append(M['steel']);n=len(o.data.polygons);c=np.zeros(n*3,np.float32);o.data.polygons.foreach_get('center',c);c=c.reshape(-1,3);x,F,z=c[:,0],-c[:,1],c[:,2];k=(np.hypot(x,z-GZ)<.172)&(F>TF+1.735)
     for a,b,d,rx,rf,rz in TP.SCARS: k&=(np.abs(F-b)>rf*1.5)|(np.hypot(x-a,z-d)>.045)
-    i=np.zeros(n,np.int32);i[k]=1;o.data.polygons.foreach_set('material_index',i);o.data.update();C=M['cast'];ax=(0,-1,0);out=[o,scales('weld_sleeve',C)];out[1]['w']=.03
+    i=np.zeros(n,np.int32);i[k]=1;o.data.polygons.foreach_set('material_index',i);o.data.update();paint_in(o,hole,lambda x,F,z,a,b,c_:(b<-.25)&(F<1.690)&(x>-.655)&(x<.705)&(z>1.995)&(z<2.435)&((c_<.15)|(F>1.60)));C=M['cast'];ax=(0,-1,0);out=[o,scales('weld_sleeve',C)];out[1]['w']=.03
     for i,a in enumerate((0,45,135,180,225,315)): a=math.radians(a);out.append(hexcone('mbolt',P(.240*math.cos(a),1.5320,GZ+.240*math.sin(a)*.985),ax,.0465,.0165,.0430,C,(.2,.5,.9,.1,.35,.75)[i]))
     # turned mouth of the sleeve with a bush set back in it: 4 mm of shadow, then 1.5 mm of air round the barrel
     out.append(lathe('sleeve_mouth',[(2.2800,.1185),(2.2800,.1540),(2.2866,.1553),(2.3220,.1552),(2.3320,.1540),(2.3420,.1495),(2.3850,.1262),(2.3915,.1222),(2.3935,.1205),(2.3940,.1190),(2.3932,.1172),(2.3915,.1158),(2.3720,.1156),(2.3715,.1124),(2.3000,.1124),(2.2800,.1130)],P(0,0,GZ),ax,M['steel'],200,20,True));return out
@@ -476,8 +500,8 @@ def inner(M):
     for A,B in zip(R,R[1:]):
         for k in range(4): bm.faces.new((A[k],A[(k+1)%4],B[(k+1)%4],B[k]))
     bm.faces.new(R[0]);bm.faces.new(R[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o=obj('in_wall',bm,I)
-    for s,z,r in((sL(.592),2.298,.085),(sR(.458),2.299,.085),(sA(-135),2.292,.2615),(sA(-45),2.229,.110)): boolean(o,lathe('c',[(-.15,0),(-.15,r),(.02,r),(.02,0)],wp(s,z),wn(s),None,64))
-    grid(o,.05);wobble(o,.0011,5,3);sm(o,25);out.append(o)
+    for s,z,r in((sL(.592),2.298,.085),(sR(.458),2.299,.085),(sA(-135),2.292,0),(sA(-45),2.229,.110)): boolean(o,lathe('c',[(-.15,0),(-.15,r or .2562),(.02,r or .2562),(.02,0)],wp(s,z) if r else EH(),wn(s),None,64 if r else 128))
+    grid(o,.05);wobble(o,.0008,5,3);sm(o,25);out.append(o)
     # roof underside in two leaves that meet at the bend, with the three openings
     pts=[path(s) for s in ss];pl=[(x-a*.082,v-b*.082) for x,v,a,b in pts];g=math.radians(9)
     rear=[(x,v) for x,v in pl if v<=.325];fr=[(x,v) for x,v in pl if v>.325 and v<1.09]
@@ -487,14 +511,51 @@ def inner(M):
         if q.data.polygons[0].normal.z>0 and 0: pass
     boolean(a,lathe('c',[(-.1,0),(-.1,.4245),(.1,.4245),(.1,0)],P(.545,-.422,ZR-.025),(0,0,1),None,96));boolean(a,prism('c',rrect(.500,.350,.100,12),-.1,.1,frame(P(-.653,-.098,ZR-.025),(0,0,1),D3(0,1,0)),None,0,2,0));boolean(a,lathe('c',[(-.1,0),(-.1,.1215),(.1,.1215),(.1,0)],P(-.550,-.760,ZR-.025),(0,0,1),None,64))
     out+=[a,b]
-    q=[wp(s,zroof(path(s)[1]-path(s)[3]*.09)-.0350,-.0895) for s in ss]
-    for i,(c,d) in enumerate(((0,31),(31,58),(58,90),(90,121),(121,n))): out.append(weld('in_roof%d'%i,q[c:d+1],(.024,.021,.026,.022,.025)[i],I,110+i))
-    # painted rims of the hatch openings
-    out.append(lathe('in_ehole',[(-.0815,.2600),(-.0815,.2650),(-.0835,.2650),(-.0835,.2600)],wp(sA(-135),2.292),wn(sA(-135)),I,96,30,True));return out
+    # reveal of the loader's hatch as seen in 03/05: flame-cut edge of the roof plate painted ivory with fine upright grooves, polished lower corner, thin black seal line on top of it
+    HF=frame(P(-.653,-.098,ZR),(0,0,1),D3(0,1,0));q=[(p.x,p.y) for p in smooth_path([Vector((x,y,0)) for x,y in rrect(.500,.350,.100,12)],.0030,True)];k=len(q);rng=np.random.default_rng(12);gv=[.0003+.0005*abs(noise.noise(Vector((i*.41,3,1))))+(.0007 if rng.random()<.10 else 0) for i in range(k)];bm=bmesh.new();R=[]
+    for i,(x,y) in enumerate(q):
+        l=math.hypot(x,y);t=Vector((q[(i+1)%k][0]-q[i-1][0],q[(i+1)%k][1]-q[i-1][1])).normalized();nx,ny=(t.y,-t.x) if t.y*x-t.x*y<0 else (-t.y,t.x);w=.0006*noise.noise(Vector((x*30,y*30,2)))
+        R.append([bm.verts.new(HF@Vector((x+nx*d,h,y+ny*d))) for d,h in((-.004,.0006),(.0014+gv[i]*.6,.0006),(.0014+gv[i],-.0050),(.0014+gv[(i+1)%k]+.0002,-.0190),(.0012+gv[i]*.5,-.0246+w),(-.0002,-.0278+w),(-.0040,-.0276+w),(-.0050,-.0240))])
+    for A,B in zip(R,R[1:]+R[:1]):
+        for j in range(8): bm.faces.new((A[j],A[(j+1)%8],B[(j+1)%8],B[j]))
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces);out.append(obj('hatch_reveal',bm,I,40))
+    out.append(tube('hatch_line',[HF@Vector((x*.9960+.0004*noise.noise(Vector((x*40,y*40,7))),.0012,y*.9945)) for x,y in q[::3]],.0021,M['black'],8,smooth=False,closed=True))
+    # flat hand-laid fillet between wall and roof: broad, low, tight ripples
+    iw=lambda s,d,h:(lambda q:P(q[0]+q[2]*d,q[1]+q[3]*d,zroof(q[1]+q[3]*d)-.0268-h))(path(s));A_=[iw(s,-.0815,.024) for s in ss];B_=[iw(s,-.1060,-.0002) for s in ss];O_=[(-wn(s)-Vector((0,0,1))).normalized() for s in ss]
+    for i,(c,d) in enumerate(((0,31),(31,58),(58,90),(90,121),(121,n))): out.append(seam('in_roof%d'%i,A_[c:d+1],B_[c:d+1],(lambda u,c=c:O_[min(n,c+int(u))]),(.0022,.0030,.0018,.0026,.0022)[i],I,110+i))
+    out.append(edisc('in_ehole',[(.2460,-.0806),(.2556,-.0806),(.2556,-.0818)],I,False));return out+frontframe(M)      # bottom and flank of the hairline groove
+def frontframe(M):
+    """crew side of the gun opening, photos 01/18 and 03/06: cross beam and step of the roof plate (blocks, bolts, cable clips and the uprights beside the opening come from turret_in and gun_in)"""
+    I=M['ivory'];out=[];z_=Vector((0,0,1));vb=1.0955;xl=lambda s,d=-.0815:path(s)[0]+path(s)[2]*d
+    x0,x1=xl(sR(1.10))-.004,xl(sL(1.10))+.004;b=boxo('fr_beam',Matrix.Translation(P((x0+x1)/2,vb+.018,2.4490)),(x1-x0,.036,.0800),I,0);bevel(b,.0035,3);grid(b,.03);buckle(b,.0008,6,2,D3(0,1,0));sm(b,32);out.append(b)
+    # the front roof plate steps down 15 mm ahead of the crew
+    ve=1.030;xa=(xl(sR(.968)),xl(sL(.968)));xb=(xl(sR(ve)),xl(sL(ve)));zz=lambda v:zroof(v)-.0262;p=[(xa[0],.968),(xa[1],.968),(xb[1],ve),(xb[0],ve)];o=slab('fr_step',[P(x,v,zz(v)) for x,v in p],.0150,I);o=o if max(v.co.z for v in o.data.vertices)<zz(.968)+.001 else (bpy.data.objects.remove(o),slab('fr_step',[P(x,v,zz(v)) for x,v in p[::-1]],.0150,I))[1];bevel(o,.0030,2);grid(o,.05);sm(o,32);out.append(o)
+    return out
+def seam(name,A,B,out,bulge,mat,seed=0,pitch=.0058,rip=.0017,step=.0016,n=7,wander=.07,sink=.004):
+    """broad flat seam between two edge lines with crescent ripples and restarts (same hand as hull_shell.seam)"""
+    nz=noise.noise;A=[Vector(p) for p in A];B=[Vector(p) for p in B];S_=[0]
+    for i in range(len(A)-1): S_.append(S_[-1]+((A[i+1]+B[i+1])/2-(A[i]+B[i])/2).length)
+    k=max(3,int(S_[-1]/step));w=(A[0]-B[0]).length;rng=np.random.default_rng(seed+11);bm=bmesh.new();R=[];j=0;ph=0;gap=rng.uniform(.08,.2);amp=1;last=0;sd=Vector((seed*3.7,seed*1.3,seed*.9))
+    for i in range(k+1):
+        s=S_[-1]*i/k
+        while j<len(S_)-2 and s>S_[j+1]: j+=1
+        t=(s-S_[j])/max(1e-9,S_[j+1]-S_[j]);a=A[j].lerp(A[j+1],t);b=B[j].lerp(B[j+1],t);o_=out(t+j);c=(a+b)/2;d=b-a
+        if s-last>gap: last=s;gap=rng.uniform(.08,.24);amp=rng.uniform(.75,1.25);ph+=rng.uniform(.3,.8)
+        ph+=S_[-1]/k/pitch*(1+.5*nz(c*40+sd));e=min(1,(min(i,k-i)+1)*step/(w*.45));e=math.sqrt(max(0,1-(1-e)**2)) if e<1 else 1
+        a=a+d*(wander*(nz(c*21+sd)+.6*nz(c*70+sd))+(1-e)*.5);b=b+d*(wander*(nz(c*21-sd)+.6*nz(c*70-sd))-(1-e)*.5);row=[]
+        for q in range(n+1):
+            u=q/n;v=2*u-1;r=1-v*v;f=(ph+.75*r+.35*nz(a.lerp(b,u)*45+sd))%1;edge=min(1,r*3.2);row.append(bm.verts.new(a.lerp(b,u)+o_*(bulge*amp*r**.75+rip*edge*((1-f)**1.3*1.25-.45)+rip*.8*edge*nz(a.lerp(b,u)*85+sd))))
+        R.append(row+[bm.verts.new(b-o_*sink),bm.verts.new(a-o_*sink)])
+    m=n+3
+    for X,Y in zip(R,R[1:]):
+        for q in range(m): bm.faces.new((X[q],X[(q+1)%m],Y[(q+1)%m],Y[q]))
+    bm.faces.new(R[0]);bm.faces.new(R[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o=obj('weld_'+name,bm,mat,180);o['w']=w;return o
 PIVOTS={}
 # lowest elevation (degrees) the barrel may take at a given traverse |yaw|: it must clear the air cleaners at the rear corners
-def elev_min(yaw): return float(np.interp(abs((yaw+180)%360-180),[0,120,140,180],[-8,-8,-2,-2]))
-INFO=dict(elev_max=15,elev_min=-8,elev_min_by_yaw=[[0,-8],[120,-8],[140,-2],[180,-2]])
+# the lifting wires of the crew hatches, the cleaning rods on the hull edge and the filter hoses on the deck (measured mesh against mesh every 2.5 degrees)
+ELEV_MIN=[[0,-8],[18,-8],[21,-5.75],[40,-5.75],[43,-3.75],[88,-3.75],[94,-5.5],[115,-5.5],[126,-5.5],[140,-2],[160,-2],[164,0],[180,0]]
+def elev_min(yaw): return float(np.interp(abs((yaw+180)%360-180),*zip(*ELEV_MIN)))
+INFO=dict(elev_max=15,elev_min=-8,elev_min_by_yaw=ELEV_MIN)
 def build(M):
     sh,tree=shell(M);cu,h=cupola(M);ld,ll,lph=loader(M);es,el,(eph,et)=escape(M);out=sh+smoke(M)+cu+ld+fan(M)+es
     dig=digits(w=.0195)

@@ -25,4 +25,5 @@ f=[p for p in(f'{pub}/turret.json',) if os.path.exists(p)]
 if f:
     g={x['name']:x for x in json.load(open(f[0]))['groups']};V=lambda q:np.array([q[0],-q[1],q[2]],float);ph,t=map(V,g['cupola_lid']['pivot']);n=ph-V((.545,.282-.422,ph[2]));sg=np.sign(np.cross(t,-n)[2]);lids.update(cupola_lid=[-106.*sg,0],loader_lid=[-90.,0])
 cfg.setdefault('lids',lids)
-json.dump(dict(sets=sets,photos=out,probes=probes,ground=.010,**cfg),open(f'{pub}/tank.json','w'),ensure_ascii=False);print(list(sets),list(probes),{f:round(os.path.getsize(f'{pub}/{f}')/1e6,2) for f in sorted(os.listdir(pub))},'TOTAL MB',round(sum(os.path.getsize(f'{pub}/{f}') for f in os.listdir(pub))/1e6,1))
+lamps=[dict(p=[d['at'][0],d['at'][2],d['at'][1]],I=[round(d['W']/12.566*c*(.5 if 'fill' in d['name'] else 1),4) for c in d['rgb']],r=d['r']) for d in json.load(open('full/lamps.json'))['lamps'] if 'to' not in d]      # the bulbs inside: the page adds their shine
+json.dump(dict(sets=sets,lamps=lamps,photos=out,probes=probes,ground=.010,**cfg),open(f'{pub}/tank.json','w'),ensure_ascii=False);print(list(sets),list(probes),{f:round(os.path.getsize(f'{pub}/{f}')/1e6,2) for f in sorted(os.listdir(pub))},'TOTAL MB',round(sum(os.path.getsize(f'{pub}/{f}') for f in os.listdir(pub))/1e6,1))

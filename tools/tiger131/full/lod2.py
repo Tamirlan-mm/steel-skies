@@ -19,7 +19,7 @@ for s,(J,Z) in S.items():
         u,first,inv=np.unique(i,return_index=True,return_inverse=True);od=np.argsort(first);rank=np.empty(len(od),'i4');rank[od]=np.arange(len(od));keep=u[od]
         for k in 'pnu': out[g+'|'+k]=Z[g+'|'+k][keep]
         out[g+'|i']=rank[inv.ravel()].astype('i4');n+=len(i)//3*len(J['layout'].get(g,[1]))
-    J['groups']=[g for g in J['groups'] if g+'|i' in out];np.savez(f'{dst}/mid/{s}.npz',**out);json.dump(J,open(f'{dst}/mid/{s}.json','w'));print(s,'full',sum(len(Z[g+'|i'])//3*len(J['layout'].get(g,[1])) for g in J['groups']),'mid',n,{g:len(out[g+'|i'])//3 for g in J['groups']})
+    J['groups']=[g for g in J['groups'] if g+'|i' in out];J.pop('see',0);np.savez(f'{dst}/mid/{s}.npz',**out);json.dump(J,open(f'{dst}/mid/{s}.json','w'));print(s,'full',sum(len(Z[g+'|i'])//3*len(J['layout'].get(g,[1])) for g in J['groups']),'mid',n,{g:len(out[g+'|i'])//3 for g in J['groups']})
 P={};job=[]
 for fr,L in body.items():
     v=[];f=[];k=0

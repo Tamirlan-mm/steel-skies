@@ -111,7 +111,8 @@ def visor(M):
     for x in(.3105,.7045): mv.append(lathe('visor_ear',[(-.011,0),(-.011,.0085),(-.009,.0105),(.009,.0105),(.011,.0085),(.011,0)],PM@Vector((x,.016,q(1.731))),X_,M['toolsteel'],20,40));mv.append(boxo('visor_ear',mat4(PM@Vector((x,.006,q(1.729))),X_,PN,PU),(.013,.022,.020),M['toolsteel'],.002))
     fix.append(bar([(.0,1.500),(.056,1.500),(.056,1.537),(.050,1.5465),(.0,1.5465)],.3155,.6995,'visor_lower_bar'))
     # the slit runs into the driver plate (hull_shell); its glass block stands 5 cm back in a black rubber frame, the walls of the slit stay bare
-    fix+=[boxo('visor_block_f',mat4(PM@Vector((.505,-.0472,q(1.5825))),X_,PN,PU),(.3470,.0050,.0590),M['black'],.0008),boxo('visor_block',mat4(PM@Vector((.505,-.0455,q(1.5825))),X_,PN,PU),(.186,.0060,.0560),M['glass'],.0015)]
+    fix+=[boxo('visor_lin',mat4(PM@Vector((.505+k*.1753,-.0320,q(1.5825))),X_,PN,PU),(.0082,.0260,.0590),M['black'],.0006) for k in(1,-1)]      # dark side walls of the slot
+    k=mat4(PM@Vector((.505,-.0472,q(1.5825))),X_,PN,PU);vb=boxo('visor_block_f',k,(.3470,.0050,.0590),M['black'],0);cut(vb,boxo('c',k,(.2140,.05,.0480),None,0));fix+=[vb,boxo('visor_block',mat4(PM@Vector((.505,-.0455,q(1.5825))),X_,PN,PU),(.222,.0060,.0560),M['glass'],.0015)]
     # splash guard on the glacis
     top=[(.267,2.722,1.501),(.736,2.722,1.501)];bm=bmesh.new()
     pts=[(.244,2.758,gz(2.758)-.003),(.785,2.758,gz(2.758)-.003),(.732,2.7265,1.501),(.271,2.7265,1.501),(.248,2.660,gz(2.660)-.003),(.781,2.660,gz(2.660)-.003),(.732,2.690,1.501),(.271,2.690,1.501)]
@@ -143,7 +144,10 @@ MGB=None
 def hull_mg(M):
     C=PL(S.MG_BALL_X,S.MG_BALL_Z,0);L=mat4(C,X_,PN,PU);v,f=dome();me=bpy.data.meshes.new('mg_dome');me.from_pydata([tuple(L@Vector(p)) for p in v.tolist()],[],f.tolist());me.update();o=link(bpy.data.objects.new('mg_dome',me),M['rolled']);outward(o);sm(o,180);fix=[o]
     # ball with sight hole and the armoured barrel
-    bc=L@Vector((.0235,-.088,-.008));b=lathe('mg_ball',[(-.02,0)]+[(-.02,.114)]+[(.121*math.sin(t),.121*math.cos(t)) for t in(math.radians(a) for a in range(-6,86,4))]+[(.121,0)],bc,PN,M['cast'],72,60)
+    bc=L@Vector((.0235,-.088,-.008));b=lathe('mg_ball',[(-.008,0),(-.008,.1180)]+[(.121*math.sin(t),.121*math.cos(t)) for t in(math.radians(a) for a in range(-2,86,4))]+[(.121,0)],bc,PN,M['cast'],72,60)
+    b.data.materials.append(M['ivory'])      # the crew's side of the ball; it ends 4 mm behind the inner face of the plate, the clamping ring and the mount of front_in stand in front of it
+    for f in b.data.polygons:
+        if f.normal.dot(PN)<-.2 or (f.center-bc).dot(PN)<-.004: f.material_index=1
     a0,a1=V(-.569,2.580,1.605),V(-.534,2.861,1.579);ax=(a1-a0).normalized();p0=a1-ax*.265;cut(b,lathe('c',[(-.05,0),(-.05,.0058),(.06,.0058),(.06,0)],bc+(L.to_3x3()@Vector((.042,.10,-.018))),PN,None,24))
     mv=[b,lathe('mg_sight',[(-.03,0),(-.03,.012),(-.028,.012),(-.028,0)],bc+(L.to_3x3()@Vector((.042,.10,-.018))),PN,M['black'],20)]
     prof=[(-.03,0),(-.03,.0235),(.046,.0235),(.050,.0222),(.058,.0222),(.060,.0190),(.066,.0190),(.068,.0200),(.182,.0197),(.184,.0212),(.196,.0212),(.198,.0190),(.206,.0190),(.208,.0202),(.236,.0200),(.238,.0216),(.262,.0220),(.265,.0205),(.265,.0125),(.258,.0105),(.235,.0072),(.235,0)]
@@ -240,7 +244,7 @@ def jackblock(M):
         for F,s in((F1,1),(F0,-1)):
             if k!=1: o.append(boxo('jack_strap_foot',Matrix.Translation(V(x,F+s*.006,R+.004)),(w_+.006,.022,.010),m,.002))
     x=(x0+x1)/2+.004;T=mat4(V(x,F1+.004,R),X_,F_,Z_)                 # toggle clamp on the middle strap
-    o.append(boxo('jack_clamp',T@Matrix.Translation((0,.008,.012)),(.040,.026,.026),m,.003));o.append(prism('jack_clamp',[(-.016,.024),(.016,.024),(.020,.046),(.013,.060),(-.013,.060),(-.020,.046)],.002,.016,T,m,.002));o.append(tube('jack_toggle',[T@Vector((-.024,.014,.030)),T@Vector((.024,.014,.030))],.004,m,10,smooth=False));o+=cotter('jack_pin',T@Vector((.026,.014,.030)),-Z_,M['steel']);o+=hexbolt('jack_cb',T@Vector((0,.020,.013)),F_,m,.010)
+    o.append(boxo('jack_clamp',T@Matrix.Translation((0,.008,.012)),(.040,.026,.026),m,.003));o.append(prism('jack_clamp',[(-.016,.024),(.016,.024),(.020,.046),(.013,.060),(-.013,.060),(-.020,.046)],.002,.016,T,m,.002));o.append(tube('jack_toggle',[T@Vector((-.024,.014,.030)),T@Vector((.024,.014,.030))],.004,m,10,smooth=False));o+=cotter('jack_pin',T@Vector((.0243,.014,.030)),-Z_,M['steel']);o+=hexbolt('jack_cb',T@Vector((0,.020,.013)),F_,m,.010)
     return o
 def wood(name,a,b,r,M,seed=0,m=None):
     """hand-worn wooden handle, slightly oval and not quite straight"""
@@ -274,7 +278,7 @@ def rooftools(M):
     o+=stripclamp('axe_clamp',V(.565,F-.0465,R+.0295),(b-a),.0165,M,.030,m,.028,True)
     # two long handles across the roof between the hatches (spade and pick shafts)
     for k,(p,q,r) in enumerate((((.470,1.690),(-.600,1.735),.0175),((.420,1.615),(-.560,1.655),.0165))):
-        A,B=V(p[0],p[1],R+.028),V(q[0],q[1],R+.028);o.append(wood('shaft%d'%k,A,B,r,M,5+k,M['wooddark']))
+        A,B=V(p[0],p[1],R+.0297),V(q[0],q[1],R+.0297);o.append(wood('shaft%d'%k,A,B,r,M,5+k,M['wooddark']))
         o.append(lathe('shaft_f',[(0,0),(0,r+.0022),(.055,r+.0022),(.056,r+.001),(.056,0)],B,(A-B),M['toolsteel'],20,40))
     for x in(-.42,.28): T=mat4(V(x,1.672,R),X_,F_,Z_);o.append(boxo('shaft_base',T@Matrix.Translation((0,0,.004)),(.034,.180,.010),m,.002));o.append(strip('shaft_strap',[T@Vector(p) for p in((0,-.088,.008),(0,-.080,.044),(0,-.040,.050),(0,.040,.050),(0,.080,.046),(0,.088,.008))],.030,.004,X_,m,None,.01));o.append(tube('shaft_st',[T@Vector((0,0,.008)),T@Vector((0,0,.062))],.0045,m,10,smooth=False));o+=wingnut('shaft_w',T@Vector((0,0,.052)),Z_,X_,m)
     # bolt cutters, right, beside the turret
@@ -347,7 +351,7 @@ def antenna(M):
     for F in(-.475,-1.50,-2.30):
         zz=z+(.001 if F>-1 else .006 if F>-2 else .011);C=V(x,F,zz);s=1
         o.append(boxo('tube_foot',Matrix.Translation(V(x,F,R+.005)),(.060,.030,.012),M['rolled'],.002));o.append(strip('tube_strap',[C+X_*(-.030)-Z_*(zz-R-.008)]+[C+(X_*math.cos(t)+Z_*math.sin(t))*.0275 for t in(math.pi*(1-k/12) for k in range(13))]+[C+X_*.030-Z_*(zz-R-.008)],.022,.003,F_,M['rolled']));o+=hexbolt('tube_b',C-X_*.026+Z_*.010,-X_,M['rolled'],.008)
-    rod.append(lathe('ant_sock',[(-.012,0),(-.012,.0072),(.016,.0078),(.018,.0066),(.018,0)],C+Z_*.152,Z_,M['enginedark'],20,30));return o,rod
+    rod.append(lathe('ant_sock',[(-.012,0),(-.012,.0072),(.016,.0078),(.018,.0066),(.018,0)],V(*S.ANTENNA_FOOT,R)+Z_*.152,Z_,M['enginedark'],20,30));return o,rod
 # ------------------------------------------------------------------ mudguards
 def mudguards(M):
     o=[];m=M['sheet'];t=.005
@@ -364,10 +368,10 @@ def mudguards(M):
         a=panel('mudguard',inner,h0,2.722,Ff,s,1.3*s);b=panel('mudguard_flap',h1,outer,2.625,Ff,s,4.1*s)
         # hinge strip between the two dark grooves, knuckles, pin
         d=V(0,1,-.17602).normalized();nn=V(0,.17602,1).normalized();xh=1.567;La=(Ff-.006-2.734)/abs(d.y);HM=mat4(V(0,2.734,gz(2.734)),X_*s,d,nn)
-        for a,b in((1.5330,xh-.0026),(xh+.0026,1.5960)): o.append(prism('mud_leaf',[(a,.0026),(b,.0026),(b,.0070),(a,.0070)],0,La,HM,m,.0011,2))      # two flat hinge leaves
-        o.append(lathe('mud_rod',[(0,0),(0,.0017),(La-.001,.0017),(La-.001,0)],HM@Vector((xh,.0004,.0037)),d,M['steel'],10,40));n=20;p_=La/n        # rod, knuckles rolled from the two leaves in turn
+        for a,b in((1.5385,xh-.0030),(xh+.0030,1.5980)): o.append(prism('mud_leaf',[(a,.0026),(b,.0026),(b,.0115),(a,.0115)],0,La,HM,m,.0012,2))      # two flat hinge leaves
+        o.append(lathe('mud_rod',[(0,0),(0,.0017),(La-.001,.0017),(La-.001,0)],HM@Vector((xh,.0004,.0080)),d,M['steel'],10,40));n=20;p_=La/n        # rod, knuckles rolled from the two leaves in turn
         for k in range(n):
-            e=.0004;c_=.0004*(-1 if k%2 else 1);o.append(lathe('mud_knuckle',[(0,0),(0,.0030),(.0005,.0035),(p_-2*e-.0005,.0035),(p_-2*e,.0030),(p_-2*e,0)],HM@Vector((xh+c_,k*p_+e,.0037)),d,m,12,40))
+            e=.0004;c_=.0004*(-1 if k%2 else 1);o.append(lathe('mud_knuckle',[(0,0),(0,.0030),(.0005,.0035),(p_-2*e-.0005,.0035),(p_-2*e,.0030),(p_-2*e,0)],HM@Vector((xh+c_,k*p_+e,.0080)),d,m,12,40))
         # outer lip of the flap
         P=lambda F,z:V(s*outer(F),F,gz(F)+z);n=30;o.append(sheet('mud_lip',(lambda u,v:P(2.627+(Ff+.002-2.627)*u,.0030-(.0225)*v)+X_*s*(.0025*min(1,v*5)+.0012*noise.noise(Vector((u*9,s,0))))) if s>0 else (lambda u,v:P(Ff+.002-(Ff+.002-2.627)*u,.0030-.0225*v)+X_*s*(.0025*min(1,v*5)+.0012*noise.noise(Vector((u*9,s,0))))),n,5,.004,m))
         # fixed strip behind the hinges, on the driver plate, with the jib socket collar
@@ -380,15 +384,15 @@ def mudguards(M):
                 o.append(prism('hinge_m',[(-.010,.012),(-.006,.021),(.002,.023),(.012,.012),(.034,.001),(.034,-.005),(-.002,-.004)],k*.45-.0035,k*.45+.0035,mat4(V(s*x,2.703,gz(2.703)+.003),F_,X_,Z_),M['rolled'],.0012))
             o.append(tube('hinge_p',[V(s*(x-.027),2.703,gz(2.703)+.0175),V(s*(x+.027),2.703,gz(2.703)+.0175)],.0050,M['steel'],12,smooth=False))
         # sliding catch
-        F=3.075 if s>0 else 3.100;z=gz(F)+.0045;J=len(o);o.append(tube('catch',[V(s*1.520,F,z+.0075),V(s*1.640,F,z+.0075),V(s*1.668,F,z+.0075),V(s*1.679,F,z+.012),V(s*1.682,F-.002,z+.036)],.0050,M['steel'],10,.008))
-        for x in(1.546,1.606,1.634): o.append(strip('catch_g',[V(s*(x),F+.020,z-(0 if x<1.6 else .0022)+(.0026 if x<1.6 else 0)),V(s*x,F+.009,z+.001+(.0022 if x<1.6 else 0)),V(s*x,F+.006,z+.0135),V(s*x,F-.006,z+.0135),V(s*x,F-.009,z+.001+(.0022 if x<1.6 else 0)),V(s*x,F-.020,z-(0 if x<1.6 else .0022)+(.0026 if x<1.6 else 0))],.014,.0025,X_,m,None,.003))
-        o.append(tube('catch_pin',[V(s*1.6245,F,z+.006),V(s*1.6245,F,z+.030)],.0040,M['steel'],10,smooth=False));o.append(boxo('catch_end',Matrix.Translation(V(s*1.517,F,z+.012)),(.008,.018,.026),m,.0015));o.append(boxo('catch_end',Matrix.Translation(V(s*1.682,F-.002,z+.034)),(.007,.014,.022),m,.0015))
+        F=3.075 if s>0 else 3.100;z=gz(F)+.0080;J=len(o);o.append(tube('catch',[V(s*1.520,F,z+.0075),V(s*1.640,F,z+.0075),V(s*1.668,F,z+.0075),V(s*1.679,F,z+.012),V(s*1.682,F-.002,z+.036)],.0050,M['steel'],10,.008))
+        for x in(1.546,1.606,1.634): o.append(strip('catch_g',[V(s*(x),F+.020,z+(.0040 if x<1.6 else -.0026)),V(s*x,F+.009,z+.001+(.0036 if x<1.6 else -.0026)),V(s*x,F+.006,z+.0135),V(s*x,F-.006,z+.0135),V(s*x,F-.009,z+.001+(.0036 if x<1.6 else -.0026)),V(s*x,F-.020,z+(.0040 if x<1.6 else -.0026))],.014,.0025,X_,m,None,.003))
+        o.append(tube('catch_pin',[V(s*1.6245,F,z+.006),V(s*1.6245,F,z+.030)],.0040,M['steel'],10,smooth=False));o.append(boxo('catch_end',Matrix.Translation(V(s*1.517,F,z+.0103)),(.008,.018,.0294),m,.0015));o.append(boxo('catch_end',Matrix.Translation(V(s*1.682,F-.002,z+.034)),(.007,.014,.022),m,.0015))
         if s<0:
             for q in o[J:]:
                 for v in q.data.vertices: v.co.x-=.036
         # under-frame: angle irons
         for x in(1.000,1.250,1.505): o.append(boxo('mud_frame',mat4(V(s*x,3.04,gz(3.04)-.0028),X_,d,nn),(.028,.60,.004),m,.001));o.append(boxo('mud_frame',mat4(V(s*(x+.012),3.04,gz(3.04)-.0165),X_,d,nn),(.004,.60,.026),m,.001))
-        o.append(boxo('mud_frame',mat4(V(s*1.252,3.325,gz(3.325)-.0028),X_,d,nn),(.54,.030,.004),m,.001));o.append(boxo('mud_frame',mat4(V(s*1.6775,3.325,gz(3.325)-.0028),X_,d,nn),(.17,.030,.004),m,.001))
+        o.append(boxo('mud_frame',mat4(V(s*1.252,3.325,gz(3.325)-.0028),X_,d,nn),(.54,.030,.004),m,.001));o.append(boxo('mud_frame',mat4(V(s*1.6775,3.325,gz(3.325)+.0015),X_,d,nn),(.17,.030,.004),m,.001))
         # wire loop at the inner front corner, spring hook and its curved plate on the tow plate
         o.append(tube('mud_loop',[V(s*.985,3.353,gz(3.353)-.003),V(s*.985,3.372,gz(3.36)-.004),V(s*.988,3.378,gz(3.36)-.010),V(s*1.018,3.378,gz(3.36)-.010),V(s*1.022,3.372,gz(3.36)-.004),V(s*1.022,3.353,gz(3.353)-.003)],.0028,M['steel'],8,.004,smooth=False))
     for q in o:                                                            # both guards sag towards their outer front corners (big1920, 08): 27 mm
@@ -482,9 +486,9 @@ def sparetrack(M):
     parts.append(prism('spare_bar',[(.052,-.006),(.052,-.090),(.057,-.0985),(.083,-.0985),(.088,-.090),(.088,-.006)],.088,.694,mat4(G@Vector((0,0,0)),X_,NS,NN),m,.004,2,35))   # grouser bar at the back
     for x in(.090,.180,.330,.480,.655): parts.append(prism('spare_rib',[(.012,-.006),(.012,-.030),(.040,-.052),(.120,-.052),(.150,-.030),(.150,-.006)],x,x+.007,mat4(G.translation,X_,NS,NN),m,.002))
     # inner end: boss with the retaining ring, on a neck off the body
-    bx=pt+.0235;parts.append(lathe('spare_boss',[(.020,0),(.020,.0290),(.008,.0305),(-.026,.0310),(-.029,.0290),(-.029,.0185),(-.021,.0165),(-.021,0)],G@Vector((bx,-.030,.0300)),NS,m,28,30));parts.append(lathe('spare_pin',[(0,0),(0,.0125),(-.004,.0115),(-.0045,0)],G@Vector((bx,-.030,.008)),NS,M['toolsteel'],20,40))
+    bx=pt+.0235;parts.append(lathe('spare_boss',[(.020,0),(.020,.0290),(.008,.0305),(-.026,.0310),(-.029,.0290),(-.029,.0185),(-.021,.0165),(-.021,0)],G@Vector((bx,-.030,.0300)),NS,m,28,30));parts.append(lathe('spare_pin',[(.003,0),(.003,.0125),(-.004,.0115),(-.0045,0)],G@Vector((bx,-.030,.008)),NS,M['toolsteel'],20,40))
     parts.append(prism('spare_neck',[(.118,.046),(.122,.040),(bx-.024,.030),(bx-.018,.020),(bx+.004,.020),(bx+.020,.046)],-.050,-.012,G,m,.004,2,35))
-    # running-side horns: broad tongues with a rounded tip, cupped upwards, a big hole at the root (photos 01/04, 01/08)
+    # running-side horns: broad tongues, straight on the vehicle's right side, slanted on the left, rounded tip, cupped upwards, a big hole at the root (photos 01/04, 01/08)
     ac,HH=.1010,.1130
     def horn(sc):
         nu,nv=16,13;bm=bmesh.new();g=[[],[]]
@@ -492,8 +496,8 @@ def sparetrack(M):
             for i in range(nu+1):
                 u=-1+2*i/nu;row=[]
                 for j in range(nv+1):
-                    t=1-(1-j/nv)**1.7;hw=.0625*max(.05,1-t**3.4)**.5*(1+.10*(1-t));k=abs(u)**3;h=-.004+(HH+.004)*(t*(1-.06*k*t))
-                    a=ac+.010*math.sin(math.pi*.5*t)+u*hw;cup=-(.0135*u*u+.0065*t**3)*min(1,t*2.2)*(.35+.65*hw/.0625)      # rim curls up
+                    t=1-(1-j/nv)**1.7;tt=t*.985;al=ac-.010-.0525*(1-tt**8)**.5;ar=ac-.010+(.0725-.014*tt)*(1-tt**4.5)**.5;hw=(ar-al)/2;k=abs(u)**3;h=-.004+(HH+.004)*(t*(1-.04*k*t))
+                    a=(al+ar)/2+u*hw;cup=-(.0135*u*u+.0065*t**3)*min(1,t*2.2)*(.35+.65*hw/.0625)      # rim curls up
                     th=.0128-.0070*t;rim=1-.45*max(abs(u)**6,t**8);row.append(bm.verts.new(G@Vector((a,h,sc+cup+(th*rim if f else -th*rim)))))
                 g[f].append(row)
         for i in range(nu):
@@ -501,13 +505,19 @@ def sparetrack(M):
                 for f in(0,1): bm.faces.new((g[f][i][j],g[f][i+1][j],g[f][i+1][j+1],g[f][i][j+1]))
         ring=[(i,0) for i in range(nu)]+[(nu,j) for j in range(nv)]+[(i,nv) for i in range(nu,0,-1)]+[(0,j) for j in range(nv,0,-1)]
         for q_,(i,j) in enumerate(ring): m2,n2=ring[(q_+1)%len(ring)];bm.faces.new((g[0][i][j],g[0][m2][n2],g[1][m2][n2],g[1][i][j]))
-        bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o_=obj('spare_horn',bm,m);bevel(o_,.0022,2,40);sm(o_,45);return o_
+        bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
+        if bm.calc_volume(signed=True)<0: bmesh.ops.reverse_faces(bm,faces=bm.faces)      # recalc guesses wrong on this thin cupped shape
+        o_=obj('spare_horn',bm,m);bevel(o_,.0022,2,40);sm(o_,45);return o_
     for sc in(.1440,.3705):
-        h=horn(sc);k=G@Vector((ac+.003,.0285,sc));hole=lambda e,mt,q=1,n=20:prism('spare_bean',[(.0232*q*math.cos(t),.0182*q*math.sin(t)-.002*math.cos(2*t)) for t in(2*math.pi*i/n for i in range(n))],-e,e,mat4(k,X_,NS,NN) if 0 else mat4(k,X_,-NS,NN),mt,0)
-        hc=hole(.04,None);cut(h,hc);parts.append(prism('spare_dark',[(.0245*math.cos(t),.0190*math.sin(t)) for t in(2*math.pi*i/20 for i in range(20))],-.0012,.0012,mat4(k+(G@Vector((0,0,1))-G@Vector((0,0,0)))*.0030,X_,-NS,NN),M['black'],0))      # packed dirt in the hole
+        h=horn(sc);k=G@Vector((ac+.001,.0325,sc));hole=lambda e,mt,q=1,n=20:prism('spare_bean',[(.0232*q*math.cos(t),.0245*q*math.sin(t)-.002*math.cos(2*t)) for t in(2*math.pi*i/n for i in range(n))],-e,e,mat4(k,X_,NS,NN) if 0 else mat4(k,X_,-NS,NN),mt,0)
+        hc=hole(.04,None);cut(h,hc);parts.append(prism('spare_dark',[(.0246*math.cos(t),.0262*math.sin(t)) for t in(2*math.pi*i/20 for i in range(20))],-.0012,.0012,mat4(k+(G@Vector((0,0,1))-G@Vector((0,0,0)))*.0066,X_,-NS,NN),M['sparehole'],0))      # packed dirt in the hole
         ft=loft('spare_foot',[[G@Vector((ac+a*(1+f),hh,sc+b*(1+f*1.7))) for a,b in rrect(.133,.030,.012,3)] for f,hh in((.12,-.002),(.04,.0035),(-.03,.0095))],m,50);parts+=[h,ft]
     for q in parts:
         if q.name.startswith(('spare_face','spare_horn')): grid(q,.03);wobble(q,.0008,26,1)
+        if q.name.startswith('spare_horn'):                                # the recalc inside grid() guesses wrong as well
+            bm=bmesh.new();bm.from_mesh(q.data)
+            if bm.calc_volume(signed=True)<0: bmesh.ops.reverse_faces(bm,faces=bm.faces);bm.to_mesh(q.data)
+            bm.free()
     for i in range(12):
         a0=.638-pt*i+.0004*math.sin(i*2.7);T=Matrix.Translation(X_*a0+NN*.0012*math.sin(i*1.9)+NS*.0016*math.sin(i*2.3+1));o+=dup(parts,T)
     for q in parts: bpy.data.objects.remove(q,do_unlink=True)
@@ -523,7 +533,7 @@ def nose(M):
         xi,xo=.8715,.9885;P=[C(xi,0,.0),C(xi,.001,-.050),C(xi+.001,.003,-.105),C(xi+.010,.004,-.150),C(xi+.030,.005,-.178),C(.930,.005,-.190),C(xo-.030,.005,-.178),C(xo-.010,.004,-.150),C(xo-.001,.003,-.105),C(xo,.001,-.050),C(xo,0,0)]
         o.append(tube('shackle',P,lambda t:.0165+.003*max(0,1-min(t,1-t)/.10)+.0015*math.sin(math.pi*t),m,24,.012))
         for x,k in((xi,1),(xo,-1)): o.append(lathe('shackle_eye',[(-.0175,0),(-.0175,.031),(-.0145,.0365),(-.006,.0395),(.006,.0395),(.0145,.0365),(.0175,.031),(.0175,0)],C(x),X_*s,m,40,40))
-        o.append(tube('shackle_pin',[C(.838),C(1.022)],.0180,m,24,smooth=False))
+        o.append(tube('shackle_pin',[C(.838),C(1.022)],.0180,m,24,smooth=False));o.append(tube('shackle_bush',[C(.8885),C(.9715)],.0270,m,32,smooth=False))      # sleeve that fills the hole of the tow plate, hidden between the eyes
         h=lathe('shackle_nut',[(0,0),(0,.034),(.004,.0365),(.024,.0365),(.029,.031),(.029,0)],C(.8545),-X_*s,m,6,20);bevel(h,.002);o.append(h);o.append(lathe('shackle_ne',[(0,0),(0,.0165),(.006,.0160),(.008,.013),(.008,0)],C(.8265),-X_*s,m,24,40))
         h=lathe('shackle_nut',[(0,0),(0,.034),(.004,.0365),(.026,.0365),(.031,.031),(.031,0)],C(1.0055),X_*s,m,6,20);bevel(h,.002);o.append(h);o.append(lathe('shackle_ne',[(0,0),(0,.0205),(.006,.0205),(.008,.0185),(.013,.0165),(.015,.013),(.015,0)],C(1.0355),X_*s,m,28,30))
     # crossbar welded between the tow plates
@@ -543,7 +553,7 @@ def glacis(M):
     def blade(u,v):
         a=(u-.5)*2;q=min(1,max(0,v));e=e0.lerp(e1,u)+X_*(-.014*(1-a*a)+.030*abs(a)**8);b=s0.lerp(s1,.5+a*.5*(1-.10*(1-q)**3))-X_*(.048*abs(a)**4);k=q+.10*math.sin(math.pi*q);p=b.lerp(e,q);p.z=b.z+(e.z-b.z)*(q+.03*math.sin(math.pi*q)*(1 if q<.9 else 1))
         c=(1-a*a);p.z+=.017*c*(1-q)**.6*min(1,q*6+.35)+.007*math.exp(-(a/.16)**2)*max(0,1-q/.45);return p+Z_*.0009*noise.noise(p*20)
-    o.append(sheet('shovel_blade',lambda u,v:blade(1-u,v),26,26,.0028,st));o.append(sheet('shovel_under',lambda u,v:blade(1-(.02+.96*u),.03+.95*v)-Z_*.0026,20,20,.0008,M['wooddark']));o.append(tube('shovel_roll',[blade(k/12,0) for k in range(1,12)],.0028,st,10,.01))
+    o.append(sheet('shovel_blade',lambda u,v:blade(1-u,v),26,26,.0028,st));o.append(sheet('shovel_under',lambda u,v:blade(1-(.02+.96*u),.03+.95*v)-Z_*.0036,20,20,.0008,M['wooddark']));o.append(tube('shovel_roll',[blade(k/12,0) for k in range(1,12)],.0028,st,10,.01))
     for x in(.264,-.278):
         t=(.533-x)/(.533+.484);c=A.lerp(B,t);g=gz(-c.y);h=c.z-g;o.append(boxo('shovel_foot',mat4(Vector((c.x,c.y,g+.004)),X_,V(0,1,-.176).normalized(),V(0,.176,1).normalized()),(.036,.070,.010),st,.002));r=.0195
         P=[c+F_*(r+.024)-Z_*(h-.008),c+F_*(r+.004)-Z_*(h-.012)]+[c+(F_*math.cos(q)+Z_*math.sin(q))*(r+.0025) for q in(math.pi*k/12 for k in range(13))]+[c-F_*(r+.004)-Z_*(h-.012),c-F_*(r+.022)-Z_*(h-.008)];o.append(strip('shovel_clamp',P,.034,.0035,X_,st))
@@ -611,7 +621,8 @@ def build_(M):
     import mats2
     C_=lambda n,*a,**k: n in M or M.__setitem__(n,mats2.coat(n,*a,**k))
     C_('galv','8b8a85','777671',cast=0,wear=.6,primer='7b7870',bare='b6b5b0',dust=.12,dirt=.75,dirtc='3b372f',rough=(.40,.55),metal=.45)   # galvanised wire
-    C_('spareblue','43474d','50545a',cast=.8,wear=2.6,primer='77756f',bare='bdb9b1',dust=.10,dustc='7d7a72',dirt=.6,dirtc='1d1d1f',rough=(.42,.6),metal=.2,spot=.45)     # bare forged links, blue-black, bright on the edges
+    M['sparehole']=mats2.flat('sparehole','0a0a0b',.9)
+    C_('spareblue','464a51','565a61',cast=.8,wear=2.6,primer='77756f',bare='bdb9b1',dust=.32,dustc='85868a',dirt=.6,dirtc='1d1d1f',rough=(.42,.6),metal=.2,spot=.45)     # bare forged links, blue-black, bright on the edges
     C_('gunblue','2a2e34','353a41',cast=.03,wear=1.3,primer='3b3e43',bare='83868a',dust=.10,dirt=.4,dirtc='141518',rough=(.30,.46),metal=.6)
     C_('galvring','a3a5a4','8f9190',cast=.15,wear=.8,primer='85847f',bare='c0c0bd',dust=.08,dirt=.6,dirtc='3b3a36',rough=(.35,.5),metal=.4);C_('forged','36302e','423a36',cast=.5,wear=1.2,primer='4a3c34',bare='7d7873',dust=.15,rough=(.5,.65),metal=.4);C_('wornclamp','8d7a55','75684b',cast=.1,wear=2.0,primer='5a4a3a',bare='8f8b84',dust=.3,rough=(.42,.6),metal=.15,spot=.8)
     if 'wooddark' not in M: M['wooddark']=mats2.coat('wooddark','5a4037','473029',cast=0,wear=.7,primer='7d6250',bare='8f7560',dust=.3,rough=(.6,.78),grain=1.6)   # old stained jack block and handles

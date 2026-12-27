@@ -13,6 +13,12 @@ def soup(prefixes,skip=()):
             for M in instances(J,g):
                 w=v if M is None else v@np.array(M.to_3x3()).T+np.array(M.translation);VV.append(w);TT.append(t+k);k+=len(w)
     return np.concatenate(VV),np.concatenate(TT)
+def pane(s):
+    """thick armoured glass as light meets it: straight through, a little of it lost to the green"""
+    m=bpy.data.materials.get('pane_'+s)
+    if m is None:
+        m=bpy.data.materials.new('pane_'+s);m.use_nodes=True;t=m.node_tree;t.nodes.clear();o=t.nodes.new('ShaderNodeOutputMaterial');q=t.nodes.new('ShaderNodeBsdfTransparent');q.inputs[0].default_value=(.86,.93,.85,1);t.links.new(q.outputs[0],o.inputs[0])
+    return m
 def meshes(prefix,tex=None,skip=(),bump=None):
     """Blender objects with uv, original normals and (optionally) the baked colour picture shrunk to `tex` px. Returns {group:[objects]}"""
     J,Z=load(prefix);mt=bpy.data.materials.new('m_'+J['set']);mt.use_nodes=True;nt=mt.node_tree;b=nt.nodes['Principled BSDF']
@@ -30,7 +36,9 @@ def meshes(prefix,tex=None,skip=(),bump=None):
     for g in J['groups']:
         if g in skip: continue
         v=Z[g+'|p'];t=Z[g+'|i'].astype('i4');u=Z[g+'|u'];n=Z[g+'|n'];me=bpy.data.meshes.new(g);me.vertices.add(len(v));me.vertices.foreach_set('co',v.ravel());me.loops.add(len(t));me.loops.foreach_set('vertex_index',t);k=len(t)//3
-        me.polygons.add(k);me.polygons.foreach_set('loop_start',np.arange(k)*3);me.polygons.foreach_set('loop_total',np.full(k,3));me.uv_layers.new(name='UVMap');me.uv_layers[0].data.foreach_set('uv',u[t].ravel());me.update();me.validate();me.normals_split_custom_set_from_vertices(n.tolist()) if len(me.loops)==len(t) else None;me.materials.append(mt);L=[]
+        me.polygons.add(k);me.polygons.foreach_set('loop_start',np.arange(k)*3);me.polygons.foreach_set('loop_total',np.full(k,3));me.uv_layers.new(name='UVMap');me.uv_layers[0].data.foreach_set('uv',u[t].ravel());se=J.get('see',{}).get(g,0);me.materials.append(mt)
+        if se: me.materials.append(pane(J['set']));me.polygons.foreach_set('material_index',np.concatenate([np.zeros(k-se,'i4'),np.ones(se,'i4')]))
+        me.update();me.validate();me.normals_split_custom_set_from_vertices(n.tolist()) if len(me.loops)==len(t) else None;L=[]
         for M in instances(J,g): o=bpy.data.objects.new(g,me);bpy.context.scene.collection.objects.link(o);L.append(o);o.matrix_world=M or Matrix()
         R[g]=L
     return R,mt

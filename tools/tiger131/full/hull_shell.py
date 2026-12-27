@@ -125,7 +125,7 @@ def join(L,name=None):
 def weldpaint():
     """hull paint for the weld seams without worn edges: on 'cast' every ripple counted as a sharp edge and turned primer brown"""
     import mats2,camo
-    return bpy.data.materials.get('weldpaint') or mats2.coat('weldpaint',camo.SAND,camo.OLIVE,camo=.64,cast=.15,wear=.35,spot=.15,dust=.5,dirt=.7)
+    return bpy.data.materials.get('weldpaint') or mats2.coat('weldpaint',camo.SAND,camo.OLIVE,camo=.64,cast=.15,wear=.35,spot=.15,dust=.5,dirt=.22,dirtc='6e5a3c')
 def seam(name,A,B,out,bulge,mat,seed=0,pitch=.010,rip=.0011,step=.0026,n=9,wander=.10,sink=.005,closed=False,blob=1.,ends=True):
     """broad hand-laid seam between the two edge lines A and B (polylines with the same number of points): crescent ripples, restarts, wandering edges"""
     if mat is not None and mat.name=='cast': mat=weldpaint()
@@ -315,7 +315,7 @@ def sides(M):
     # rear corner: coarse vertical seam on the rear face, 40-45 wide; and the seam plate / tow lug
     rn=V(0,R_[2],R_[5]);q=lambda x,s_,o:V(x,*rp(s_,o))
     for s in(1,-1):
-        ss=(.012,.2,.4,.6,.722);O.append(seam('rear%d'%s,[q(s*(1.503-.004*k%.007),a,.0005) for k,a in enumerate(ss)],[q(s*1.5455,a,.0005) for a in ss],rn,.0034,c,100+s,.0080,.0048,.0014,13,.05,.007,blob=.9))
+        ss=(.012,.2,.4,.6,.722);O.append(seam('rear%d'%s,[q(s*(1.503-.004*k%.007),a,.0005) for k,a in enumerate(ss)],[q(s*1.5455,a,.0005) for a in ss],rn,.0026,c,100+s,.0080,.0024,.0014,13,.05,.007,blob=.8))
         O.append(seam('rlug%d'%s,[q(s*.898,a,.026) for a in(.755,.9,1.05,1.20)],[q(s*.872,a,.0) for a in(.755,.9,1.05,1.20)],(rn+Vector((-s,0,0))).normalized(),.002,c,104+s,.0105,.0018,.0028,8,.07))
         Fz=(1.352,1.395,1.504);O.append(seam('rtab%d'%s,[q(s*x,a,.0004) for x,a in((1.50,.600),(1.385,.600),(1.365,.62),(1.365,.728))],[q(s*x,a,.0004) for x,a in((1.50,.588),(1.379,.588),(1.352,.615),(1.352,.728))],rn,.0012,c,106+s,.009,.0012,.003,5,.14))
     return O,sideplates
@@ -436,7 +436,7 @@ def inner(M):
     O.append(skin('in_roof_e',[V(*p,zr) for p in((xs,FW-.012),(-xs,FW-.012),(-xs,fg),(-xh,fg),(-xh,fh),(xh,fh),(xh,fg),(xs,fg))],gr,[],(.06,.06,0),.0008,2))
     # lips of the hatch openings: brown seal land on the bevel, ivory rim
     for i,h in enumerate(hat):
-        R=S.HATCH_OPENING_R;O.append(lathe('in_hatchlip%d'%i,[(-.0010,R+.0165),(-.0016,R+.0125),(.0120,R-.0012),(.0245,R-.0014),(.0252,R+.0006)],h,U,M['rubber'],96,40));O.append(lathe('in_hatchrim%d'%i,[(-.0002,R+.034),(-.0065,R+.032),(-.0070,R+.018),(-.0008,R+.0125)],h,U,iv,96,40))
+        R=S.HATCH_OPENING_R;O.append(lathe('in_hatchlip%d'%i,[(-.0010,R+.0165),(-.0016,R+.0100),(.0100,R-.0012),(.0245,R-.0014),(.0252,R+.0006)],h,U,M['rubber'],96,40));O.append(lathe('in_hatchrim%d'%i,[(-.0002,R+.034),(-.0065,R+.032),(-.0070,R+.018),(-.0008,R+.0125)],h,U,iv,96,40))
     O.append(lathe('in_ventring',[(.0005,.1375),(-.0120,.1370),(-.0128,.1040),(.024,.1035),(.0245,.1165)],ven,U,iv,72,40))
     # driver plate inside
     zf=lambda x:flo(fi(1.37))
@@ -444,7 +444,7 @@ def inner(M):
     vz=(S.VISOR_SLIT_Z[0]+S.VISOR_SLIT_Z[1])/2+.004;fm=frame(Bo(S.VISOR_X,vz),ax);hv=lambda:loft('cut',[[fm@Vector((sx*.120,y,sz*.040)) for sx,sz in((-1,-1),(1,-1),(1,1),(-1,1))] for y in(-.05,-.14)],None)
     O.append(skin('in_front',P[::-1],iv,[hv(),cyl(Bo(S.MG_BALL_X,S.MG_BALL_Z),ax,.104,.104,-.14,-.05,72)],(.03,0,.03),.0011,3))
     # walls of the visor box and of the ball seat
-    O.append(open_box('in_visorbox',fm,.1180,.0378,-.103,-.049,iv));O.append(lathe('in_ballseat',[(-.1035,.1075),(-.1030,.1030),(-.0515,.1030),(-.049,.1045)],Bo(S.MG_BALL_X,S.MG_BALL_Z),ax,iv,72,40))
+    O.append(open_box('in_visorbox',fm,.1180,.0378,-.103,-.049,M['black']));O.append(lathe('in_ballseat',[(-.1035,.1075),(-.1030,.1030),(-.0515,.1030),(-.049,.1045)],Bo(S.MG_BALL_X,S.MG_BALL_Z),ax,iv,72,40))
     O.append(skin('in_front_lip',[V(xl+.03,fi(y0)-.004,y0-.0005),V(xl+.03,fo(1.334)-.02,1.3338),V(-xl-.03,fo(1.334)-.02,1.3338),V(-xl-.03,fi(y0)-.004,y0-.0005)],gr,[],(.06,0,0),.0006,4))
     dn=lambda F,q:(F-.1734*q,gl(F)-.98485*q);t=S.T_GLACIS;O.append(skin('in_glacis',[V(-xl,*dn(3.253,t)),V(xl,*dn(3.253,t)),V(xl,*dn(2.62,t)),V(-xl,*dn(2.62,t))][::-1],gr,[],(.05,.05,0),.0010,5))
     L=S.HULL_INNER_POLY
@@ -473,11 +473,11 @@ def inner(M):
         zt=lambda F:flo(F)-.0255;P=[(L[2][0],L[2][1]),(L[3][0],L[3][1]),(L[4][0],L[4][1]),(L[5][0],L[5][1]),(L[6][0],L[6][1]),(FR(zs-.0255),zs-.0255),(FW,zt(FW)),(.324,zt(.324)),(1.442,zt(1.442)),(2.487,zt(2.487)),(2.489,1.334),(2.62,1.334),(2.62,dn(2.62,t)[1])]
         X=Vector((s,0,0));O.append(skin('in_low_'+nm,fl([V(s*xl,*p) for p in P]),gr,[cyl(V(s*xl,S.FINAL_SHAFT_F,S.FINAL_SHAFT_Z),X,.100,.100,-.05,.05,72),cyl(V(s*xl,S.IDLER_CRANK_F,S.IDLER_CRANK_Z),X,.100,.100,-.05,.05,72)],(0,.05,.05),.0011,22+s))
         # the fat bead on the edge of the sponson floor (its lower side is the paint line) and all corner beads
-        FF=(2.276,1.442,.324,FW+.004);O.append(seam('in_sp%d'%s,[V(s*.9335,F,flo(F)+.0004) for F in FF],[V(s*.8930,F,flo(F)-.0350) for F in FF],Vector((-s*.72,0,.69)),.0095,iv,130+s,.0125,.0017,.0036,8,.05,.012,blob=1.6))
+        FF=(2.276,1.442,.324,FW+.004);O.append(seam('in_sp%d'%s,[V(s*.9235,F,flo(F)+.0024) for F in FF],[V(s*.8968,F,flo(F)-.0275) for F in FF],Vector((-s*.74,0,.67)),.0040,iv,130+s,.0050,.0007,.0014,8,.06,.012,blob=.30))
         FF=(FW-.014,-1.5,FR(zs)-.003);O.append(seam('in_spe%d'%s,[V(s*.9335,F,flo(F)+.0004) for F in FF],[V(s*.8930,F,flo(F)-.0350) for F in FF],Vector((-s*.72,0,.69)),.0070,gr,134+s,.0125,.0017,.0042,8,.07,.012))
-        def corner(n_,P,a,b,w,mt,sd,bg=.004,**k): O.append(seam(n_+str(s),[p+a*w for p in P],[p+b*w for p in P],(a+b).normalized(),bg,mt,sd,**{**dict(pitch=.010,rip=.0014,step=.0038,n=6,wander=.10,sink=.004),**k}))
+        def corner(n_,P,a,b,w,mt,sd,bg=.004,**k): O.append(seam(n_+str(s),[p+a*w for p in P],[p+b*w for p in P],(a+b).normalized(),bg*(.55 if mt is iv else 1),mt,sd,**{**(dict(pitch=.0064,rip=.0012,step=.0017,n=6,wander=.10,sink=.004) if mt is iv else dict(pitch=.010,rip=.0014,step=.0038,n=6,wander=.10,sink=.004)),**k}))
         XI=Vector((-s,0,0));D=V(0,0,-1);corner('in_rs',[V(s*xs,F,zr) for F in(2.43,1.0,FW+.002)],XI,D,.019,iv,140+s);corner('in_rse',[V(s*xs,F,zr) for F in(FW-.014,fg)],XI,D,.016,gr,142+s)
-        corner('in_sf',[V(s*xs,fi(z),z) for z in(zr-.01,1.6,1.39)],XI,V(0,-1,0),.017,iv,144+s);corner('in_sb',[V(s*xs,F,flo(F)) for F in(2.47,1.442,.324,FW+.002)],XI,U,.015,iv,146+s,step=.006,n=5);corner('in_sbe',[V(s*xs,F,flo(F)) for F in(FW-.014,FR(zs)+.01)],XI,U,.015,gr,148+s,step=.006,n=5)
+        corner('in_sf',[V(s*xs,fi(z),z) for z in(zr-.01,1.6,1.39)],XI,V(0,-1,0),.017,iv,144+s);corner('in_sb',[V(s*xs,F,flo(F)) for F in(2.47,1.442,.324,FW+.002)],XI,U,.015,iv,146+s,step=.0024,n=5);corner('in_sbe',[V(s*xs,F,flo(F)) for F in(FW-.014,FR(zs)+.01)],XI,U,.015,gr,148+s,step=.006,n=5)
         corner('in_sr',[V(s*xs,FR(z),z) for z in(zr-.03,1.5,zs+.01)],XI,V(0,1,0),.018,gr,150+s);corner('in_lr',[V(s*xl,FR(z),z) for z in(zs-.03,.9,.665)],XI,V(0,1,0),.018,gr,152+s)
         corner('in_lb',[V(s*xl,F,.517) for F in(2.62,0,-2.05)],XI,U,.018,gr,154+s,step=.0085,n=5);corner('in_ln',[V(s*xl,*p) for p in((3.235,1.24),(3.10,.955),(2.99,.713))],XI,V(0,-.9,-.42),.022,gr,156+s);corner('in_ln2',[V(s*xl,*p) for p in((2.975,.697),(2.635,.523))],XI,V(0,-.45,.89),.020,gr,158+s)
         corner('in_lg',[V(s*xl,*dn(F,t)) for F in(2.64,3.235)],XI,V(0,-.17,-.98),.016,gr,160+s)
@@ -494,15 +494,15 @@ def inner(M):
         O+=gusset(M,s)
     # beads across: roof/front (three stacked runs), glacis, nose, floor, rear
     X3=(-1.47,-.5,.5,1.47)
-    for k,(w0,w1,bg) in enumerate(((.001,.015,.004),(.012,.026,.005),(.023,.036,.0035))):
-        d=(V(0,-1,0)*.55+V(0,0,-1)*.83).normalized();O.append(seam('in_rf%d'%k,[V(x,fi(zr)-.031+.8*w0,zr-.0005-.10*w0) for x in X3],[V(x,fi(zr-w1)-.031*(1-w1/.036)-.0005,zr-.0010-w1) for x in X3],d,bg,iv,190+k,.0088,.0014,.0036,6,.12,.006))
+    for k,(w0,w1,bg) in enumerate(((.0000,.0205,.0028),(.0020,.0110,.0042),(.0100,.0190,.0036))):
+        d=(V(0,-1,0)*.55+V(0,0,-1)*.83).normalized();O.append(seam('in_rf%d'%k,[V(x,fi(zr)-.0205+.9*w0,zr-.0030-.55*w0) for x in X3],[V(x,fi(zr-w1)-.0205*(1-w1/.0205)-.0030,zr-.0010-w1) for x in X3],d,bg,iv,190+k,(.0066,.0058,.0061)[k],.0015,.0017,(9,6,6)[k],(.10,.26,.26)[k],.006,blob=1.7))
     X2=(-.88,0,.88);sm_=lambda n_,A,B,o_,bg,mt,sd,**k:O.append(seam(n_,A,B,o_,bg,mt,sd,**{**dict(pitch=.0105,rip=.0015,step=.0065,n=5,wander=.09),**k}))
     sm_('in_gl',[V(x,fo(1.334)-.0215,1.3335) for x in X2],[V(x,*dn(fo(1.334)+.026,t)) for x in X2],V(0,.5,-.86),.002,gr,195);sm_('in_ng',[V(x,*dn(3.225,t)) for x in X2],[V(x,3.249-.013,1.266-.026) for x in X2],V(0,-.72,-.69),.003,gr,196)
     sm_('in_nn',[V(x,2.996,.725) for x in X2],[V(x,2.958,.688) for x in X2],V(0,-.75,.66),.002,gr,197);sm_('in_nf',[V(x,2.650,.5295) for x in X2],[V(x,2.605,.517) for x in X2],V(0,-.2,1).normalized(),.002,gr,198)
     sm_('in_fr',[V(x,-2.034,.517) for x in X2],[V(x,-2.070,.5325) for x in X2],V(0,.3,1).normalized(),.002,gr,199);sm_('in_rr',[V(x,-2.196,.638) for x in X2],[V(x,-2.2155,.672) for x in X2],V(0,.9,.35).normalized(),.002,gr,200)
     # plugged sight holes, KFF 2 plate, seating ring from below, cross brace
-    for i,x in enumerate((S.VISOR_X-.0525,S.VISOR_X+.0525)):
-        p=IB(x,1.7515-.0);q=ringpts(p,-ax,.0275,28);O.append(seam('in_plug%d'%i,[p+(v-p)*.84 for v in q],[p+(v-p)*1.22 for v in q],-ax,.0012,iv,205+i,.0085,.0009,.0022,7,.10,.003,True));O.append(lathe('in_plugc',[(-.0010,.0250),(.0002,.0236),(.0002,.010),(.0004,0)],p-ax*.0012,-ax,iv,32,50))
+    for i,(x,z,r) in enumerate(((.4520,1.7405,.0302),(.5565,1.7365,.0330))):      # both places and sizes from the solved photo 03/01: flush plugs inside a coarse crown of weld
+        p=IB(x,z,.0030);q=ringpts(p,-ax,r,72);O.append(seam('in_plug%d'%i,[p+(v-p)*(.70+.05*nz(v*60)) for v in q],[p+(v-p)*(1.+.05*nz(v*45+ax*3)) for v in q],-ax,.0021,iv,205+i,.0075,.0017,.0011,9,.16,.003,True,blob=1.5));O.append(lathe('in_plugc',[(-.0040,r*.80),(-.0007,r*.78),(-.0005,r*.4),(-.0004,0)],p,-ax,iv,48,50))
     O+=kff(M)+brace(M,fi,flo)
     O.append(lathe('in_seatring',[(.0120,.9486),(.0040,.9486),(-.0250,.9496),(-.0262,.9515),(-.0262,.9915),(-.0250,.9935),(-.0010,1.0100)],tc,U,iv,192,35));q=ringpts(tc-U*.0255,U,1.0085,130);O.append(seam('in_ring',[tc-U*.0165+(p-tc+U*.0255)*(.9985/1.0085) for p in q],[tc-U*.0252+(p-tc+U*.0255)*(1.0255/1.0085) for p in q],V(0,0,-1),.0028,iv,210,.011,.0016,.0060,5,.08,.004,True))
     for i,p in enumerate(ringpts(tc-U*.0262,U,S.SEAT_RING_BOLTS[1],24,math.radians(7.5))): O+=hexbolt('in_srb',p,-U,iv,.0172,False,rot=i*.37)
@@ -534,13 +534,13 @@ def gusset(M,s):
     O.append(seam('in_gw%d'%s,[V(s*x0,fi(z)-.017,z) for z in(top-.01,zs+.02)],[V(s*(x0-.016),fi(z)-.0015,z) for z in(top-.01,zs+.02)],(XI+V(0,-1,0)).normalized(),.003,iv,220+s,.0095,.0016,.003,7,.1));K=[V(s*x,fi(z)-.002,z) for x,z in P[2:-2]]
     O.append(seam('in_gw2%d'%s,[p+V(0,-.022,0)+Vector((-s*.002,0,0)) for p in K],[p+Vector((s*.016,0,0)) for p in K],(Vector((s,0,0))+V(0,-1,0)).normalized(),.002,iv,224+s,.0095,.0015,.0034,6,.1))
     q=[(F0(zs)-.02,zs),(F0(zs)-b+.01,zs)];O.append(seam('in_gw3%d'%s,[V(s*(x0-.0005),F,z+.011) for F,z in q],[V(s*(x0-.0032),F,z-.011) for F,z in q],XI,.0022,iv,226+s,.0095,.0016,.003,7,.1))
-    # handle: 16 mm rod, 170 long, 60 off the plate, parallel to the driver plate
-    y=lambda z:fi(z)-.080;z0=zs+.042;z1=z0+.168;c=.020;H=[(0,z0),(.060-c,z0)]+[(.060-c+c*math.sin(a),z0+c-c*math.cos(a)) for a in(.5,1.05,1.571)]+[(.060-c+c*math.cos(a),z1-c+c*math.sin(a)) for a in(0,.5,1.05,1.571)]+[(0,z1)]
+    # handle: 16 mm rod, 168 long, 70 off the gusset, 50 in front of the driver plate (03/03 and 03/04 agree)
+    y=lambda z:fi(z)-.050;z0=zs+.042;z1=z0+.168;c=.020;H=[(0,z0),(.070-c,z0)]+[(.070-c+c*math.sin(a),z0+c-c*math.cos(a)) for a in(.5,1.05,1.571)]+[(.070-c+c*math.cos(a),z1-c+c*math.sin(a)) for a in(0,.5,1.05,1.571)]+[(0,z1)]
     O.append(tube('in_handle%d'%s,[V(s*(x0+.004-d),y(z),z) for d,z in H],.008,iv,14,smooth=False))
     for z in(z0,z1): p=V(s*x0,y(z),z);r=ringpts(p,XI,.0085,14);O.append(seam('in_hw',r,[p+(v-p)*1.75+Vector((s*.001,0,0)) for v in r],XI,.0032,iv,230+s,.006,.0011,.0024,4,.1,.003,True))
     # short ivory tube with a red cap, growing out of the foot of the gusset: points to the rear, up and a little inboard
-    d=Vector((-s*.20,.86,.47)).normalized();e_=V(s*.872,2.312,1.446);O.append(lathe('in_stub%d'%s,[(-.135,0),(-.135,.0150),(-.030,.0150),(-.0295,.0142),(-.0280,.0142),(-.0275,.0156),(-.0012,.0156),(.0002,.0145),(.0002,0)],e_,d,iv,32,40))
-    q=ringpts(e_-d*.120,d,.0155,16);O.append(lathe('in_knob%d'%s,[(-.001,0),(-.001,.0122),(.0035,.0140),(.0062,.0136),(.0074,.0110),(.0068,.004),(.0070,0)],e_,d,M['red'],28,45));return O
+    d=Vector((-s*.20,.86,.47)).normalized();e_=V(s*.866,2.385,1.448 if s>0 else 1.426);O.append(lathe('in_stub%d'%s,[(-.105,0),(-.105,.0150),(-.030,.0150),(-.0295,.0142),(-.0280,.0142),(-.0275,.0156),(-.0012,.0156),(.0002,.0145),(.0002,0)],e_,d,iv,32,40))
+    q=ringpts(e_-d*.092,d,.0155,16);O.append(lathe('in_knob%d'%s,[(-.001,0),(-.001,.0122),(.0035,.0140),(.0062,.0136),(.0074,.0110),(.0068,.004),(.0070,0)],e_,d,M['red'],28,45));return O
 def kff(M):
     """base plate of the deleted KFF 2 periscope under the roof: three round holes, cut corner, bolts"""
     iv=M['ivory'];zr=S.ROOF_IN_Z;f1=fi(zr)-.043;f0=2.175;P=[(.112,f1),(.655,f1),(.655,f0),(.170,f0),(.112,f0+.058)];o=flat('in_kff',P,zr-.0135,zr+.0005,iv)
@@ -548,7 +548,7 @@ def kff(M):
     plate(o,.0025,(.03,.03,0),.0007,.0006);O=[o]
     for x in(.267,.428,.578): O.append(lathe('in_kffh',[(.0132,.0560),(.0130,.0),],V(x,f1-.118,zr-.0145),V(0,0,1),iv,56,40)) if 0 else None
     for x,F in((.140,2.324),(.180,2.236)): O+=hexbolt('in_kffb',V(x,F,zr-.0133),V(0,0,-1),iv,.0115,False,rot=x*9)
-    X=[(.655,f0),(.172,f0),(.112,f0+.060)];O.append(seam('in_kffr',[V(x,F+.001,zr-.012) for x,F in X],[V(x-.004*k,F-.0125,zr-.0004) for k,(x,F) in enumerate(X)],V(0,-.6,-.8),.0028,iv,236,.0085,.0017,.0028,6,.10))   # rough bead along its rear edge
+    X=[(.655,f0),(.172,f0),(.112,f0+.060)];O.append(seam('in_kffr',[V(x,F+.0010,zr-.0058) for x,F in X],[V(x-.004*k,F-.0135,zr-.0004) for k,(x,F) in enumerate(X)],V(0,-.35,-.94),.0024,iv,236,.0050,.0019,.0012,8,.12))   # rough bead along its rear edge
     for k,(a,b) in enumerate((((.403,2.178),(.387,2.126)),((.382,2.105),(.352,2.061)),((.179,2.102),(.139,2.040)))): d=.004;O.append(seam('in_tack%d'%k,[V(a[0]+d,a[1],zr-.0005),V(b[0]+d,b[1],zr-.0005)],[V(a[0]-d,a[1],zr-.0005),V(b[0]-d,b[1],zr-.0005)],V(0,0,-1),.0022,iv,240+k,.007,.0012,.0028,5,.2))   # left-over tack welds on the roof
     X=[(x,f1) for x in(.12,.65)];O.append(seam('in_kffw',[V(x,F+.0,zr-.009) for x,F in X],[V(x,F+.011,zr-.0005) for x,F in X],V(0,.6,-.8),.002,iv,235,.009,.0013,.003,5));return O
 def brace(M,fi,flo):

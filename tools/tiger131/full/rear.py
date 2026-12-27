@@ -175,7 +175,7 @@ def exhaust(m,M):
     for k in range(5):
         a=math.pi*.5+2*math.pi*k/5;x,o=xc+.0735*math.cos(a),.205+.0735*math.sin(a);out.append(RP.lathe('post',[(-.004,0),(-.004,.011),(.150,.011),(.150,0)],(x,top,o),ex,(0,-1,0),12));out+=RP.hex((x,top-.1555,o),ex,.013,(0,-1,0),stud=.018,rot=k)
     out.append(RP.lathe('baffle',[(0,0),(0,.094),(.0015,.0965),(.0045,.0965),(.006,.095),(.006,0)],(xc,top-.149,.205),ex,(0,-1,0),56))
-    fl=RP.lathe('flap',[(0,0),(0,.048),(.004,.048),(.007,.03),(.007,0)],(xc,top-.035,.18),ex,(0,-.75,.66),32);out.append(fl);out.append(RP.box('flaparm',(xc-.007,xc+.007),(top-.050,top-.032),(.118,.182),ex,.002));out.append(RP.lathe('flappin',[(0,0),(0,.0050),(.100,.0050),(.100,0)],(xc-.050,top-.041,.124),ex,(1,0,0),14))
+    fl=RP.lathe('flap',[(0,0),(0,.048),(.004,.048),(.007,.03),(.007,0)],(xc,top-.035,.18),ex,(0,-.75,.66),32);out.append(fl);out.append(RP.box('flaparm',(xc-.007,xc+.007),(top-.050,top-.032),(.118,.182),ex,.002));out.append(RP.lathe('flappin',[(0,0),(0,.0050),(.100,.0050),(.100,0)],(xc-.050,top-.041,.1320),ex,(1,0,0),14))
     return out
 def shield(m,M):
     """U-shaped sheet guard, battered as today"""
@@ -248,7 +248,7 @@ def feifel(m,M):
     else:
         din=lambda u,s_: -crease(u,s_,(U(52),-.20),(U(66),-.13),.022,.010)-G(u,s_,U(100),-.19,.05,.02,.005)
         def dout(u,s_):
-            q=0*u-G(u,s_,U(120),-.15,.12,.05,.006)
+            q=.030*np.sin(np.clip(u/r,0,math.pi))-G(u,s_,U(120),-.15,.12,.05,.006)     # the drum bulges 30 mm to the rear: 01/09, 01/10, 01/13 and 137 agree
             for a,b,ws,wl,h in(((78,-.215),(86,-.095),.012,.045,.013),((112,-.215),(104,-.130),.013,.040,.010),((128,-.12),(112,-.215),.014,.05,.010),((176,-.205),(158,-.12),.016,.06,.011),((205,-.10),(190,-.20),.010,.05,.010)): q=q-fold(u,s_,(U(a[0]),a[1]),(U(b[0]),b[1]),ws,wl,h)
             q=q-pyr(u,s_,(U(86),-.215),(U(118),-.215),(U(98),-.165),.010)
             return q-crease(u,s_,(U(215),-.20),(U(205),-.10),.035,.008)-fold(u,s_,(U(232),-.182),(U(182),-.118),.010,.038,.008)-crease(u,s_,(U(262),-.10),(U(224),-.092),.014,.006)+.0030*nz(u,s_,15,12,6)
@@ -363,7 +363,7 @@ def starter(M):
     rs=M['exhaust']
     for x in(-.198,-.616):
         out.append(RP.box('clipbase',(x-.017,x+.017),(1.125,1.215),(-.002,.006),rs,.0015));out.append(RP.weld([(x-.019,1.124,.001),(x+.019,1.124,.001)],.008,M['rolled'],5));out.append(RP.box('ear',(x-.017,x-.012),(1.128,1.165),(.004,.030),rs,.001));out.append(RP.box('ear',(x+.012,x+.017),(1.128,1.165),(.004,.030),rs,.001));out.append(RP.lathe('pin',[(0,0),(0,.0045),(.040,.0045),(.040,0)],(x-.020,1.146,.021),rs,(1,0,0),12))
-        out.append(RP.side('arm',[(.018,1.150),(.026,1.148),(.034,1.175),(.030,1.205),(.016,1.228),(.012,1.224),(.024,1.202),(.027,1.176)],x-.011,x+.011,rs,.001));out.append(RP.tube('bail',[(x-.014,1.222,.013),(x-.014,1.252,.016),(x+.014,1.252,.016),(x+.014,1.222,.013)],.0018,M['steel'],6,smooth=False))
+        out.append(RP.side('arm',[(.018,1.150),(.026,1.148),(.034,1.175),(.030,1.205),(.016,1.228),(.012,1.224),(.024,1.202),(.027,1.176)],x-.011,x+.011,rs,.001));out.append(RP.tube('bail',[(x-.0118,1.222,.013),(x-.0118,1.252,.016),(x+.0118,1.252,.016),(x+.0118,1.222,.013)],.0018,M['steel'],6,smooth=False))
     return out
 # ================================================================== JACK (vehicle right)
 def jack(M):
@@ -419,7 +419,7 @@ def jack(M):
     out.append(RP.plan('ratchet',tooth,sc-.087,sc-.072,ca,.001));out.append(RP.tube('split',[(hx-.014,sc-.154,ho),(hx-.004,sc-.153,ho+.002),(hx+.012,sc-.154,ho-.001)],.0022,st,6))
     ds=sc-.116;gx,go=-.690,.082;ax=Vector((gx-hx,go-ho)).normalized();px_=Vector((-ax.y,ax.x));arm=[(hx+px_.x*.030,ho+px_.y*.030),(hx+ax.x*.06+px_.x*.020,ho+ax.y*.06+px_.y*.020),(gx+px_.x*.017,go+px_.y*.017),(gx+ax.x*.022+px_.x*.012,go+ax.y*.022+px_.y*.012),(gx+ax.x*.022-px_.x*.012,go+ax.y*.022-px_.y*.012),(gx-px_.x*.017,go-px_.y*.017),(hx+ax.x*.06-px_.x*.020,ho+ax.y*.06-px_.y*.020),(hx-px_.x*.030,ho-px_.y*.030)]
     out.append(RP.plan('arm',arm,ds-.006,ds+.006,ca,.002))
-    pw=[(hx+.028,ho+.030),(hx+.080,ho+.048),(hx+.100,ho+.080),(hx+.088,ho+.104),(hx+.052,ho+.108),(hx+.060,ho+.088),(hx+.070,ho+.076),(hx+.050,ho+.066),(hx+.018,ho+.052)];out.append(RP.plan('pawl',rpoly(pw,.008,3),sc-.082,sc-.066,ca,.003));out.append(RP.lathe('pawlpin',[(0,0),(0,.013),(.044,.013),(.046,.010),(.046,.006),(.054,.006),(.055,0)],(hx+.070,sc-.038,ho+.096),ca,(0,-1,0),18))
+    pw=[(hx+.028,ho+.030),(hx+.080,ho+.048),(hx+.100,ho+.080),(hx+.088,ho+.104),(hx+.052,ho+.108),(hx+.060,ho+.088),(hx+.070,ho+.076),(hx+.050,ho+.066),(hx+.018,ho+.052)];out.append(RP.plan('pawl',rpoly(pw,.008,3),sc-.082,sc-.066,ca,.003));out.append(RP.lathe('pawlpin',[(-.034,0),(-.034,.013),(.044,.013),(.046,.010),(.046,.006),(.054,.006),(.055,0)],(hx+.070,sc-.038,ho+.096),ca,(0,-1,0),18))
     pw=[(hx-.02,ho+.026),(hx-.055,ho+.044),(hx-.075,ho+.030),(hx-.066,ho+.012),(hx-.030,ho+.008)];out.append(RP.plan('pawl2',rpoly(pw,.006,3),sc-.082,sc-.066,ca,.003));out.append(RP.tube('spring',[(hx+.075,sc-.104,ho+.004),(hx+.080,sc-.085,ho+.010),(hx+.076,sc-.060,ho+.014),(hx+.072,sc-.040,ho+.018)],.0017,st,6));out.append(RP.lathe('springlug',[(0,0),(0,.0055),(.016,.0055),(.018,.004),(.018,0)],(hx+.072,sc-.036,ho+.018),ca,(0,-1,0),14))
     out.append(RP.lathe('gripring',[(0,0),(0,.0215),(.016,.0215),(.017,.020),(.017,0)],(gx,ds-.004,go),ca,(0,-1,0),28))
     wd=RP.lathe('grip',[(.010,0),(.010,.0195),(.03,.0205),(.07,.0190),(.12,.0187),(.165,.0200),(.180,.0200),(.182,.018),(.182,0)],(gx,ds,go),M['woodburnt'],(0,-1,0),36);wobble(grid(wd,.012),.0012,40,3);out.append(wd);out.append(RP.lathe('gripcap',[(.180,0),(.180,.011),(.186,.011),(.186,.0205),(.1895,.0205),(.192,.012),(.194,.008),(.194,0)],(gx+.001,ds,go),st,(0,-1,0),30))
@@ -537,11 +537,11 @@ def mudguard(m,M):
                 d=a0+(b0-a0)*(k+.5)/4;out+=slotscrew('ss',MG.p(X(f(d,.020)),d,.0042),MG.v(0,0,1),sh,.0062,.0014,k*1.3+sg);out.append(MG.lathe('sn',[(0,0),(0,.0068),(.0035,.0062),(.0055,.0040),(.0060,0)],(X(f(d,.021)),d,-.0052),sh,(0,0,-1),14))
     # sliding bolt: slotted strip, hex screw, finger tab
     d=.227;z=.0125;sl=win([(1.552,d-.0125),(1.690,d-.0125),(1.690,d+.0125),(1.552,d+.0125)],z,z+.003,[rrect(1.585,1.668,d-.0045,d+.0045,.004,3)],sh,.0006,MG,'bolt');out.append(sl);out.append(MG.plan('tab',[(X(1.688),z),(X(1.703),z+.004),(X(1.711),z+.018),(X(1.708),z+.019),(X(1.700),z+.007),(X(1.687),z+.003)],d-.0125,d+.0125,sh,.0006));out+=MG.hex((X(1.651),d,z+.003),M['bolt'],.0085,stud=.010);out.append(MG.box('pad',sorted((X(1.632),X(1.667))),(d-.012,d+.012),(.001,z),sh,.001));out.append(MG.lathe('stop',[(0,0),(0,.0055),(.017,.0055),(.018,.004),(.018,0)],(X(1.560),d,.001),M['bolt'],seg=12))
-    for x,dd in((1.60,.055),(1.786,.012),(1.783,.115),(1.783,.215),(1.783,.33),(1.783,.445)): out+=rivet('r',MG.p(X(x),dd,.0012),MG.v(0,0,1),sh,.0045)
+    for x,dd in((1.60,.055),(1.786,.012),(1.783,.115),(1.783,.215),(1.783,.33),(1.783,.445)): out+=rivet('r',MG.p(X(x),dd,-.0002),MG.v(0,0,1),sh,.0045)
     if m>0:     # carrier of the missing tail light on the left frame, loose wire
         out.append(RP.box('tl',(1.330,1.450),(.585,.600),(.020,.026),ar,.001));out.append(RP.box('tl2',(1.340,1.440),(.592,.688),(.0185,.0245),ar,.0015));out.append(RP.poly('tlb',[(1.350,.625),(1.436,.625),(1.436,.668),(1.414,.684),(1.372,.684),(1.350,.668)],.024,.034,ar,.002))
         for x in(1.413,1.379): out.append(RP.lathe('boss',[(0,0),(0,.0165),(.012,.0160),(.014,.013),(.014,.007),(.010,.006),(.010,0)],(x,.650,.033),ar,seg=28))
-        out.append(RP.tube('wire',[(1.440,.640,.030),(1.448,.660,.045),(1.440,.690,.060),(1.420,.712,.066),(1.408,.722,.062)],.0020,M['wire'],7));out.append(RP.box('tlarm',(1.29,1.352),(.600,.622),(.022,.027),ar,.001))
+        out.append(RP.tube('wire',[(1.434,.640,.030),(1.448,.660,.045),(1.440,.690,.060),(1.420,.712,.066),(1.408,.722,.062)],.0020,M['wire'],7));out.append(RP.box('tlarm',(1.29,1.352),(.600,.622),(.022,.027),ar,.001))
     return out
 # ================================================================== TENSIONER COVERS, TOW LUGS, TOWING BRACKET
 def lower(M):
@@ -865,7 +865,7 @@ def own_mats(M):
     c('hoseblack','413f40','4b4844',cast=0,wear=1.4,primer='6a5a42',bare='8d8984',dust=.3,rough=(.4,.6));c('disctan','8a7a5c','7a6d55',cast=.05,wear=1.6,primer='45433f',bare='5a5753',dust=.25,spot=1.2);c('bolt','8f8a80','7f7a70',cast=0,wear=1,primer='6a5a42',bare='b0aca6',dust=.2,rough=(.35,.5),metal=.5)
     c('strap','8c7a50','7c6b46',cast=.1,wear=.5,primer='5a4a34',bare='8a7a58',dust=.35,rough=(.65,.8),grain=1.8);c('castprimer','a29066','8d8258',cast=.8,wear=1.6,primer='a3b592',bare='8fae96',dust=.5);c('woodburnt','5a432e','3a2e25',cast=0,wear=.7,primer='7a5a40',bare='8a6a4c',rough=(.55,.75),grain=1.8)
     c('sootrolled','7f6f50','665a42',camo=.4,cast=.12,wear=.9,primer='6a5a42',dust=.45,dustc='6f6350',dirt=.95,dirtc='332c22',rough=(.6,.82),spot=.5);c('sootcast','7d6e52','62573f',camo=.4,cast=.7,wear=.9,primer='6a5a42',dust=.45,dustc='736650',dirt=.95,dirtc='332c22',rough=(.62,.85),spot=.5)
-    c('feifel','7b6a46','5e573c',camo=.55,cast=.02,wear=.6,spot=.35,dust=.35,dustc='7d6c4c',dirt=.7,dirtc='3a3226')
+    c('feifel','816f4a','625a3e',camo=.55,cast=.02,wear=.6,spot=.35,dust=.35,dustc='7d6c4c',dirt=.7,dirtc='3a3226')
     return M
 PARTS=dict(exhaust=lambda M:exhaust(1,M)+exhaust(-1,M),shield=lambda M:shield(1,M)+shield(-1,M),feifel=lambda M:feifel(1,M)+feifel(-1,M),mudguard=lambda M:mudguard(1,M)+mudguard(-1,M),starter=lambda M:starter(M),jack=lambda M:jack(M),toolbox=lambda M:toolbox(M),lower=lambda M:lower(M),
  sides=lambda M:(lambda L:L+mirrored(L)+cableclamps(M))(side_casting(M)),deckplate=lambda M:deckplate(M),hatch=lambda M:hatch(M),hoses=lambda M:hoses(M))

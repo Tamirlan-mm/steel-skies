@@ -70,7 +70,11 @@ def hexnut(name,p,out,mat,af=.030,h=.016,dome=.008,washer=.0,rot=0,seg=20):
     bm.faces.new(L[0]);bm.faces.new(L[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);return obj(name,bm,mat,28)
 # ------------------------------------------------------------------ paint that belongs to these parts only
 def paints(M):
-    mats2.coat('toothiron','6b5445','857160',cast=.9,wear=1.1,primer='8a6c52',bare='8f887e',dust=.0,dirt=.7,dirtc='43372d',rough=(.6,.8),metal=.3,spot=.4,streak=0);M['toothiron']=bpy.data.materials['toothiron']
+    mats2.coat('toothiron','6b5445','857160',cast=.9,wear=1.1,primer='8a6c52',bare='8f887e',dust=.0,dirt=.7,dirtc='43372d',rough=(.6,.8),metal=.3,spot=.4,streak=0);M['toothiron']=m=bpy.data.materials['toothiron'];sr=srgb if 'srgb' in globals() else mats.srgb
+    # teeth: rust and black grease in blotches, bright where the pins roll in the gullets (01/13)
+    s,col,ro,me,out=mats.SOCK['toothiron'];b=[n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'][0];co=s.n('TexCoord').outputs['Object'];xyz=s.n('SeparateXYZ',i={0:co});R=s.m('SQRT',s.m('ADD',s.m('MULTIPLY',xyz.outputs[1],xyz.outputs[1]),s.m('MULTIPLY',xyz.outputs[2],xyz.outputs[2])));n1,n2,n3=s.noise(co,26,6,.68),s.noise(co,11,4,.6),s.noise(co,90,4,.7)
+    g_=s.m('MULTIPLY',s.mr(s.m('ADD',s.m('MULTIPLY',n1,.6),s.m('MULTIPLY',n2,.4)),.50,.40),s.mr(n3,.30,.55,.55,1));col=s.mix(s.m('MULTIPLY',g_,.72),col,sr('2f2720'));pl=s.m('MULTIPLY',s.mr(s.m('ADD',s.m('MULTIPLY',n1,.55),s.m('MULTIPLY',n3,.45)),.53,.62),s.mr(R,.385,.405));col=s.mix(s.m('MULTIPLY',pl,.60),col,sr('a08f7c'))
+    K=s.t.links.new;K(col,b.inputs['Base Color']);mats.SOCK['toothiron']=(s,col,ro,me,out)
     mats2.coat('pinsteel','766d63','7d7266',cast=.3,wear=1.2,primer='8a6c52',bare='a8a299',dust=.0,dirt=.6,dirtc='54463a',rough=(.45,.65),metal=.5,spot=.3,streak=0);M['pinsteel']=bpy.data.materials['pinsteel']
     mats2.coat('idlerpaint','63533a','4f4433',cast=.8,wear=1.0,primer='584434',bare='857d72',dust=.0,dirt=.95,dirtc='32281d',rough=(.6,.85),spot=.5,streak=0);M['idlerpaint']=bpy.data.materials['idlerpaint']      # ribs and webs under old mud
     mats2.coat('idlercap','85735a','665740',cast=.3,wear=1.2,primer='6a4f3c',bare='8d867b',dust=.0,dirt=.9,dirtc='3f3223',rough=(.50,.70),spot=.9,streak=0,grain=2.2);M['idlercap']=bpy.data.materials['idlercap']
@@ -89,6 +93,10 @@ def paints(M):
     well=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(R,.0700,.0665),s.mr(x_,.030,.075)),s.mr(mid,.30,.60,.72,1));deep=s.m('MAXIMUM',s.mr(R,.026,.021),s.mr(x_,.085,.135));bore=s.m('MULTIPLY',well,s.m('MULTIPLY',s.m('LESS_THAN',R,.069),s.m('LESS_THAN',x_,.165)));col=s.mix(s.m('MULTIPLY',bore,.80),col,s.mix(s.mr(fin,.35,.65),s.mix(deep,sr('2c2013'),sr('0f0b07')),s.mix(deep,sr('50391f'),sr('19120b'))))      # old grease and dirt down the hub
     mud=s.m('MAXIMUM',mud,bore)
     ro=s.m('ADD',ro,s.m('SUBTRACT',s.m('MULTIPLY',mud,.25),s.m('MULTIPLY',rub,.12)),clamp=True);me=s.m('MAXIMUM',me,s.m('MULTIPLY',rub,.35));K=s.t.links.new;K(col,b.inputs['Base Color']);K(ro,b.inputs['Roughness']);K(me,b.inputs['Metallic']);mats.SOCK['wheelpaint']=(s,col,ro,me,out);M['wheelpaint']=m
+    # idler cap: worn paint, blotches of pale dust and dark grease (01/09, 01/10)
+    s,col,ro,me,out=mats.SOCK['idlercap'];m=bpy.data.materials['idlercap'];b=[n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'][0];co=s.n('TexCoord').outputs['Object'];n1,n2,n3=s.noise(co,16,6,.68),s.noise(co,7,4,.6),s.noise(co,75,5,.7)
+    pal=s.m('MULTIPLY',s.mr(s.m('ADD',s.m('MULTIPLY',n1,.65),s.m('MULTIPLY',n3,.35)),.50,.60),s.mr(n2,.36,.62,.25,1));col=s.mix(s.m('MULTIPLY',pal,.55),col,sr('a79b88'));dk=s.m('MULTIPLY',s.mr(s.m('ADD',s.m('MULTIPLY',n1,.55),s.m('MULTIPLY',n2,.45)),.47,.38),s.mr(n3,.30,.60,.5,1));col=s.mix(s.m('MULTIPLY',dk,.60),col,sr('463a2a'))
+    ro=s.m('ADD',ro,s.m('MULTIPLY',pal,.12),clamp=True);K=s.t.links.new;K(col,b.inputs['Base Color']);K(ro,b.inputs['Roughness']);mats.SOCK['idlercap']=(s,col,ro,me,out)
     # tyres: blue-black walls with scuffs that run round, pale dusty tread
     mats2.coat('tyre','353636','424342',cast=.35,wear=.7,primer='6d675d',bare='7b766c',dust=.0,dirt=.35,dirtc='5d5243',rough=(.62,.82),streak=0)
     s,col,ro,me,out=mats.SOCK['tyre'];m=bpy.data.materials['tyre'];b=[n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'][0];co=s.n('TexCoord').outputs['Object'];xyz=s.n('SeparateXYZ',i={0:co});y,z=xyz.outputs[1],xyz.outputs[2];R=s.m('SQRT',s.m('ADD',s.m('MULTIPLY',y,y),s.m('MULTIPLY',z,z)));A=s.m('ARCTAN2',z,y)
@@ -114,7 +122,7 @@ def paints(M):
     big=s.noise(co,5.5,4,.6);u=s.m('SUBTRACT',.2625,x);un=s.m('ADD',u,s.m('ADD',s.m('MULTIPLY',s.m('SUBTRACT',fin,.5),.020),s.m('MULTIPLY',s.m('SUBTRACT',mid,.5),.018)));strip=lambda a,b,k:s.m('MULTIPLY',s.m('MULTIPLY',s.mr(un,a-.002,a+.004),s.mr(un,b+.002,b-.004)),k)
     nt=s.m('MAXIMUM',s.m('MAXIMUM',strip(.152,.198,.62),strip(.331,.377,.95)),strip(.484,.530,.75))      # the three notches keep their rust, each a different amount, with ragged ends
     blot=s.m('MULTIPLY',s.mr(s.m('ADD',s.m('MULTIPLY',mid,.55),s.m('MULTIPLY',fin,.45)),.47,.60),s.mr(H,-.10,.01,.30,1));col=s.mix(s.m('MULTIPLY',blot,.34),col,sr('4d4239'))
-    pale=s.m('MULTIPLY',s.mr(H,.050,.075),s.mr(big,.36,.60));col=s.mix(s.m('MULTIPLY',pale,.34),col,sr('b19a7e'))                                        # dried mud on the sides of the bar
+    pale=s.m('MULTIPLY',s.mr(H,.050,.075),s.mr(s.m('ADD',s.m('MULTIPLY',big,.45),s.m('ADD',s.m('MULTIPLY',mid,.33),s.m('MULTIPLY',fin,.22))),.44,.57));col=s.mix(s.m('MULTIPLY',pale,.46),col,sr('ad9a83'))                                        # dried mud on the sides of the bar
     rust=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(H,.080,.092),s.mr(mid,.30,.55,.45,1)),s.m('ADD',.22,s.m('MULTIPLY',nt,.62)));col=s.mix(s.m('MULTIPLY',rust,.68),col,s.mix(s.mr(fin,.35,.65),sr('87603f'),sr('b0855c')))
     hol=s.m('MULTIPLY',s.m('MULTIPLY',s.m('MAXIMUM',s.mr(H,.047,.032),s.m('MULTIPLY',s.mr(H,.074,.046),s.m('MULTIPLY',s.mr(y,.040,.046),s.mr(y,.106,.101)))),s.mr(H,.003,.009)),s.m('MULTIPLY',s.mr(u,.700,.670),s.mr(fin,.30,.62,1,.62)));col=s.mix(s.m('MULTIPLY',hol,.90),col,s.mix(s.mr(big,.40,.62),sr('2a221b'),sr('4c3024')))          # the pockets stay dark: old dirt in some, rust in others
     slot=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(s.m('ABSOLUTE',s.m('SUBTRACT',y,.017)),.0068,.0050),s.mr(u,.640,.650)),s.m('MULTIPLY',s.mr(H,.052,.056),s.mr(H,.091,.087)));col=s.mix(s.m('MULTIPLY',slot,.70),col,sr('3a2c20'))
@@ -169,7 +177,7 @@ def link_sd(X,Y,Z,hh):
     d=d+(np.clip(lump(d.shape,hh,.0055,4,1.)-.95,0,1.5)*.8)*flat;ch=lump(d.shape,hh,.011,7,1.);d=d+np.clip(ch-1.1,0,2)*1.1*np.clip((np.abs(v-16)-14)/3,0,1)*np.clip((h-93)/4,0,1)  # chipped pad edges
     return d/1000
 def track_link(M):
-    T=M['trackcast'];b=cast('link',link_sd,(-.468,-.040,-.084),(.268,.160,.128),.0016,T,150000);n=ntris([b]);b['lo']=1290/n;out=[b];r=M['pinsteel']
+    T=M['trackcast'];b=cast('link',link_sd,(-.468,-.040,-.084),(.268,.160,.128),.0016,T,125000);n=ntris([b]);b['lo']=1290/n;out=[b];r=M['pinsteel']
     pin=lathe('pin',[(-.4470,0),(-.4470,.0131),(-.4462,.0139),(-.4432,.0166),(-.4400,.0171),(-.4350,.0171),(-.4345,.0140),(-.262,.0140),(0,.0140),(.2640,.0140),(.2665,.0122),(.2665,0)],O_,X_,r,28,28);out.append(pin)
     out.append(lathe('pinring',[(-.4365,.0140),(-.4365,.0182),(-.4355,.0192),(-.4300,.0192),(-.4300,.0140)],O_,X_,r,28,28,True))       # collar that keeps the outer end
     out.append(lathe('pinlock',[(.2565,.0142),(.2625,.0148),(.2650,.0165),(.2650,.0182),(.2630,.0195),(.2560,.0195)],O_,X_,r,28,40,True))    # retaining ring in the inner eye
@@ -372,7 +380,7 @@ def static_side(M,bars,other,lead):
     big=[math.degrees(math.atan2(hz-sz,hf-sf))];th=big[0];an=[th+38.5+0]+[th+38.5+22.5*k for k in range(1,13)]+[th-38.5]
     for a in an: a=math.radians(a);o.append(hexnut('fdb',V(xo-.0005,sf+.338*math.cos(a),sz+.338*math.sin(a)),(1,0,0),P,.024,.010,.003,.0165,a))
     for a in(th-58,th,th+58): a=math.radians(a);o.append(hexnut('fdb',V(xo-.0005,hf+.148*math.cos(a),hz+.148*math.sin(a)),(1,0,0),P,.024,.010,.003,.0165,a))
-    o.append(thin(weld('drumw',[V(HS+.002,f,z) for f,z in outline(R0+.001,R1+.001,90)],.014,P,5,True,None,True),.35))
+    o.append(thin(weld('drumw',[V(HS+.002,f,z) for f,z in outline(R0+.001,R1+.001,90)],.012,P,5,True,None,True),.22))
     # idler: bearing ring on the hull, crank, axle
     cf,cz=S.IDLER_CRANK_F,S.IDLER_CRANK_Z;af,az=S.IDLER_F,S.IDLER_Z;C=V(HS,cf,cz)
     o.append(lathe('icring',[(-.004,.085),(-.004,.168),(.004,.166),(.016,.156),(.030,.1495),(.0340,.1465),(.0350,.1430),(.0350,.085)],C,X_,P,96,32,True));o.append(thin(weld('icw',[C+at(.006,.1665,2*math.pi*k/90) for k in range(90)],.015,P,8,True,None,True),.4))

@@ -12,6 +12,9 @@ if _os.environ.get('BAY_CLOSED'): CLOSED.update({k:True for k in _os.environ['BA
 FONT='fonts/liberation/LiberationSansNarrow-Bold.ttf'
 FONT=FONT if _os.path.exists(FONT) else None
 import build as _bl
+def weldout(o):
+    """lettering comes with loose caps and sides: join them, then turn all faces outward"""
+    bm=bmesh.new();bm.from_mesh(o.data);bmesh.ops.remove_doubles(bm,verts=bm.verts[:],dist=2e-6);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(o.data);bm.free()
 def fsm(o,ang=30):
     """same result as build.sm, but on the mesh itself: thousands of small parts, and operators slow down with every object in the scene"""
     o.data.shade_smooth()
@@ -200,8 +203,8 @@ def oilboards(M):
 def absorbers(M):
     """shock absorbers HT 90 on the first swing arm of each side (the rear pair stands in the engine room), after the German drawing 605 mm open, 160 mm stroke"""
     g,b,br,rd=M['grey'],M['bare'],M['copper'],M['red'];out=[]
-    for s,Fa,d,Fp,zp,an in((1,S.TORSION_BARS_F_LEFT[0],1,1.7396,1.050,27),(-1,S.TORSION_BARS_F_RIGHT[0],-1,2.390,1.110,8)):      # pins: left from the disc outside, right measured in photo 04/20
-        z0=S.TORSION_BAR_Z;o0=V(s*.900,Fa,z0);ax=side(-s);xc=.757;pin=V(s*xc,Fp,zp);R=.196;t=math.radians(an);eye=V(s*xc,Fa+d*R*math.cos(t),z0+R*math.sin(t))
+    for s,Fa,d,Fp,zp,an in((1,S.TORSION_BARS_F_LEFT[0],1,1.7460,1.044,27),(-1,S.TORSION_BARS_F_RIGHT[0],-1,2.390,1.175,8)):      # pins: left from the disc outside; right between 04/20 (hull stripped, pin and lever eye bare, z 1.16) and 03/04 (absorber fitted: eye with its nut, z 1.195)
+        z0=S.TORSION_BAR_Z;o0=V(s*.900,Fa,z0);ax=side(-s);xc=.768;pin=V(s*xc,Fp,zp);R=.196;t=math.radians(an);eye=V(s*xc,Fa+d*R*math.cos(t),z0+R*math.sin(t))
         # collar of the lever on the arm tube, splined clamping ring
         out.append(lathe('leverhub',[(.090,.058),(.090,.074),(.094,.078),(.172,.078),(.176,.074),(.176,.058)],o0,ax,g,48,closed=True));out.append(lathe('leverring',[(.1775,.058),(.1775,.076),(.180,.079),(.214,.079),(.217,.076),(.217,.058)],o0,ax,g,48,closed=True))
         for k in range(12): a=2*pi*k/12;out.append(boxo('leverringtooth',Matrix.Translation(o0+ax*.197+(V(0,math.cos(a),math.sin(a)))*.0795)@Matrix.Rotation(-a if 0 else a,4,'X'),(.022,.016,.008),g,.002)) if 0 else None
@@ -221,7 +224,7 @@ def absorbers(M):
         out.append(lathe('damper',[(.098,0),(.098,.058),(.102,.0675),(.148,.0675),(.151,.064),(.153,.0605),(.156,.0605),(.176,.0675),(L-.100,.0675),(L-.0985,.0685),(L-.078,.0685),(L-.075,.066),(L-.072,.060),(L-.068,.060),(L-.068,0)],eye,u,g,64));out.append(lathe('damperrod',[(L-.070,0),(L-.070,.013),(L-.040,.013),(L-.040,0)],eye,u,b,24));out.append(tube('damperplug',[A(L-.069)+w*.040,A(L-.055)+w*.040],.010,g,6,smooth=False))
         out.append(lathe('dampereye',[(-.042,.036),(-.042,.049),(-.037,.053),(.030,.055),(.042,.050),(.042,.036)],pin,LEFT,g,48,closed=True));out.append(lathe('damperbush',[(-.0445,.030),(-.0445,.0365),(.0445,.0365),(.0445,.030)],pin,LEFT,br,40,closed=True))
         # wall pin: stepped axle cast on a flange welded into the wall, big nut
-        out.append(lathe('wallpin',[(-.003,0),(-.003,.080),(.008,.078),(.014,.066),(.060,.056),(.092,.050),(.095,.032),(.190,.0315),(.192,.024),(.222,.024),(.225,.021),(.225,0)],V(s*.900,Fp,zp),ax,g,48));out+=hexh('wallpinnut',s*(.900-.192),Fp,zp,ax,br,.050,.022);out.append(weld('wallpin',ringpts(V(s*.898,Fp,zp),ax,.083,48),.015,g,seed=5+s,closed=True,step=.004))
+        out.append(lathe('wallpin',[(-.003,0),(-.003,.080),(.008,.078),(.014,.066),(.050,.056),(.080,.050),(.083,.032),(.1775,.0315),(.1790,.0240),(.208,.0240),(.211,.0210),(.211,0)],V(s*.900,Fp,zp),ax,g,48));out+=hexh('wallpinnut',s*(.900-.1775),Fp,zp,ax,b,.050,.022);out.append(weld('wallpin',ringpts(V(s*.898,Fp,zp),ax,.083,48),.015,g,seed=5+s,closed=True,step=.004))
         out.append(lathe('greasetap',[(0,0),(0,.008),(.012,.008),(.013,.005),(.020,.0055),(.021,0)],pin+w*.053-LEFT*s*.02,w,rd,14))
     # sheet guard over the lower end of the right-hand one, for the feet of the radio operator
     F=S.TORSION_BARS_F_RIGHT[0]-.196*math.cos(math.radians(8));o=sweep('damperguard',[(-.890,F-.090),(-.677,F-.090),(-.660,F-.073),(-.660,F+.085)],[(0,.640),(.004,.640),(.004,.835),(0,.835)],g);out.append(o)
@@ -443,7 +446,7 @@ def RK(name):
 def sfloor(F):
     P=sorted(S.SPONSON_FLOOR_IN);return float(np.interp(F,[p[0] for p in P],[p[1] for p in P]))
 def rack(M,name):
-    s,D,rev,pitch,za,ff=RK(name);zc0=max(sfloor(ff(-.61)),sfloor(ff(.06)))+.012;iv,g,w=M['ivory'],M['grey'],M['wood'];out=[];xi,xo=.985,1.487;X=lambda x:s*x;lay=[za+k*pitch for k in range(4)];d=-1 if rev else 1
+    s,D,rev,pitch,za,ff=RK(name);zc0=max(sfloor(ff(-.61)),sfloor(ff(.06)))+.012;iv,g,w,zn=M['rackpaint'],M['grey'],M['wood'],M['rackzinc'];out=[];xi,xo=.985,1.487;X=lambda x:s*x;lay=[za+k*pitch for k in range(4)];d=-1 if rev else 1
     bx=lambda n,x0,x1,a,b,z0,z1,mat,bev=.0015:out.append(B(n,X(x0),X(x1),min(ff(a),ff(b)),max(ff(a),ff(b)),z0,z1,mat,bev));ztop=1.7925
     seat={-.575:.0514,-.220:.0504,.028:.0434}
     for f,r in seat.items():
@@ -457,22 +460,22 @@ def rack(M,name):
         for z_ in(zb+.045,ztop-.045): out+=hexh('rackbolt',X(xw-.003),ff(f),z_,side(-s),iv,.015,.007)
         for k,z in enumerate(lay):
             hr=min(.024,pitch-r-(.0518 if f<-.1 else .0452)-.0022);low=z-r-.0012-hr;ax=[X(x) for x in RX];top=z-r-.0012
-            out.append(B('rackrail',X(xi+.010),X(xo-.013),ff(f)-.030,ff(f)+.030,low,top,iv,.0035,3))      # pressed U rail, straight on top; the rubber chocks part the rounds (workshop photo)
-            out.append(lathe('railnose',[(-.0265,0),(-.0265,hr/2-.001),(.0265,hr/2-.001),(.0265,0)],V(X(xi+.010),ff(f),low+hr/2),FWD,iv,16))
+            out.append(B('rackrail',X(xi+.010),X(xo-.013),ff(f)-.030,ff(f)+.030,low,top,zn,.0035,3))      # pressed U rail, straight on top; the rubber chocks part the rounds (workshop photo)
+            out.append(lathe('railnose',[(-.0265,0),(-.0265,hr/2-.001),(.0265,hr/2-.001),(.0265,0)],V(X(xi+.010),ff(f),low+hr/2),FWD,zn,16))
             for i in range(5):              # rubber chocks between the rounds, two bright rivets each
                 c=RX[0]-.061+.122*i;c=min(max(c,xi+.0125),1.4665);hw=.0170 if i in(1,2,3) else .0075
                 out.append(B('railpad',X(c-hw),X(c+hw),ff(f)-.0312,ff(f)+.0312,max(low+.002,top-.012),top+.0095,M['hose'],.0025))
                 for e in(-1,1): out+=pin_('padrivet',V(X(c)+e*.52*hw,ff(f)+.004*e,top+.009),UP,M['alu'],.0036);out+=pin_('padrivet',V(X(c)+e*.52*hw,ff(f)-.031*d,top-.0045),V(0,-d,0),M['alu'],.0028) if i in(1,2,3) else []
             if f==-.575: out.append(cradle('rackwood',X(xi+.008),X(xo-.02),ax,z-.0010,r+.0006,ff(f)-.054*d-.0105,ff(f)-.054*d+.0105,w,low+.001,z-r+.010))
             if f<0:       # hinged wire clips beside the rail
-                fc=ff(f+.045);out.append(B('clampjaw',X(xi+.002),X(xi+.046),ff(f+.045)-.014,ff(f+.045)+.014,low+.001,low+.004,iv,.001)) if f>-.5 else None;out.append(tube('cliprod',[V(X(xi+.003),fc,low+hr/2),V(X(xo-.02),fc,low+hr/2)],.0032,iv,8,smooth=False))
+                fc=ff(f+.045);out.append(B('clampjaw',X(xi+.002),X(xi+.046),ff(f+.045)-.014,ff(f+.045)+.014,low+.001,low+.004,iv,.001)) if f>-.5 else None;out.append(tube('cliprod',[V(X(xi+.003),fc,low+hr/2),V(X(xo-.02),fc,low+hr/2)],.0032,zn,8,smooth=False))
                 for i,x in enumerate(RX):
                     for e in(-1,1):
                         xx=X(x+e*.0585);t=.5+.35*((i*7+k*3+e)%3)/2;L=[(-.012,0,.0),(-.012,.004,.016),(-.012,.010,.030),(-.006,.013,.037),(.006,.013,.037),(.012,.010,.030),(.012,.004,.016),(.012,0,0)]
                         out.append(tube('clip',[V(xx+a*.35,fc+a*.9,low+hr/2+b) for a,_,b in L],.0019,M['bare'],8,smooth=False))
-                    out.append(B('clipknuckle',X(x+.0585)-.010,X(x+.0585)+.010,fc-.006,fc+.006,low+.001,low+hr-.001,iv,.002))
+                    out.append(B('clipknuckle',X(x+.0585)-.010,X(x+.0585)+.010,fc-.006,fc+.006,low+.001,low+hr-.001,zn,.002))
     for k,z in enumerate(lay):              # tie tubes between the frames
-        for x in(1.1105,1.4545): out.append(tube('racktube',[V(X(x),ff(-.547),z-.062),V(X(x),ff(.0),z-.062)],.0105,iv,14,smooth=False))
+        for x in(1.1105,1.4545): out.append(tube('racktube',[V(X(x),ff(-.547),z-.062),V(X(x),ff(.0),z-.062)],.0105,zn,14,smooth=False))
     for z_ in(zc0+.030,ztop-.030): out.append(tube('rackrod',[V(X(1.476),ff(-.612),z_+0*k),V(X(1.476),ff(.062),z_)],.005,iv,12,smooth=False))
     for f in(-.220,.028):          # flat tabs with round ends that bolt the stations to the sponson floor
         z_=sfloor(ff(f))+.0125;P=[(X(1.016),ff(f-.030)),(X(1.046),ff(f-.030))]+[(X(1.031+.015*math.cos(t)),ff(f-.125-.015*math.sin(t))) for t in np.linspace(0,pi,12)];out.append(plate('racktab',P,[],z_,z_+.004,'Z',iv,.001));out+=hexh('racktabbolt',X(1.031),ff(f-.125),z_+.004,UP,iv,.016,.008);bx('racktabpad',1.013,1.049,f-.142,f-.108,z_-.016,z_+.001,iv,.002)
@@ -493,10 +496,10 @@ def leaf(M,p0,f0,f1,ff,upv,outv,h,seed,x):
     def P(f,v):
         d=min(f-f0,f1-f,v+.0,h-v);r=.0035*ss(.012,.020,d)-.0022*ss(.026,.033,d);b=.0022*noise.noise(Vector((f*5,v*8+seed*3,seed)))*ss(.004,.03,min(v,h-v))
         return Vector(p0)+V(0,ff(f),0)-V(0,0,0)+U*v+O*(r+b)
-    e=[.006,.012,.015,.018,.020,.026,.029,.033];us=knots(f0,f1,.05,[f0+a for a in e]+[f1-a for a in e]);vs=knots(.004,h-.004,.03,e+[h-a for a in e]);return gsheet('coverleaf',P,us,vs,.0012,M['ivory'],50)
+    e=[.006,.012,.015,.018,.020,.026,.029,.033];us=knots(f0,f1,.05,[f0+a for a in e]+[f1-a for a in e]);vs=knots(.004,h-.004,.03,e+[h-a for a in e]);return gsheet('coverleaf',P,us,vs,.0012,M['rackpaint'],50)
 def covers(M,name):
     """folding cover of one rack: four sheet leaves on piano hinges, hinged at the sill. Closed = upright; open = folded into a stack that lies on the sill and the side box"""
-    s,D,rev,pitch,za,ff=RK(name);iv=M['ivory'];out=[];f0,f1=-.697,.100;xi=.985;X=lambda x:s*x;n=4;zs=max(sfloor(ff(f0)),sfloor(ff(f1)))+.022;slope=lambda f:sfloor(ff(f))-max(sfloor(ff(f0)),sfloor(ff(f1)))
+    s,D,rev,pitch,za,ff=RK(name);iv=M['rackpaint'];out=[];f0,f1=-.697,.100;xi=.985;X=lambda x:s*x;n=4;zs=max(sfloor(ff(f0)),sfloor(ff(f1)))+.022;slope=lambda f:sfloor(ff(f))-max(sfloor(ff(f0)),sfloor(ff(f1)))
     def piano(p,ax_out,tilt=0,seed=0):
         L=f1-f0;k=int(L/.052)
         for i in range(k):
@@ -517,17 +520,17 @@ def covers(M,name):
         for f in(-.62,.02): out.append(tube('covercatch',[V(X(x0-.030),ff(f)-.009,zz+n*sk),V(X(x0-.050),ff(f)-.009,zz+n*sk+.004),V(X(x0-.050),ff(f)+.009,zz+n*sk+.004),V(X(x0-.030),ff(f)+.009,zz+n*sk)],.002,M['bare'],8,closed=True,smooth=False));out.append(B('covercatch',X(x0-.012),X(x0-.036),ff(f)-.014,ff(f)+.014,zz+n*sk-.003,zz+n*sk+.003,iv,.0015))
     return out
 def racks(M):
-    out=[];iv,g=M['ivory'],M['grey']
+    out=[];iv,g,rp=M['ivory'],M['grey'],M['rackpaint']
     for n in S.SPONSON_RACKS: out+=rack(M,n)
     # hull stiffener between the two racks of a side: bent bracket from the lower wall, round the sponson edge, up to the roof (03/23, British photo of the left rear rack)
     for s in(1,-1):
         inner=[(.902,.965),(.880,1.020),(.850,1.090),(.826,1.150),(.818,1.205),(.828,1.262),(.870,1.310),(.930,1.355),(1.010,1.440),(1.085,1.560),(1.120,1.660),(1.130,1.798)]
         inner=[(p.x,p.z) for p in smooth_path([V(a,0,b) for a,b in inner],.02)];P=[(s*a,b) for a,b in inner]+[(s*1.4905,1.798),(s*1.4905,1.234),(s*.902,1.236)]
-        o=plate('midbracket',P,[],.352,.382,'F',iv,.004,40);split(o,1.212,iv,g);out.append(o)
+        o=plate('midbracket',P,[],.352,.382,'F',rp,.004,40);split(o,1.212,rp,g);out.append(o)
         rim=[V(s*(a-.004),.367,b) for a,b in inner[1:-1]];W=[Vector((s,0,0))]
-        fl=gsheet('midflange',lambda u,v:rim[int(u)]+V(0,v,0),range(len(rim)),[-.022,-.019,0,.019,.022],.007,iv,50);split(fl,1.212,iv,g);out.append(fl)
-        for e in(-.018,.018): w_=weld('midbracket',[p+V(s*.006,e,0) for p in rim],.012,iv,seed=int(e*999)+s,step=.004);split(w_,1.212,iv,g);out.append(w_)
-        out.append(weld('midroof',[V(s*1.14,.390,1.794),V(s*1.46,.390,1.794)],.014,iv,seed=2,step=.005));out.append(weld('midfoot',[V(s*.898,.390,.97),V(s*.898,.390,1.19)],.016,g,seed=8,step=.005))
+        fl=gsheet('midflange',lambda u,v:rim[int(u)]+V(0,v,0),range(len(rim)),[-.022,-.019,0,.019,.022],.007,rp,50);split(fl,1.212,rp,g);out.append(fl)
+        for e in(-.018,.018): w_=weld('midbracket',[p+V(s*.006,e,0) for p in rim],.012,rp,seed=int(e*999)+s,step=.004);split(w_,1.212,rp,g);out.append(w_)
+        out.append(weld('midroof',[V(s*1.14,.390,1.794),V(s*1.46,.390,1.794)],.014,rp,seed=2,step=.005));out.append(weld('midfoot',[V(s*.898,.390,.97),V(s*.898,.390,1.19)],.016,g,seed=8,step=.005))
     # MG tool box of the turret gun on the end panel of the right rear rack
     x=-.985;F0,F1,z0,z1=-.700,-.520,1.300,1.525;out.append(B('mgbox',x,x+.044,F0,F1,z0,z1,iv,.003,3));out.append(B('mgboxlid',x+.043,x+.050,F0-.002,F1+.002,z0-.002,z1+.002,iv,.0025,3));out.append(lathe('mgknob',[(0,0),(0,.004),(.006,.004),(.007,.008),(.012,.0085),(.014,0)],V(x+.049,-.61,z1-.012),LEFT,M['bare'],16))
     out.append(tube('mgboxhinge',[V(x+.046,F0,z0-.001),V(x+.046,F1,z0-.001)],.003,iv,8,smooth=False));t=text('mgtext','MG\nWerkzeug',frame(V(x+.0502,-.61,1.42),LEFT),.030,M['ink'],font=FONT);out.append(t)
@@ -610,8 +613,8 @@ def firewall(M):
     O=[(-xo-.001,fl-.002),(-xs-.001,fl-.002),(-xs-.001,zst),(rx0,zst)]+arcp+arcq+[(rx1,zst+.028),(rx1-.022,zst+.006),(rx1-.024,zst),(xs+.001,zst),(xs+.001,fl-.002),(xo+.001,fl-.002),(xo+.001,1.7975),(-xo-.001,1.7975)]
     zv=1.567;H=[rrect(x-.025,x+.025,zv-.065,zv+.065,.0249,10) for x in(-.225,-.115,.115,.225)]+[circ(-.512,1.453,.011,18),circ(.501,1.451,.011,18),circ(-.455,1.405,.010,18),circ(-.001,1.407,.011,18),circ(.448,1.393,.010,18),circ(.002,1.553,.009,16),circ(.552,.822,.030,28),circ(.182,1.690,.0085,14),
        rrect(-.733,-.553,1.090,1.158,.015),rrect(.548,.731,1.090,1.163,.015),circ(.262,1.530,.005,10),circ(.401,1.533,.005,10),circ(.334,1.428,.005,10),circ(-.045,1.383,.005,10),circ(.052,1.435,.005,10),circ(-.420,1.638,.007,12)]
-    o=plate('firewall',O,H,S.FIREWALL_F_REAR,f,'F',iv,.0015);split(o,zp,iv,g);out.append(o)
-    for x in(-.225,-.115,.115,.225): out.append(plate('ventslide',rrect(x-.034,x+.034,zv-.075,zv+.075,.004),[rrect(x-.008,x+.034-.002,zv-.066,zv+.066,.012)],f-.0165,f-.0125,'F',g,.0006))      # sliding shutter behind the slots, half open
+    o=plate('firewall',O,H,S.FIREWALL_F_REAR,f,'F',M['fwivory'],.0015);split(o,zp,M['fwivory'],g);out.append(o)
+    for x in(-.225,-.115,.115,.225): out.append(plate('ventslide',rrect(x-.034,x+.034,zv-.075,zv+.075,.004),[rrect(x-.008,x+.034-.002,zv-.066,zv+.066,.012)],f-.0165,f-.0125,'F',M['pipeblue'],.0006))      # sliding shutter behind the slots, half open
     # lower wings step 160 back over the last torsion bar
     for s in(1,-1):
         a,c=(rx1-.024,xs) if s>0 else(-xs,rx0);out.append(plate('wingstep',[(f+.040,zst),(f-.150,zst),(f-.1545,zst-.0015),(f-.160,zst-.007),(f-.160,FL-.001),(f-.168,FL-.001),(f-.168,zst+.002),(f-.164,zst+.007),(f-.158,zst+.008),(f+.040,zst+.008)],[],a,c,'X',g,.0008))
@@ -679,7 +682,7 @@ def firewall(M):
     t=text('land','Landfahrt',frame(V(.313,f+.0002,1.637),y),.020,M['ink'],font='fonts/dejavu/DejaVuSans-Oblique.ttf' if _os.path.exists('fonts/dejavu/DejaVuSans-Oblique.ttf') else FONT,width=.070);out.append(t)
     out+=bilge(M)+bottles(M);return out
 def bilge(M):
-    g,iv=M['grey'],M['ivory'];f=FW;c=f+.032;out=[];x0,x1=-.622,-.852;P=[V(x0,f-.02,1.700),V(x0,f+.012,1.700),V(x0,c-.002,1.688),V(x0,c,1.660),V(x0,c,1.45),V(x0,c,1.345),V(x0-.010,c,1.290),V(x0-.045,c,1.245),V(x0-.100,c,1.224),V(x1+.070,c,1.206),V(x1+.018,c,1.172),V(x1,c,1.115),V(x1,c,.97)]
+    g,iv=M['pipeblue'],M['ivory'];f=FW;c=f+.032;out=[];x0,x1=-.622,-.852;P=[V(x0,f-.02,1.700),V(x0,f+.012,1.700),V(x0,c-.002,1.688),V(x0,c,1.660),V(x0,c,1.45),V(x0,c,1.345),V(x0-.010,c,1.290),V(x0-.045,c,1.245),V(x0-.100,c,1.224),V(x1+.070,c,1.206),V(x1+.018,c,1.172),V(x1,c,1.115),V(x1,c,.97)]
     out.append(tube('bilgepipe',P,.0225,g,24,step=.014));out.append(lathe('elbow',[(0,0),(0,.0275),(.05,.0275),(.055,.0225)],V(x0,c,1.618),UP,g,28));out.append(lathe('elbow',[(0,0),(0,.036),(.004,.038),(.012,.036),(.014,0)],V(x0,f,1.700),FWD,g,32))
     for e in(-1,1): out+=hexh('elbowbolt',x0+e*.037,f+.006,1.702,FWD,g,.012,.007)
     out.append(plate('elbowear',[(x0+.050*math.cos(t),1.702+.024*math.sin(t)) for t in(2*pi*k/28 for k in range(28))],[],f-.001,f+.008,'F',g,.002))
@@ -699,8 +702,8 @@ def bottles(M):
     lab=gsheet('bottlelabel',lambda a,z:V(x+(r+.0006)*math.sin(a),c+(r+.0006)*math.cos(a),z),np.linspace(-.95,.95,24),[1.505,1.60,1.698],.0004,M['paper']);lab['lo']=0;out.append(lab)
     def ink(s,z,h,w=None,m='ink'):
         t=text('labeltext',s,Matrix.Identity(4),h,M[m],.0004,FONT,width=w)
-        for v in t.data.vertices: a=-v.co.x/(r+.001);q=V(x+(r+.0011)*math.sin(a),c+(r+.0011)*math.cos(a),z+v.co.z);v.co=q
-        t.data.flip_normals();t['lo']=0;return t
+        for v in t.data.vertices: a=-v.co.x/(r+.001);q_=r+.0011+v.co.y;q=V(x+q_*math.sin(a),c+q_*math.cos(a),z+v.co.z);v.co=q
+        weldout(t);t['lo']=0;return t
     try: out.append(ink('Graviner',1.676,.030,.098))
     except Exception as e: print('label',e)
     for z,w in((1.652,.10),(1.645,.07),(1.604,.10),(1.596,.105),(1.588,.09),(1.580,.10),(1.572,.06),(1.556,.10),(1.548,.095),(1.540,.10),(1.524,.08),(1.516,.05)): t=gsheet('labelline',lambda a,q:V(x+(r+.0012)*math.sin(a),c+(r+.0012)*math.cos(a),q),np.linspace(-w/2/r,w/2/r,14),[z,z+.0026],.0003,M['ink']);t['lo']=0;out.append(t)
@@ -727,7 +730,7 @@ def shell(M,he):
         out.append(lathe('shellbody',[(.560,0),(.560,.0436),(.5745,.0436),(.624,.0438),(.627,.0440),(.662,.0440),(.668,.0437),(.70,.0432),(.74,.0410),(.78,.0376),(.82,.0330),(.850,.0285),(.8685,.0252)],O,y,M['heyellow'],64,60))
         out.append(lathe('fuze',[(.8685,.0252),(.8700,.0240),(.8712,.0240),(.8725,.0247),(.885,.0222),(.8895,.0212),(.8905,.0200),(.8920,.0200),(.8930,.0206),(.905,.0172),(.918,.0126),(.9195,.0100),(.927,.0088),(.9315,.0060),(.932,0)],O,y,M['alu'],40,40));out.append(lathe('fuzeslot',[(-.0005,0),(-.0005,.0035),(.0006,.0035),(.0006,0)],V(.0229,.880,0),(1,-.18,0),M['ink'],12))
     else:
-        out.append(lathe('shellbody',[(.560,0),(.560,.0436),(.5745,.0436),(.624,.0438),(.627,.0440),(.660,.0440),(.690,.0428),(.7180,.0405),(.7190,.0392),(.7205,.0392),(.7215,.0402)],O,y,M['black'],64,60));out.append(lathe('cap',[(.7215,.0402),(.735,.0386),(.765,.0338),(.795,.0276),(.820,.0214),(.8380,.0163)],O,y,M['black'],48,60));out.append(lathe('captip',[(.8380,.0163),(.850,.0126),(.861,.0084),(.867,.0052),(.869,0)],O,y,M['white'],32,60))
+        out.append(lathe('shellbody',[(.560,0),(.560,.0436),(.5745,.0436),(.624,.0438),(.627,.0440),(.660,.0440),(.690,.0428),(.7180,.0405),(.7190,.0392),(.7205,.0392),(.7215,.0402)],O,y,M['black'],64,60));out[-1].data.flip_normals();out.append(lathe('cap',[(.7215,.0402),(.735,.0386),(.765,.0338),(.795,.0276),(.820,.0214),(.8380,.0163)],O,y,M['black'],48,60));out.append(lathe('captip',[(.8380,.0163),(.850,.0126),(.861,.0084),(.867,.0052),(.869,0)],O,y,M['white'],32,60))
         out.append(lathe('redring',[(.6300,.0439),(.6300,.04425),(.6350,.04425),(.6350,.0439)],O,y,M['inkred'],64));out[-1]['lo']=0
     for a in(.5765,.5945): out.append(lathe('band',[(a,.0430),(a,.0446),(a+.0015,.0450),(a+.0110,.0450),(a+.0125,.0446),(a+.0125,.0430)],O,y,M['copper'],64,60))
     for k in range(3): pass
@@ -738,8 +741,8 @@ def shell(M,he):
     def wrap(s,F,h,mat,a0,R=.0512,al='CENTER'):
         t=text('stencil',s,Matrix.Identity(4),h,M[mat],.0004,FONT,al)
         k=-1 if math.cos(a0)<0 else 1
-        for v in t.data.vertices: a=a0+k*v.co.z/R;v.co=V((R+.0004)*math.cos(a),F+k*v.co.x,(R+.0004)*math.sin(a))
-        t.data.flip_normals();t['lo']=0;return t
+        for v in t.data.vertices: a=a0+k*v.co.z/R;q_=R+.0004+v.co.y;v.co=V(q_*math.cos(a),F+k*v.co.x,q_*math.sin(a))
+        weldout(t);t['lo']=0;return t
     L=['8,8 cm Kw.K.36','2,700 kg','Digl.R.P.- 8','(495-5,4/2,75)','tgl.41 P','Lu.14.5.41 K']
     for a0,k_ in((.25,1),(pi-.25,-1)):
         for i,s in enumerate(L): out.append(wrap(s,.235,.0105 if i else .013,'ink',a0+k_*(.62-.235*i)))
@@ -772,7 +775,29 @@ def own_paints(M):
     C('ptucast','8d9484','848a78',cast=.45,wear=.8,primer='5a5a52',bare='8a8a84',dust=.3,dustc='8a8270',dirt=.7,dirtc='2e2a22',rough=(.42,.6),oil=.4)      # pale grey-green castings of the drive unit (TI PTU 1-9)
     C('slipgrey','47535c','3f4a52',cast=.2,wear=1.2,primer='5c4632',bare='85827c',dust=.12,dustc='6f695e',dirt=.6,dirtc='2a211a',rough=(.36,.52),spot=.4)
     C('casesteel','675530','5b4a28',cast=0,wear=.7,primer='4a3a1e',bare='8d7a4c',dust=.10,dustc='7d705a',dirt=.45,dirtc='2c2416',rough=(.28,.44))      # lacquered steel cartridge cases, brown-bronze as in 03/03
+    C('hullgrey','5b615e','535855',cast=.05,wear=1.0,primer='6f4434',dust=.20,dustc='8c8372',dirt=.60,dirtc='2c2923',rough=(.32,.48),spot=.35)
+    C('hulltread','545655','494b4b',cast=.05,wear=1.8,primer='4a4a4a',bare='8f8f8c',dust=.32,dustc='7f7768',dirt=.7,dirtc='28251f',rough=(.34,.52),spot=.9)
+    C('pipeblue','5f6b75','55616b',cast=.05,wear=.9,primer='6f4434',dust=.15,dustc='8c8577',dirt=.5,dirtc='2b2a28',rough=(.30,.44),spot=.15)
+    C('pine','b59b6b','a08655',cast=.03,wear=1.1,primer='8a683c',bare='d0b27c',dust=.12,dustc='8f7c58',dirt=.80,dirtc='4b3821',rough=(.62,.80),streak=.30,grain=2.2)
+    C('rackpaint','cbc6a6','b9b498',cast=.06,wear=1.8,primer='7a4a2c',bare='8b857a',dust=.22,dustc='8d8268',dirt=.85,dirtc='5e523a',rough=(.38,.56),streak=.35,spot=.75,grain=1.8)
+    C('rackzinc','aeb0a6','9da097',cast=.05,wear=1.7,primer='74492e',bare='8f8c84',dust=.22,dustc='857b64',dirt=.85,dirtc='4a4234',rough=(.40,.56),streak=.30,spot=.8,grain=1.8,metal=.25)
     C('heyellow','b3902f','a5842a',cast=.05,wear=.7,primer='6a5a3a',bare='7f7a70',dust=.10,dirt=.4,dirtc='4a3a14',rough=(.40,.55))
+GREEN=[(0.59, 1.626, 0.037, 0.038), (0.589, 1.495, 0.046, 0.067), (0.818, 1.46, 0.041, 0.036), (-0.78, 1.371, 0.03, 0.075), (-0.781, 1.541, 0.01, 0.055)]      # x, z, half width, half height of the bare patches beside the two bottles
+def fire_ivory(M):
+    """the cream of the firewall with the pale green undercoat showing beside the bottles, exactly where photo 03/21 has it"""
+    M['fwivory']=mats2.ivory('fwivory')      # the same glossy brushed enamel as every other ivory wall
+    s,c,r,me,out=mats2.SOCK['fwivory'];b=[n for n in s.t.nodes if n.type=='BSDF_PRINCIPLED'][0];co=s.n('TexCoord').outputs['Object'];X,Y,Z=s.n('SeparateXYZ',i={0:co}).outputs;m=s.m;w=m('MULTIPLY',m('SUBTRACT',s.noise(co,26,5,.6),.5),1.5);k=None
+    for x,z,a,h in GREEN:
+        d=m('SQRT',m('ADD',m('POWER',m('ABSOLUTE',m('DIVIDE',m('SUBTRACT',X,x),a)),2.6),m('POWER',m('ABSOLUTE',m('DIVIDE',m('SUBTRACT',Z,z),h)),2.6)));e=s.mr(m('ADD',d,w),.93,1.0,1,0);k=e if k is None else m('MAXIMUM',k,e)
+    c=s.mix(m('MULTIPLY',k,.88),c,mats2.srgb('a3cda0'));r=m('ADD',r,m('MULTIPLY',k,.15));s.t.links.new(c,b.inputs['Base Color']);s.t.links.new(r,b.inputs['Roughness']);mats2.SOCK['fwivory']=(s,c,r,me,out)
+def rack_grime(M):
+    """the racks are handled and stood on: a brown-grey film over about a third of the paint, thickest on what faces up (colour photo of the racks, 03/20)"""
+    for k in('rackpaint','rackzinc'):
+        if M[k].get('grimed'): continue
+        M[k]['grimed']=1;s,c,r,me,out=mats2.SOCK[k];b=[n for n in s.t.nodes if n.type=='BSDF_PRINCIPLED'][0];co=s.n('TexCoord').outputs['Object'];m=s.m;up=s.mr(s.n('SeparateXYZ',i={0:s.n('NewGeometry').outputs['Normal']}).outputs[2],.3,.8)
+        a=m('ADD',m('MULTIPLY',s.noise(co,6.5,6,.68),.62),m('MULTIPLY',s.noise(co,43,5,.7),.38));w=s.mr(m('ADD',a,m('MULTIPLY',up,.075)),.47,.62);w=m('MULTIPLY',w,s.mr(up,0,1,.42,.70))
+        c=s.mix(w,c,s.mix(s.mr(s.noise(co,17,4,.6),.4,.62),mats2.srgb('6f6853'),mats2.srgb('5b5240')));r=m('ADD',r,m('MULTIPLY',w,.18),clamp=True)
+        s.t.links.new(c,b.inputs['Base Color']);s.t.links.new(r,b.inputs['Roughness']);mats2.SOCK[k]=(s,c,r,me,out)
 def merge(L):
     """one object per part name and paint, so that the light mesh can be thinned part by part and the scene stays small"""
     K={}
@@ -793,7 +818,7 @@ def merge(L):
         out.append(a)
     return out
 def build_(M):
-    own_paints(M)
+    own_paints(M);fire_ivory(M);rack_grime(M);M=mats2.inside(M);M['pipegrey_']=M['grey'];M['grey']=M['hullgrey'];M['wood']=M['pine'];M['tread']=M['hulltread']      # local names only: the shared paints stay as they are
     out=[];only=_os.environ.get('BAY_ONLY','')
     for f in(bars,struts,absorbers,oilboards,beams,crewfloor,batteries,bins,sideboxes,racks,ptu,firewall):
         if only and f.__name__ not in only.split(','): continue

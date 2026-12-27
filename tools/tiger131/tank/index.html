@@ -113,7 +113,12 @@ function outside(m,ground){m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);if(
  #endif`}`);
  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+VOL).replace('#include <aomap_fragment>',`#include <aomap_fragment>
  float sky=skySeen();reflectedLight.indirectDiffuse*=sky;reflectedLight.indirectSpecular*=min(1.,sky*1.25);`)};return m}
-function inside(m){m.onBeforeCompile=s=>{grain(s,'.22*smoothstep(.3,.75,roughnessFactor)','.12');s.uniforms.inK=U.inK;s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float inK;').replace('#include <lights_fragment_begin>',strip).replace('#include <lights_fragment_maps>',indoorMaps)};return m}
+// the bulbs' own shine: the baked light tells whether a lamp reaches the spot (where a lamp shines, the spot is at least as bright as that lamp alone makes it)
+const SHINE=`
+ for(int i=0;i<LAMPS;i++){vec3 q=lP[i].xyz-vGp;float d2=dot(q,q);if(d2<5.){vec3 L=normalize((modelViewMatrix*vec4(lP[i].xyz,1.)).xyz+vViewPosition);float nl=dot(geometryNormal,L);if(nl>0.){vec3 E=lI[i]*inK*nl/max(d2,.01);
+  float v=smoothstep(.5,1.05,dot(lightMapIrradiance,vec3(1.))/(dot(E,vec3(1.))+1e-4));PhysicalMaterial w=material;w.roughness=sqrt(min(1.,material.roughness*material.roughness+lP[i].w/(2.*sqrt(d2))));reflectedLight.directSpecular+=E*v*BRDF_GGX(L,geometryViewDir,geometryNormal,w);}}}`;
+function inside(m){m.onBeforeCompile=s=>{grain(s,'.22*smoothstep(.3,.75,roughnessFactor)','.12');s.uniforms.inK=U.inK;const n=(man&&man.lamps||[]).length;if(n){s.uniforms.lP={value:man.lamps.map(l=>new THREE.Vector4(...l.p,l.r))};s.uniforms.lI={value:man.lamps.map(l=>new THREE.Vector3(...l.I))}}
+ s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float inK;'+(n?`uniform mat4 modelViewMatrix;uniform vec4 lP[${n}];uniform vec3 lI[${n}];`:'')).replace('#include <lights_fragment_begin>',strip).replace('#include <lights_fragment_maps>',indoorMaps+(n?SHINE.replace('LAMPS',n):''))};return m}
 // ---- geometry: see pack2.py
 function groups(b,list){const out=[];for(const g of list){let k=g.at;const n=g.v,m=g.t*3,col=()=>{const a=new Uint16Array(n);let v=0;for(let i=0;i<n;i++){const z=b[k+i]|b[k+n+i]<<8;v=(v+((z>>>1)^-(z&1)))&65535;a[i]=v}k+=2*n;return a};
  const X=col(),Y=col(),Z=col(),A=col(),B=col(),S=col(),T=col(),pos=new Float32Array(n*3),nor=new Int16Array(n*3),uv=new Float32Array(n*2),ix=new Uint32Array(m);
@@ -122,10 +127,12 @@ function groups(b,list){const out=[];for(const g of list){let k=g.at;const n=g.v
  let hi=0;for(let i=0;i<m;i++){const d=b[k+i]|b[k+m+i]<<8|b[k+2*m+i]<<16,v=hi-d;ix[i]=v;if(v>=hi)hi=v+1}
  const o=new THREE.BufferGeometry;o.setAttribute('position',new THREE.BufferAttribute(pos,3));o.setAttribute('normal',new THREE.BufferAttribute(nor,3,true));o.setAttribute('uv',new THREE.BufferAttribute(uv,2));o.setIndex(new THREE.BufferAttribute(ix,1));out.push([g,o])}return out}
 const C=new THREE.Matrix4().set(1,0,0,0,0,0,1,0,0,-1,0,0,0,0,0,1),Ci=C.clone().invert(),probes={};
+// thick armoured glass: greenish, a faint mirror of the room, the outside clear behind it
+function pane(info){return new THREE.MeshStandardMaterial({color:0x5d7550,transparent:true,opacity:.16,roughness:.05,metalness:0,envMap:info.light&&probes[info.probe]||null,envMapIntensity:.8,depthWrite:false})}
 async function loadSet(n,info){try{const[j,c,no,o,l]=await Promise.all([json(n+'.json'),tex(n+'_c.webp',1),tex(n+'_n.webp'),tex(n+'_o.webp'),info.light?tex(n+'_l.webp'):null]);step();
- const m=new THREE.MeshStandardMaterial({map:c,normalMap:no,roughnessMap:o,metalnessMap:o,aoMap:o,roughness:1,metalness:1});m.name=n;
+ const m=new THREE.MeshStandardMaterial({map:c,normalMap:no,roughnessMap:o,metalnessMap:o,aoMap:o,roughness:1,metalness:1}),mt=m;m.name=n;
  if(l){m.lightMap=l;m.lightMapIntensity=info.light*Math.PI;m.aoMapIntensity=.45;if(probes[info.probe])m.envMap=probes[info.probe];inside(m)}else{m.aoMapIntensity=.9;if(n==='turret')m.defines={...m.defines,ON_TURRET:1};outside(m)}
- const holder=sets[n]=[];for(const[g,geo]of groups(await gunzip(bytes(j.b64)),j.groups)){let o;
+ const holder=sets[n]=[];for(const[g,geo]of groups(await gunzip(bytes(j.b64)),j.groups)){let o,m=mt;if(g.see){geo.addGroup(0,3*(g.t-g.see),0);geo.addGroup(3*(g.t-g.see),3*g.see,1);m=[mt,pane(info)]}
   if(g.layout){o=new THREE.InstancedMesh(geo,m,g.layout.length);g.layout.forEach((a,i)=>o.setMatrixAt(i,C.clone().multiply(new THREE.Matrix4().set(...a)).multiply(Ci)))}else o=new THREE.Mesh(geo,m);
   o.name=g.name;o.castShadow=!info.light;o.receiveShadow=!info.light;o.matrixAutoUpdate=false;if(g.pivot&&!g.layout)lids[g.name]={o,p:P3(...g.pivot[0]),a:P3(...g.pivot[1])};G[g.frame].add(o);holder.push(o)}
 }catch(e){bad(n,e)}}
@@ -137,12 +144,12 @@ const sun=new THREE.DirectionalLight(0xffe8e4,11),sky=new THREE.HemisphereLight(
 sun.position.set(.55,1,-.01).multiplyScalar(14);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:1,far:32});sun.shadow.bias=-.0002;sun.shadow.normalBias=.008;
 key.position.set(-5.4,8.6,7.2);key.target.position.set(0,1,.4);key.castShadow=true;key.shadow.mapSize.set(4096,4096);key.shadow.bias=-.00012;key.shadow.normalBias=.01;key.shadow.radius=5;key.shadow.camera.near=3;key.shadow.camera.far=22;rim.position.set(6.6,6.2,-5.6);rim.target.position.set(0,1.1,0);
 scene.add(sun,sun.target,sky,key,key.target,rim,rim.target);
-const EYE={commander:{at:[.50,-.10,2.42],to:[.10,1.2,2.25],t:'Командир',p:'Слева сзади под командирской башенкой.'},gunner:{at:[.52,.50,2.33],to:[.42,1.6,2.24],t:'Наводчик',p:'Слева от пушки, перед командиром.'},loader:{at:[-.62,-.10,2.36],to:[.15,.55,2.12],t:'Заряжающий',p:'Справа от пушки. 92 снаряда вокруг него.'},driver:{at:[.505,1.93,1.62],to:[.45,2.6,1.52],t:'Водитель',p:'Слева впереди, смотровая щель прямо перед ним.'},radio:{at:[-.52,1.90,1.60],to:[-.35,2.6,1.5],t:'Радист',p:'Справа впереди: радиостанция и пулемёт.'},engine:{at:[0,-1.35,3.15],to:[0,-1.52,1.6],t:'Мотор',p:'Maybach, вид через открытую крышку сверху.'}};
+const EYE={commander:{at:[.50,-.10,2.42],to:[.10,1.2,2.25],t:'Командир',p:'Слева сзади под командирской башенкой.'},gunner:{at:[.52,.50,2.33],to:[.42,1.6,2.24],t:'Наводчик',p:'Слева от пушки, перед командиром.'},loader:{at:[-.62,-.10,2.36],to:[.15,.55,2.12],t:'Заряжающий',p:'Справа от пушки. 92 снаряда вокруг него.'},driver:{at:[.505,1.95,1.585],to:[.45,2.6,1.52],t:'Водитель',p:'Слева впереди, смотровая щель прямо перед ним.'},radio:{at:[-.63,1.72,1.56],to:[-.35,2.6,1.5],t:'Радист',p:'Справа впереди: радиостанция и пулемёт.'},engine:{at:[0,-1.35,3.15],to:[0,-1.52,1.6],t:'Мотор',p:'Maybach, вид через открытую крышку сверху.'}};
 let vy=0,vp=0,fov=62;
 function look(v){mode=v;const P=v==='photo',I=EYE[v],near=I&&v!=='engine';shot=P?man.photos[+$('which').value||0]:null;
  for(const b of document.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',b.dataset.v===v);for(const i of['photo','photoTop','line','tagA','tagB','cmp'])$(i).hidden=!P;$('move').hidden=P;$('head').hidden=P;
  $('ttl').textContent=I?I.t:'Tiger 131';$('tip').textContent=I?I.p+' Тяни мышью, чтобы осмотреться, колесом приближай.':'Тяни мышью, чтобы обойти танк, колесом приближай.';
- room.visible=!P;const S=P&&shot.sun;sun.visible=sky.visible=!!S;key.visible=rim.visible=!S;scene.background=P?null:hang;scene.environmentIntensity=S?.2:P?.75:.5;scene.backgroundIntensity=.42;scene.backgroundBlurriness=.06;r.toneMappingExposure=near?1:S?1:.85;U.inK.value=near?man.indoor||1:(man.indoor||1)*.5;ctl.enabled=v==='out';
+ room.visible=!P;const S=P&&shot.sun;sun.visible=sky.visible=!!S;key.visible=rim.visible=!S;scene.background=P?null:hang;scene.environmentIntensity=S?.2:P?.75:.5;scene.backgroundIntensity=.42;scene.backgroundBlurriness=.06;r.toneMappingExposure=near?1:S?1:.85;U.inK.value=near?man.indoor||1:(man.indoor||1)*(v==='engine'?1.15:.5);ctl.enabled=v==='out';
  if(P){yaw=shot.yaw;elev=shot.elev;setLids(shot.lids);$('credit').innerHTML=shot.credit}else{yaw=+$('yaw').value;elev=+$('elev').value;setLids($('lids').getAttribute('aria-pressed')==='true'?2:0,v==='engine')}
  if(v==='out'){const n=stage.clientWidth<stage.clientHeight;cam.position.set(...(n?[-9.5,3.4,12.5]:[-6.3,2.7,8.3]));ctl.target.set(0,1.15,.7);ctl.update()}
  if(I){const d=P3(...I.to).sub(P3(...I.at));vy=Math.atan2(d.x,d.z);vp=Math.asin(d.y/d.length());fov=v==='engine'?46:64}

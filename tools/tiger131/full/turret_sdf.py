@@ -15,7 +15,7 @@ def mantlet(h):
     xc,hx=.055,.790;vf=np.interp(X,[-.735,-.45,.30,.845],[1.436,1.440,1.424,1.422]).astype(np.float32)
     zf=.55+.45*np.clip((Z+.22)/.36,0,1);vf=vf+.0165*np.clip((-X-.590)/.034,0,1)*zf+.0155*np.clip((X-.690)/.036,0,1)*(.45+.55*zf)      # both ends stand proud, with a sloped facet 4 cm wide that dies away downwards
     q0,q1=np.abs(X-xc)-(hx-.030),np.abs(Z)-(.275-.030);r2=np.sqrt(np.maximum(q0,0)**2+np.maximum(q1,0)**2)+np.minimum(np.maximum(q0,q1),0)-.030
-    th=(vf-1.362)/2;a,b=r2+.014,np.abs(V-(vf-th))-(th-.014);d=np.sqrt(np.maximum(a,0)**2+np.maximum(b,0)**2)+np.minimum(np.maximum(a,b),0)-.014
+    th=(vf-1.362)/2;a,b=r2+.0075,np.abs(V-(vf-th))-(th-.0075);d=np.sqrt(np.maximum(a,0)**2+np.maximum(b,0)**2)+np.minimum(np.maximum(a,b),0)-.0075
     # inner block that fills the front opening, with a round nose above and below
     core=np.maximum(np.maximum(np.abs(X-.05)-.600,np.abs(Z+.002)-.136),np.maximum(1.215-V,V-1.38));d=smin(d,core+.0*V,.010)
     d=smin(d,box(X,V,Z,(.789,1.3905,-.003),(.056,.0290,.272),.005),.010)          # the left end also hangs 6 mm lower
@@ -38,7 +38,7 @@ def mantlet(h):
     # --- cast skin: long waves, lumps, sand; worst on the left between the ridge and the pad and low down (photo 01/12)
     n1,n2,n3=nz(sh,h,.17,1,.0010),nz(sh,h,.045,2,.00036),nz(sh,h,.012,3,.00044);n4=nz(sh,h,.024,8,1.)
     wing=np.clip((1.62-V)/.06,.12,1);left=np.clip((X-.33)/.05,0,1)*np.clip((.72-X)/.03,0,1);d=d+(n1+n2*(1+.5*left)+n3*(1+.8*left))*wing
-    pm=left*np.clip((.10-Z)/.12,.15,1);d=d+pm*np.clip(n4-.70,0,1.4)*.0007+np.clip((X-.20)/.1,0,1)*np.exp(-((rad-.47)/.075)**2)*np.clip((1.50-V)/.03,0,1)*(nz(sh,h,.0085,18,.00075)+np.clip(nz(sh,h,.012,19,1.)-.9,0,1.5)*.0011);flatw=np.clip((np.abs(X)-.44)/.05,0,1)*np.clip((1.47-V)/.03,0,1);d=d+flatw*np.clip(nz(sh,h,.028,14,1.)-1.25,0,1.2)*.0012+flatw*np.clip(-nz(sh,h,.034,15,1.)-1.35,0,1.)*-.0008
+    pm=left*np.clip((.10-Z)/.12,.15,1);d=d+pm*np.clip(n4-.70,0,1.4)*.0007+np.clip((X-.20)/.1,0,1)*np.exp(-((rad-.47)/.075)**2)*np.clip((1.50-V)/.03,0,1)*(nz(sh,h,.0085,18,.00050)+np.clip(nz(sh,h,.012,19,1.)-1.1,0,1.5)*.0007);flatw=np.clip((np.abs(X)-.44)/.05,0,1)*np.clip((1.47-V)/.03,0,1);d=d+flatw*np.clip(nz(sh,h,.028,14,1.)-1.25,0,1.2)*.0012+flatw*np.clip(-nz(sh,h,.034,15,1.)-1.35,0,1.)*-.0008
     fr=np.clip((V-1.36)/.03,0,1)*np.clip((1.56-V)/.02,0,1);right=np.clip((-.33-X)/.05,0,1);d=d+right*fr*np.clip(nz(sh,h,.030,12,1.)-.9,0,1.2)*.0013
     # shallow shell gouges above the sights and below them, shoulders of the lifted metal
     def scratch(d,p,q,w,dep):
@@ -156,8 +156,8 @@ def wall(h):
     for c,z in((sL(.592),2.298),(sR(.458),2.299)):
         i=slice(*np.searchsorted(s_,[c-.15,c+.15]));Si=S[i];r=np.sqrt((Si-c)**2+(Z-z)**2);an=np.arctan2(Z-z,Si-c)
         prof=np.interp(r,[0,.0605,.0615,.0640,.082,.0945,.0985,.12],[.0465,.0465,.0440,.0420,.0330,.0170,-.002,-.03]).astype(np.float32)
-        b=np.maximum((D-prof)*.72,-.02-D);di=smin(d[i],b,.0012);rip=.0010*np.abs(np.sin(an*31+2.6*np.sin(3*an)+1.5*np.sin(7*an)))*(.7+.3*pn(an,5))+n2(d[i].shape[0],d[i].shape[1],h,.0095,611)*.0010
-        w=np.sqrt((r-.1015-.003*np.sin(an*4+1))**2+(D-.001)**2*1.25)-(.0122*np.clip(1+.17*pn(an,3,1,9)+.07*pn(an,4,10,30,.2),.55,1.5)+rip);di=smin(di,w,.006)
+        b=np.maximum((D-prof)*.72,-.02-D);di=smin(d[i],b,.0012);rip=.0004*np.abs(np.sin(an*31+2.6*np.sin(3*an)+1.5*np.sin(7*an)))*(.7+.3*pn(an,5))+n2(d[i].shape[0],d[i].shape[1],h,.0070,611)*.0006
+        w=np.sqrt((r-.1015-.003*np.sin(an*4+1))**2+(D-.001)**2*1.25)-(.0122*np.clip(1+.17*pn(an,3,1,9)+.03*pn(an,4,10,30,.2),.55,1.5)+rip);di=smin(di,w,.006)
         q=np.sqrt(np.maximum(np.abs(Si-c)-.0565,0)**2+np.maximum(np.abs(Z-z)-.0003,0)**2)-.0038;di=np.maximum(di,-q);di=np.maximum(di,-np.maximum(r-.085,D+.012));d[i]=di
     # --- trunnion bosses
     for c,z,sg in((sL(1.180),2.215,1),(sR(1.180),2.215,-1)):
@@ -166,8 +166,8 @@ def wall(h):
         hd=np.maximum(np.sqrt(np.maximum(r-.0335,0)**2+np.maximum(np.abs(D-.0885)-.0085,0)**2)-.0025,-1.);hd=np.where((r<.0335)&(np.abs(D-.0885)<.0085),np.maximum(r-.036,np.abs(D-.0885)-.011),hd)
         stem=np.maximum(r-np.interp(D,[.045,.052,.066,.078],[.030,.0245,.0225,.0255]).astype(np.float32),np.maximum(D-.085,.03-D))
         bd=np.maximum((D-np.interp(r,[0,.073,.0765,.084,.0915,.0945,.12],[.0475,.0470,.0455,.0375,.0230,-.002,-.03]).astype(np.float32))*.70,-.03-D)
-        di=smin(d[i],bd,.0012);di=smin(di,smin(stem,hd,.002),.003);rip=.0010*np.abs(np.sin(an*30+2.6*np.sin(2*an)+1.5*np.sin(5*an)))*(.7+.3*pn(an,15))+n2(d[i].shape[0],d[i].shape[1],h,.0095,612)*.0010
-        w=np.sqrt((r-.0985-.003*np.sin(an*3+2))**2+(D-.001)**2*1.25)-(.0122*np.clip(1+.17*pn(an,13,1,9)+.07*pn(an,14,10,30,.2),.55,1.5)+rip);di=smin(di,w,.006)
+        di=smin(d[i],bd,.0012);di=smin(di,smin(stem,hd,.002),.003);rip=.0004*np.abs(np.sin(an*30+2.6*np.sin(2*an)+1.5*np.sin(5*an)))*(.7+.3*pn(an,15))+n2(d[i].shape[0],d[i].shape[1],h,.0070,612)*.0006
+        w=np.sqrt((r-.0985-.003*np.sin(an*3+2))**2+(D-.001)**2*1.25)-(.0122*np.clip(1+.17*pn(an,13,1,9)+.03*pn(an,14,10,30,.2),.55,1.5)+rip);di=smin(di,w,.006)
         for a in((.56,.56+np.pi) if sg<0 else (.7,.7+np.pi)):
             di=smax(di,-np.maximum(np.sqrt((Si-c-.058*np.cos(a))**2+(Z-z-.058*np.sin(a))**2)-.0062,.030-D),.0008)
         if sg>0:                                                                                       # left one was hit on top: a torn bright flat (01/10)

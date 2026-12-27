@@ -22,7 +22,7 @@ def breech(h):
     # raised plate for the travel lock and its nose
     d=smin(d,box(X,S,H,(0,.352,.160),(.070,.063,.0075),.002),.0015);d=smin(d,box(X,S,H,(0,.415,.165),(.030,.034,.0195),.002),.0015)
     # right lug: fork for the buffer rod
-    lug=box(X,S,H,(-.2130,.3940,-.0030),(.0780,.0480,.0545),.004);rx=np.sqrt((X+.232)**2+(H+.003)**2)
+    lug=box(X,S,H,(-.2130,.4020,-.0030),(.0780,.0560,.0545),.004);rx=np.sqrt((X+.232)**2+(H+.003)**2)
     lug=smax(lug,-np.minimum(rx-.0285,np.maximum(np.abs(H+.003)-.0215,X+.232)),.002);lug=smax(lug,-np.maximum(rx-.0475,S-.3530),.002)      # slot open to the right for the buffer rod, seat of the nut
     d=smin(d,lug,.034)
     d=smin(d,box(X,S,H,(-.166,.368,.092),(.016,.034,.034),.010),.022)            # swelling round the lock pin

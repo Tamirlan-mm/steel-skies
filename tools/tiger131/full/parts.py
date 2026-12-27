@@ -2,7 +2,7 @@
 frame: hull | turret (turns about the turret axis) | gun (also elevates about the trunnion) | recoil (also slides back along the bore)."""
 import spec as S
 T=S.TURRET_F;Z0=S.TURRET_Z0
-FRAME=dict(hull='hull',hull_inner='hull',hull_fit='hull',lid_driver='hull',lid_radio='hull',visor='hull',hull_mg='hull',rear='hull',deck='hull',deck_hatch='hull',running='hull',
+FRAME=dict(hull='hull',hull_inner='hull',hull_fit='hull',antenna_rod='hull',lid_driver='hull',lid_radio='hull',visor='hull',hull_mg='hull',rear='hull',deck='hull',deck_hatch='hull',running='hull',
  turret='turret',turret_inner='turret',cupola_lid='turret',loader_lid='turret',escape_lid='turret',bin='turret',mantlet='gun',barrel='recoil',
  breech='recoil',breech_wedge='recoil',gun_in='gun',turret_in='turret',platform='turret',traverse_wheel='turret',elev_wheel='turret',
  front_in='hull',steering_wheel='hull',lever_l='hull',lever_r='hull',bay_in='hull',engine='hull',bay='hull',hoses='hull')

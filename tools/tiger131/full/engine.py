@@ -142,8 +142,12 @@ def union(K,p,a,d=.016,mat='brassd',key='unions',n=1):
     K.put(key,mat,*LA([(-.006,d*.36),(n*.015+.006,d*.36)],p,a,12))
 def star(K,p,a,r=.035,key='knobs',mat='black',h=.028,up=None,rot=.2):
     """eight-lobed cast hand nut"""
-    m=lambda t:-(.5+.5*np.cos(8*t))**2.2
+    m=lambda t:-.80*(.5+.5*np.cos(8*t))**1.5
     K.put(key,mat,*LA([(0,r*.42),(h*.30,r*.45),(h*.36,r*.80,.12),(h*.42,r*.97,.17),(h*.50,r,.18),(h*.76,r*.99,.18),(h*.86,r*.94,.16),(h*.93,r*.84,.10),(h*.97,r*.70,.04),(h*.98,r*.55),(h*.94,r*.47),(h*.72,r*.40),(h*.68,r*.34),(h*.68,r*.24),(h*.80,r*.22),(h*.82,r*.16)],p,a,96,m,up,rot),42)
+def capnut(K,p,a,r,key='knobs',mat='black',h=.024,rot=.1):
+    """solid screwed cap with a domed top and eleven shallow scallops (flank of the valve cover, photo 10)"""
+    m=lambda t:-(.5+.5*np.cos(11*t))**1.6
+    K.put(key,mat,*LA([(-.030,r*.55),(h*.12,r*.60),(h*.16,r*.94,.05),(h*.24,r,.075),(h*.62,r,.075),(h*.76,r*.965,.065),(h*.86,r*.90,.045),(h*.94,r*.78,.02),(h*.99,r*.60),(h*1.02,r*.35),(h*1.03,r*.12)],p,a,132,m,rot=rot),50)
 # ================================================================= castings: signed distance -> marching cubes, in (x,F,z)
 def smin(a,b,k): h=np.clip(.5+.5*(b-a)/k,0,1);return b*(1-h)+a*h-k*h*(1-h)
 def smax(a,b,k): return -smin(-a,-b,k)
@@ -201,8 +205,16 @@ def seat(B,p,d):
     """first hit of finished objects from p along d, both (x,F,z)"""
     h=B.ray_cast(V(*p),V(*nrm(d)));return (A_((h[0].x,-h[0].y,h[0].z)),A_((h[1].x,-h[1].y,h[1].z))) if h[0] is not None else (A_(p),-nrm(d))
 EXTRA=dict(   # colours of engine.md section 14 that the shared list has no name for
- engblack=dict(a=('2d2f32','35383b'),k=dict(cast=.40,wear=.7,primer='45403a',bare='85827c',dust=.07,dustc='6f6657',dirt=.55,dirtc='17130f',rough=(.38,.56),oil=.30)),
- filtblk=dict(a=('35373a','3c3f42'),k=dict(cast=.10,wear=.8,primer='4a4640',bare='8a8882',dust=.08,dustc='6f6557',dirt=.45,dirtc='221c15',rough=(.34,.50))),
+ engblack=dict(a=('474a4e','53565a'),k=dict(cast=.40,wear=.9,primer='5a4f44',bare='9a968e',dust=.14,dustc='7a6d5a',dirt=.62,dirtc='2c241b',rough=(.36,.54),oil=.32)),
+ filtblk=dict(a=('3f4145','494b4e'),k=dict(cast=.10,wear=.9,primer='5a5148',bare='9a968c',dust=.10,dustc='7a6d5a',dirt=.45,dirtc='3a3024',rough=(.30,.46))),
+ filtlid=dict(a=('3e4044','484a4d'),k=dict(cast=.12,wear=1.0,primer='6a5c48',bare='a09a8c',dust=.10,dustc='7a6a52',dirt=.55,dirtc='6a5a44',rough=(.30,.46))),
+ strippaint=dict(a=('3a3d43','474a4f'),k=dict(cast=.14,wear=1.0,primer='6a5c48',bare='a09a8c',dust=.12,dustc='7a6a52',dirt=.80,dirtc='75644c',rough=(.32,.48),oil=.15)),
+ knobblk=dict(a=('3b3f45','464a50'),k=dict(cast=.05,wear=.7,primer='5a4e40',bare='8f8b82',dust=.10,dustc='7a6a52',dirt=.60,dirtc='6a5a45',rough=(.28,.42))),
+ breath=dict(a=('585c62','4c5055'),k=dict(cast=.35,wear=1.0,primer='6a5444',bare='a09a90',dust=.08,dustc='7a6a52',dirt=.45,dirtc='3a3026',rough=(.32,.46))),
+ carbdark=dict(a=('45413b','37342f'),k=dict(cast=.15,wear=.5,primer='5a544a',bare='8a857a',dust=.06,dustc='6f6350',dirt=.8,dirtc='1d1813',rough=(.36,.54),metal=.45,oil=.55)),
+ oilsteel=dict(a=('6a6761','565450'),k=dict(cast=.03,wear=.4,primer='4a4238',bare='8f8c86',dust=.06,dirt=.75,dirtc='2a231b',rough=(.44,.56),metal=.8,oil=.40)),
+ plateal=dict(a=('8a8780','6f6a62'),k=dict(cast=.05,wear=1.0,primer='5f564a',bare='b0ada6',dust=.18,dustc='857a68',dirt=.7,dirtc='463c30',rough=(.42,.58),metal=.45,spot=.5,grain=2.4)),
+ aludull=dict(a=('a19f9a','8b8984'),k=dict(cast=.03,wear=.5,primer='76736c',bare='c4c2bc',dust=.05,dirt=.5,dirtc='4e473c',rough=(.40,.54),metal=.75,grain=3.5)),
  hoseblk=dict(a=('232324','2b2b2c'),k=dict(cast=.05,wear=.2,primer='3a3a3a',bare='444444',dust=.05,dustc='6a6356',dirt=.3,dirtc='141210',rough=(.45,.62))),
  sealblk=dict(a=('1b1b1c','242424'),k=dict(cast=.10,wear=.3,primer='3a3a3a',bare='444444',dust=.10,dustc='7a7060',dirt=.3,dirtc='141210',rough=(.6,.75))),
  wireblk=dict(a=('1d1d1f','262628'),k=dict(cast=0,wear=.2,primer='303030',bare='3a3a3a',dust=.05,dirt=.3,dirtc='141210',rough=(.38,.55))),
@@ -210,7 +222,8 @@ EXTRA=dict(   # colours of engine.md section 14 that the shared list has no name
  pipegrey=dict(a=('7f858a','747a7f'),k=dict(cast=0,wear=.55,primer='4a4c4e',bare='a5a7a6',dust=.16,dustc='9a8f7d',dirt=.35,dirtc='3a3834',rough=(.28,.40),grain=.6,streak=.05)),
  baygrey=dict(a=('5a5f64','50555a'),k=dict(cast=.05,wear=.8,primer='7c4636',bare='8f8f8c',dust=.22,dustc='7f7768',dirt=.6,dirtc='26241f',rough=(.38,.55),oil=.2)),
  boxbrown=dict(a=('4b443c','3d3630'),k=dict(cast=.1,wear=.9,primer='5a4636',bare='77706a',dust=.1,dirt=.5,dirtc='1d1814',rough=(.38,.55))),
- jacket=dict(a=('453a34','51433b'),k=dict(cast=.12,wear=.8,primer='3a2c25',bare='6a615a',dust=.12,dustc='5a4d42',dirt=.5,dirtc='1c1714',rough=(.70,.88),spot=.4)),
+ jacket=dict(a=('635a55','776d68'),k=dict(cast=.22,wear=.8,primer='4a3f38',bare='857d76',dust=.16,dustc='7d7468',dirt=.6,dirtc='332c27',rough=(.62,.82),spot=.55,grain=2.6)),
+ jacketpl=dict(a=('747067','625d55'),k=dict(cast=.22,wear=.9,primer='5f4a38',bare='98938a',dust=.22,dustc='857c6c',dirt=.55,dirtc='332a22',rough=(.60,.78),spot=.6,grain=2.6)),
  magalloy=dict(a=('8b857a','7c766b'),k=dict(cast=.12,wear=.4,primer='6a655c',bare='a8a49a',dust=.12,dirt=.55,dirtc='3a342b',rough=(.48,.62),metal=.75)),
  conduit=dict(a=('8a6b48','73583a'),k=dict(cast=0,wear=.4,primer='5f4a30',bare='b08d55',dust=.12,dirt=.6,dirtc='2e2215',rough=(.34,.5),metal=.9)),
  plugred=dict(a=('d0331f','c42c1a'),k=dict(cast=0,wear=.2,primer='8a2418',bare='8a2418',dust=.05,dirt=.3,dirtc='5a1a12',rough=(.25,.35),grain=.3)),
@@ -332,7 +345,7 @@ def flywheel(M,K):
         X,F,Z=G;r=np.sqrt(X*X+(Z-CZ)**2);an=np.arctan2(X,Z-CZ);d=ext(r-.305,F,-.914,-.878,.005)
         for s in(-1,1):
             for z in(.962,.812): d=smin(d,cy(G,(s*.302,-.914,z),(0,1,0),0,.030,.036,.004),.012)
-        d=smin(d,ext(r-.262,F,-.90,-.862,.005),.006);d=np.maximum(d,-(ext(pdist(X,Z,rrect(-.062,.062,1.128,1.152,.012,4)),F,-.93,-.86,.002)))
+        d=smin(d,ext(r-.262,F,-.90,-.8695,.005),.006);d=np.maximum(d,-(ext(pdist(X,Z,rrect(-.062,.062,1.128,1.152,.012,4)),F,-.93,-.86,.002)))
         for s in(-1,1):
             for z in(.962,.812): d=np.maximum(d,-cy(G,(s*.302,-.914,z),(0,1,0),-.01,.05,.0205,.002))
         d=np.maximum(d,-(r-.186));return d
@@ -340,13 +353,13 @@ def flywheel(M,K):
     # split clutch collar
     for z0,z1 in((.0028,1.02),(-1.02,-.0028)):
         n=40;th=np.linspace(math.asin(abs(z0) if z0>0 else .0028)/.2,math.pi-math.asin(.0028)/.2,n);R=[]
-        prof=[(-.866,.180),(-.866,.226),(-.858,.2285),(-.846,.2285),(-.842,.2125),(-.822,.2125),(-.813,.208),(-.810,.202),(-.810,.180),(-.815,.176),(-.838,.176),(-.842,.166),(-.852,.166)]
+        prof=[(-.873,.180),(-.873,.2105),(-.858,.2125),(-.846,.2125),(-.842,.2090),(-.822,.2090),(-.813,.2060),(-.810,.202),(-.810,.180),(-.815,.176),(-.838,.176),(-.842,.166),(-.852,.166)]
         for t in th: q=t if z0>0 else t+math.pi;R.append([(r*math.cos(q),F_,CZ+r*math.sin(q)+(.0028 if z0>0 else -.0028)) for F_,r in prof])
         K.put('collar','blackgloss',*loft(R))
     for i in range(16): t=2*math.pi*(i+.5)/16;bolt(K,(.191*math.cos(t),-.8105,CZ+.191*math.sin(t)),(0,1,0),.007,False)
     for i in range(14): t=2*math.pi*(i+.5)/14+.05;bolt(K,(.286*math.cos(t),-.878,CZ+.286*math.sin(t)),(0,1,0),.011,mat='engblack')
     # web plate inside the clutch, six ribs
-    K.put('webplate','hubbrown',*LA([(-.880,.182),(-.874,.182),(-.872,.150),(-.866,.146),(-.866,.082),(-.856,.076),(-.856,.040),(-.862,.036),(-.905,.036)],(0,0,CZ),(0,1,0),64))
+    K.put('webplate','hubbrown',*LA([(-.880,.182),(-.874,.182),(-.872,.150),(-.866,.146),(-.866,.082),(-.856,.076),(-.856,.040),(-.862,.036),(-.8792,.036)],(0,0,CZ),(0,1,0),64))
     for i in range(6):
         t=2*math.pi*i/6+.26;u=A_((math.cos(t),0,math.sin(t)));K.put('webplate','hubbrown',*BX(A_((0,-.866,CZ))+u*.125,(.10,.016,.014),(u,(0,1,0),np.cross(u,(0,1,0))),.003))
         for a in(-.14,.14): v=A_((math.cos(t+.52+a),0,math.sin(t+.52+a)));bolt(K,A_((0,-.866,CZ))+v*.098,(0,1,0),.010,mat='hubbrown')
@@ -360,7 +373,7 @@ def jacket(K,s):
     for q,a in((-1.000,.0045),(-1.190,.0045),(-1.682,.0045),(-1.765,.0022)): r+=a*np.exp(-((F_-q)/.0045)**2)
     r+=.004*np.exp(-((F_+2.057)/.003)**2);m=40;th=np.arange(m)*2*np.pi/m;R=[];I=[];rng=np.random.default_rng(5+s)
     d=.0018*np.sin(F_[:,None]*9+1.3*np.cos(th)[None]*2+s)+.0008*np.sin(F_[:,None]*31+th[None]*3+s*2)
-    for q,t0,a in((-1.32,.9,.004),(-1.55,-.5,.003),(-1.10,-.2,.003),(-1.86,.4,.004)): d-=a*np.exp(-((F_[:,None]-q)/.05)**2-(((th[None]-t0+np.pi)%(2*np.pi)-np.pi)/.45)**2)
+    for q,t0,a in((-1.32,.9,.0065),(-1.44,1.9,.004),(-1.55,-.5,.004),(-1.10,-.2,.004),(-1.13,1.3,.0045),(-1.25,.3,.004),(-1.74,1.1,.004),(-1.86,.4,.005)): d-=a*np.exp(-((F_[:,None]-q)/.05)**2-(((th[None]-t0+np.pi)%(2*np.pi)-np.pi)/.45)**2)
     pw=lambda v,p:np.sign(v)*np.abs(v)**p
     for i in range(len(F_)):
         c=pw(np.cos(th),.86);z=pw(np.sin(th),.92);_,cx,cz,a,b=Q[i]
@@ -373,11 +386,16 @@ def jacket(K,s):
         L.append([(s*q[0],q[1],q[2]) for q in(p-n*.0022+n*wv,p+u*.0165-n*.0022+n*wv*2,p+u*.018+n*wv*2,p+u*.0165+n*.0022+n*wv*2,p+n*.0022+n*wv)])
         if i in(8,30,56,78,100,118,140,156): bolt(K,[(s*q[0],q[1],q[2]) for q in[p+u*.010+n*(.0022+wv*1.5)]][0],(s*.38,0,.92),.0065)
     K.put('jacket','jacket',*loft(L),40)
-    # blank plate: long hexagon on a raised pad
-    f0=-1.601 if s>0 else -1.548;u=A_((0,1,0));n=nrm((s*.82,0,.57));w=nrm(np.cross(n,u))*(1 if np.cross(n,u)[2]>0 else -1);o_=A_((s*.492,f0,1.243))
-    hexa=[(-.082,-.012),(-.074,-.020),(-.040,-.047),(.040,-.047),(.074,-.020),(.082,-.012),(.082,.012),(.074,.020),(.040,.047),(-.040,.047),(-.074,.020),(-.082,.012)]
-    K.put('jacketplate','jacket',*PL([(x*1.06,y*1.08) for x,y in hexa],o_,u,w,n,-.030,.002,.003));K.put('jacketplate','jacket',*PL(hexa,o_,u,w,n,.0015,.0055,.0012))
-    for q in(-.066,.066): bolt(K,o_+u*q+n*.0055,n,.008,mat='jacket')
+    # blank cover: big two-cornered plate with a nut in either corner, on a raised pad (photo 10)
+    f0=-1.601 if s>0 else -1.548;u=A_((0,1,0));n=nrm((s*.55,0,.835));w=nrm(np.cross(n,u))*(1 if np.cross(n,u)[2]>0 else -1);o_=A_((s*.4715,f0,1.2655))+n*.0055
+    def lens(L,h,r=.012,k=26):      # two arcs meeting in rounded corners
+        t_=np.linspace(-1,1,k);y=lambda q:r*.9+(h-r*.9)*np.maximum(1-np.abs(q)**2.05,0)**.92;U=[(q*(L-r),y(q)) for q in t_];e=[(L-r+r*math.sin(a)*1.,r*.9*math.cos(a)) for a in np.linspace(.35,math.pi-.35,7)];return U+e+[(q,-z) for q,z in U[::-1]]+[(-q,-z) for q,z in e]
+    hexa=lens(.086,.055);K.put('jacketplate','jacket',*PL([(x*1.05,y*1.05) for x,y in hexa],o_,u,w,n,-.034,.0015,.003));K.put('jacketplate','jacketpl',*PL(hexa,o_,u,w,n,.0010,.0060,.0014))
+    for q in(-.0725,.0725): bolt(K,o_+u*q+n*.0060,n,.0085,mat='jacketpl')
+    # dark front sleeve with its two rolled beads, between the jacket and the firewall recess
+    T_=np.arange(40)*2*np.pi/40;S_=lambda f,k:np.stack([s*(.446+np.sign(np.cos(T_))*np.abs(np.cos(T_))**.86*(.063+k)),0*T_+f,1.192+np.sign(np.sin(T_))*np.abs(np.sin(T_))**.92*(.084+k)],1)
+    P_=[(-.936,.0012),(-.930,.0030),(-.922,.0032),(-.9195,.0062),(-.9155,.0070),(-.9115,.0062),(-.909,.0030),(-.9035,.0030),(-.901,.0055),(-.8985,.0060),(-.896,.0055),(-.8935,.0025),(-.880,.0015),(-.869,.0020)]
+    K.put('jacket','engblack',*loft([S_(f,k) for f,k in P_]+[S_(f,k-.003) for f,k in P_[::-1]],wrap=True),50)
     bolt(K,(s*.533,-1.069,1.205),(s,0,.1),.010);bolt(K,(s*.470,-.930,1.2755),(0,0,1),.008,stud=True);K.put('jacket','bare',*TB([(s*.470,-.930,1.110),(s*.470,-.930,1.275)],.0035,8))
     # manifold inside: stubs and collector, flange, tail pipe to the port in the rear plate
     K.put('manifold','exhrust',*TB(cr([(s*.440,-.945,1.190),(s*.440,-1.3,1.186),(s*.440,-1.70,1.180),(s*.425,-1.84,1.165),(s*.385,-1.98,1.146),(s*.376,-2.05,1.142)],.03),.0485,24))
@@ -397,19 +415,18 @@ def filters(M,K):
         pr=[(1.737,.186),(1.731,.198),(1.7255,.2015),(1.7250,.2032),(1.7280,.2042),(1.744,.2046),(1.7478,.2072),(1.7490,.2118),(1.7520,.2130),(1.7590,.2131),(1.7628,.2120),(1.7638,.2100),(1.7630,.2078),(1.7600,.2058),(1.7588,.2020),(1.7586,.1960),(1.7600,.1918),(1.7640,.1875),(1.7672,.1820),(1.7683,.1740),(1.7682,.1600),(1.7672,.1440),(1.7640,.1280),(1.7580,.1130),(1.7500,.1000),(1.7425,.0880),(1.7385,.0790),(1.7372,.0700),(1.7352,.0600),(1.7342,.0540),(1.7338,.0250)]
         if i: pr=[(1.712,.180)]+pr[1:-3]+[(1.7345,.0600),(1.7190,.0570),(1.7170,.0530),(1.7166,.0250)]        # the rear one is open: a cup with the wing nut in it
         q=[];pr=A_(pr);s_=np.r_[0,np.cumsum(np.hypot(*np.diff(pr,axis=0).T))];t=np.unique(np.r_[s_,np.linspace(s_[14],s_[-1],46)]);prof=list(zip(np.interp(t,s_,pr[:,0]),np.interp(t,s_,pr[:,1])))
-        v,f=LA(prof,c,up,144)
+        v,f=LA(prof,c,up,288)
         r=np.hypot(v[:,0]-x,v[:,1]-F);top=(v[:,2]>1.7365)&(r<.197)&(r>.07);v0=v;v=wob(v,.0004,9,7+i);kf=np.clip((r-.075)/.03,0,1)[:,None];v=v0+(v-v0)*kf
-        if i: rng=np.random.default_rng(3);z=zoom(rng.standard_normal((90,90)),6,order=2);ix=((v[:,0]-x+.22)/.44*539).astype(int).clip(0,539);iy=((v[:,1]-F+.22)/.44*539).astype(int).clip(0,539);v[top,2]+=(z[ix,iy]*.00028*np.clip((r-.084)/.02,0,1))[top]
-        K.put('filter_lid'+str(i),'filtblk',v,f,45)
-        zr=lambda R:np.interp(R,pr[::-1,1][:16],pr[::-1,0][:16])
-        for k in range(6):      # pressed ribs at the inner edge of the dish
-            a=math.pi*k/3;d=A_((-math.cos(a),math.sin(a),0));R=np.linspace(.070,.116,9);P=A_([A_((x,F,0))+d*q+(0,0,zr(q)+.0006) for q in R]);K.put('filter_ribs','filtblk',*TB(P,.0042*np.sqrt(np.clip(1-(np.linspace(-1,1,9))**4,.06,1)),10),60)
+        if i: rng=np.random.default_rng(3);z=zoom(rng.standard_normal((135,135)),4,order=2);ix=((v[:,0]-x+.22)/.44*539).astype(int).clip(0,539);iy=((v[:,1]-F+.22)/.44*539).astype(int).clip(0,539);v[top,2]+=(z[ix,iy]*.00015*np.clip((r-.084)/.02,0,1))[top]
+        rr=np.hypot(v[:,0]-x,v[:,1]-F);an=np.arctan2(v[:,1]-F,-(v[:,0]-x));da=(an+math.pi/6)%(math.pi/3)-math.pi/6;m=(v[:,2]>1.7365)&(rr>.066)&(rr<.128)      # six pressed gussets bridge the hollow round the centre: a narrow soft ridge with a rounded tip
+        w_=.0036+.0012*(rr-.07)/.05;tip=np.clip((.124-rr)/.010,0,1);lift=(.0052*np.clip((rr-.062)/.012,0,1)*np.clip((.132-rr)/.030,0,1)+.0006)*np.sqrt(tip)*np.exp(-((rr*np.sin(da))/w_)**2);v[m,2]+=lift[m]
+        K.put('filter_lid'+str(i),'filtlid',v,f,45)
         for k in range(5): a=k*1.257+.4+i;K.put('filter_drum','ink',*BX((x+.2046*math.cos(a),F+.2046*math.sin(a),1.6005),(.028,.0012,.0035),((-math.sin(a),math.cos(a),0),(math.cos(a),math.sin(a),0),(0,0,1)),.0004))
         for k in range(4): a=k*1.571+.9+i*.5;q=A_((x+.2042*math.cos(a),F+.2042*math.sin(a),1.704));K.put('filter_drum','filtblk',*BX(q,(.030,.003,.018),((-math.sin(a),math.cos(a),0),(math.cos(a),math.sin(a),0),(0,0,1)),.001))
     # front lid: cap with raised lettering and a little chain
-    F=AF[0][1];K.put('filter_cap','filtblk',*LA([(1.733,.0660),(1.7360,.0690),(1.7470,.0697),(1.7505,.0690),(1.7520,.0670),(1.7524,.0640)],(x,F,0),(0,0,1),72),40)
+    F=AF[0][1];K.put('filter_cap','filtlid',*LA([(1.733,.0660),(1.7360,.0690),(1.7470,.0697),(1.7505,.0690),(1.7520,.0670),(1.7524,.0640)],(x,F,0),(0,0,1),72),40)
     up=V(.57,-.82,0)
-    for t,off in(('Zur Filterreinigung',.0105),('Deckel abnehmen',-.0135)): o.append(text('filtertext',t,frame(V(x,F,1.7526)+up*off,V(0,0,1),up),.0125,M['filtblk'],.0014));o[-1]['lo']=0
+    for t,off in(('Zur Filterreinigung',.0105),('Deckel abnehmen',-.0135)): o.append(text('filtertext',t,frame(V(x,F,1.7526)+up*off,V(0,0,1),up),.0125,M['filtlid'],.0018));o[-1]['lo']=0
     P=cr([(x+.045,F+.056,1.7535),(x+.040,F+.072,1.744),(x+.022,F+.088,1.7462),(x+.000,F+.098,1.7515),(x-.018,F+.103,1.7545)],.0042)
     for k,(p,q) in enumerate(zip(P,P[1:])):
         d=nrm(q-p);u,w,_=basis(d);u=u if k%2 else w;K.put('filter_chain','trackspare',*TB([p+d*.0021+d*math.cos(t)*.0032+u*math.sin(t)*.0019 for t in np.arange(8)*math.pi/4],.0006,5,True))
@@ -425,10 +442,10 @@ def tops(K,s):
     """what sits on one valve cover: long access lid, star nuts, bolts, filler, name, plates"""
     sh=0 if s>0 else -.024;x0,f0,f1,R=.2505,-1.723+sh,-.933+sh,.0485;sx=lambda p:(s*p[0],p[1],p[2])
     ring=lambda r,z,x=x0,a=f0,b=f1,Rr=R:[(s*x_,F_,z) for x_,F_ in stadium(x,a+(Rr-r),b-(Rr-r),r)]
-    K.put('strip','engblack',*loft([ring(r,z) for r,z in((.0470,1.4775),(.0480,1.4795),(.0485,1.4870),(.0475,1.4895),(.0455,1.4905),(.0425,1.4905),(.0405,1.4890),(.0385,1.4862),(.0360,1.4850),(.0190,1.4850),(.0180,1.4868),(.0165,1.4874))]),40)
+    K.put('strip','strippaint',*loft([ring(r,z) for r,z in((.0470,1.4775),(.0480,1.4795),(.0485,1.4870),(.0475,1.4895),(.0455,1.4905),(.0425,1.4905),(.0405,1.4890),(.0385,1.4862),(.0360,1.4850),(.0190,1.4850),(.0180,1.4868),(.0165,1.4874))]),40)
     K.put('strip','gasket',*loft([ring(r,z) for r,z in((.0486,1.478),(.0500,1.4785),(.0503,1.4805),(.0490,1.4822),(.0480,1.4822))]),40)
-    for i,f in enumerate((-1.069+sh,-1.357+sh,-1.650+sh)): K.put('strip','engblack',*LA([(1.483,.024),(1.4905,.022),(1.493,.017)],(s*.2535,f,0),(0,0,1),24));star(K,(s*.2535,f,1.4925),(s*.02,0,1),.0355,rot=.3*i+.2,mat='black',h=.029)
-    n=nrm((s*.82,0,.57));star(K,A_((.3789,-1.118,1.4434) if s>0 else (-.3919,-1.036,1.4314))+n*.0015,n,.035,mat='black',h=.022,rot=.1)
+    for i,f in enumerate((-1.069+sh,-1.357+sh,-1.650+sh)): K.put('strip','engblack',*LA([(1.483,.024),(1.4905,.022),(1.493,.017)],(s*.2535,f,0),(0,0,1),24));star(K,(s*.2535,f,1.4925),(s*.02,0,1),.0355,rot=.3*i+.2,mat='knobblk',h=.029)
+    n=nrm((s*.42,0,.907));capnut(K,A_((.3735,-1.1195,1.4385) if s>0 else (-.3865,-1.036,1.4265)),n,.0335,mat='knobblk',h=.024,rot=.1)
     for b in((-1.118,-1.403,-1.690) if s>0 else (-1.133,-1.418,-1.705)): bolt(K,(s*.3205,b,1.4925),(0,0,1),.009,mat='engblack' if b<-1.5 else 'bare',stud=True)
     for b in BOLT_F: bolt(K,(s*.3680,b,1.3190),sx(BANK),.0105)
     for f in(-1.0,-1.24,-1.45): K.put('strip','engblack',*BX((s*.3035,f,1.4835),(.014,.022,.006),None,.0015))
@@ -447,13 +464,15 @@ def marks(M,B,s):
     o=[];d=nrm((-s*.80,0,-.60))
     fr=lambda x,F,z,h=.0:(lambda p,n:(frame(V(*p)+V(*n)*h,V(*n),V(0,0,1)),p,n))(*seat(B,(s*x,F,z),d))
     if s>0:
-        Mx,_,_=fr(.55,-1.610,1.555);o.append(text('castname','RECHTS',Mx,.0215,M['engblack'],.0040))
-        for F,h,mt in((-1.535,1.590,'alu'),(-1.535,1.545,'black'),(-1.015,1.580,'regpaint')):
-            Mx,p,n=fr(.55,F,h,.0004);w=(.11,.034) if F<-1.2 else (.10,.040);q=boxo('nameplate',Mx,(w[0],.0012,w[1]),M[mt],.0004,1);o.append(q)
+        q0,dq=A_((0.4534-DX,-1.6371,2.9721)),RD;p,n_=seat(B,q0,dq);Mx=frame(V(*p),V(*n_),V(0,0,1));o.append(raised(text('castname','RECHTS',Mx,.0205,M['engblack'],.0036,width=.077),Mx,B,.0036))
+        for dq,w,mt in(((-0.0635, 0.07521, -0.99514),(.107,.043),'plateal'),((-0.04383, 0.07424, -0.99628),(.107,.026),'engblack'),((-0.0522, 0.38314, -0.92221),(.138,.056),'plateal')):      # lines of sight of photo 10 through the middle of each plate
+            p,n_=seat(B,(0.4534-DX,-1.6371,2.9721),dq);Mx=frame(V(*p),V(*n_),V(0,0,1));o.append(raised(grid(boxo('nameplate',Mx,(w[0],.0012,w[1]),M[mt],.0003,1),.010),Mx,B,.0018))
             for a in(-1,1):
-                for b in(-1,1): t=Mx@Vector((a*(w[0]/2-.006),0,b*(w[1]/2-.006)));o+=slotscrew('platescrew',t,Mx.to_3x3()@Vector((0,1,0)),M['brassd'],.0026,.0016)
+                for b in(-1,1):
+                    t=Mx@Vector((a*(w[0]/2-.006),.03,b*(w[1]/2-.006)));r=B.ray_cast(t,-V(*n_),.1)
+                    if r[0] is not None: o+=rivet('platescrew',r[0]+r[1]*.0009,r[1],M['copperd'],.0030)
     else:
-        Mx,_,_=fr(.55,-1.208,1.594);o.append(text('castname','LINKS',Mx,.0215,M['engblack'],.0040))
+        Mx,_,_=fr(.55,-1.208,1.594);o.append(raised(text('castname','LINKS',Mx,.0205,M['engblack'],.0036,width=.066),Mx,B,.0036))
         # grey field with the chipped stencil HG/11/184/S9 (photo 05): sheet draped over the flank
         n,m=60,10;v=[];
         for i in range(n):
@@ -461,6 +480,13 @@ def marks(M,B,s):
         me=mesh('decal_field',A_(v)*[1,-1,1],[strip(n,m,False)],M['regpaint'],60);me.data.flip_normals() if me.data.polygons[0].normal.x>0 else None;me['lo']=0;o.append(me)
         Mx,p,nn=fr(.60,-1.430,1.574,.0010);t=text('decal_stencil','HG/11/184/S9',Mx,.088,M['paper'],.0004,width=.585);bend_on(t,B,d,.0010);t['lo']=0;o.append(t)
     return o
+def raised(o,Mx,B,h):
+    """cast lettering: every letter stands h proud of the curved surface below it"""
+    I=Mx.inverted();n=(Mx.to_3x3()@Vector((0,1,0))).normalized()
+    for v in o.data.vertices:
+        l=I@v.co;p=Mx@Vector((l.x,.04,l.z));r=B.ray_cast(p,-n,.12)
+        if r[0] is not None: v.co=r[0]+n*((h-.0006) if l.y>0 else -.0025)
+    o.data.update();return o
 def bend_on(o,B,d,h):
     """drape a flat marking on the surface below it"""
     dv=V(*d);bm=bmesh.new();bm.from_mesh(o.data);bmesh.ops.triangulate(bm,faces=bm.faces)
@@ -485,12 +511,12 @@ def valley(M,K):
     for s in(-1,1):
         for b in(-.97,-1.13,-1.363,-1.500,-1.665,-1.82): bolt(K,(s*.1275,b,1.529),(0,0,1),.010,stud=True)
         for c in(-1.160,-1.580):     # twin-choke Solex bodies, light alloy
-            x=s*.168;K.put('carb','magalloy',*BX((x,c,1.478),(.062,.140,.060),None,.004));K.put('carb','magalloy',*BX((x,c,1.5125),(.068,.150,.012),None,.002));K.put('carb','magalloy',*BX((x,c,1.5270),(.058,.132,.022),None,.005));K.put('carb','magalloy',*BX((x,c,1.430),(.050,.120,.050),None,.004))
+            x=s*.168;K.put('carb','carbdark',*BX((x,c,1.478),(.062,.140,.060),None,.004));K.put('carb','carbdark',*BX((x,c,1.5125),(.068,.150,.012),None,.002));K.put('carb','carbdark',*BX((x,c,1.5270),(.058,.132,.022),None,.005));K.put('carb','carbdark',*BX((x,c,1.430),(.050,.120,.050),None,.004))
             for a in(-.066,-.022,.022,.066): 
                 for q in(-1,1): screw(K,(x+q*.0285,c+a,1.5185),(0,0,1),.0042)
-            for a in(-.034,.034): K.put('carb','brassd',*LA([(0,.011),(.006,.011),(.008,.009),(.008,.004),(.004,.0038)],(x+s*.030,c+a,1.482),(s,0,0),6));K.put('carb','magalloy',*LA([(0,.020),(.007,.019),(.010,.014)],(x,c+a,1.537),(0,0,1),24))
-            K.put('carb','bare',*TB([(x+s*.012,c-.092,1.462),(x+s*.012,c+.092,1.462)],.0045,10));K.put('carb','bare',*BX((x+s*.012,c+.088,1.478),(.010,.005,.044),None,.001));K.put('carb','bare',*BX((x+s*.012,c-.088,1.478),(.010,.005,.044),None,.001))
-            K.put('carb','magalloy',*LA([(0,.013),(.020,.013),(.022,.010)],(x+s*.02,c+.070,1.505),(0,1,0),16));union(K,(x+s*.020,c+.092,1.505),(0,1,0),.013)
+            for a in(-.034,.034): K.put('carb','brassd',*LA([(0,.011),(.006,.011),(.008,.009),(.008,.004),(.004,.0038)],(x+s*.030,c+a,1.482),(s,0,0),6));K.put('carb','carbdark',*LA([(0,.020),(.007,.019),(.010,.014)],(x,c+a,1.537),(0,0,1),24))
+            K.put('carb','oilsteel',*TB([(x+s*.012,c-.092,1.462),(x+s*.012,c+.092,1.462)],.0045,10));K.put('carb','oilsteel',*BX((x+s*.012,c+.088,1.478),(.010,.005,.044),None,.001));K.put('carb','oilsteel',*BX((x+s*.012,c-.088,1.478),(.010,.005,.044),None,.001))
+            K.put('carb','carbdark',*LA([(0,.013),(.020,.013),(.022,.010)],(x+s*.02,c+.070,1.505),(0,1,0),16));union(K,(x+s*.020,c+.092,1.505),(0,1,0),.013)
         z=1.5335;x=s*.176
         # steel rod with ball ends and turnbuckle, then the black line running forward
         K.put('rods','bare',*TB([(x,-1.566,z),(x+s*.004,-1.43,z)],.0052,12));K.put('rods','bare',*LA([(0,.0),(.0012,.005),(.005,.0095),(.0095,.0108),(.014,.0095),(.018,.005),(.019,0)],(x,-1.5755,z),(0,1,0),18),50)
@@ -498,9 +524,13 @@ def valley(M,K):
         P=[(x+s*.005,-1.36,z),(x+s*.004,-1.25,z+.001),(x+s*.004,-1.10,z-.012),(x,-.99,z-.022),(s*.160,-.925,z-.030),(s*.110,-.895,z-.028),(s*.075,-.905,z-.04)]
         K.put('smallpipes','wireblk',*TB(cr(P,.01),.0055,10));K.put('smallpipes','wireblk',*TB(cr([(s*.080,-.900,1.47),(s*.150,-.915,1.500),(s*.186,-.985,1.493),(s*.212,-1.08,1.4875),(s*.2125,-1.4,1.4875),(s*.211,-1.70,1.4885),(s*.218,-1.765,1.500)],.012),.0055,10));K.put('smallpipes','wireblk',*TB(cr([(s*.090,-.930,1.45),(s*.175,-.965,1.478),(s*.200,-1.08,1.481),(s*.2008,-1.62,1.482)],.012),.0040,8))
         # clutch of levers on the throttle shaft
-        K.put('rods','alu',*BX((s*.150,-1.392,1.527),(.012,.062,.006),((.93,-.35*s,0),(.35*s,.93,0),(0,0,1)),.002))
+        u_=nrm((.35*s,.93,0));w_=nrm((.93,-.35*s,0));c_=A_((s*.150,-1.392,1.5275));K.put('rods','oilsteel',*PL([(-.026,-.0062),(.024,-.0042),(.030,-.0030),(.032,0),(.030,.0030),(.024,.0042),(-.026,.0062),(-.032,.0045),(-.034,0),(-.032,-.0045)],c_,u_,w_,(0,0,1),-.0025,.0025,.0008))
+        for q,r_,h_ in((-.026,.0088,.0062),(.026,.0062,.0052)): K.put('rods','oilsteel',*LA([(-h_,r_),(h_*.8,r_),(h_,r_*.88)],c_+u_*q,(0,0,1),20));K.put('rods','oilsteel',*LA([(h_*.9,.0030),(h_+.0045,.0030),(h_+.0052,.0024)],c_+u_*q,(0,0,1),12))
+        K.put('rods','oilsteel',*TB([c_+u_*.026+A_((-.007,0,.0088)),c_+u_*.026+A_((.007,0,.0088))],.0010,6))
     K.put('redtag','plugred',*BX((.145,-1.345,1.532),(.020,.026,.006),((.9,.3,0),(-.3,.9,0),(0,0,1)),.001));K.put('redtag','bare',*TB(cr([(.143,-1.352,1.537),(.152,-1.40,1.541),(.156,-1.47,1.536)],.01),.0012,6));K.put('redtag','bare',*TB([(.145+.007*math.cos(t),-1.352+.007*math.sin(t),1.5375) for t in np.arange(16)*math.pi/8],.0011,6,True))
     return o
+PLATE=[(0.2047, -1.6494), (0.1893, -1.6824), (0.1742, -1.71), (0.1709, -1.7201), (0.1787, -1.7378), (0.2033, -1.7494), (0.2149, -1.7362), (0.2299, -1.7276), (0.2506, -1.7246), (0.2733, -1.7212), (0.2931, -1.7092), (0.3014, -1.6845), (0.3031, -1.6483), (0.3015, -1.6164), (0.262, -1.64), (0.235, -1.64)]       # outline (x,F) of the aluminium plate under the end of the long lid
+RD=(-0.04878,0.03070,-0.99834)          # line of sight of photo 10 through the middle of the word RECHTS
 def rear_top(M,K):
     """magneto conduits, plates, coolant necks, brackets behind the filters"""
     K.put('dataplate','alu',*BX(((.1035-DX),-1.899,1.7605),(.0270,.0270,.0012),None,.0003))
@@ -519,7 +549,7 @@ def rear_top(M,K):
             for b in(-1.975,-2.092): screw(K,(c+a*.0580,b,1.7065),(a*.55,0,.83),.0062,'engblack');bolt(K,(c+a*.052,b,1.605),(0,0,1),.007,mat='bare')
         t=np.linspace(.75,2.4,14);K.put('magneto_band','black',*loft([[(c+r*math.cos(q),f,1.655+r*math.sin(q)) for r,f in((.0632,-2.088),(.0640,-2.088),(.0640,-2.106),(.0632,-2.106))] for q in t]));K.put('magneto_band','alu',*loft([[(c+r*math.cos(q),f,1.655+r*math.sin(q)) for r,f in((.0638,-2.091),(.0643,-2.091),(.0643,-2.103),(.0638,-2.103))] for q in np.linspace(1.3,1.85,6)]))
         # ribbed brass conduit from the end of the lid to the magneto, bare elbows at both ends
-        a0=A_((s*.215,-1.741,1.489));K.put('conduit_plate','clipsteel',*PL([(-.027,.000),(-.030,.030),(-.012,.075),(.030,.060),(.028,.028),(.020,-.022),(.004,-.030)],a0,(s,0,0),(0,1,0),(0,0,1),-.006,-.0010,.0008))
+        a0=A_((s*.215,-1.741,1.489));K.put('conduit_plate','aludull',*PL(PLATE,(0,0,0),(s,0,0),(0,1,0),(0,0,1),1.4830,1.4880,.0009))
         K.put('elbows','bare',*TB(cr([a0+(0,0,-.004),a0+(0,0,.030),a0+(-s*.003,-.012,.046),a0+(-s*.006,-.042,.052)],.004),.0135,18));K.put('elbows','bare',*LA([(0,.018),(.006,.018),(.008,.015)],a0,(0,0,1),24));clip(K,a0+(-s*.006,-.040,.052),(-s*.1,-1,.06),.0155,.010,(0,0,1))
         c0=a0+(-s*.006,-.036,.052);c1=A_((s*.158,-2.042,1.678))
         P=[c0,c0+(-s*.003,-.05,.004),(s*.187,-1.90,1.562),(s*.181,-1.985,1.594),(s*.180,-2.028,1.632),(s*.179,-2.043,1.664)];K.put('conduit','conduit',*ribbed(P,.0128,.0044,.0014,16),70)
@@ -561,10 +591,10 @@ def front_end(M,K):
     return o
 def right_side(M,K):
     """oil tank fittings, dipstick, both starters"""
-    P=cr([(-.447,-1.534,1.030),(-.470,-1.512,1.070),(-.4985,-1.478,1.135),(-.506,-1.455,1.190),(-.492,-1.436,1.235),(-.468,-1.424,1.268)],.008);K.put('dipstick','engblack',*TB(P,.0220,28));d=nrm(P[-1]-P[-3]);u,w,_=basis(d,(0,1,0))
+    P=cr([(-.447,-1.534,1.030),(-.478,-1.512,1.070),(-.513,-1.478,1.135),(-.521,-1.455,1.190),(-.512,-1.436,1.245),(-.494,-1.424,1.290)],.008);K.put('dipstick','engblack',*TB(P,.0220,28));d=nrm(P[-1]-P[-3]);u,w,_=basis(d,(0,1,0))
     ov=[(.044*math.cos(t),.028*math.sin(t)) for t in np.arange(32)*math.pi/16];K.put('dipstick','engblack',*PL(ov,P[-1],u,w,d,-.007,.000,.0015));K.put('dipstick','engblack',*PL(ov,P[-1],u,w,d,.0008,.0080,.0015));K.put('dipstick','red',*PL([(a*.97,b*.97) for a,b in ov],P[-1],u,w,d,-.0002,.0010,.0002))
     for a in(-1,1): bolt(K,P[-1]+u*a*.0335+d*.008,d,.0085)
-    Q=cr([P[-1]+d*.006,(-.450,-1.414,1.330),(-.428,-1.402,1.450),(-.402,-1.389,1.590),(-.372,-1.375,1.742)],.008);K.put('dipstick','black',*TB(Q,np.interp(np.arange(len(Q)),[0,2,3],[.0125,.0125,.0085]),18));d=nrm(Q[-1]-Q[-4])
+    Q=cr([P[-1]+d*.006,(-.470,-1.412,1.345),(-.436,-1.402,1.450),(-.402,-1.389,1.590),(-.372,-1.375,1.742)],.008);K.put('dipstick','black',*TB(Q,np.interp(np.arange(len(Q)),[0,2,3],[.0125,.0125,.0085]),18));d=nrm(Q[-1]-Q[-4])
     K.put('dipring','dipyellow',*LA([(-.004,.0108),(.016,.0108),(.020,.0085),(.026,.006)],Q[-1],d,20));c=Q[-1]+d*.0375;u=nrm(np.cross(d,(.35,1,0)));K.put('dipring','dipyellow',*TB([c+(d*math.cos(t)+u*math.sin(t))*.0125 for t in np.arange(28)*2*math.pi/28],.0027,10,True))
     # inertia starter (upper): bare steel, geared rear cap, two cast clamps
     a=(0,1,0);c=(-.330,0,.962);K.put('starter','bare',*LA([(-1.352,.020),(-1.352,.072),(-1.348,.0800),(-1.340,.0830),(-1.306,.0834),(-1.304,.0848),(-1.299,.0848),(-1.290,.0815),(-1.284,.0740),(-1.282,.030)],(-.333,0,.951),a,64));K.put('starter','bare',*LA([(-1.300,.058),(-1.266,.062),(-1.264,.074),(-1.262,.0790),(-1.150,.0795),(-1.146,.0770),(-1.050,.0770),(-1.046,.0740),(-.985,.0740),(-.980,.066),(-.93,.066)],c,a,56));K.put('starter','engblack',*LA([(-1.375,.012),(-1.372,.028),(-1.364,.034),(-1.350,.034)],c,a,28));K.put('starter','bare',*LA([(-1.392,.007),(-1.390,.009),(-1.372,.009)],c,a,12))
@@ -574,7 +604,7 @@ def right_side(M,K):
     # electric starter (lower)
     c=(-.300,0,.800);K.put('starter','black',*LA([(-1.212,.055),(-1.208,.076),(-1.200,.0815),(-1.092,.0820),(-1.088,.0790),(-1.080,.0790),(-1.078,.0825),(-.985,.0825),(-.978,.076),(-.93,.070)],c,a,56));[clampring(K,(-.300,f,.800),.0828,.028,'engblack',(-.45,-.89),mount=(1,.35),lugs=((-.72,.69),(-.72,-.69))) for f in(-1.147,-.999)]
     K.put('starterbox','boxbrown',*rbox((-.352,-1.281,.800),(.078,.118,.088),.016));K.put('starterbox','boxbrown',*BX((-.352,-1.228,.800),(.084,.006,.094),None,.003));K.put('starterbox','engblack',*BX((-.352,-1.219,.800),(.074,.014,.080),None,.004))
-    for z,m in((.812,'brassd'),(.780,'brassd')): K.put('starterbox',m,*LA([(0,.0085),(.008,.0085),(.0085,.0045),(.026,.0045)],(-.372,-1.217,z),(0,1,0),6));K.put('starterbox','bare',*LA([(.009,.0095),(.0105,.0095),(.011,.0078),(.018,.0078)],(-.372,-1.217,z),(0,1,0),12));K.put('leads','wireblk',*TB(cr([(-.372,-1.203,z),(-.392,-1.190,z+.01),(-.402,-1.13,z+.03),(-.400,-1.05,.90),(-.415,-.95,1.02),(-.42,-.86,1.12)],.012),.0075,12))
+    for z,m in((.812,'brassd'),(.780,'brassd')): K.put('starterbox',m,*LA([(0,.0085),(.008,.0085),(.0085,.0045),(.026,.0045)],(-.372,-1.217,z),(0,1,0),6));K.put('starterbox','bare',*LA([(.009,.0095),(.0105,.0095),(.011,.0078),(.018,.0078)],(-.372,-1.217,z),(0,1,0),12));K.put('leads','wireblk',*TB(cr([(-.372,-1.203,z),(-.392,-1.190,z+.01),(-.402,-1.13,z+.03),(-.400,-1.05,.90),(-.395,-.95,1.00),(-.375,-.875,1.07)],.012),.0075,12))
 def clampring(K,c,r,w,mat,ear,mount=None,lugs=()):
     """cast half-ring clamp with bolted ears, axis along F"""
     th=np.linspace(0,2*math.pi,48,endpoint=False);K.put('clampring',mat,*loft([[(c[0]+q*math.cos(t),c[1]+f,c[2]+q*math.sin(t)) for q,f in((r,-w/2),(r+.009,-w/2),(r+.011,-w/2+.003),(r+.011,w/2-.003),(r+.009,w/2),(r,w/2))] for t in th],wrap=True))
@@ -611,7 +641,7 @@ def left_side(M,K):
     for f in(-1.555,-1.680): clampring(K,(.318,f,1.005),.0738,.026,'engblack',(.42,-.9))
     for t in np.arange(12)*math.pi/6: K.put('generator','ink',*BX((.318+.0735*math.cos(t),-1.752,1.005+.0735*math.sin(t)),(.0012,.026,.012),((math.cos(t),0,math.sin(t)),(0,1,0),(-math.sin(t),0,math.cos(t))),.0003))
     K.put('generator','black',*rbox((.392,-1.500,1.020),(.046,.080,.060),.010));K.put('generator','bakelite',*BX((.417,-1.500,1.020),(.010,.060,.040),None,.003))
-    for q in(-.018,0,.018): screw(K,(.4215,-1.500+q,1.028),(1,0,0),.004,'brassd');K.put('leads','wireblk',*TB(cr([(.422,-1.500+q,1.012),(.436,-1.48+q,1.0),(.446,-1.40+q*.5,1.045),(.44,-1.2,1.07+q*.3),(.43,-1.0,1.10),(.42,-.86,1.16+q)],.015),.0045,8))
+    for q in(-.018,0,.018): screw(K,(.4215,-1.500+q,1.028),(1,0,0),.004,'brassd');K.put('leads','wireblk',*TB(cr([(.422,-1.500+q,1.012),(.436,-1.48+q,1.0),(.446,-1.40+q*.5,1.045),(.44,-1.2,1.065+q*.3),(.43,-1.0,1.070+q*.3),(.40,-.872,1.065+q)],.015),.0045,8))
     # pumps at the front: block, two bowls, braided oil lines with brass unions
     K.put('pump','engblack',*rbox((.295,-.990,.835),(.110,.130,.110),.014));K.put('pump','magalloy',*LA([(0,.040),(.020,.040),(.024,.034),(.050,.030),(.052,.012)],(.305,-.925,.830),(0,1,0),32));K.put('pump','black',*LA([(0,.026),(.006,.030),(.034,.030),(.036,.0335),(.046,.0335),(.050,.030)],(.318,-.945,.890),(0,0,1),32))
     for t in np.arange(6)*math.pi/3: bolt(K,(.305+.033*math.cos(t),-.904,.830+.033*math.sin(t)),(0,1,0),.006)
@@ -624,11 +654,11 @@ def left_side(M,K):
 def wobp(vf,a,s=9,seed=0): return wob(vf[0],a,s,seed),vf[1]
 def breather(K):
     """pressed breather can beside the RECHTS cover"""
-    c=A_((.414,-1.340,1.418));P=stadium(0,-.136,.136,.036,10);R=[]
-    for z,q in((-.032,.010),(-.031,.004),(-.026,.0),(.020,.0),(.027,.003),(.031,.009),(.0325,.018)): g=inset(P,q);R.append(np.c_[g[:,0]+c[0],g[:,1]+c[1],np.full(len(g),c[2]+z)])
-    v,f=loft(R);t=v[:,2]>c[2]+.030;K.put('breather','black',wob(v,.0012,14,4),f,50)
-    for x in(-.0105,.0105): K.put('breather','black',*TB([(c[0]+x,c[1]-.110,c[2]+.0318),(c[0]+x,c[1]+.110,c[2]+.0318)],.0017,8))
-    for s in(-1,1): K.put('breather','black',*PL([(-.014,-.010),(-.014,.012),(-.006,.020),(.006,.020),(.014,.012),(.014,-.010)],c+(0,s*.135,.008),(1,0,0),(0,s,0),(0,0,1),-.003,.001,.0008));bolt(K,c+(0,s*.147,.009),(0,0,1),.008)
+    c=A_((.414,-1.342,1.418));P=rrect(-.036,.036,-.131,.131,.015,7);R=[]
+    for z,q in((-.032,.010),(-.031,.004),(-.026,.0),(.018,.0),(.0235,.0012),(.028,.0042),(.0310,.0085),(.0325,.0150),(.0330,.0240)): g=inset(P,q) if q<.0149 else [(a*(.036-q)/.036,b*(.131-q)/.131) for a,b in P];g=A_(g);R.append(np.c_[g[:,0]+c[0],g[:,1]+c[1],np.full(len(g),c[2]+z)])
+    v,f=loft(R);K.put('breather','breath',wob(v,.0010,14,4),f,50)
+    for q in(-.105,.040): screw(K,c+(-.016,-q,.0328),(0,0,1),.0042,'breath')
+    for s in(-1,1): K.put('breather','knobblk',*PL([(-.014,-.010),(-.014,.012),(-.006,.020),(.006,.020),(.014,.012),(.014,-.010)],c+(0,s*.130,.004),(1,0,0),(0,s,0),(0,0,1),-.003,.001,.0008));bolt(K,c+(0,s*.142,.005),(0,0,1),.008,mat='knobblk')
     for f in(-.09,.09): K.put('breather','engblack',*BX(c+(-.03,f,-.030),(.05,.022,.005),((.86,0,.5),(0,1,0),(-.5,0,.86)),.001))
 def damper(K):
     c=(0,0,CZ);K.put('damper','engblack',*LA([(-1.925,.060),(-1.925,.196),(-1.957,.1965),(-1.960,.194),(-1.960,.1685),(-1.957,.1665),(-1.957,.1645),(-1.960,.1625),(-1.9615,.150),(-1.966,.146),(-1.9665,.130),(-1.9640,.127),(-1.9640,.074)],c,(0,1,0),96));K.put('damper','hubbrown',*LA([(-1.95,.075),(-1.972,.0745),(-1.974,.0725),(-1.974,.030),(-1.971,.027),(-1.971,.020),(-1.958,.019),(-1.958,.0)],c,(0,1,0),48))
@@ -670,11 +700,11 @@ def walls(K):
         for q in(a,b): K.put('framebead','bare',*TB(wob(dense([(q[0],q[1],zb+.004),(q[0],q[1],zt-.018)],.004),.0012,90,s),.0032,8))
     x0,x1=-.163,.290;K.put('frame','baygrey',*PL([(-hx+c-.004,zb),(x0-.010,zb),(x0,zb+.010),(x0+.008,zl-.006),(x0+.018,zl),(x1-.018,zl),(x1-.008,zl-.006),(x1,zb+.010),(x1+.010,zb),(hx-c+.004,zb),(hx-c+.004,zd),(-hx+c-.004,zd)],(0,f0+.0002,0),(1,0,0),(0,0,1),(0,1,0),0,.008,.0012))
     P=[(a,b) for a,b in op];K.put('seal','sealblk',*PL([(a*(1+.0195/abs(a)),b+(.0195 if b>f1 else 0)) for a,b in op],(0,0,0),*Z,zt-.009,zt-.0002,.0025,[[(a*(1+.0085/abs(a)),b+(.0085 if b>f1 else -.001)) for a,b in op]]))
-    K.put('crossbar','baygrey',*wobp(BX((0,-2.0495,zt-.0100),(2*hx+.030,.098,.015),None,.002),.0006,4));K.put('crossbar','baygrey',*BX((0,-2.0535,zt-.029),(2*hx-.010,.070,.030),None,.003))
+    K.put('crossbar','baygrey',*wobp(BX((0,-2.0535,zt-.0100),(2*hx+.030,.090,.015),None,.002),.0006,4));K.put('crossbar','baygrey',*BX((0,-2.0575,zt-.029),(2*hx-.010,.062,.030),None,.003))
     for s in(-1,1):
-        K.put('crossbar','baygrey',*BX((s*.437,-2.0535,zt-.035),(.130,.070,.028),None,.003))
-        for f in(-2.022,-2.078): bolt(K,(s*(hx-.035),f,zt-.004),(0,0,1),.010,washer=False,h=.0032)
-    K.put('seal','sealblk',*BX((0,-2.0055,zt+.0004),(2*hx-.02,.010,.0022),None,.0008));K.put('seal','sealblk',*BX((0,-2.092,zt+.0004),(2*hx-.02,.010,.0022),None,.0008))
+        K.put('crossbar','baygrey',*BX((s*.437,-2.0575,zt-.035),(.130,.062,.028),None,.003))
+        for f in(-2.030,-2.080): bolt(K,(s*(hx-.035),f,zt-.004),(0,0,1),.010,washer=False,h=.0032)
+    K.put('seal','sealblk',*BX((0,-2.0135,zt+.0004),(2*hx-.02,.010,.0022),None,.0008));K.put('seal','sealblk',*BX((0,-2.092,zt+.0004),(2*hx-.02,.010,.0022),None,.0008))
     for s in(-1,1):
         u,w,n=(0,1,0),(0,0,1),(s,0,0);out=[(-.7300,SF(-.73)-.006),(-.7300,zt-.011),(RW(zt)+.003,zt-.011),(RW(1.147)+.003,SF(-2.29)-.006)]
         H=[circ((-1.882,1.743),.0385,40),circ((-2.077,1.544),.0745,56),circ((-2.226,1.321),.0415,40),circ((-2.105,1.2135),.0415,40)]+([circ((-1.62,1.262),.020,20),circ((-1.36,1.268),.016,20),circ((-.985,1.40),.014,16)] if s>0 else [circ((-1.30,1.262),.016,20)])
@@ -767,7 +797,7 @@ def radiators(M,K):
             n=132;xs=np.linspace(x0+.020,x1-.020,n);b=[BX((X(x),F_,(zc0+zc1)/2),(.0016,.009,zc1-zc0),None,.0003) for x in xs];zs=np.linspace(zc0+.004,zc1-.004,74);b+=[BX((X(xm),F_-d*.0018,z),(x1-x0-.036,.007,.0010),None,.0002) for z in zs]
             v=np.concatenate([q[0] for q in b]);k=np.cumsum([0]+[len(q[0]) for q in b]);K.put('radfins','fanalu',v,[np.concatenate([q[1][j]+o for q,o in zip(b,k)]) for j in(0,1)],20)
         for a in(-.347,.347):
-            for F_ in(ff-.045,fr+.045): K.put('radiator','black',*BX((X(xm+a),F_,z0+.004),(.060,.040,.026),None,.003));bolt(K,(X(xm+a),(ff+.012) if F_>fm else fr-.012,SF(F_)+.012),(0,0,1),.012)
+            for F_ in(ff-.045,fr+.045): K.put('radiator','black',*BX((X(xm+a),F_,(SF(F_)+.001+z0+.017)/2),(.060,.040,z0+.016-SF(F_)),None,.003));bolt(K,(X(xm+a),(ff+.012) if F_>fm else fr-.012,SF(F_)+.012),(0,0,1),.012)
             for F_,d in((ff,1),(fr,-1)): K.put('radiator','black',*BX((X(xm+a),F_+d*.012,SF(F_)+.0065),(.060,.036,.010),None,.002))
         # water: top port into the elbow, bottom stub to the lower port
         P=cr([(X(.655),fr+.02,1.745),(X(.655),fr-.030,1.744),(X(.640),fr-.066,1.743),(X(.605),-1.882,1.743),(X(.512),-1.882,1.743)],.012);K.put('radpipe','black',*TB(P,.0370,28))
@@ -795,7 +825,7 @@ def ducts(M,K):
         for c in C:
             K.put('fanring','fanalu',*RG([(-.062,0.2116),(-.060,0.2106),(-.004,0.2108),(.004,0.2140),(.0065,0.2182),(.0060,0.2230),(.0020,0.2254),(-.004,0.2254),(-.006,0.2206),(-.012,0.2145)],Q(c),n,88))
         for c in HUB:        # bevel box under each fan with three arms and the upright shaft
-            c=A_(Q(c));K.put('fandrive','fanalu',*LA([(-.050,.034),(-.046,.046),(.018,.050),(.030,.044),(.038,.036),(.043,.034)],c,n,32));K.put('fandrive','fanalu',*LA([(-.062,.030),(-.060,.034),(.060,.034),(.062,.030)],c,(1,0,0),28));K.put('fandrive','bare',*LA([(.06,.016),(.10,.016)],c,n,20))
+            c=A_(Q(c));K.put('fandrive','fanalu',*LA([(-.050,.034),(-.046,.046),(.018,.050),(.030,.044),(.038,.036),(.043,.034)],c,n,32));K.put('fandrive','fanalu',*LA([(-.062,.030),(-.060,.034),(.060,.034),(.062,.030)],c,(1,0,0),28));K.put('fandrive','bare',*LA([(.038,.0200),(.1660,.0200),(.1665,.0)],c,n,24))      # upright shaft, up into the bore of the fan hub
             for t in np.arange(3)*2*math.pi/3+.5: u,w,_=basis(n);d=u*math.cos(t)+w*math.sin(t);K.put('fandrive','fanalu',*TB([c+d*.036-n*.010,c+d*.208-n*.012],np.array([.014,.010]),12))
             for t in np.arange(6)*math.pi/3: bolt(K,c+n*.0335+(basis(n)[0]*math.cos(t)+basis(n)[1]*math.sin(t))*.040,n,.007)
         K.put('fandrive','black',*TB([(X(.545),-2.077,1.544),(X(1.250),-2.077,1.544)],.0145,20));K.put('fandrive','black',*LA([(.560,.040),(.575,.052),(.590,.052),(.594,.032),(.640,.030),(.644,.024)],(0,-2.077,1.544),(s,0,0),28))
@@ -854,7 +884,7 @@ def drive(M,K):
         # oil line with banjo along the top
         P=arc([Q(.422,-1.850,1.632),Q(.423,-1.900,1.630),Q(.422,-1.990,1.628),Q(.421,-2.055,1.612)],.018) if s>0 else arc([Q(.408,-1.850,1.636),Q(.392,-1.862,1.633),Q(.384,-1.905,1.630),Q(.384,-1.965,1.630),Q(.50,-2.060,1.615)],.018);K.put('smallpipes','pipegrey',*TB(P,.0060,12));(bolt(K,Q(.4085,-1.846,1.634),(0,0,1),.0125,mat='pipegrey',h=.013),K.put('smallpipes','pipegrey',*LA([(1.620,.0095),(1.640,.0095)],Q(.4085,-1.846,0),(0,0,1),16))) if s<0 else union(K,Q(.422,-2.018,1.624),(0,-1,0),.022,'pipegrey')
         # gloss black universal shaft: engine flange lies 73 mm further back than the gearbox flange, so it runs at an angle
-        ax=A_((s,0,0));pg=(0,-1.934,1.452);pe=(0,-1.998,1.452);Ja=A_((s*.329,-1.934,1.452));Jb=A_((s*.212,-1.998,1.452));dv=nrm(Ja-Jb);Ls=np.linalg.norm(Ja-Jb)
+        ax=A_((s,0,0));pg=(0,-1.934,1.452);pe=(DX,-1.998,1.452);Ja=A_((s*.329,-1.934,1.452));Jb=A_((s*.212+DX,-1.998,1.452));dv=nrm(Ja-Jb);Ls=np.linalg.norm(Ja-Jb)
         K.put('unishaft','black',*LA([(.372,.036),(.373,.0405),(.392,.0405),(.3925,.036)],pg,ax,32));K.put('unishaft','black',*LA([(.150,.030),(.151,.041),(.164,.041),(.168,.028),(.172,.024)],pe,ax,28));K.put('unishaft','black',*LA([(.040,.024),(.046,.026),(.052,.021),(Ls-.052,.021),(Ls-.046,.026),(Ls-.040,.024)],Jb,dv,28))
         r0=A_((0,math.cos(.6),math.sin(.6)));q0=A_((0,-math.sin(.6),math.cos(.6)))
         for c,do,di in((Ja,ax,-dv),(Jb,-ax,dv)):
@@ -875,11 +905,11 @@ def plumbing(M,K):
     EL=[[(-.504,-1.882),(-.478,-1.881),(-.447,-1.880),(-.392,-1.892),(-.352,-1.919),(-.333,-1.944),(-.326,-1.968)],[(.504,-1.883),(.470,-1.883),(.424,-1.884),(.385,-1.894),(.358,-1.914),(.346,-1.933),(.342,-1.950)]]
     ze=1.737;zs=1.650
     for s,E in((-1,EL[0]),(1,EL[1])):
-        P=cr([(x,F,ze) for x,F in E],.008);K.put('elbow','pipegrey',*TB(P,.0378,40));K.put('elbow','pipegrey',*PL(ext2(s),(0,-1.882,ze),(0,1,0),(0,0,1),(s,0,0),.4960,.5055,.0015));K.put('elbow','sealblk',*PL(inset(ext2(s),-.0012),(0,-1.882,ze),(0,1,0),(0,0,1),(s,0,0),.5050,.5090,.0008))
+        P=cr([(x,F,ze-g) for (x,F),g in zip(E,(0,0,0,.004,.011,.019,.027))],.008);K.put('elbow','pipegrey',*TB(P,.0378,40));K.put('elbow','pipegrey',*PL(ext2(s),(0,-1.882,ze),(0,1,0),(0,0,1),(s,0,0),.4960,.5055,.0015));K.put('elbow','sealblk',*PL(inset(ext2(s),-.0012),(0,-1.882,ze),(0,1,0),(0,0,1),(s,0,0),.5050,.5090,.0008))
         K.put('elbow','pipegrey',*TB([(s*(.4955+.0004*math.sin(17*t)),-1.882+.0385*math.cos(t),ze+.0385*math.sin(t)) for t in np.arange(90)*2*math.pi/90],.0030+.0003*np.sin(np.arange(90)*1.9),8,True))
         for a in(-.054,.054): bolt(K,(s*.4965,-1.882+a,ze-.016),(-s,0,0),.0155,mat='pipegrey',h=.012)
         # hose to the coolant neck
-        e1=P[-1];d=nrm(P[-1]-P[-4]);H=cr([e1-d*.020,e1+d*.016,((-.312,-2.006,1.735) if s<0 else (.329,-1.992,1.735)),((-.297,-2.030,1.729) if s<0 else (.307,-2.026,1.729)),(s*.283,-2.046,1.716),(s*.277,-2.068,1.685),(s*.270,-2.070,1.648),(s*.258,-2.050,1.606),(s*.2475,-2.026,1.571),(s*.2455,-2.013,1.561)],.007);K.put('hoses','hoseblk',*TB(H,np.where(np.minimum(np.arange(len(H)),np.arange(len(H))[::-1])<1,.0385,.0418),36))
+        e1=P[-1];d=nrm(P[-1]-P[-4]);H=cr([e1-d*.020,e1+d*.010,((-.312,-2.006,1.692) if s<0 else (.329,-1.988,1.697)),((-.299,-2.030,1.673) if s<0 else (.309,-2.018,1.678)),(s*.285,-2.045,1.652),(s*.272,-2.048,1.625),(s*.260,-2.038,1.598),(s*.2475,-2.022,1.571),(s*.2455,-2.013,1.561)],.007);K.put('hoses','hoseblk',*TB(H,np.where(np.minimum(np.arange(len(H)),np.arange(len(H))[::-1])<1,.0385,.0418),36))
         tcl(K,e1+d*.004,d,.0420,(-s*.15,.75,.65),s) if s>0 else clip(K,e1+d*.004,d,.0420,.019,(.55,.35,.45));clip(K,H[len(H)*3//5],nrm(H[len(H)*3//5-2]-H[len(H)*3//5+2]),.0420,.014,(-s*.7,.5,.4));clip(K,H[-4],nrm(H[-6]-H[-2]),.0418,.014,(-s*.7,.3,.6))
         # hot-water pipe: short front end, rubber sleeve, long run, sleeve, stub welded into the elbow
         if s<0: W=[(-.246,-.950,1.545),(-.252,-.942,1.572),(-.262,-.930,1.605),(-.285,-.918,1.630),(-.310,-.926,1.643),(-.328,-.965,1.649),(-.3365,-1.02,zs),(-.3385,-1.065,zs)];Q=[(-.3400,-1.112,zs),(-.346,-1.28,zs),(-.352,-1.405,zs),(-.3535,-1.52,zs),(-.3525,-1.570,zs+.001),(-.363,-1.610,zs+.005),(-.391,-1.652,zs+.018),(-.4085,-1.693,zs+.042),(-.4070,-1.740,zs+.063),(-.3990,-1.785,zs+.077)];st=(-.394,-1.870,1.736)
@@ -892,7 +922,7 @@ def plumbing(M,K):
         x,F=(-.3515,-1.413) if s<0 else (.341,-1.398);K.put('strap','black',*LA([(-.012,.0158),(-.012,.0187),(.012,.0187),(.012,.0158)],(x,F,zs),(0,1,0),32));K.put('strap','black',*BX((x-s*.020,F,zs-.006),(.022,.024,.004),((.5*s,0,1),(0,1,0),(1,0,-.5*s)),.0008))
         sx=.3365 if s>0 else -.3045;pz=1.5055;fp=-1.4035 if s>0 else -1.418;b=[(x-s*.028,F,zs-.012),(x-s*.030,F,zs-.050),(sx+s*.018,fp,1.514),(sx+s*.010,fp,1.5045),(sx-s*.018,fp,1.5040)];K.put('strap','pipegrey',*TB(arc(b,.006),.013,8,sect=lambda t:(np.sign(np.cos(t))*np.abs(np.cos(t))**.3*.13,np.sign(np.sin(t))*np.abs(np.sin(t))**.3),up=(s,0,.3)),40);bolt(K,(x-s*.029,F,zs-.030),(-s,0,0),.008);bolt(K,(sx-s*.004,fp,1.5055),(0,0,1),.009)
     m=1.7335;C=[(-.470,-1.990,1.715),(-.440,-2.007,1.717),(-.298,-2.008,1.722),(-.270,-1.972,1.727),(-.246,-1.936,1.730),(-.155,-1.934,m),(-.137,-1.946,m),(-.122,-2.001,m),(-.091,-2.015,m),(.134,-2.014,m),(.153,-1.943,m),(.175,-1.931,1.732),(.241,-1.933,1.729),(.264,-1.964,1.727),(.276,-2.011,1.724),(.307,-2.022,1.722),(.410,-2.018,1.717),(.440,-2.000,1.715)]
-    C[0]=(-.482,-1.996,1.715);K.put('crosspipe','pipegrey',*TB(arc([(-.4825,-1.965,1.7335),(-.4825,-2.005,1.7335),(-.283,-2.005,1.7335),(-.254,-1.935,m),(-.143,-1.935,m),(-.118,-2.015,m),(.140,-2.014,m),(.162,-1.931,m),(.253,-1.932,m),(.280,-2.015,m),(.452,-2.013,m),(.452,-1.965,m)],.028),.0095,20))
+    C[0]=(-.482,-1.996,1.715);K.put('crosspipe','pipegrey',*TB(arc([(-.4825,-1.948,m),(-.4825,-1.992,m+.006),(-.405,-1.992,1.764),(-.340,-1.992,1.7700),(-.276,-1.992,1.766),(-.250,-1.935,1.746),(-.143,-1.935,m),(-.118,-2.015,m),(.140,-2.014,m),(.162,-1.936,m),(.249,-1.936,1.746),(.274,-1.994,1.766),(.345,-1.994,1.7700),(.400,-1.994,1.764),(.452,-1.992,m+.006),(.452,-1.948,m)],.028),.0095,20))
     for x in(-.4825,.452): K.put('crosspipe','pipegrey',*TB([(x,-1.900,m),(x,-1.955,m)],.0110,20));sleeve(K,(x,-1.926,m),(x,-1.978,m),.0140,(.5 if x<0 else -.5,0,1),w=.010);K.put('crosspipe','pipegrey',*TB([(x+.0125*math.cos(t),-1.9180,m+.0125*math.sin(t)) for t in np.arange(24)*math.pi/12],.0034+.0009*np.sin(np.arange(24)*2.1),8,True))
     K.put('crosspipe','pipegrey',*LA([(-.008,.0095),(-.008,.0125),(.008,.0125),(.008,.0095)],(0,-2.0145,m),(1,0,0),20));K.put('crosspipe','pipegrey',*BX((0,-2.033,m+.001),(.016,.024,.005),None,.001));bolt(K,(0,-2.037,m+.0035),(0,0,1),.008,mat='pipegrey')
 def ext2(s): return [(.075,-.020),(.069,-.033),(.052,-.040),(.020,-.047),(-.020,-.047),(-.052,-.040),(-.069,-.033),(-.075,-.020),(-.070,-.006),(-.045,.022),(-.026,.032),(0,.036),(.026,.032),(.045,.022),(.070,-.006)]
@@ -926,8 +956,8 @@ def wallstuff(M,K):
     v,f=rbox((.439,-.876,1.598),(.092,.072,.112),.016,4);K.put('regulator','regalu',wob(v,.0006,18,2),f,50);K.put('regulator','regalu',*BX((.439,-.876,1.5375),(.100,.078,.012),None,.003));K.put('regulator','baygrey',*BX((.440,-.868,1.525),(.120,.110,.008),None,.0015))
     for a in(-1,1): screw(K,(.439+a*.030,-.876,1.6535),(0,0,1),.005,'bare')
     K.put('regulator','brassd',*BX((.418,-.921,1.572),(.014,.008,.018),None,.001));screw(K,(.418,-.925,1.574),(0,-1,0),.0045,'bare')
-    for P,r in(([(.418,-.926,1.566),(.424,-.945,1.545),(.440,-.950,1.47),(.452,-.915,1.36),(.455,-.89,1.18)],.0040),([(.455,-.905,1.530),(.462,-.925,1.46),(.470,-.905,1.36),(.470,-.885,1.18)],.0085)): K.put('leads','wireblk',*TB(cr(P,.012),r,10))
-    braid(K,'braidlead','braid',[(.150,-.835,1.475),(.158,-.788,1.44),(.225,-.770,1.42),(.300,-.785,1.40),(.360,-.806,1.39),(.425,-.845,1.36),(.462,-.872,1.26),(.468,-.868,1.15)],.0062)
+    for P,r in(([(.418,-.926,1.566),(.424,-.945,1.545),(.440,-.950,1.47),(.490,-.915,1.36),(.527,-.89,1.20)],.0040),([(.455,-.905,1.530),(.470,-.925,1.46),(.505,-.905,1.36),(.536,-.880,1.18)],.0085)): K.put('leads','wireblk',*TB(cr(P,.012),r,10))
+    braid(K,'braidlead','braid',[(.150,-.835,1.475),(.158,-.788,1.44),(.225,-.770,1.42),(.300,-.785,1.40),(.360,-.810,1.396),(.430,-.838,1.374),(.500,-.852,1.349),(.529,-.862,1.285),(.531,-.866,1.20),(.531,-.868,1.12)],.0062)
     for f in(-.884,-.953):       # relays on the left wall
         v,f_=rbox((.520,f,1.545),(.058,.060,.082),.006,2);K.put('relays','regpaint',v,f_,45);K.put('relays','black',*BX((.4905,f,1.555),(.0016,.040,.036),None,.0004));K.put('relays','bakelite',*BX((.520,f,1.497),(.040,.046,.018),None,.003));K.put('leads','wireblk',*TB(cr([(.512,f,1.490),(.508,f-.005,1.45),(.520,f+.01,1.38),(.530,-.90,1.26)],.012),.0048,8));bolt(K,(.520,f,1.5855),(0,0,1),.008)
     K.put('relays','baygrey',*BX((.5520,-.918,1.540),(.010,.150,.110),None,.002))
@@ -980,13 +1010,37 @@ def rearwall(M,K):
         # feet of the mounting yoke, floor drain, bilge line
         K.put('pads','baygrey',*BX((s*.395,-1.935,.5365),(.130,.110,.042),None,.004));K.put('pads','sealblk',*BX((s*.395,-1.940,.5580),(.105,.075,.005),None,.002))
     K.put('drain','baygrey',*LA([(.516,.058),(.524,.058),(.526,.055),(.526,.046),(.523,.044)],(.0,-1.55,0),(0,0,1),40));K.put('drain','engblack',*LA([(.516,.0435),(.5245,.0435),(.5255,.041)],(0,-1.55,0),(0,0,1),40));K.put('drain','engblack',*LA([(.525,.014),(.535,.014)],(0,-1.55,0),(0,0,1),6))
-    for x in(-.52,.56): K.put('drain','baygrey',*TB(cr([(x,-.90,.533),(x,-1.3,.5325),(x,-1.75,.5325),(x*.9,-1.96,.5345)],.03),.0125,12));[K.put('drain','baygrey',*BX((x,f_,.5335),(.050,.020,.034),None,.003)) for f_ in(-1.05,-1.50)]
+    for x in(-.52,.56): K.put('drain','baygrey',*TB(cr([(x,-1.115,.533),(x,-1.3,.5325),(x,-1.75,.5325),(x,-1.96,.5345)],.03),.0125,12));[K.put('drain','baygrey',*BX((x,f_,.5335),(.050,.020,.034),None,.003)) for f_ in(-1.15,-1.45)]
     return o
 def bay(M):
     K=Kit(M);walls(K);o=partwelds(M);fuel(M,K);radiators(M,K);o+=ducts(M,K);o+=drive(M,K);plumbing(M,K);wallstuff(M,K);o+=rearwall(M,K);return o+K.out()
+def local(k):
+    """stains that sit in one place on the real engine (photo 10): read from the position, so they bake like any paint"""
+    if k not in('filtlid','breath','jacket'): return
+    s,c,r,me,out=mats2.SOCK[k];bs=[q for q in s.t.nodes if q.type=='BSDF_PRINCIPLED'][0];co=s.n('TexCoord').outputs['Object'];sr=mats2.srgb;q=s.n('SeparateXYZ',i={0:co});X,Y,Z=q.outputs;m=s.m;nz=lambda sc,o,d=5:s.noise(s.n('Mapping',i={0:co,'Location':o}).outputs[0],sc,d,.62)
+    if k=='filtlid':
+        # wet black paint: a film of oil that crept outwards from the clamp in darker streaks and dried in drips, thin brown dust only in the hollow round the centre and in the gutter
+        dx=m('SUBTRACT',X,.010);at=lambda F:(m('SQRT',m('ADD',m('POWER',dx,2),m('POWER',m('ADD',Y,F),2))),m('ARCTAN2',m('ADD',Y,F),dx));d0,t0=at(AF[0][1]);d1,t1=at(AF[1][1]);rear=m('LESS_THAN',d1,d0);R_=m('MINIMUM',d0,d1);T_=m('ADD',m('MULTIPLY',t1,rear),m('MULTIPLY',t0,m('SUBTRACT',1,rear)))
+        a,b,g=nz(9,(1,2,3)),nz(31,(5,1,2)),nz(260,(2,7,1),2);wob=m('ADD',R_,m('MULTIPLY',m('SUBTRACT',a,.5),.055))
+        ray=lambda n_,q_,sd:s.noise(s.n('CombineXYZ',i={0:m('MULTIPLY',m('COSINE',T_),n_),1:m('MULTIPLY',m('SINE',T_),n_),2:m('ADD',m('MULTIPLY',R_,q_),m('ADD',m('MULTIPLY',rear,7.3),sd))}).outputs[0],1,4,.6)      # streaks along the radius: the lid falls outwards
+        s1,s2=ray(7,9,0),ray(17,16,3);side=s.mr(dx,-.09,.07,.30,1)
+        cen=m('MULTIPLY',m('MULTIPLY',s.mr(wob,.074,.112,1,0),s.mr(R_,.0675,.0715)),m('MULTIPLY',side,m('MULTIPLY',s.mr(b,.34,.62,.25,1),s.mr(s2,.36,.62,.35,1))))
+        gut=m('MULTIPLY',m('MULTIPLY',s.mr(R_,.1855,.1905),m('MULTIPLY',s.mr(R_,.2055,.2085,1,0),s.mr(d1,.21,.215,.55,1))),m('MULTIPLY',s.mr(Z,1.755,1.757),m('MULTIPLY',s.mr(b,.36,.62,.15,.95),s.mr(a,.36,.62,.4,1))))
+        D=m('MAXIMUM',m('MULTIPLY',cen,.62),m('MULTIPLY',gut,.62));c=s.mix(D,c,s.mix(s.mr(b,.4,.7),sr('73634b'),sr('5b4d37')))
+        top=m('MULTIPLY',s.mr(R_,.190,.200,1,0),s.mr(R_,.070,.085));front=s.mr(m('ADD',Y,AF[1][1]),-.16,.02,1,0);w1=m('MULTIPLY',m('MULTIPLY',s.mr(s1,.46,.68),s.mr(m('ADD',R_,m('MULTIPLY',m('SUBTRACT',s2,.5),.16)),.150,.180,1,0)),s.mr(a,.40,.58,.25,1))
+        pool=m('MULTIPLY',m('MULTIPLY',m('MULTIPLY',s.mr(d1,.085,.12),rear),front),s.mr(m('ADD',m('MULTIPLY',s1,.55),m('MULTIPLY',nz(7,(4,4,1)),.45)),.51,.60));oil=m('MULTIPLY',top,m('MAXIMUM',m('MULTIPLY',w1,m('ADD',.10,m('MULTIPLY',rear,.16))),m('MULTIPLY',pool,.95)));c=s.mix(m('MULTIPLY',oil,.62),c,sr('100e0b'))
+        dry=m('MULTIPLY',m('MULTIPLY',top,s.mr(s2,.60,.68)),m('MULTIPLY',s.mr(b,.4,.6),.10));c=s.mix(dry,c,sr('75654d'))      # a few dried drips
+        sp=m('MULTIPLY',s.mr(g,.725,.745),s.mr(b,.40,.62,.10,1));c=s.mix(m('MULTIPLY',sp,.8),c,sr('a39372'))
+        r=m('ADD',m('SUBTRACT',r,m('ADD',m('MULTIPLY',oil,.15),m('MULTIPLY',m('MULTIPLY',rear,top),.05))),m('ADD',m('MULTIPLY',D,.42),m('MULTIPLY',dry,.5)),clamp=True)
+        bp=bs.inputs['Normal'].links[0].from_node;h0=bp.inputs['Height'].links[0].from_socket;s.t.links.new(m('ADD',h0,m('MULTIPLY',m('MULTIPLY',rear,top),m('ADD',m('MULTIPLY',nz(105,(3,9,3),3),.00075),m('MULTIPLY',nz(44,(8,2,3),2),.0007)))),bp.inputs['Height'])      # the paint of the rear lid has shrunk into coarse grains (04/10)
+    elif k=='breath':
+        e=m('SQRT',m('ADD',m('POWER',m('ABSOLUTE',m('SUBTRACT',X,.440)),2),m('POWER',m('ABSOLUTE',m('SUBTRACT',Y,1.352)),2)));o=m('MULTIPLY',s.mr(m('ADD',e,m('MULTIPLY',m('SUBTRACT',nz(38,(3,3,3)),.5),.05)),.022,.031,1,0),.80);c=s.mix(o,c,sr('24221f'));r=m('SUBTRACT',r,m('MULTIPLY',o,.10))
+    else:       # heat-bleached grey patches, a purplish tint towards the hot rear end
+        a=s.mr(nz(6.5,(2,1,5)),.50,.66);b=s.mr(nz(21,(1,8,2),7),.52,.70);c=s.mix(m('MULTIPLY',a,.45),c,sr('857d74'));c=s.mix(m('MULTIPLY',b,.35),c,sr('3d332d'));c=s.mix(m('MULTIPLY',s.mr(Y,1.35,1.75),.22),c,sr('6f5f59'))
+    s.t.links.new(c,bs.inputs['Base Color']);s.t.links.new(r,bs.inputs['Roughness']);mats2.SOCK[k]=(s,c,r,me,out)
 def materials(M):
     for k,q in EXTRA.items():
-        if k not in M: M[k]=mats2.coat(k,*q['a'],**q['k'])
+        if k not in M: M[k]=mats2.coat(k,*q['a'],**q['k']);local(k)
     return M
 def build(M):
     materials(M);return {'engine':engine(M),'bay':bay(M),'fan':fan(M)}

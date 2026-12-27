@@ -13,7 +13,7 @@ for g in J['groups']:
     hi=np.maximum.accumulate(np.concatenate([[0],i[:-1].astype('i8')+1]));hi=np.maximum(hi,0);d=(hi-i.astype('i8'));assert d.min()>=0
     k=len(blob);blob+=planes(q)+planes(oc)+planes(uv);d=d.astype('u4')
     for s in(0,8,16): blob+=((d>>s)&255).astype('u1').tobytes()
-    meta.append(dict(name=g,v=len(p),t=len(i)//3,at=k,lo=[round(float(x),6) for x in lo],size=[round(float(x),6) for x in sz],frame=J['frame'][g],**({'layout':J['layout'][g]} if g in J['layout'] else {}),**({'pivot':J['pivots'][g]} if g in J['pivots'] else {})))
+    meta.append(dict(name=g,v=len(p),t=len(i)//3,at=k,lo=[round(float(x),6) for x in lo],size=[round(float(x),6) for x in sz],frame=J['frame'][g],**({'see':J['see'][g]} if J.get('see',{}).get(g) else {}),**({'layout':J['layout'][g]} if g in J['layout'] else {}),**({'pivot':J['pivots'][g]} if g in J['pivots'] else {})))
 z=gzip.compress(bytes(blob),9);json.dump(dict(set=n,inside=J['inside'],groups=meta,extra={k:v for k,v in J['pivots'].items() if k[0]=='_'},b64=base64.b64encode(z).decode()),open(f'{dst}/{n}{MID}.json','w'))
 if MID: print(n,'mid',os.path.getsize(f'{dst}/{n}{MID}.json'),'tris',sum(m['t'] for m in meta));sys.exit()
 for key,s,w,ql in(('color','c',px[0],84),('normal','n',px[1],88),('orm','o',px[2],82)):
