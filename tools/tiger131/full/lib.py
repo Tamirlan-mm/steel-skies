@@ -141,7 +141,7 @@ def text(name,s,M,size,mat,depth=.0006,font=None,align='CENTER',width=None):
     t=bpy.data.objects.new(name,cu);bpy.context.scene.collection.objects.link(t);dg=bpy.context.evaluated_depsgraph_get();me=bpy.data.meshes.new_from_object(t.evaluated_get(dg));bpy.data.objects.remove(t)
     if width and me.vertices:
         xs=[v.co.x for v in me.vertices];k=width/max(1e-6,max(xs)-min(xs));me.transform(Matrix.Diagonal((k,1,1,1)))
-    me.transform(M@Matrix(((-1,0,0,0),(0,0,1,0),(0,1,0,0),(0,0,0,1))));o=link(bpy.data.objects.new(name,me),mat);return o
+    me.transform(M@Matrix(((-1,0,0,0),(0,0,1,0),(0,1,0,0),(0,0,0,1))));o=link(bpy.data.objects.new(name,me),mat);o['front']=tuple((M.to_3x3()@Vector((0,1,0))).normalized());return o
 def ntris(objs):
     n=0
     for o in objs: o.data.calc_loop_triangles();n+=len(o.data.loop_triangles)

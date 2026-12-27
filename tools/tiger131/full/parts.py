@@ -7,4 +7,5 @@ FRAME=dict(hull='hull',hull_inner='hull',hull_fit='hull',lid_driver='hull',lid_r
  breech='recoil',breech_wedge='recoil',gun_in='gun',turret_in='turret',platform='turret',traverse_wheel='turret',elev_wheel='turret',
  front_in='hull',steering_wheel='hull',lever_l='hull',lever_r='hull',bay_in='hull',engine='hull',bay='hull')
 # instanced groups are modelled once at the origin and placed by the module's layout(): wheel_a.. arm_l arm_r link round fan ...
-PIVOT=dict(turret=((0,T,Z0),(0,0,1)),gun=((0,T+S.TRUNNION_V,S.GUN_Z),(1,0,0)))      # modules add their own lids, wheels, levers through PIVOTS
+# positive = turret to the vehicle's left, muzzle up
+PIVOT=dict(turret=((0,T,Z0),(0,0,1)),gun=((0,T+S.TRUNNION_V,S.GUN_Z),(-1,0,0)))      # modules add their own lids, wheels, levers through PIVOTS

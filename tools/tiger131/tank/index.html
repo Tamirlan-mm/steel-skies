@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tiger 131 целиком</title>
+<meta name="claude:search" content="3D-модель танка Tiger 131 целиком в браузере: снаружи, места всех пяти членов экипажа и моторный отсек. Поворот башни, подъём пушки, люки, выстрел, сравнение с фотографиями с той же точки, счётчик fps.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500&family=PT+Sans:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--ground:#1d1a16;--ink:#f3ead9;--sand:#c9a673;--dim:#b9ad99}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--ground);color:var(--ink);font:16px/1.45 "PT Sans",system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#stage{position:relative;overflow:hidden}
+canvas,.ph{position:absolute;inset:0;width:100%;height:100%;display:block}
+canvas{touch-action:none;outline-offset:-3px}
+.ph{pointer-events:none}
+#frame{position:absolute;overflow:hidden}
+header{position:absolute;left:20px;top:16px;pointer-events:none;text-shadow:0 1px 8px #000a}
+h1{font:500 34px/1.05 Oswald,Impact,sans-serif;margin:0}
+header p{margin:6px 0 0;max-width:36ch}
+#fps{position:absolute;right:20px;top:16px;text-align:right;text-shadow:0 1px 8px #000a;font-variant-numeric:tabular-nums;pointer-events:none}
+#fps b{display:block;font:500 34px/1.05 Oswald,Impact,sans-serif}
+#fps span{font-size:14px}
+#wait{position:absolute;inset:0;display:grid;place-items:center;background:var(--ground);text-align:center;padding:20px}
+#wait progress{display:block;width:min(320px,70vw);height:6px;margin:14px auto 0;accent-color:var(--sand)}
+#line{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);pointer-events:none}
+.tag{position:absolute;bottom:10px;background:#1d1a16d9;padding:4px 10px;font-size:14px;pointer-events:none}
+nav{display:grid;gap:8px;padding:12px 20px;background:var(--ground)}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.set{display:flex;gap:2px}
+button,select{font:700 15px/1 "PT Sans",sans-serif;min-height:44px;padding:0 15px;border:0;border-radius:0;background:#38322a;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--sand);color:#1d1a16}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid var(--ink)}
+label{color:var(--dim);display:flex;gap:10px;align-items:center;flex:1 1 200px}
+input[type=range]{flex:1;height:44px;accent-color:var(--sand)}
+small{font-size:13px;color:var(--dim)}
+a{color:var(--sand)}
+[hidden]{display:none!important}
+@media(max-width:760px){h1{font-size:24px}#fps b{font-size:22px}header p{display:none}nav{padding:8px 12px}.set{overflow-x:auto;scrollbar-width:none}button{padding:0 12px;white-space:nowrap}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<main id="stage">
+  <div id="frame"><div class="ph" id="photo" role="img" aria-label="Фотография Tiger 131" hidden></div><canvas id="view" tabindex="0" aria-label="3D-модель, вращай мышью"></canvas><div class="ph" id="photoTop" hidden></div><i id="line" hidden></i><span class="tag" id="tagA" style="left:10px" hidden>Фото</span><span class="tag" id="tagB" style="right:10px" hidden>Модель</span></div>
+  <header id="head"><h1 id="ttl">Tiger 131</h1><p id="tip"></p></header>
+  <div id="fps"><b id="num">…</b><span id="ms"></span><br><span id="gpu"></span></div>
+  <div id="wait"><div><p id="msg">Загружаю танк…</p><progress id="bar" max="1" value="0"></progress></div></div>
+</main>
+<nav>
+  <div class="row">
+    <div class="set" id="modes"><button data-v="out">Снаружи</button><button data-v="commander">Командир</button><button data-v="gunner">Наводчик</button><button data-v="loader">Заряжающий</button><button data-v="driver">Водитель</button><button data-v="radio">Радист</button><button data-v="engine">Мотор</button><button data-v="photo">Рядом с фото</button></div>
+    <div class="set"><button id="lids" aria-pressed="true">Люки открыты</button><button id="fire">Выстрел</button></div>
+  </div>
+  <div class="row" id="move"><label>Башня<input id="yaw" type="range" min="-180" max="180" value="0"></label><label>Пушка<input id="elev" type="range" min="-8" max="15" step=".1" value="0"></label></div>
+  <div class="row" id="cmp" hidden><select id="which" aria-label="Какое фото"></select><label>Фото или модель<input id="mix" type="range" min="0" max="100" value="50"></label><small id="credit"></small></div>
+</nav>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
+const $=i=>document.getElementById(i),stage=$('stage'),frame=$('frame'),rad=Math.PI/180;
+const r=new THREE.WebGLRenderer({canvas:$('view'),antialias:true,alpha:true,powerPreference:'high-performance'});
+r.toneMapping=THREE.ACESFilmicToneMapping;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.shadowMap.autoUpdate=false;
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,.02,200),pcam=new THREE.PerspectiveCamera(5,1,1,200),ctl=new OrbitControls(cam,r.domElement);
+ctl.enableDamping=!matchMedia('(prefers-reduced-motion:reduce)').matches;ctl.minDistance=1.2;ctl.maxDistance=15;ctl.maxPolarAngle=1.6;
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches,aniso=r.capabilities.getMaxAnisotropy(),low=matchMedia('(max-width:760px)').matches;
+let failed='',done=0,total=1;const step=()=>{done++;$('bar').value=done/total;$('msg').textContent=`Загружаю танк: ${done} из ${total}`};
+const bad=(n,e)=>{failed||(failed=n);console.error(n,e);$('msg').textContent='Не загрузился файл '+n+'. Обнови страницу.'};
+async function json(n){const q=await fetch(n);if(!q.ok)throw Error(n+' '+q.status);return q.json()}
+const bytes=b64=>{const t=atob(b64),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);return b};
+const gunzip=async b=>new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+const tl=new THREE.TextureLoader(),tex=(n,srgb)=>tl.loadAsync(n).then(t=>{t.flipY=true;t.anisotropy=aniso;if(srgb)t.colorSpace=THREE.SRGBColorSpace;return t});
+// ---- where things hang: everything is stored in place (gun forward and level), so a part moves by turning about its own point
+const root=new THREE.Group(),G={hull:new THREE.Group(),turret:new THREE.Group(),gun:new THREE.Group(),recoil:new THREE.Group()},sets={},lids={};
+root.add(G.hull,G.turret);G.turret.add(G.gun);G.gun.add(G.recoil);scene.add(root);for(const g of[root,...Object.values(G)])g.matrixAutoUpdate=false;
+const P3=(x,F,z)=>new THREE.Vector3(x,z,F),about=(p,ax,deg)=>new THREE.Matrix4().makeTranslation(p).multiply(new THREE.Matrix4().makeRotationAxis(ax.clone().normalize(),deg*rad)).multiply(new THREE.Matrix4().makeTranslation(p.clone().negate()));
+const TUR=P3(0,.282,1.832),TRU=P3(0,1.462,2.215);let yaw=0,elev=0,rec=0,dirty=true;
+function pose(){G.turret.matrix.copy(about(TUR,new THREE.Vector3(0,1,0),yaw));G.gun.matrix.copy(about(TRU,new THREE.Vector3(-1,0,0),elev));G.recoil.matrix.makeTranslation(0,0,-rec);for(const g of Object.values(G))g.matrixWorldNeedsUpdate=true;dirty=true}
+// ---- shade: a small 3D table says how much sky each point round the tank sees
+const U={aVol:{value:null},aLo:{value:new THREE.Vector3},aSz:{value:new THREE.Vector3},aOn:{value:1},inK:{value:1}};
+const strip=THREE.ShaderChunk.lights_fragment_begin.replace(/#if \( NUM_(POINT|SPOT|DIR|RECT_AREA|HEMI)[\s\S]*?#pragma unroll_loop_end\s*#endif|#if \( NUM_RECT_AREA_LIGHTS[\s\S]*?#endif/g,'').replace(/#if \( NUM_HEMI_LIGHTS[\s\S]*?#endif/g,'');
+const indoorMaps=THREE.ShaderChunk.lights_fragment_maps.replace('lightMapTexel.rgb * lightMapIntensity','lightMapTexel.rgb * lightMapTexel.rgb * lightMapIntensity * inK').replace(/iblIrradiance \+= getIBLIrradiance\( geometryNormal \);/,'');
+const VOL=`uniform highp sampler3D aVol;uniform vec3 aLo,aSz;uniform float aOn;varying vec3 vAp,vAn;
+float skySeen(){vec3 n=normalize(vAn),q=vAp+n*.06,w=(vec3(q.x,-q.z,q.y)-aLo)/aSz;if(aOn<.5||any(lessThan(w,vec3(0.)))||any(greaterThan(w,vec3(1.))))return 1.;vec4 s=texture(aVol,w);return clamp(s.x+dot(s.yzw*2.-1.004,vec3(n.x,-n.z,n.y)),0.,1.);}`;
+function outside(m,ground){m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
+ s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vAp,vAn;').replace('#include <begin_vertex>',`#include <begin_vertex>
+ ${ground?'vAp=(modelMatrix*vec4(transformed,1.)).xyz;vAn=vec3(0.,1.,0.);':`#ifdef USE_INSTANCING
+ vAp=(instanceMatrix*vec4(transformed,1.)).xyz;vAn=mat3(instanceMatrix)*normal;
+ #else
+ vAp=transformed;vAn=normal;
+ #endif`}`);
+ s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+VOL).replace('#include <aomap_fragment>',`#include <aomap_fragment>
+ float sky=skySeen();reflectedLight.indirectDiffuse*=sky;reflectedLight.indirectSpecular*=min(1.,sky*1.25);`)};return m}
+function inside(m){m.onBeforeCompile=s=>{s.uniforms.inK=U.inK;s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float inK;').replace('#include <lights_fragment_begin>',strip).replace('#include <lights_fragment_maps>',indoorMaps)};return m}
+// ---- geometry: see pack2.py
+function groups(b,list){const out=[];for(const g of list){let k=g.at;const n=g.v,m=g.t*3,col=()=>{const a=new Uint16Array(n);let v=0;for(let i=0;i<n;i++){const z=b[k+i]|b[k+n+i]<<8;v=(v+((z>>>1)^-(z&1)))&65535;a[i]=v}k+=2*n;return a};
+ const X=col(),Y=col(),Z=col(),A=col(),B=col(),S=col(),T=col(),pos=new Float32Array(n*3),nor=new Int16Array(n*3),uv=new Float32Array(n*2),ix=new Uint32Array(m);
+ for(let i=0;i<n;i++){const x=g.lo[0]+X[i]/65535*g.size[0],y=g.lo[1]+Y[i]/65535*g.size[1],z=g.lo[2]+Z[i]/65535*g.size[2];pos[3*i]=x;pos[3*i+1]=z;pos[3*i+2]=-y;
+  let p=A[i]/32767.5-1,q=B[i]/32767.5-1,w=1-Math.abs(p)-Math.abs(q);if(w<0){const t=p;p=(1-Math.abs(q))*(t>=0?1:-1);q=(1-Math.abs(t))*(q>=0?1:-1)}const l=32767/Math.hypot(p,q,w);nor[3*i]=p*l;nor[3*i+1]=w*l;nor[3*i+2]=-q*l;uv[2*i]=S[i]/65535;uv[2*i+1]=T[i]/65535}
+ let hi=0;for(let i=0;i<m;i++){const d=b[k+i]|b[k+m+i]<<8|b[k+2*m+i]<<16,v=hi-d;ix[i]=v;if(v>=hi)hi=v+1}
+ const o=new THREE.BufferGeometry;o.setAttribute('position',new THREE.BufferAttribute(pos,3));o.setAttribute('normal',new THREE.BufferAttribute(nor,3,true));o.setAttribute('uv',new THREE.BufferAttribute(uv,2));o.setIndex(new THREE.BufferAttribute(ix,1));out.push([g,o])}return out}
+const C=new THREE.Matrix4().set(1,0,0,0,0,0,1,0,0,-1,0,0,0,0,0,1),Ci=C.clone().invert(),probes={};
+async function loadSet(n,info){try{const[j,c,no,o,l]=await Promise.all([json(n+'.json'),tex(n+'_c.webp',1),tex(n+'_n.webp'),tex(n+'_o.webp'),info.light?tex(n+'_l.webp'):null]);step();
+ const m=new THREE.MeshStandardMaterial({map:c,normalMap:no,roughnessMap:o,metalnessMap:o,aoMap:o,roughness:1,metalness:1});m.name=n;
+ if(l){m.lightMap=l;m.lightMapIntensity=info.light*Math.PI;m.aoMapIntensity=.45;if(probes[info.probe])m.envMap=probes[info.probe];inside(m)}else{m.aoMapIntensity=.9;outside(m)}
+ const holder=sets[n]=[];for(const[g,geo]of groups(await gunzip(bytes(j.b64)),j.groups)){let o;
+  if(g.layout){o=new THREE.InstancedMesh(geo,m,g.layout.length);g.layout.forEach((a,i)=>o.setMatrixAt(i,C.clone().multiply(new THREE.Matrix4().set(...a)).multiply(Ci)))}else o=new THREE.Mesh(geo,m);
+  o.name=g.name;o.castShadow=!info.light;o.receiveShadow=!info.light;o.matrixAutoUpdate=false;if(g.pivot&&!g.layout)lids[g.name]={o,p:P3(...g.pivot[0]),a:P3(...g.pivot[1])};G[g.frame].add(o);holder.push(o)}
+}catch(e){bad(n,e)}}
+// ---- hangar
+const room=new THREE.Group(),floorTex=(n,c)=>tex(n,c).then(t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(11,11);return t});scene.add(room);
+const env=new THREE.PMREMGenerator(r);let hang,man,mode='',pix='',shot=null;
+const equi=b=>{const d=new RGBELoader().parse(b.buffer),t=new THREE.DataTexture(d.data,d.width,d.height,THREE.RGBAFormat,d.type);t.colorSpace=THREE.LinearSRGBColorSpace;t.minFilter=t.magFilter=THREE.LinearFilter;t.flipY=true;t.needsUpdate=true;t.mapping=THREE.EquirectangularReflectionMapping;return t};
+const sun=new THREE.DirectionalLight(0xffe8e4,11),sky=new THREE.HemisphereLight(0xdfe2fa,0xc0a4a4,2.2),key=new THREE.SpotLight(0xfff3e2,420,22,.62,.75,2),rim=new THREE.SpotLight(0xdfe9ff,230,22,.7,.9,2);
+sun.position.set(.55,1,-.01).multiplyScalar(14);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:1,far:32});sun.shadow.bias=-.0002;sun.shadow.normalBias=.008;
+key.position.set(-5.4,8.6,7.2);key.target.position.set(0,1,.4);key.castShadow=true;key.shadow.mapSize.set(4096,4096);key.shadow.bias=-.00012;key.shadow.normalBias=.01;key.shadow.radius=5;key.shadow.camera.near=3;key.shadow.camera.far=22;rim.position.set(6.6,6.2,-5.6);rim.target.position.set(0,1.1,0);
+scene.add(sun,sun.target,sky,key,key.target,rim,rim.target);
+const EYE={commander:{at:[.50,-.10,2.42],to:[.10,1.2,2.25],t:'Командир',p:'Слева сзади под командирской башенкой.'},gunner:{at:[.52,.50,2.33],to:[.42,1.6,2.24],t:'Наводчик',p:'Слева от пушки, перед командиром.'},loader:{at:[-.62,-.10,2.36],to:[.15,.55,2.12],t:'Заряжающий',p:'Справа от пушки. 92 снаряда вокруг него.'},driver:{at:[.505,1.93,1.62],to:[.45,2.6,1.52],t:'Водитель',p:'Слева впереди, смотровая щель прямо перед ним.'},radio:{at:[-.52,1.90,1.60],to:[-.35,2.6,1.5],t:'Радист',p:'Справа впереди: радиостанция и пулемёт.'},engine:{at:[0,-1.35,3.15],to:[0,-1.52,1.6],t:'Мотор',p:'Maybach, вид через открытую крышку сверху.'}};
+let vy=0,vp=0,fov=62;
+function look(v){mode=v;const P=v==='photo',I=EYE[v],near=I&&v!=='engine';shot=P?man.photos[+$('which').value||0]:null;
+ for(const b of document.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',b.dataset.v===v);for(const i of['photo','photoTop','line','tagA','tagB','cmp'])$(i).hidden=!P;$('move').hidden=P;$('head').hidden=P;
+ $('ttl').textContent=I?I.t:'Tiger 131';$('tip').textContent=I?I.p+' Тяни мышью, чтобы осмотреться, колесом приближай.':'Тяни мышью, чтобы обойти танк, колесом приближай.';
+ room.visible=!P;const S=P&&shot.sun;sun.visible=sky.visible=!!S;key.visible=rim.visible=!S;scene.background=P?null:hang;scene.environmentIntensity=S?.2:P?.75:.5;scene.backgroundIntensity=.42;scene.backgroundBlurriness=.06;r.toneMappingExposure=near?1:S?1:.85;U.inK.value=near?man.indoor||1:(man.indoor||1)*.5;ctl.enabled=v==='out';
+ if(P){yaw=shot.yaw;elev=shot.elev;setLids(shot.lids);$('credit').innerHTML=shot.credit}else{yaw=+$('yaw').value;elev=+$('elev').value;setLids($('lids').getAttribute('aria-pressed')==='true'?1:0,v==='engine')}
+ if(v==='out'){const n=stage.clientWidth<stage.clientHeight;cam.position.set(...(n?[-9.5,3.4,12.5]:[-6.3,2.7,8.3]));ctl.target.set(0,1.15,.7);ctl.update()}
+ if(I){const d=P3(...I.to).sub(P3(...I.at));vy=Math.atan2(d.x,d.z);vp=Math.asin(d.y/d.length());fov=v==='engine'?46:64}
+ pose();pix='';mix()}
+const OPEN=()=>man.open||{};
+function setLids(k,deck){for(const n in lids){const L=lids[n],a=(OPEN()[n]||0)*(n==='deck_hatch'?(deck?1:0):k);L.o.matrix.copy(about(L.p,L.a,a));L.o.matrixWorldNeedsUpdate=true}dirty=true}
+function mix(){const x=+$('mix').value;$('photoTop').style.clipPath=`inset(0 ${100-x}% 0 0)`;$('line').style.left=x+'%'}
+function size(){const W=stage.clientWidth,H=stage.clientHeight,c=shot&&shot.crop;let w=W,h=H;if(c){const a=c[2]/c[3];if(W/H>a)w=H*a;else h=W/a}
+ const k=[W,H,mode,shot&&shot.file,devicePixelRatio].join();if(k===pix)return;pix=k;Object.assign(frame.style,{width:w+'px',height:h+'px',left:(W-w)/2+'px',top:(H-h)/2+'px'});
+ r.setPixelRatio(Math.min(low?1.5:2,devicePixelRatio));r.setSize(w,h,false);cam.aspect=w/h;
+ if(c){const[PW,PH]=shot.size;for(const i of['photo','photoTop'])$(i).style.background=`url(${shot.file}) ${-c[0]*w/c[2]}px ${-c[1]*h/c[3]}px / ${w*PW/c[2]}px ${h*PH/c[3]}px no-repeat`;
+  pcam.fov=2*Math.atan(PH/2/shot.f)/rad;pcam.aspect=PW/PH;pcam.near=.5;pcam.setViewOffset(PW,PH,...c);pcam.matrixAutoUpdate=false;pcam.matrix.makeBasis(P3(...shot.r),P3(...shot.u),P3(...shot.b)).setPosition(P3(...shot.pos));pcam.matrixWorldNeedsUpdate=true;pcam.updateProjectionMatrix()}}
+const el=r.domElement;let drag=null;
+el.addEventListener('pointerdown',e=>{if(EYE[mode]){drag=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId)}});el.addEventListener('pointermove',e=>{if(!drag)return;const k=fov/el.clientHeight*rad;vy+=(e.clientX-drag[0])*k;vp=Math.max(-1.5,Math.min(1.5,vp+(e.clientY-drag[1])*k));drag=[e.clientX,e.clientY]});for(const t of['pointerup','pointercancel'])el.addEventListener(t,()=>drag=null);
+el.addEventListener('wheel',e=>{if(EYE[mode]){e.preventDefault();fov=Math.max(14,Math.min(85,fov*Math.exp(e.deltaY*.001)))}},{passive:false});
+el.addEventListener('keydown',e=>{const s=.06,k={ArrowLeft:[s,0],ArrowRight:[-s,0],ArrowUp:[0,s],ArrowDown:[0,-s]}[e.key];if(k&&EYE[mode]){vy+=k[0];vp=Math.max(-1.5,Math.min(1.5,vp+k[1]));e.preventDefault()}});
+const eye=new THREE.Vector3,dir=new THREE.Vector3;
+function seat(){const I=EYE[mode],t=['commander','gunner','loader'].includes(mode);eye.copy(P3(...I.at));dir.set(Math.sin(vy)*Math.cos(vp),Math.sin(vp),Math.cos(vy)*Math.cos(vp));if(t){eye.applyMatrix4(G.turret.matrix);dir.transformDirection(G.turret.matrix)}eye.y-=.01;cam.position.copy(eye);cam.up.set(0,1,0);cam.lookAt(eye.x+dir.x,eye.y+dir.y,eye.z+dir.z);cam.fov=stage.clientWidth<stage.clientHeight?Math.min(92,fov*1.3):fov}
+for(const b of document.querySelectorAll('[data-v]'))b.addEventListener('click',()=>look(b.dataset.v));$('mix').addEventListener('input',mix);$('which').addEventListener('change',()=>look('photo'));
+$('yaw').addEventListener('input',e=>{yaw=+e.target.value;pose()});$('elev').addEventListener('input',e=>{elev=+e.target.value;pose()});
+$('lids').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);e.currentTarget.textContent=on?'Люки открыты':'Люки закрыты';if(mode!=='photo')setLids(on?1:0,mode==='engine')});
+let shotAt=-1;$('fire').addEventListener('click',()=>{shotAt=performance.now()});
+{const g=r.getContext(),e=g.getExtension('WEBGL_debug_renderer_info');$('gpu').textContent=(e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):'').replace(/^ANGLE \([^,]+, /,'').replace(/ \(0x.*| Direct3D.*|, .*/,'')}
+// GPU time per frame: shows the headroom that the monitor's refresh rate hides
+const gl=r.getContext(),TQ=gl.getExtension('EXT_disjoint_timer_query_webgl2'),wait=[];let gms=0,open=null,n=0,t0=0,ready=false;
+const gBegin=()=>{if(!TQ||open||wait.length>6)return;open=gl.createQuery();gl.beginQuery(TQ.TIME_ELAPSED_EXT,open)};
+const gEnd=()=>{if(open){gl.endQuery(TQ.TIME_ELAPSED_EXT);wait.push(open);open=null}while(wait.length&&gl.getQueryParameter(wait[0],gl.QUERY_RESULT_AVAILABLE)){const q=wait.shift();if(!gl.getParameter(TQ.GPU_DISJOINT_EXT)){const v=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;gms=gms?gms*.9+v*.1:v}gl.deleteQuery(q)}};
+function tick(t){requestAnimationFrame(tick);if(!ready||document.hidden)return;
+ if(shotAt>=0){const s=(t-shotAt)/1000;rec=still||s>1.5?0:s<.07?.58*Math.sin(s/.07*Math.PI/2):.58*Math.pow(Math.max(0,1-(s-.07)/1.2),1.6);if(s>1.5)shotAt=-1;pose()}
+ size();if(EYE[mode])seat();else if(mode==='out'){cam.fov=stage.clientWidth<stage.clientHeight?40:30;ctl.update()}cam.updateProjectionMatrix();
+ if(dirty){r.shadowMap.needsUpdate=true;dirty=false}gBegin();r.render(scene,mode==='photo'?pcam:cam);gEnd();n++;if(t-t0>1000){$('num').textContent=Math.round(n*1000/(t-t0))+' fps';$('ms').textContent=(gms?`видеокарта ${gms.toFixed(1)} мс на кадр, `:'')+`${r.domElement.width}×${r.domElement.height}`;n=0;t0=t}}
+(async()=>{try{man=await json('tank.json')}catch(e){return bad('tank.json',e)}
+ total=Object.keys(man.sets).length+2+Object.keys(man.probes||{}).length;$('which').innerHTML=man.photos.map((p,i)=>`<option value="${i}">${p.name}</option>`).join('');
+ await Promise.all([json('hangar.json').then(j=>{hang=equi(bytes(j.b64));scene.environment=env.fromEquirectangular(hang).texture;scene.background=hang;step()}).catch(e=>bad('hangar.json',e)),
+  json('shade.json').then(async j=>{const t=new THREE.Data3DTexture(await gunzip(bytes(j.b64)),...j.size);t.format=THREE.RGBAFormat;t.minFilter=t.magFilter=THREE.LinearFilter;t.unpackAlignment=1;t.needsUpdate=true;U.aVol.value=t;U.aLo.value.set(...j.lo);U.aSz.value.set(...j.hi).sub(U.aLo.value);step()}).catch(e=>bad('shade.json',e)),
+  ...Object.entries(man.probes||{}).map(([k,f])=>json(f).then(j=>{probes[k]=env.fromEquirectangular(equi(bytes(j.b64))).texture;step()}).catch(e=>bad(f,e))),
+  Promise.all([floorTex('concrete_floor_damaged_01_c.webp',1),floorTex('concrete_floor_damaged_01_n.webp'),floorTex('concrete_floor_damaged_01_arm.webp')]).then(([c,nn,a])=>{const m=outside(new THREE.MeshStandardMaterial({map:c,normalMap:nn,roughnessMap:a,color:0x8f8a82,transparent:true}),1),k=document.createElement('canvas');k.width=k.height=256;const x=k.getContext('2d'),g=x.createRadialGradient(128,128,40,128,128,127);g.addColorStop(0,'#fff');g.addColorStop(1,'#000');x.fillStyle=g;x.fillRect(0,0,256,256);m.alphaMap=new THREE.CanvasTexture(k);const f=new THREE.Mesh(new THREE.CircleGeometry(20,64),m);f.rotation.x=-Math.PI/2;f.receiveShadow=true;room.add(f)}).catch(e=>bad('concrete',e))]);
+ await Promise.all(Object.entries(man.sets).map(([k,v])=>loadSet(k,v)));if(failed)return;
+ root.matrix.makeTranslation(0,-man.ground,0);root.matrixWorldNeedsUpdate=true;ready=true;look('out');$('wait').hidden=true;document.body.dataset.ready='1'})();
+requestAnimationFrame(tick);
+window.__v={look,r,scene,cam,ctl,U,sets,lids,G,set:(y,e)=>{yaw=y;elev=e;pose()},eye:(m,a,b)=>{if(a)EYE[m].at=a;if(b)EYE[m].to=b;look(m)}};
+</script></body></html>

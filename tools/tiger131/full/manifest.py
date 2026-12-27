@@ -1,0 +1,21 @@
+"""venv/bin/python full/manifest.py <pubdir>   writes tank.json (which sets exist, photo cameras in viewer terms) and the comparison photos with their lens distortion taken out"""
+import sys,json,os,numpy as np
+from PIL import Image
+pub=sys.argv[1];C=json.load(open('spec/cameras.json'));ORDER=['hull','rear','run','turret','liner','turin','front','bay','engine','demo','old'];PROBE=dict(turin='turret',liner='turret',front='front',bay='turret',engine='engine',demo='turret')
+sets={}
+for n in ORDER:
+    if os.path.exists(f'{pub}/{n}.json') and os.path.exists(f'{pub}/{n}_c.webp'):
+        L=f'glb/{n}_light.json';sets[n]=dict(light=round(json.load(open(L))['scale'],4),probe=PROBE.get(n)) if os.path.exists(f'{pub}/{n}_l.webp') else {}
+W='https://commons.wikimedia.org/wiki/File:'
+PH=[('ref/big1920.jpg','На ходу, справа спереди',1,[60,120,1720,1100],{},f'Фото: Simon Q, <a href="https://www.flickr.com/photos/simononly/7527948486/">Flickr</a>, CC BY-NC 2.0, кадр обрезан.'),
+ ('01_exterior_museums/04_bovington_tiger131_hall_01.jpg','Зал, слева спереди',0,None,{},f'Фото: <a href="{W}Panzerkampfwagen_VI_in_the_Bovington_Tank_Museum_01.jpg">Wikimedia Commons</a>, CC BY-SA 3.0, искажения объектива убраны.'),
+ ('01_exterior_museums/10_bovington_tiger131_detail_04.jpg','Зал, левый борт',0,None,{},f'Фото: <a href="{W}The_Tank_Museum_(2318).jpg">Wikimedia Commons</a>, CC BY-SA 4.0, искажения объектива убраны.'),
+ ('01_exterior_museums/09_bovington_tiger131_detail_03.jpg','Зал, левый борт сзади',0,None,{},f'Фото: <a href="{W}The_Tank_Museum_(2306).jpg">Wikimedia Commons</a>, CC BY-SA 4.0, искажения объектива убраны.')]
+out=[]
+for i,(k,name,sun,crop,lids,cr) in enumerate(PH):
+    q=C[k];p='../pack/tiger1_photo_pack/'+k;p=p if os.path.exists(p) else '../'+k;im=np.asarray(Image.open(p).convert('RGB'));H,Wd=im.shape[:2];X,Y=np.meshgrid(np.arange(Wd)+.5,np.arange(H)+.5);u,v=(X-Wd/2)/q['f'],(Y-H/2)/q['f'];s=1+q['k1']*(u*u+v*v)
+    x=np.clip(q['cx']+q['f']*u*s,0,Wd-1).astype(int);y=np.clip(q['cy']+q['f']*v*s,0,H-1).astype(int);f=f'photo{i}.jpg';Image.fromarray(im[y,x]).save(f'{pub}/{f}',quality=88)
+    out.append(dict(name=name,file=f,size=[Wd,H],crop=crop or [0,0,Wd,H],f=q['f'],pos=q['pos'],r=q['r'],u=q['u'],b=q['b'],yaw=q['turretYawDeg'] or 0,elev=q['gunElevDeg'] or 0,sun=sun,lids=1 if sun else 0,credit=cr))
+probes={k:f'probe_{k}.json' for k in('turret','front','engine') if os.path.exists(f'{pub}/probe_{k}.json')}
+cfg=json.load(open('full/view_cfg.json')) if os.path.exists('full/view_cfg.json') else {}
+json.dump(dict(sets=sets,photos=out,probes=probes,ground=.010,**cfg),open(f'{pub}/tank.json','w'),ensure_ascii=False);print(list(sets),list(probes),{f:round(os.path.getsize(f'{pub}/{f}')/1e6,2) for f in sorted(os.listdir(pub))},'TOTAL MB',round(sum(os.path.getsize(f'{pub}/{f}') for f in os.listdir(pub))/1e6,1))
