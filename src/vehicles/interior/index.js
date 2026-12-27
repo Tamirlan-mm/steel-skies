@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { input } from '../../core/input.js';
 import { TOUCH_BUTTONS } from '../../core/touch.js';
 import { wrapAngle, clamp } from '../../core/utils.js';
+import { getMaterialQuality } from '../../core/materials.js';
 import { mergeDef, tankInteriorDefinition, defineTankInterior, definedTankInteriors } from './registry.js';
 import {
   deriveTankInterior, STATION_ORDER, STATION_LABEL, DEVICE_LABEL, DEVICE_DEFAULTS, limitsFor,
@@ -274,6 +275,14 @@ const HEAD_UP = 0.025;
 export const KEY_GUNNER_VIEW = 'KeyE';
 const NEAR_HATCH = 0.1;
 const POS_SHAKE_STATION = 0.035;
+// a head at thick glass (station.glass): how far it follows the look, m, how far
+// round he looks before he goes to the next block, and how long that takes
+const HEAD_UPDOWN = 0.02;
+const HEAD_SIDE = 0.045;
+const HAND_OVER = (38 * Math.PI) / 180;
+const HAND_TIME = 0.22;
+// the commander's field glasses, head out
+const KEY_GLASSES = 'KeyB';
 
 let lastController = null;
 
@@ -437,6 +446,36 @@ export class TankStations {
     this._touchBtn = null;
     this._crewSeen = null;
     this.layerMs = 0;
+    // the eyes at the glass (_atGlass), and the field glasses
+    this._head = { key: null, i: 0, t: 1, eye: new THREE.Vector3(), from: new THREE.Vector3(), ang: 0, ang0: 0 };
+    this.glasses = false;
+    this._mg = new THREE.Vector3();
+    this._jobs = [];
+  }
+
+  // ---- the instrument he looks through: { kind, halfField, fov } or null. The
+  // battle draws it (battle.opticState); kind 2 the bow gunner's KZF 2, 3 the
+  // commander's field glasses.
+  get optic() {
+    const st = this.viewing ? this.current() : null;
+    if (!st) return null;
+    const out = this.hatch && st.hatch;
+    if (out) return this.glasses && this.station === 'commander' ? st.glasses || null : null;
+    return st.optic || null;
+  }
+
+  // Somebody draws it: then the compartment is out of sight behind the eyepiece.
+  _opticUp() {
+    const o = this.optic;
+    const s = this.battle.opticState;
+    return !!(o && s && s.kind === o.kind);
+  }
+
+  // ---- where the player's own hull machine gun shoots: along his look, while he
+  // sits behind it. null: the battle's own aim.
+  get mgPoint() {
+    if (!this.viewing || this.station !== 'radio' || this.hatch) return null;
+    return this._mg.copy(this._pose.aperture).addScaledVector(this._pose.dir, 400);
   }
 
   // ---- the vehicle
@@ -559,6 +598,83 @@ export class TankStations {
     }
     if (!this.layer) this.layer = new InteriorLayer(this.battle.scene, tank, this.def);
     return this.layer;
+  }
+
+  // The first look from a seat must not wait for shaders: once the inside of a
+  // detailed model is on the card, its layer is built out of sight and its
+  // programs go to the driver. One piece of this a frame: the player is driving.
+  _warm(tank) {
+    const jobs = this._jobs;
+    if (jobs.length) {
+      try {
+        jobs.shift()();
+      } catch (e) {
+        jobs.length = 0; // then they compile on the first look, as before
+      }
+      return;
+    }
+    // (what it still has to work out, before anybody sits down)
+    if (this.layer && !this.viewing && this.layer.toMeasure && this.layer.toMeasure.length) this._layerCall('_measure');
+    if (this._warmed || this.layer || insideBad || !this.def || !this.def.variant) return;
+    const v = tank.detail && tank.detail.view;
+    const r = this.battle.renderer;
+    if (!v || !v.insideUp || !v.insideUp.size || !r || typeof r.compile !== 'function') return;
+    this._warmed = true;
+    const l = this._ensureLayer(tank);
+    l.setVisible(false);
+    if (!l.detailed) return;
+    for (let i = 0; i < 4; i++) this._jobs.push(() => { if (this.layer === l) l._fill(true); });
+    const list = [];
+    l.root.traverse((o) => { if (o.isMesh) list.push(o); });
+    if (l.copy && l.copy.mesh && !v.toScreen) list.push(l.copy.mesh);
+    this._compileLater(list, !!v.toScreen, l);
+  }
+
+  // One mesh for every program (a material has one for its instanced meshes too),
+  // one a frame, for a picture drawn into a buffer or straight onto the canvas (tone
+  // mapping is part of the program).
+  _compileLater(meshes, toScreen, layer = null) {
+    const r = this.battle.renderer;
+    if (!r || typeof r.compile !== 'function') return;
+    const seen = new Set();
+    const target = toScreen ? null : new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    for (const o of meshes) {
+      const kind = [o.material.uuid, !!o.isInstancedMesh, ...Object.keys(o.geometry.attributes).sort()].join();
+      if (seen.has(kind)) continue;
+      seen.add(kind);
+      this._jobs.push(() => {
+        if (layer && this.layer !== layer) return; // gone in the meantime
+        const was = r.getRenderTarget();
+        try {
+          r.setRenderTarget(target);
+          // (what hangs in no scene is drawn without its lights: another program)
+          r.compile(o, this.battle.camera, o.parent ? this.battle.scene : null);
+        } finally {
+          r.setRenderTarget(was);
+        }
+      });
+    }
+    if (target) this._jobs.push(() => target.dispose());
+  }
+
+  // Tell the effects who has a glass before his eyes: his own shots are drawn for
+  // it (combat/gunFire.js). Only where there is such a glass at all.
+  _glassShots() {
+    const fx = this.battle.effects;
+    const t = this.tank;
+    if (!fx || typeof fx.atGlass !== 'function') return;
+    // (the Tiger alone has the eyepiece and the thick glass)
+    const own = !!t && t.spec.id === 'tiger';
+    const st = own && this.viewing && !this.hatch ? this.current() : null;
+    const up = own && !!(this.battle.opticState || this.battle.sniper || (st && st.glass));
+    // (once it is known where the picture goes)
+    const v = own && t.detail && t.detail.view;
+    if (own && !this._shots && (up || !v || v.told)) {
+      this._shots = true;
+      const made = fx.atGlass(t);
+      if (made) this._compileLater(made, v ? v.toScreen : getMaterialQuality() === 'low');
+    }
+    fx.atGlass(up ? t : null);
   }
 
   // the lids of a detailed model: open over a head that is out
@@ -745,6 +861,8 @@ export class TankStations {
       this._enforceLock();
     }
     this._pollCrew();
+    this._warm(p);
+    this._glassShots();
     if (!this.station || (this.station === 'gunner' && !this.gunnerLook)) return;
     const st = this.current();
     if (!st) return;
@@ -759,6 +877,8 @@ export class TankStations {
       this.yaw = y0 + clamp(wrapAngle(this.yaw - y0), lim.yaw[0], lim.yaw[1]);
     } else this.yaw = wrapAngle(this.yaw);
     this.pitch = clamp(this.pitch, lim.pitch[0], lim.pitch[1]);
+    if (!hatch || !st.glasses) this.glasses = false;
+    else if (input.pressed(KEY_GLASSES)) this.glasses = !this.glasses;
     // the wheel: head up through the hatch / back down
     if (input.wheel !== 0 && st.hatch) {
       const up = input.wheel < 0;
@@ -908,6 +1028,69 @@ export class TankStations {
     this._posAmp = null;
   }
 
+  // The eyes at thick glass: they move against the look, so that the slit stays
+  // before them, and go over to the next block when he turns too far for this one.
+  // Everything in the station's frame; writes the pose anew. Returns the pane.
+  _atGlass(panes, st, key, dt, frame, pose) {
+    const h = this._head;
+    const g = st.glass;
+    const off = (i) => wrapAngle(this.yaw - panes[i].w.yaw);
+    const nearest = () => {
+      let best = 0;
+      for (let i = 1; i < panes.length; i++) if (Math.abs(off(i)) < Math.abs(off(best))) best = i;
+      return best;
+    };
+    if (h.key !== key || h.i >= panes.length || !this._glassWas) {
+      h.key = key;
+      h.i = nearest();
+      h.t = 1;
+    } else if (panes.length > 1 && Math.abs(off(h.i)) > HAND_OVER) {
+      h.from.copy(h.eye);
+      h.ang0 = h.ang;
+      h.t = 0;
+      h.i = nearest();
+    }
+    this._glassWas = true;
+    const pane = panes[h.i];
+    const a = pane.w.yaw;
+    const sx = Math.sin(a);
+    const cz = Math.cos(a);
+    const deg = this.locked ? g.slitSim : g.slit;
+    for (const p of panes) p.slitFor(deg, g.gap);
+    const lever = pane.reach(g.gap);
+    const x = clamp(-Math.tan(clamp(off(h.i), -1, 1)) * lever, -HEAD_SIDE, HEAD_SIDE);
+    const y = clamp(-Math.tan(this.pitch) * lever, -HEAD_UPDOWN, HEAD_UPDOWN);
+    _e.copy(pane.group.position);
+    _e.x += -sx * g.gap + cz * x;
+    _e.z += -cz * g.gap - sx * x;
+    _e.y += y;
+    h.ang = a;
+    if (h.t < 1) {
+      h.t = Math.min(1, h.t + dt / HAND_TIME);
+      const k = h.t * h.t * (3 - 2 * h.t);
+      _e.lerpVectors(h.from, _e, k);
+      h.ang = h.ang0 + wrapAngle(a - h.ang0) * k;
+    }
+    h.eye.copy(_e);
+    // the world is seen from outside the armour: the cupola turns with him, the
+    // visor lies straight ahead
+    if (panes.length > 1) {
+      const R = (st.device.radius || 0.3) + 0.16;
+      _a.set(st.eye[0] + Math.sin(h.ang) * R, st.eye[1], st.eye[2] + Math.cos(h.ang) * R);
+    } else {
+      const ext = this._ext[key];
+      const R = g.gap + ((ext && ext.through) || 0.3);
+      _a.copy(pane.group.position);
+      _a.x += sx * (R - g.gap);
+      _a.z += cz * (R - g.gap);
+    }
+    _eul.set(-this.pitch, this.yaw, 0, 'YXZ');
+    pose.view.makeRotationFromQuaternion(_q.setFromEuler(_eul)).setPosition(_e).premultiply(frame);
+    pose.eye.copy(_e).addScaledVector(this._bob, 0.5).applyMatrix4(frame);
+    pose.aperture.copy(_a).applyMatrix4(frame);
+    return pane;
+  }
+
   /**
    * Place the camera at the station (base pose, before shake) and draw the
    * interior around it. Returns the field of view the battle eases to.
@@ -925,6 +1108,15 @@ export class TankStations {
     const frameNode = st.frame === 'turret' && tank.turretGroup ? tank.turretGroup : tank.group;
     frameNode.updateWorldMatrix(true, false);
     const pose = stationPose(frameNode.matrixWorld, st, this.yaw, this.pitch, hatch, this._bob, this._pose, this._ext[key] || null);
+    let pane = null;
+    if (st.glass && !hatch && this.def.variant) {
+      const d0 = this.def;
+      const l = this._ensureLayer(tank);
+      if (this.def !== d0) return this.placeCamera(camera, tank, 0);
+      const panes = l.seatPanes ? l.seatPanes(key) : null;
+      if (panes) pane = this._atGlass(panes, st, key, dt, frameNode.matrixWorld, pose);
+    }
+    if (!pane) this._glassWas = false;
     camera.position.copy(pose.aperture);
     camera.up.copy(pose.up);
     camera.lookAt(_p.copy(pose.aperture).addScaledVector(pose.dir, 100));
@@ -941,13 +1133,16 @@ export class TankStations {
       sh.posAmp = Math.min(this._posAmp, POS_SHAKE_STATION);
     }
     this.fov = hatch ? st.hatch.fov : st.fov;
+    const optic = this.optic;
+    const opticUp = this._opticUp();
+    if (optic && (opticUp || optic.kind === 3)) this.fov = optic.fov;
     // level B: the interior around the eye (not with the head out of a hatch)
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     // the hatch stays as the player left it at the commander's station: from
     // the other seats his legs and torso are seen, standing out of it (wave 8)
     if (this.station === 'commander') this.commanderOut = !!this.hatch;
     const def = this.def;
-    if (pose.type === 'hatch' && !(def.variant && this._ensureLayer(tank).detailed)) {
+    if (opticUp || (pose.type === 'hatch' && !(def.variant && this._ensureLayer(tank).detailed))) {
       this._layerCall('setVisible', false);
     } else {
       const layer = this._ensureLayer(tank);
@@ -961,7 +1156,7 @@ export class TankStations {
       };
       const r = this.battle.renderer;
       const view = {
-        key, station: st, offset: this._offset, viewMatrix: pose.view,
+        key, station: st, offset: this._offset, viewMatrix: pose.view, pane,
         fov: this.fov, aspect: camera.aspect, exposure: r && Number.isFinite(r.toneMappingExposure) ? r.toneMappingExposure : 1.1,
       };
       if (!layer.detailed) {
@@ -989,7 +1184,7 @@ export class TankStations {
     // look-around key)
     const sight = !this.viewing && this.station === 'gunner' && this.battle.sniper && !this.battle.spectate;
     const tid = this.tank && this.tank.spec ? `${this.tank.spec.id}@${this._variant || ''}` : '';
-    const key = this.viewing ? `${tid}|${this.station}|${this.hatch ? 1 : 0}|${this.gunnerLook ? 1 : 0}|${this._layActive ? 1 : 0}` : sight ? `${tid}|gunner|sight` : '';
+    const key = this.viewing ? `${tid}|${this.station}|${this.hatch ? 1 : 0}|${this.gunnerLook ? 1 : 0}|${this._layActive ? 1 : 0}|${this.glasses ? 1 : 0}` : sight ? `${tid}|gunner|sight` : '';
     if (key === this._tagKey) return;
     this._tagKey = key;
     // the HUD steps aside while a station view is up (markers hidden, damage
@@ -1018,7 +1213,9 @@ export class TankStations {
     } else {
       const st = sight ? this.def.stations.gunner : this.current();
       const dev = sight ? 'sight' : this.hatch && st.hatch ? 'hatch' : st.device.type;
+      const seen = this.glasses && dev === 'hatch' ? 'FIELD GLASSES 6x30' : '';
       const hint = !sight && st.hatch ? ` · Scroll — ${this.hatch ? 'button up' : 'hatch'}` : '';
+      const bino = !sight && this.hatch && st.glasses ? ` · B — ${this.glasses ? 'lower the glasses' : 'field glasses'}` : '';
       const look = this.station === 'gunner' && this.def.stations.gunner && this.def.stations.gunner.vision
         ? `E — ${sight ? 'look around' : 'sight'} · ` : '';
       // a gunner with no vision device of his own (Panther G, Tiger: the
@@ -1029,8 +1226,8 @@ export class TankStations {
         ? (this.def.layout && this.def.layout.turret ? 'SEAT VIEW — no gunner periscope on this tank, sight only' : 'OPEN TOP')
         : DEVICE_LABEL[dev] || '');
       const lay = !sight && this._laySeat() ? ' · RMB — lay the gun here' : '';
-      el.innerHTML = `<b>${this._label(this.station)}</b><span>${this._layActive && !sight ? 'GUN TRAVERSING' : label}</span>` +
-        `<i>${look}C — next · ${this.locked ? (sight ? 'Shift — leave the sight' : 'Shift — gunner sight') : 'X — third person'}${lay}${hint}</i>`;
+      el.innerHTML = `<b>${this._label(this.station)}</b><span>${this._layActive && !sight ? 'GUN TRAVERSING' : seen || label}</span>` +
+        `<i>${look}C — next · ${this.locked ? (sight ? 'Shift — leave the sight' : 'Shift — gunner sight') : 'X — third person'}${lay}${hint}${bino}</i>`;
       el.classList.remove('hidden');
     }
     try {
@@ -1071,6 +1268,8 @@ export class TankStations {
       yaw: this.yaw,
       pitch: this.pitch,
       fov: this.fov,
+      glasses: this.glasses,
+      optic: this.optic,
       offered: this.def ? this.stations() : [],
       layerMs: this.layerMs,
       layer: this.layer ? { ...this.layer.stats, visible: this.layer.root.visible } : null,

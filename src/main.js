@@ -151,6 +151,7 @@ let awardedPoints = 0; // spawn points this file has already credited
 let lastDeath = null; // { canRespawn, kills } for redrawing the spawn screen
 let settled = false; // a battle is settled exactly once, however it ended
 let shakeWanted = 1; // camera-shake scale the player has asked for
+let sightMoveWanted = 1; // how far the eye moves behind a telescope, 0..2
 let gfxWanted = null; // graphics tier in force: 'low' | 'medium' | 'high'
 let postfx = null; // the battle post-processing chain, built on first frame
 let postfxDead = false; // it threw on construction once; do not keep trying
@@ -339,6 +340,8 @@ function applySettings() {
   });
   shakeWanted = clamp(num(s.shakeScale, 1), 0, 2);
   pushShakeScale();
+  sightMoveWanted = clamp(num(s.sightMove, 1), 0, 2);
+  if (battle) battle.sightMove = sightMoveWanted;
   // contract R3-S: K-02 motion blur (high tier only) and K-01 film grain
   lensWanted = { blur: s.motionBlur !== false, grain: s.filmGrain !== false };
   try {
@@ -475,7 +478,10 @@ function setGraphics(level) {
 // short of VRAM refuses, and a machine that cannot have the effects must still
 // get a playable game.
 function ensurePostFX() {
-  if (postfxDead || !battle) return null;
+  if (postfxDead || !battle) {
+    if (battle) battle.opticDrawn = false;
+    return null;
+  }
   if (!postfx) {
     try {
       postfx = createPostFX(renderer, battle.scene, battle.camera, {
@@ -505,6 +511,7 @@ function ensurePostFX() {
     } catch (e) {
       postfx = null;
       postfxDead = true;
+      battle.opticDrawn = false;
       return null;
     }
   }
@@ -524,8 +531,13 @@ function ensurePostFX() {
     }
   }
   // Inside a battle sight the grade and the lens finish are off, and the
-  // sight picture is exactly the chain without them (L-07, K-01).
-  postfx.setOptic?.(!!battle.sniper);
+  // sight picture is exactly the chain without them (L-07, K-01). A telescope
+  // with a state object is drawn by the chain itself (core/optic.js).
+  const glass = battle.opticState || null;
+  postfx.setOptic?.(glass || !!battle.sniper);
+  // Whether the HUD may leave the glass to the chain. Asked for one frame ahead
+  // while no telescope is up: the frame that raises it has its HUD drawn first.
+  battle.opticDrawn = !!(glass ? postfx.opticActive : postfx.opticReady);
   return postfx;
 }
 
@@ -1414,6 +1426,7 @@ function settingsSliders() {
       ${row('effectsVolume', 'EFFECTS', 1, 1)}
       ${row('engineVolume', 'ENGINES', 1, 0.8)}
       ${row('shakeScale', 'CAMERA SHAKE', 2, 1)}
+      ${row('sightMove', 'SIGHT MOVEMENT', 2, 1)}
     </div>
     ${graphicsPanel()}`;
 }
@@ -2020,6 +2033,7 @@ function frameBody(dt) {
   if (live) {
     elapsed += dt;
     pushShakeScale();
+    battle.sightMove = sightMoveWanted;
     // The tactical map is a shell-level overlay, not a battle feature: handling
     // it here (and eating the key) keeps a battle file's own KeyM binding from
     // toggling it straight back, and it never touches pointer lock.

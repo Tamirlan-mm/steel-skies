@@ -10,7 +10,7 @@
 // the four nodes below carry an offset, so the sky table of the outside
 // material can be looked up with the raw vertex position.
 import * as THREE from 'three';
-import { addShadowProxy } from '../tanks.js';
+import { addShadowProxy, elevMinOver } from '../tanks.js';
 import { wreckMaterial } from '../tankEntity.js';
 import { markShared } from '../../core/materials.js';
 import { sightHidesOwnTank, stationHidesOwnTurret } from '../interior/sight.js';
@@ -49,13 +49,25 @@ const EJECT_AT = 0.76;
 const WEDGE_SHUT = [0.8, 0.87];
 
 // Exhaust shields, air filters and their hoses stand higher than a depressed
-// barrel: over the rear the drawn gun rides up to the level, as if on a cam
-// (from / full: how far the turret is round, radians). The game's gun and where
-// it shoots are not touched.
-const REAR = { from: 2.38, full: 2.68 };
-export function rearLift(yaw, pitch) {
-  const a = Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw)));
-  return a <= REAR.from ? 0 : Math.max(0, -0.15 * (1 - smooth(REAR.from, REAR.full, a)) - pitch);
+// barrel: over the rear the gun stops earlier (elevMin, by the spec's own
+// numbers). The game's gun knows that stop; where it is still below it, as on
+// its way there, the drawn one rides up as if on a cam. Both in radians.
+export function rearLift(spec, yaw, pitch) {
+  const least = elevMinOver(spec, yaw / DEG) * DEG;
+  // (in front the gun may hang as low as the game lets it)
+  return Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw))) < REAR ? 0 : Math.max(0, least - pitch);
+}
+const REAR = 2.0;
+
+// The aerial stands where the barrel sweeps over the right rear corner. It has a
+// spring in its foot: the barrel lays it down to the rear, and it comes up again
+// behind it. Turret angles to the right of the bow in degrees: [up, down] on the
+// way in and [down, up] on the way out. Between the two inner ones the barrel is
+// over the aerial's place or, further round, over the aerial lying there.
+const AERIAL = { name: 'antenna_rod', in: [88, 108], out: [158, 177], lie: -88 };
+export function aerialDown(yaw) {
+  const a = (((-yaw / DEG) % 360) + 360) % 360;
+  return smooth(AERIAL.in[0], AERIAL.in[1], a) * (1 - smooth(AERIAL.out[0], AERIAL.out[1], a));
 }
 
 // [angle shut, angle open] in degrees about the lid's own hinge. The two turret
@@ -127,8 +139,12 @@ const smooth = (a, b, x) => {
 };
 const noRaycast = () => {}; // a million triangles without a tree
 const _m = new THREE.Matrix4();
+const _n = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _a = new THREE.Vector3();
+
+const LEVELS = ['full', 'mid', 'low'];
+const setsOf = (pack, level) => (level === 'full' ? pack.sets : pack[level]);
 
 // Turn by `deg` about an axis through a point that stays where it is.
 function about(out, p, axis, deg) {
@@ -255,19 +271,28 @@ function spinInto(out, rest, o, ang) {
 const proxyCache = new WeakMap();
 
 function mergeSolids(list) {
-  const pos = [];
-  const idx = [];
+  let nv = 0;
+  let ni = 0;
   for (const g of list) {
-    const at = pos.length / 3;
+    nv += g.attributes.position.count;
+    ni += g.index ? g.index.count : g.attributes.position.count;
+  }
+  const pos = new Float32Array(nv * 3);
+  const idx = nv < 65535 ? new Uint16Array(ni) : new Uint32Array(ni);
+  let at = 0;
+  let k = 0;
+  for (const g of list) {
     const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) pos.push(p.getX(i), p.getY(i), p.getZ(i));
+    pos.set(p.array.subarray(0, p.count * 3), at * 3);
     const n = g.index ? g.index.count : p.count;
-    for (let i = 0; i < n; i++) idx.push((g.index ? g.index.getX(i) : i) + at);
+    const from = g.index ? g.index.array : null;
+    for (let i = 0; i < n; i++) idx[k++] = (from ? from[i] : i) + at;
+    at += p.count;
     g.dispose();
   }
   const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setIndex(idx);
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
   return out;
 }
 
@@ -351,20 +376,24 @@ function hullSolids(pack) {
 // What the file's hull body says about everything but tracks and guards.
 function withoutRunningGear(src) {
   const p = src.attributes.position;
-  const ix = src.index;
-  const off = (i) => Math.abs(p.getX(i)) > 1.0 && p.getY(i) < 1.5 && p.getZ(i) > -2.75;
-  const low = (i) => p.getY(i) < 0.46;
-  const keep = [];
-  for (let i = 0; i < ix.count; i += 3) {
-    const a = ix.getX(i);
-    const b = ix.getX(i + 1);
-    const c = ix.getX(i + 2);
-    if (off(a) || off(b) || off(c) || low(a) || low(b) || low(c)) continue;
-    keep.push(a, b, c);
+  const at = p.array;
+  const ix = src.index.array;
+  const out = new Uint8Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    const y = at[3 * i + 1];
+    out[i] = y < 0.46 || (Math.abs(at[3 * i]) > 1.0 && y < 1.5 && at[3 * i + 2] > -2.75) ? 1 : 0;
+  }
+  const keep = new Uint32Array(ix.length);
+  let n = 0;
+  for (let i = 0; i < ix.length; i += 3) {
+    if (out[ix[i]] || out[ix[i + 1]] || out[ix[i + 2]]) continue;
+    keep[n++] = ix[i];
+    keep[n++] = ix[i + 1];
+    keep[n++] = ix[i + 2];
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', p);
-  g.setIndex(keep);
+  g.setIndex(new THREE.BufferAttribute(keep.subarray(0, n), 1));
   return g;
 }
 
@@ -381,7 +410,7 @@ function standInProxies(pack) {
   };
 }
 
-function proxiesOf(pack) {
+export function proxiesOf(pack) {
   let set = proxyCache.get(pack);
   if (set) return set;
   const src = pack.proxy || {};
@@ -448,7 +477,8 @@ export class TigerRig {
       this.nodes[f] = n;
     }
 
-    this.levels = { full: null, mid: null };
+    this.levels = { full: null, mid: null, low: null };
+    this._bent = 0;          // the aerial: 0 up .. 1 down
     // chain and wheels: metres run, unwrapped; doubles hold a day's driving
     this.total = [0, 0, 0, 0]; // belt L, belt R, wheels L, wheels R
     this._last = null;
@@ -487,9 +517,9 @@ export class TigerRig {
   // The outside sets of one level under their nodes. Instance matrices are this
   // tank's own; geometry and materials are everybody's.
   _build(level) {
-    const sets = level === 'mid' ? this.pack.mid : this.pack.sets;
+    const sets = setsOf(this.pack, level);
     if (!sets || !sets.size) return null;
-    const L = { holders: {}, meshes: [], spin: [], links: null, hoses: [], lids: {} };
+    const L = { holders: {}, meshes: [], spin: [], links: null, hoses: [], lids: {}, rod: null, ran: null };
     for (const f of FRAMES) {
       const h = new THREE.Group();
       h.name = `${level} ${f}`;
@@ -519,6 +549,11 @@ export class TigerRig {
         } else {
           o = new THREE.Mesh(g.geometry, this._dress(mat.mesh));
         }
+        // (written as an instance or as a plain part)
+        if (g.name === AERIAL.name && g.pivot && n <= 1) {
+          o.frustumCulled = false; // its bounds are those of the upright rod
+          L.rod = { mesh: o, p: g.pivot.p, a: g.pivot.a, k: 0, rest: n ? g.layout : null };
+        }
         o.name = g.name;
         o.matrixAutoUpdate = false;
         o.castShadow = false;
@@ -540,6 +575,9 @@ export class TigerRig {
       drive.teeth = teeth;
     }
     for (const f of FRAMES) this.nodes[f].add(L.holders[f]);
+    this._writeRun(L);
+    this._writeLids(L);
+    this._writeRod(L);
     return L;
   }
 
@@ -628,13 +666,41 @@ export class TigerRig {
   }
 
   // ------------------------------------------------------------------ levels
-  // 'full' | 'mid' | 'old'. A plain flip of flags. Without a middle mesh the
-  // full one stands in for it.
+  // Which mesh a level is really drawn with: the next finer one stands in for a
+  // family the pack does not have.
+  _key(level) {
+    const p = this.pack;
+    if (level === 'low' && p.low && p.low.size) return 'low';
+    return level !== 'full' && p.mid && p.mid.size ? 'mid' : 'full';
+  }
+
+  // Build a level ahead of its use, a few milliseconds each: true when there was
+  // something to do.
+  prepare(level) {
+    if (this.disposed || level === 'old') return false;
+    const key = this._key(level);
+    if (this.levels[key]) return false;
+    this.levels[key] = this._build(key);
+    return !!this.levels[key];
+  }
+  has(level) {
+    return level === 'old' || !!this.levels[this._key(level)];
+  }
+
+  // What throws this tank's own shadow: the middle meshes while the whole ones
+  // are drawn (they lie within a few millimetres of them, a quarter of the
+  // triangles), else what is drawn.
+  get casters() {
+    const L = this.level === 'full' && this.levels.mid;
+    return L ? L.meshes : this.meshes;
+  }
+
+  // 'full' | 'mid' | 'low' | 'old'. A plain flip of flags.
   show(level) {
     if (this.disposed) return this.level;
     let L = null;
     if (level !== 'old') {
-      const key = level === 'mid' && this.pack.mid && this.pack.mid.size ? 'mid' : 'full';
+      const key = this._key(level);
       L = this.levels[key] || (this.levels[key] = this._build(key));
       if (!L) level = 'old';
     }
@@ -646,7 +712,7 @@ export class TigerRig {
     sightHidesOwnTank(tank, false);
     stationHidesOwnTurret(tank, false);
 
-    for (const k of ['full', 'mid']) {
+    for (const k of LEVELS) {
       const lv = this.levels[k];
       if (lv) for (const f of FRAMES) lv.holders[f].visible = lv === L;
     }
@@ -664,8 +730,8 @@ export class TigerRig {
     this.level = level;
     if (L) {
       this._ran = true;
-      this._writeRun(L);
-      this._writeLids(L);
+      this._run();
+      this._lidsNow();
       this._plugs();
     }
     return level;
@@ -722,8 +788,7 @@ export class TigerRig {
         this._ran = true;
       }
     }
-    const L = this._shown();
-    if (L && this._ran) this._writeRun(L);
+    if (this._ran && this.level !== 'old') this._run();
   }
 
   // where the turret stands, for the sky table and the shadow map
@@ -731,14 +796,30 @@ export class TigerRig {
     return this.at.turret.rotation.y;
   }
 
+  // the meshes on the screen and, where those are others, the ones that throw
+  // the tank's own shadow
   _shown() {
-    if (this.level === 'old') return null;
-    return this.levels[this.level === 'mid' && this.levels.mid ? 'mid' : 'full'];
+    const on = this._on || (this._on = []);
+    on.length = 0;
+    if (this.level === 'old') return on;
+    const L = this.levels[this._key(this.level)];
+    if (L) on.push(L);
+    if (this.level === 'full' && this.levels.mid && this.levels.mid !== L) on.push(this.levels.mid);
+    return on;
+  }
+  _run() {
+    this._ran = false;
+    for (const L of this._shown()) this._writeRun(L);
+  }
+  _lidsNow() {
+    for (const L of this._shown()) this._writeLids(L);
+    for (const L of this._shown()) this._writeRod(L);
   }
 
   _writeRun(L) {
-    this._ran = false;
     const t = this.total;
+    if (L.ran && L.ran[0] === t[0] && L.ran[1] === t[1] && L.ran[2] === t[2] && L.ran[3] === t[3]) return;
+    L.ran = t.slice();
     let phase = null;
     if (L.links) {
       const [l, r] = L.links.sides;
@@ -777,8 +858,7 @@ export class TigerRig {
     lid.want = Math.min(1, Math.max(0, +k || 0));
     if (now) {
       lid.k = lid.want;
-      const L = this._shown();
-      if (L) this._writeLids(L);
+      this._lidsNow();
       this._plugs();
     }
   }
@@ -801,7 +881,7 @@ export class TigerRig {
     b.open = this._wedge(tank);
     // recoilGroup carries the game's own short kick: take it back out, or a
     // wreck would keep it for good
-    const lift = this.blown ? 0 : rearLift(this.turretYaw, -this.at.gun.rotation.x);
+    const lift = this.blown ? 0 : rearLift(tank.spec, this.turretYaw, -this.at.gun.rotation.x);
     this._pose(2, lift, 0, 0);
     this._pose(3, lift, s, this.at.recoil.position.z);
 
@@ -817,11 +897,21 @@ export class TigerRig {
       lid.k = lid.want > lid.k ? Math.min(lid.want, lid.k + step) : Math.max(lid.want, lid.k - step);
       moved = true;
     }
+    // (a turret in the air bends nothing)
+    const bent = this.blown ? 0 : aerialDown(this.turretYaw);
+    if (bent !== this._bent) {
+      this._bent = bent;
+      moved = true;
+    }
     if (moved) {
-      const L = this._shown();
-      if (L) this._writeLids(L);
+      this._lidsNow();
       this._plugs();
     }
+  }
+
+  // How low the gun may go with the turret at `yawDeg` off the bow, degrees.
+  elevMin(yawDeg) {
+    return elevMinOver(this.tank.spec, yawDeg);
   }
 
   // gun and recoil node (and their shadow proxies): the trunnion is the origin of
@@ -859,6 +949,21 @@ export class TigerRig {
     for (const o of L.hoses) o.visible = !deck; // they lie across the hatch
   }
 
+  _writeRod(L) {
+    const r = L.rod;
+    if (!r || r.k === this._bent) return;
+    r.k = this._bent;
+    about(_m, r.p, r.a, AERIAL.lie * r.k);
+    if (r.rest) {
+      _m.multiply(_n.fromArray(r.rest));
+      _m.toArray(r.mesh.instanceMatrix.array);
+      r.mesh.instanceMatrix.needsUpdate = true;
+    } else {
+      r.mesh.matrix.copy(_m);
+      r.mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
+
   // the inside sets are up (or gone): the plugs would stand in front of them.
   // seated: the eye is in there itself, whatever is drawn around it.
   setInside(on, seated = on) {
@@ -884,7 +989,7 @@ export class TigerRig {
   onDestroyed(exploded) {
     this.wrecked = true;
     this.blown = !!exploded;
-    for (const k of ['full', 'mid']) {
+    for (const k of LEVELS) {
       const L = this.levels[k];
       if (!L) continue;
       for (const o of L.meshes) {
@@ -902,7 +1007,7 @@ export class TigerRig {
     if (this.disposed) return;
     this.show('old');
     this.disposed = true;
-    for (const k of ['full', 'mid']) {
+    for (const k of LEVELS) {
       const L = this.levels[k];
       if (L) for (const o of L.meshes) if (o.isInstancedMesh) o.dispose();
     }
@@ -914,7 +1019,7 @@ export class TigerRig {
     for (const o of this.proxies) o.removeFromParent();
     delete this.tank.group.userData.shadowGate;
     this.meshes = [];
-    this.levels = { full: null, mid: null };
+    this.levels = { full: null, mid: null, low: null };
     if (this.tank.detail === this) this.tank.detail = null;
   }
 }

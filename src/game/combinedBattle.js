@@ -37,6 +37,7 @@ import {
 // rate. Owning it here as well is what keeps a combined-arms sortie from
 // juddering and lagging where the same aeroplane in the air battle does not.
 import { PlaneCamera, ViewSpring, smoothMax } from './planeCamera.js';
+import { groundPoint, marchToGround } from './aimRay.js';
 import { randomPreset, MAP_PRESETS } from '../world/presets.js';
 import { Tank } from '../vehicles/tankEntity.js';
 // namespace import as well: the shared penetration forecast (contract F1) is
@@ -85,6 +86,7 @@ import { opticSteps } from '../ui/hud.js';
 import { clamp, lerp, rand, wrapAngle } from '../core/utils.js';
 import { stationsFor } from '../vehicles/interior/index.js';
 import { gunSightOrigin } from '../vehicles/interior/sight.js';
+import { sightFor, sightHelp } from '../vehicles/interior/sightState.js';
 import { tickTigers } from '../vehicles/tiger131/gate.js';
 import { frontText, isRealisticRules, isSimulator, flightModelOf, SIM_HUD, simAAPlanes } from './simRules.js';
 
@@ -176,11 +178,6 @@ const MARK_RANGE = 900;
 // that shows the player where the smoke is hiding somebody.
 const SMOKE_HIDE = 0.6;
 
-// Comfortably above anything terrain.js can build. A ray that starts higher
-// than this and is still climbing will never meet the ground, so the aim march
-// can decline to look.
-const TERRAIN_CEILING = 160;
-
 const tmpV = new THREE.Vector3();
 const tmpV2 = new THREE.Vector3();
 const tmpV3 = new THREE.Vector3();
@@ -218,7 +215,7 @@ const terrainSurface =
 // A fire mission is a fitted module, not a birthright, so the help panel must
 // not advertise a key the vehicle cannot press — a crew that learns T does
 // nothing stops trusting the rest of the list too.
-function tankHelp(spec, simulator = false) {
+function tankHelp(spec, simulator = false, realistic = false) {
   const support = spec && spec.artillerySupport ? 'T — artillery · V — scout' : 'V — scout';
   return `
   <span>W / S — throttle · A / D — steer · Mouse — aim · Shift — sniper</span>
@@ -228,7 +225,7 @@ function tankHelp(spec, simulator = false) {
   <span>${simulator
     ? 'C — crew stations · Shift — gunner sight · RMB — commander: lay the gun on your view'
     : 'C — crew stations · X — third person'} · Scroll — hatch (in a station)</span>
-  <span>E — gunner: sight / look-around (in the gunner's station)</span>
+  <span>E — gunner: sight / look-around (in the gunner's station)</span>${sightHelp(spec, realistic)}
   <span>J (hold) — abandon vehicle · Esc — pause</span>
 `;
 }
@@ -672,7 +669,11 @@ export class CombinedBattle {
   // directional damage arc have to be measured against. The aircraft camera's
   // smoothed yaw lags the raw aim by design; the aim zoom looks down the nose.
   viewYaw() {
-    if (this.spectate || !this.playerIsPlane || !this.planeCam) return this.camYaw;
+    if (this.spectate || !this.playerIsPlane || !this.planeCam) {
+      // (in a telescope with an eyepiece of its own the picture hangs on the gun)
+      const sight = this._sight;
+      return sight && sight.up ? sight.viewYaw : this.camYaw;
+    }
     const p = this.player;
     if (this.zoom && p && p.alive) return p.yaw;
     return this.planeCam.viewYaw;
@@ -717,7 +718,7 @@ export class CombinedBattle {
     hud.setHelp(
       (this.playerIsPlane
         ? (this.simulator ? PLANE_HELP.replace('<span>P — cockpit / chase view</span>', '') : PLANE_HELP)
-        : tankHelp(this.player && this.player.spec, this.simulator)) +
+        : tankHelp(this.player && this.player.spec, this.simulator, this.realistic)) +
       (this.simulator
         ? `<span>SIMULATOR: first person only (crew stations / cockpit) · no enemy markers${this.playerIsPlane ? ' · P or MMB (hold) + mouse — look around' : ''}</span>`
         : ''),
@@ -877,6 +878,7 @@ export class CombinedBattle {
     );
     sfx3d.fire(desc.pos, { caliber });
     if (tank === this.player) {
+      sightFor(this).shot();
       this.shake.add(0.16 + caliber / 380, 0.45);
       if (this.usageNow) {
         this.usageNow.shells[desc.type] = (this.usageNow.shells[desc.type] || 0) + 1;
@@ -1245,7 +1247,12 @@ export class CombinedBattle {
     // wave 6 crew stations (see battle.js): C cycles, X leaves
     const crew = stationsFor(this);
     crew.input(dt);
-    if (!crew.ownsMouse) {
+    // the Tiger's telescope (interior/sightState.js) takes Shift and, while it
+    // is up, the mouse, the range keys and the aim; every other sight is below
+    const sight = sightFor(this);
+    const owned = sight.begin(crew);
+    if (sight.up) sight.steer(minPitch, maxPitch);
+    else if (!crew.ownsMouse) {
       this.camYaw = wrapAngle(this.camYaw - input.mouseDX * sens);
       this.camPitch = clamp(this.camPitch - input.mouseDY * sens, minPitch, maxPitch);
     } else if (crew.laying) {
@@ -1254,7 +1261,7 @@ export class CombinedBattle {
       this.camYaw = crew.layYaw;
       this.camPitch = clamp(crew.layPitch, minPitch, maxPitch);
     }
-    if (input.wheel !== 0 && !crew.ownsMouse) {
+    if (input.wheel !== 0 && (sight.up || !crew.ownsMouse)) {
       if (this.sniper) {
         // K-04: the wheel steps through the optic's detents (true field,
         // real magnification, labelled aux), widest first
@@ -1265,7 +1272,7 @@ export class CombinedBattle {
         this.camDist = clamp(this.camDist + input.wheel * 1.5, 8, 24);
       }
     }
-    if (input.pressed('ShiftLeft') || input.pressed('ShiftRight')) {
+    if (!owned && (input.pressed('ShiftLeft') || input.pressed('ShiftRight'))) {
       this.sniper = !this.sniper;
     }
     if (input.pressed('Digit1')) p.setShellType('AP');
@@ -1284,12 +1291,28 @@ export class CombinedBattle {
       p.steerInput = -input.stick.x;
     }
 
+    if (sight.up) sight.aim(dt);
+    else this.aimFromCamera(p, crew, sight);
+
+    // a continuous rumble over rough ground, proportional to how hard the
+    // suspension is working rather than to raw speed
+    this.rumble -= dt;
+    if (this.rumble <= 0 && Math.abs(p.speed) > 1) {
+      this.rumble = 0.12;
+      const sn = clamp(Math.abs(p.speed) / Math.max(1, p.effMaxSpeed || p.spec.maxSpeed), 0, 1);
+      const rough = clamp(Math.abs(p.hullPitchRate || 0) * 2.2, 0, 1);
+      this.shake.add(0.012 + sn * 0.03 + rough * 0.05, 0.14);
+    }
+  }
+
+  // The outside view and the sights without an eyepiece of their own.
+  aimFromCamera(p, crew, sight) {
     const dir = tmpV.set(
       Math.sin(this.camYaw) * Math.cos(this.camPitch),
       Math.sin(this.camPitch),
       Math.cos(this.camYaw) * Math.cos(this.camPitch),
     );
-    const origin = crew.ownsMouse ? crew.aimOrigin(p, tmpV2) : tmpV2.copy(this.camera.position);
+    const origin = sight.rayFrom(crew.ownsMouse ? crew.aimOrigin(p, tmpV2) : tmpV2.copy(this.camera.position));
     const end = tmpV3.copy(origin).addScaledVector(dir, 1400);
     // a wall under the reticle (past the hull) ends the aim ray on its face
     clipRayToScenery(origin, end, p.position);
@@ -1305,63 +1328,10 @@ export class CombinedBattle {
     }
     if (this.aimTarget) {
       p.aimPoint.copy(this.aimTarget.hit.point);
-    } else if (!this.marchToGround(origin, dir, origin.distanceTo(end), p.aimPoint)) {
+    } else if (!(sight.eyepiece ? groundPoint : marchToGround)(origin, dir, origin.distanceTo(end), p.aimPoint)) {
       p.aimPoint.copy(end);
     }
     this.aimDist = p.position.distanceTo(p.aimPoint);
-
-    // a continuous rumble over rough ground, proportional to how hard the
-    // suspension is working rather than to raw speed
-    this.rumble -= dt;
-    if (this.rumble <= 0 && Math.abs(p.speed) > 1) {
-      this.rumble = 0.12;
-      const sn = clamp(Math.abs(p.speed) / Math.max(1, p.effMaxSpeed || p.spec.maxSpeed), 0, 1);
-      const rough = clamp(Math.abs(p.hullPitchRate || 0) * 2.2, 0, 1);
-      this.shake.add(0.012 + sn * 0.03 + rough * 0.05, 0.14);
-    }
-  }
-
-  // Where the aim ray meets the ground. A coarse march brackets the crossing
-  // and a short bisection closes on it, which costs roughly a fifth of the
-  // samples the old fixed 240-step walk spent for the same accuracy — and
-  // terrainHeight is eight transcendentals plus a road sweep a time.
-  marchToGround(origin, dir, maxDist, out) {
-    // climbing away from the map above every hill it can build: nothing there
-    if (dir.y >= 0 && origin.y > TERRAIN_CEILING) return false;
-    if (origin.y <= terrainHeight(origin.x, origin.z)) {
-      out.set(origin.x, origin.y + 0.2, origin.z);
-      return true;
-    }
-    const COARSE = 40;
-    const step = maxDist / COARSE;
-    let prevT = 0;
-    for (let i = 1; i <= COARSE; i++) {
-      const t = i * step;
-      const x = origin.x + dir.x * t;
-      const y = origin.y + dir.y * t;
-      const z = origin.z + dir.z * t;
-      if (y > terrainHeight(x, z)) {
-        prevT = t;
-        continue;
-      }
-      // six halvings take the 35 m bracket under a metre, finer than the
-      // crosshair can resolve at any range this ray covers
-      let lo = prevT;
-      let hi = t;
-      for (let k = 0; k < 6; k++) {
-        const mid = (lo + hi) * 0.5;
-        const mx = origin.x + dir.x * mid;
-        const my = origin.y + dir.y * mid;
-        const mz = origin.z + dir.z * mid;
-        if (my <= terrainHeight(mx, mz)) hi = mid;
-        else lo = mid;
-      }
-      const hx = origin.x + dir.x * hi;
-      const hz = origin.z + dir.z * hi;
-      out.set(hx, terrainHeight(hx, hz) + 0.2, hz);
-      return true;
-    }
-    return false;
   }
 
   updatePlaneControls(dt) {
@@ -1459,7 +1429,7 @@ export class CombinedBattle {
     if (!wantFire) return;
     // wave 8: coax from its own port beside the gun, hull MG from its ball
     if (!isAA && typeof p.fireMachineGuns === 'function') {
-      const n = this.fireTankMgs(p, p.aimPoint);
+      const n = this.fireTankMgs(p, stationsFor(this).mgPoint || p.aimPoint);
       if (n && this.usageNow) this.usageNow.stream += n;
       if (n && p.streamSound <= 0) {
         p.streamSound = 0.11;
@@ -3383,6 +3353,8 @@ export class CombinedBattle {
   updateCamera(dt) {
     // wave 6: is a tank crew-station view up this frame (hides it if not)
     const stationView = stationsFor(this).beginFrame(this.spectate || this.playerIsPlane ? null : this.player);
+    const sight = sightFor(this);
+    sight.check(stationsFor(this));
     if (this.spectate) {
       this.updateSpectator(dt);
       this.shake.apply(this.camera);
@@ -3436,6 +3408,7 @@ export class CombinedBattle {
     );
 
     let targetFov = 60;
+    let glassFov = 0;
     if (!p.alive) {
       if (this.deathCamKiller && this.playerDead) {
         // kill cam: slow orbit around whoever destroyed you
@@ -3462,6 +3435,9 @@ export class CombinedBattle {
     } else if (stationView) {
       // commander / driver / loader / bow gunner (vehicles/interior/)
       targetFov = stationsFor(this).placeCamera(this.camera, p, dt);
+    } else if (this.sniper && (glassFov = sight.camera(this.camera))) {
+      // a real eyepiece: the picture hangs on the gun (interior/sightState.js)
+      targetFov = glassFov;
     } else if (this.sniper) {
       // K-04: this vehicle's own sight at the chosen detent
       const steps = opticSteps(p.spec);
@@ -3478,11 +3454,15 @@ export class CombinedBattle {
       this.camera.position.copy(pos);
       this.camera.lookAt(anchor.addScaledVector(dir, 40));
     }
-    this.fov = lerp(this.fov, targetFov, 1 - Math.pow(0.0001, dt));
+    // behind a glass the eye takes the jolts (sightState.js), not the camera
+    const glass = sight.finish(dt, this.camera);
+    this.fov = sight.cutFov ? targetFov : lerp(this.fov, targetFov, 1 - Math.pow(0.0001, dt));
+    sight.cutFov = false;
     this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();
     // must be the last thing that touches the camera this frame
-    this.shake.apply(this.camera);
+    if (glass) this.shake.lastOffset.set(0, 0, 0);
+    else this.shake.apply(this.camera);
   }
 
   // ---------------- HUD ----------------
@@ -3658,6 +3638,9 @@ export class CombinedBattle {
   updateTankHUD() {
     const hud = this.hud;
     const p = this.player;
+    // a real eyepiece is up: nothing of the old scope is drawn (sightState.js)
+    const sight = sightFor(this);
+    const glass = sight.hud(hud);
 
     hud.setAirPanel?.(null);
     // The edge of the battle area. The clamp in tankEntity is what stops the
@@ -3706,7 +3689,7 @@ export class CombinedBattle {
     }
 
     // simulator: the gun marker only in the gunner's sight
-    if (p.alive && (!this.simulator || this.sniper)) {
+    if (p.alive && !glass && !sight.block && (!this.simulator || this.sniper)) {
       const muzzle = p.muzzleWorld(tmpV);
       const gdir = p.gunDirection(tmpV2);
       let dist = Math.max(20, muzzle.distanceTo(p.aimPoint));
@@ -3728,7 +3711,7 @@ export class CombinedBattle {
     hud.setMouseAim(0, 0, false);
     // sniper optics overlay: ballistic range marks + rangefinder
     hud.setCrosshairVisible(!this.sniper && !(this._crewStations && this._crewStations.viewing));
-    if (this.sniper && p.alive) {
+    if (this.sniper && p.alive && !glass) {
       const v = p.spec.shells[p.shellType].speed;
       const halfTan = Math.tan((this.fov * Math.PI) / 360);
       // the marks are the same five ranges every frame; only their pixel drop

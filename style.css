@@ -1117,6 +1117,90 @@ html, body {
 #scopeLegend b { font-size: 11px; color: var(--ivory); letter-spacing: 0.12em; margin-bottom: 2px; }
 #scopeLegend i { display: inline-block; width: 16px; text-align: center; font-weight: 700; }
 
+/* ---------- a glass at the player's eye (hud.js setGlass) ----------
+   A telescope with a real eyepiece (#hud.quietEye) or a closed vision block.
+   On the glass only what is engraved on it, and the arcade player's small
+   penetration mark. Everything else steps back (HUD._stepBack): into the dark
+   corner beside the picture where it fits, away where it does not. Tab brings
+   the panels back while it is held, a hit the damage list for a few seconds. */
+#glassRing {
+  position: absolute; left: 50%; top: 50%; display: none;
+  transform-origin: 50% 50%; will-change: transform;
+}
+#glassEye { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+/* what he needs without looking up: the round and the range, the reload under
+   it, the instrument's name. In the two dark corners */
+.glassWord {
+  position: absolute; display: none; bottom: 16px; white-space: nowrap;
+  font-size: 15px; font-weight: 700; letter-spacing: 0.08em; line-height: 20px;
+  color: var(--ivory2); text-shadow: var(--outline);
+}
+.glassWord:empty { display: none !important; }
+#hud.quiet .glassWord { display: block; }
+#glassLeft { left: 18px; }
+#glassCall { left: 18px; bottom: 36px; font-size: 13px; opacity: 0.8; }
+#glassRight { right: 18px; font-size: 13px; opacity: 0.7; }
+#glassLoad {
+  position: absolute; left: 18px; bottom: 11px; width: 120px; height: 2px;
+  background: rgba(189, 183, 164, 0.28); visibility: hidden;
+}
+#hud.quiet #glassLoad.on { visibility: visible; }
+#glassLoad i { display: block; width: 100%; height: 100%; background: var(--ivory2); transform-origin: 0 50%; }
+#hud.glass #scopeInfo, #hud.glass #scopeRange, #hud.glass #scopePen, #hud.glass #scopeLegend { display: none; }
+#hud.glassSeat #scopeDot { display: none; }
+#hud.glass #scopeDot { opacity: 0.85; }
+/* the tube lies under the panels, the marks of the world stay in the picture */
+#hud.glass #scope { z-index: -1; }
+#hud.glass #markers { position: absolute; inset: 0; }
+
+#hud.quietDesk #minimap { bottom: 46px; transform-origin: 100% 100%; opacity: 0.6; }
+#hud.quietDesk #ammoPanel { transform-origin: 100% 100%; opacity: 0.6; }
+#hud.quietDesk #damagePanel, #hud.quietDesk #statusPanel { bottom: 50px; transform-origin: 0 100%; opacity: 0.6; }
+#hud.quietDesk #topBar {
+  left: 16px; top: 8px; flex-direction: column; gap: 5px;
+  transform: scale(0.7); transform-origin: 0 0; opacity: 0.6;
+}
+#hud.quiet #matchCentre { flex-direction: row; align-items: flex-start; }
+#hud.quiet #matchObjective, #hud.quiet #spawnChip, #hud.quiet #helpPanel { display: none !important; }
+#hud.quietDesk #compassWrap {
+  top: auto; bottom: 6px; transform: translateX(-50%) scale(0.6); transform-origin: 50% 100%; opacity: 0.6;
+}
+#hud.quietDesk #speedo { bottom: 44px; opacity: 0.6; }
+#hud.quiet #reloadWrap, #hud.quiet #shellLabel { display: none !important; }
+#hud.quietDesk #killfeed { opacity: 0.6; }
+#hud.quietDesk .away { opacity: 0 !important; }
+/* behind a block: the picture is the middle of the screen, the armour round it
+   carries a map, a compass and the score; the rest is in the words */
+#hud.quietDesk:not(.quietEye) #minimap { transform: scale(0.7); opacity: 0.45; }
+#hud.quietDesk:not(.quietEye) #topBar { opacity: 0.45; }
+#hud.quietDesk:not(.quietEye) #compassWrap { opacity: 0.5; }
+#hud.quietDesk:not(.quietEye):not(.peek) #ammoPanel, #hud.quietDesk:not(.quietEye):not(.peek) #speedo,
+#hud.quietDesk:not(.quietEye):not(.peek):not(.hurt) #damagePanel,
+#hud.quietDesk:not(.quietEye):not(.peek):not(.hurt) #statusPanel { opacity: 0 !important; }
+#hud.quietDesk.hurt #damagePanel, #hud.quietDesk.hurt #statusPanel { transform: scale(0.75) !important; opacity: 0.9 !important; }
+#hud.quietDesk.peek #minimap, #hud.quietDesk.peek #ammoPanel, #hud.quietDesk.peek #damagePanel, #hud.quietDesk.peek #statusPanel,
+#hud.quietDesk.peek #topBar, #hud.quietDesk.peek #compassWrap, #hud.quietDesk.peek #speedo { opacity: 1 !important; }
+#hud.quietDesk.peek #minimap { transform: none; }
+#hud.quietDesk.peek #ammoPanel { bottom: 252px; }
+/* (a touch screen has its own places for them: there they only fade) */
+html.ss-touch #hud.quiet #compassWrap, html.ss-touch #hud.quiet #minimap, html.ss-touch #hud.quiet #damagePanel,
+html.ss-touch #hud.quiet #statusPanel, html.ss-touch #hud.quiet #ammoPanel, html.ss-touch #hud.quiet #topBar { opacity: 0.35; }
+/* the line that names the seat and its keys is read once and goes */
+@keyframes tagGoesA { 0%, 78% { opacity: 0.85; } 100% { opacity: 0; } }
+@keyframes tagGoesB { 0%, 78% { opacity: 0.85; } 100% { opacity: 0; } }
+#hud.quiet ~ #stationTag { bottom: 74px; animation: tagGoesA 2.6s linear forwards; }
+#hud.quiet.quietB ~ #stationTag { animation-name: tagGoesB; }
+#hud.quiet.peek ~ #stationTag { animation: none; }
+/* what the crew must hear of still comes, but not across the marks */
+#hud.quietDesk #killCamFrame { left: 16px; top: 76px; transform: scale(0.62); transform-origin: 0 0; }
+#hud.quietDesk #damageLog { top: calc(100px + 8vw); align-items: flex-start; }
+#hud.quietDesk #damageLog .dlRow { background: none; text-shadow: 0 1px 2px #000; }
+#hud.quietDesk #damageLog .dlRow:nth-child(n + 4) { display: none; }
+#hud.quietDesk #killCamFrame span { font-size: 15px; bottom: -29px; }
+#hud.quiet #hitmsg { left: 16px; top: 38%; transform: none; align-items: flex-start; }
+#hud.quiet #incomingMsg { left: 16px; top: 30%; transform: none; align-items: flex-start; }
+#hud.quiet #rewardPops { left: auto; right: 16px; transform: none; align-items: flex-end; }
+
 /* ---------- aircraft: nose marker and mouse-aim ring (kept) ---------- */
 #gunMarker {
   position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px;
@@ -1839,6 +1923,11 @@ html.ss-phone.ss-m-air #airPanel {
 }
 html.ss-phone.ss-m-air #damagePanel, html.ss-phone.ss-m-air #statusPanel { display: none !important; }
 /* in the gunner's sight the optic's own label and legend need the room */
+html.ss-phone #glassRight, html.ss-phone #glassCall, html.ss-phone #glassLoad { display: none !important; }
+/* between the stick and the row of shells */
+html.ss-phone #glassLeft { left: auto; right: calc(var(--sr) + 448px); bottom: var(--sb); font-size: 13px; }
+html.ss-phone #hud.quiet #speedo { display: none; }
+html.ss-phone #hud.quiet #topBar { display: none; }
 html.ss-phone #hud.scoped #damagePanel, html.ss-phone #hud.scoped #statusPanel { display: none !important; }
 html.ss-phone #hud.scoped ~ #touchUI .tc-smoke, html.ss-phone #hud.scoped ~ #touchUI .tc-aid,
 html.ss-phone #hud.scoped ~ #touchUI .tc-scout { display: none; }

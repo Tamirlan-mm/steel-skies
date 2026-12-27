@@ -18,6 +18,7 @@ export default defineTankInterior('tiger@131', () => {
   const cupola = [0.545, -0.422]; // x, z of its axis
   const dark = 0x2a2b28;
   const grey = 0x4a4d48;
+  const side = { thick: 50, mouth: 60, out: 138, slitW: 170, slitH: 24, radius: 8 }; // the slit in a turret wall
   return {
     // what the seats look through (index.js _syncTag)
     tags: {
@@ -32,9 +33,17 @@ export default defineTankInterior('tiger@131', () => {
         frame: 'turret',
         eye: [cupola[0], 0.9395, cupola[1]],
         look: [0, 0],
-        // the glass blocks stand 0.3145 from the axis, one dead ahead
-        device: { type: 'blocks', count: 5, radius: 0.313, y: 0.9395, w: 0.149, h: 0.062, lean: 0.15, phase: 0 },
+        // the glass blocks stand round him, one dead ahead: he puts his eyes to
+        // the one he faces. `gap`: eye to glass; `slit`: how tall its slit
+        // stands before him, in degrees, and in simulator (the real one, 4
+        // degrees, shows next to nothing on a screen)
+        device: { type: 'blocks', count: 5, radius: 0.313, y: 0.9395, w: 0.149, h: 0.062, lean: 0.21, phase: 0 },
+        glass: { gap: 0.105, slit: 9.9, slitSim: 6.5 },
+        limits: { yaw: null, pitch: [-0.2, 0.2] },
+        fov: 50,
         hatch: { eye: [cupola[0], 1.57, cupola[1]], fov: 70 },
+        // the 6x30 field glasses, head out
+        glasses: { kind: 3, halfField: 4.25, fov: 9.44 },
         seat: [0.49, 0.136, -0.48],
       },
       gunner: {
@@ -55,11 +64,12 @@ export default defineTankInterior('tiger@131', () => {
       },
       driver: {
         frame: 'hull',
-        eye: [0.505, 1.577, 2.12],
+        eye: [0.505, 1.577, 2.251],
         look: [0, 0],
-        device: { type: 'slit', w: 0.2115, h: 0.0495, dist: 0.23, bezel: 0.01, depth: 0.01 },
+        device: { type: 'slit', w: 0.2115, h: 0.0495, dist: 0.1, bezel: 0.01, depth: 0.01 },
+        glass: { gap: 0.1, slit: 12, slitSim: 8 },
         limits: { yaw: [-0.42, 0.42], pitch: [-0.14, 0.12] },
-        fov: 55,
+        fov: 50,
         hatch: { eye: [0.9, 2.36, 1.916], fov: 70 },
         seat: [0.505, 0.85, 2.018],
       },
@@ -72,23 +82,28 @@ export default defineTankInterior('tiger@131', () => {
         device: { type: 'periscope', w: 0.05, h: 0.036, dist: 0.07, rise: 0, fwd: 0.95, bezel: 0.02, depth: 0.05 },
         limits: { yaw: [-0.26, 0.26], pitch: [-0.17, 0.34] },
         fov: 26,
+        // ...drawn as the instrument it is where that is up (index.js optic)
+        optic: { kind: 2, halfField: 9, fov: 19.96 },
         hatch: { eye: [-0.9, 2.36, 1.916], fov: 70 },
         seat: [-0.505, 0.85, 1.98],
       },
     },
     // where the world is seen from; nothing is cast at the model for it. The
     // driver's is just ahead of the open visor.
-    apertures: { driver: { through: 0.47 } },
+    apertures: { driver: { through: 0.34 } },
     // glass that shows the world from every seat: centre of its inner face, the
-    // way out through it (yaw, pitch up), size
+    // way out through it (yaw, pitch up), size. The inner face and the clear
+    // opening are read off the model once it is there (blockGlass.js
+    // measuring). `glass`, in mm from that face: thickness, the mouth of the
+    // slit in the armour behind it and its outer edge, the slit's size
     windows: [
       ...[0, 1, 2, 3, 4].map((i) => {
         const a = (i / 5) * Math.PI * 2;
-        return { frame: 'turret', pos: [cupola[0] + Math.sin(a) * 0.3145, 0.9395, cupola[1] + Math.cos(a) * 0.3145], yaw: a, w: 0.149, h: 0.063 };
+        return { frame: 'turret', pos: [cupola[0] + Math.sin(a) * 0.3145, 0.9395, cupola[1] + Math.cos(a) * 0.3145], yaw: a, w: 0.129, h: 0.05, seat: 'commander', glass: { thick: 53, mouth: 61, out: 136, slitW: 188, slitH: 15, radius: 7.2, ...(i ? {} : { vane: { x: 2, r: 1.6, z: 134 } }) } };
       }),
-      { frame: 'turret', pos: [0.8979, 0.508, 0.502], yaw: Math.PI / 2 - 0.2531, w: 0.136, h: 0.064 },
-      { frame: 'turret', pos: [-0.9095, 0.509, 0.4106], yaw: -(Math.PI / 2 - 0.3491), w: 0.136, h: 0.064 },
-      { frame: 'hull', set: 'front', pos: [0.504, 1.571, 2.351], yaw: 0, pitch: 0.157, w: 0.2115, h: 0.0495 },
+      { frame: 'turret', pos: [0.8979, 0.508, 0.502], yaw: Math.PI / 2 - 0.2531, w: 0.136, h: 0.064, glass: side },
+      { frame: 'turret', pos: [-0.9095, 0.509, 0.4106], yaw: -(Math.PI / 2 - 0.3491), w: 0.136, h: 0.064, glass: side },
+      { frame: 'hull', set: 'front', pos: [0.504, 1.571, 2.351], yaw: 0, pitch: 0.157, w: 0.2115, h: 0.0495, seat: 'driver', glass: { thick: 81, mouth: 92, out: 190, slitW: 220, slitH: 26, radius: 9 } },
     ],
     // openings in the roofs, closed from below while the lids are shut
     lids: [

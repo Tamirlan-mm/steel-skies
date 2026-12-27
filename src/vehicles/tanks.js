@@ -369,6 +369,10 @@ export const TANK_SPECS = {
     // z 0.8568), so its meshes sit back from the real trunnions by this much;
     // the barrel is drawn that much longer, or the shot would leave thin air
     gunDraw: { x: 0, y: -0.0122, z: -0.3232, barrel: 1.0527 },
+    // the deck, the air cleaners and the exhaust shrouds stop the barrel over the
+    // rear: [turret angle off the bow, lowest elevation], degrees, straight lines
+    // between them (elevMinOver below)
+    gunElevOver: [[120, -8], [140, -2]],
     // ...and its hull is drawn over its tracks, 6.4m from end to end: closed up
     // to the measured volume above, or shells would fly through its tail
     hullDraw: { z: 0.36, len: 0.912 },
@@ -3742,6 +3746,25 @@ export function gateTankShadows(tank, dt, inBox) {
   if (want === st.on) return;
   st.on = want;
   for (let i = 0; i < st.list.length; i++) st.list[i].castShadow = want;
+}
+
+// How far the gun of a vehicle goes down with its turret at `yawDeg` off the bow
+// (either side), in degrees: the spec's own stop, higher where something of the
+// hull is in the way.
+export function elevMinOver(spec, yawDeg) {
+  const e = spec && spec.gunElev;
+  const min = e && Number.isFinite(e.min) ? e.min * (180 / Math.PI) : -8;
+  const t = spec && spec.gunElevOver;
+  if (!t || !t.length || !Number.isFinite(yawDeg)) return min;
+  const a = Math.abs(((yawDeg % 360) + 540) % 360 - 180);
+  if (a <= t[0][0]) return Math.max(min, t[0][1]);
+  for (let i = 1; i < t.length; i++) {
+    if (a >= t[i][0]) continue;
+    const [a0, e0] = t[i - 1];
+    const [a1, e1] = t[i];
+    return Math.max(min, e0 + ((e1 - e0) * (a - a0)) / (a1 - a0));
+  }
+  return Math.max(min, t[t.length - 1][1]);
 }
 
 // One more shadow-only caster on a frame of a tank (vehicles/tiger131): the

@@ -42,6 +42,7 @@ const DEFAULT_SETTINGS = {
   effectsVolume: 1.0,
   engineVolume: 0.8,
   shakeScale: 1.0,
+  sightMove: 1.0, // how far the eye moves behind a telescope, 0..2
   showDamageLog: true,
   // contract R3-S (K-02 / K-01): booleans, read by main.js applySettings() ->
   // postfx.setLens({ blur, grain }). Motion blur only ever draws on the high

@@ -43,16 +43,19 @@ export const ACTIONS = [
   // wave 7: in the gunner's station E swaps his sight for his look-around
   // view (vehicles/interior); the same code as the air rudder, like KeyR
   { code: 'KeyE', tank: 'Gunner: sight / look-around (in the gunner\'s station)', air: 'Rudder right' },
-  { code: 'KeyB', air: 'Airbrake / wheel brakes' },
+  { code: 'KeyB', tank: 'Commander: field glasses (hatch open)', air: 'Airbrake / wheel brakes' },
   // wave 6 crew stations (vehicles/interior): C steps through the seats
   // (commander, driver, loader, bow gunner, gunner, then the outside view),
   // X goes straight back to the third-person view
   { code: 'KeyX', tank: 'Third-person view (leave the station)', air: 'Fire extinguisher' },
   { code: 'KeyC', tank: 'Crew station (cycle)', air: 'Radiator auto / manual (open, combined arms)' },
   { code: 'KeyZ', air: 'Radiator close (combined arms)' },
-  { code: 'BracketLeft', air: 'Radiator close (manual)' },
-  { code: 'BracketRight', air: 'Radiator open (manual)' },
-  { code: 'Mouse2', air: 'Aim zoom (hold)' },
+  // a sight with a range plate of its own (interior/sightState.js, the Tiger):
+  // the range is set by hand in realistic battles and in the simulator
+  { code: 'BracketLeft', tank: 'Gun sight: range down', air: 'Radiator close (manual)' },
+  { code: 'BracketRight', tank: 'Gun sight: range up', air: 'Radiator open (manual)' },
+  { code: 'KeyN', tank: 'Gun sight: range scale gun / machine gun' },
+  { code: 'Mouse2', tank: 'Gun sight: look closely (hold) · commander: lay the gun', air: 'Aim zoom (hold)' },
   { code: 'KeyP', air: 'Cockpit / chase view' },
   { code: 'KeyM', common: 'Tactical map' },
   { code: 'Tab', common: 'Scoreboard (hold)' },
@@ -68,6 +71,11 @@ const LOGICAL = new Set(ACTIONS.map((a) => a.code));
 const GROUPS_OF = new Map(
   ACTIONS.map((a) => [a.code, GROUPS.map((g) => g.id).filter((g) => a[g])]),
 );
+
+// Tank actions younger than the bindings players have saved. A saved map may
+// have put one of the older tank actions on such a key; then the older one
+// keeps it and the new action stays silent in a tank until it is given a key.
+const LATECOMERS = ['KeyB', 'BracketLeft', 'BracketRight', 'KeyN', 'Mouse2'];
 
 // Right Shift / Right Ctrl are the game's built-in second keys for the left
 // ones. They follow their primary: while it sits on its default key they keep
@@ -183,6 +191,7 @@ export const input = {
   // remap state
   bind: {}, // logical -> physical, only entries that differ from default
   _phys: new Map(), // physical -> logical[] (rebuilt by setBindings)
+  _silent: new Set(), // latecomers whose key an older tank action holds
   _held: new Map(), // physical -> logical[] it pressed (so release is exact)
   // sensitivity state
   sens: { tank: 1, tankZoom: 1, air: 1, airZoom: 1 },
@@ -250,8 +259,15 @@ export const input = {
       phys.get(p).push(a.code);
     }
     this._phys = phys;
+    this._silent = new Set(LATECOMERS.filter((c) => !clean[c] && phys.get(c)?.some((o) => o !== c
+      && !LATECOMERS.includes(o) && (GROUPS_OF.get(o) || []).some((g) => g !== 'air'))));
     // whatever is held was pressed under the old map: let it go
     this.releaseAll();
+  },
+
+  // true while a tank action has no key of its own (see LATECOMERS)
+  isSilent(logical) {
+    return this._silent.has(logical);
   },
 
   // Logical codes bound to `phys` that share a vehicle class with `logical`
@@ -337,7 +353,10 @@ export const input = {
 
   // ---------------------------------------------------------------- events
   press(phys) {
-    const logical = this.resolve(phys);
+    let logical = this.resolve(phys);
+    if (this._silent.size && logical.some((l) => this._silent.has(l)) && !/^air/.test(this.aimContext() || '')) {
+      logical = logical.filter((l) => !this._silent.has(l));
+    }
     for (const l of logical) {
       if (!this.keys.has(l)) this.justPressed.add(l);
       this.keys.add(l);

@@ -1,7 +1,7 @@
 // Decodes a whole Tiger 131 pack in node with the game's own decoder and checks
 // it: counts, bounds, NaN, index range, normals, instances, pivots, pictures.
 //
-//   node tools/tiger131/check_pack.mjs [folder]     default public/media/tiger131/v1
+//   node tools/tiger131/check_pack.mjs [folder]     default public/media/tiger131/v2
 //
 // Exit code 1 when something is wrong; what may be missing in a draft (the
 // 4k folder, light maps, reduced meshes, probes) is only named. A size that is
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { decodeSet, decodeShade, decodeProxy, fromBase64 } from '../../src/vehicles/tiger131/decode.worker.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const dir = path.resolve(process.argv[2] || path.join(here, '../../public/media/tiger131/v1'));
+const dir = path.resolve(process.argv[2] || path.join(here, '../../public/media/tiger131/v2'));
 const FRAMES = ['hull', 'turret', 'gun', 'recoil'];
 const errors = [];
 const notes = [];

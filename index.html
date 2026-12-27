@@ -46,12 +46,19 @@
            the real optic's label (K-04), rangefinder, legend (H-05) -->
       <div id="scope" class="hidden">
         <canvas id="scopeCanvas"></canvas>
+        <canvas id="glassRing"></canvas>
+        <canvas id="glassEye"></canvas>
         <div id="scopeDot" class="penMark hidden"><i class="penChev"><svg viewBox="0 0 14 10" width="14" height="10" aria-hidden="true"><path d="M1 9.2 L7 1 L13 9.2 L7 6.4 Z"/></svg></i><b class="penGlyph"></b><span class="penWord"></span></div>
         <div id="scopeInfo">—</div>
         <div id="scopeRange">DIST —</div>
         <div id="scopePen" class="hidden"><b class="penGlyph"></b><span class="penWord"></span></div>
         <div id="scopeLegend"></div>
       </div>
+      <!-- the words beside a telescope or a vision block (hud.js setGlass) -->
+      <div id="glassLeft" class="glassWord"></div>
+      <div id="glassCall" class="glassWord"></div>
+      <div id="glassRight" class="glassWord"></div>
+      <div id="glassLoad"><i></i></div>
       <div id="gunMarker"></div>
       <div id="mouseAim"></div>
       <div id="rewardPops"></div>

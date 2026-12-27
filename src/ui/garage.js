@@ -22,7 +22,7 @@ const GFX_DETAIL = {
   medium: 'Bloom and filmic output, half-size procedural textures. The balanced choice.',
   high: 'Ambient occlusion, bloom, filmic output, edge antialiasing and motion blur. Needs a real GPU.',
 };
-const AUDIO_KEYS = ['masterVolume', 'effectsVolume', 'engineVolume', 'shakeScale',
+const AUDIO_KEYS = ['masterVolume', 'effectsVolume', 'engineVolume', 'shakeScale', 'sightMove',
   'showDamageLog', 'motionBlur', 'filmGrain'];
 const SENS_ROWS = [
   ['sensTank', 'TANK AIM', 'Turret and camera with the mouse, third-person view.'],
@@ -1162,12 +1162,16 @@ export class Garage {
 
   renderSettings(panel) {
     const s = progress.settings;
-    const slider = (key, label, max = 1) => `
+    const slider = (key, label, max = 1, desc = '') => {
+      const v = Number.isFinite(s[key]) ? s[key] : 1;
+      return `
       <div class="gxSet">
         <label>${label}</label>
-        <input type="range" min="0" max="${max}" step="0.05" value="${s[key]}" data-set="${key}">
-        <span class="gxVal" data-val="${key}">${Math.round((s[key] / max) * 100)}%</span>
+        <input type="range" min="0" max="${max}" step="0.05" value="${v}" data-set="${key}">
+        <span class="gxVal" data-val="${key}">${Math.round((v / max) * 100)}%</span>${desc ? `
+        <span class="gxDesc">${desc}</span>` : ''}
       </div>`;
+    };
     // contract R3-S: booleans, default on; main.js applySettings() hands them
     // to the battle's postfx.setLens, the hangar stage takes the grain itself
     const toggle = (key, label, act, desc) => {
@@ -1189,6 +1193,8 @@ export class Garage {
           ${slider('effectsVolume', 'EFFECTS VOLUME')}
           ${slider('engineVolume', 'ENGINE VOLUME')}
           ${slider('shakeScale', 'CAMERA SHAKE', 2)}
+          ${slider('sightMove', 'SIGHT MOVEMENT', 2,
+    'How far your eye is thrown from the eyepiece by a shot, a bump or a hard stop. 0 keeps the sight still.')}
           <div class="gxSet">
             <label>DAMAGE LOG</label>
             <button class="gxToggle${s.showDamageLog ? ' on' : ''}" data-act="toggledmg">
@@ -1347,7 +1353,8 @@ export class Garage {
         const others = GROUPS.filter((o) => o.id !== g.id && a[o.id])
           .map((o) => `${GROUP_TITLE[o.id]}: ${a[o.id]}`);
         const isListening = listening === a.code;
-        const keyText = isListening ? 'PRESS A KEY…' : escHtml(keyLabel(phys));
+        const silent = g.id === 'tank' && input.isSilent(a.code); // its key was taken already
+        const keyText = isListening ? 'PRESS A KEY…' : silent ? 'NO KEY' : escHtml(keyLabel(phys));
         return `
             <div class="gxKeyRow${changed ? ' changed' : ''}">
               <span class="gxKeyName">${escHtml(a[g.id])}${others.length ? `<small>also ${escHtml(others.join(' · '))}</small>` : ''}</span>

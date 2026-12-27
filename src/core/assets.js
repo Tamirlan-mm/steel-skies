@@ -892,10 +892,13 @@ function setArraySampling(tex, kind) {
 
 // buildTextureArray([set, ...], kind = 'c', { tier, size, priority })
 // THREE.DataArrayTexture, layer i = names[i]. Returned at once as 4x4xN neutral
-// layers; filled in place as each layer decodes (first layer reallocates to
-// size x size x N, the rest upload only their own layer). Layers are resized at
-// decode when a file is not at the array size. CPU copy kept for re-upload:
-// size*size*4*N bytes (4 MiB per layer at 1024).
+// layers; the layers gather in the CPU copy as they decode and go up together,
+// once, when the last one is in. Not one by one: two renderers draw with the
+// same array (the garage's and the battle's), and three clears its list of
+// changed layers after the first of them has uploaded, so the other one would
+// be left with layers it has never been given (black ground in blotches).
+// Layers are resized at decode when a file is not at the array size. CPU copy
+// kept for re-upload: size*size*4*N bytes (4 MiB per layer at 1024).
 export function buildTextureArray(names, kind = 'c', opts = {}) {
   const list = (names || []).map(String);
   if (!list.length) list.push('__none__');
@@ -918,12 +921,9 @@ export function buildTextureArray(names, kind = 'c', opts = {}) {
   tex.needsUpdate = true;
   markShared(tex);
 
-  const e = { key, type: 'array', tex, dead: false, full: null, fullPending: false, promise: null, prio, t0: now(), t1: 0 };
+  const e = { key, type: 'array', tex, dead: false, full: null, promise: null, prio, t0: now(), t1: 0 };
   entryOf.set(tex, e);
   cache.set(key, e);
-  // three calls onUpdate after each upload; until the first full upload has
-  // happened every layer change must go out with it (no per-layer updates yet).
-  tex.onUpdate = () => { e.fullPending = false; };
 
   if (!willLoad) {
     e.promise = Promise.resolve(tex);
@@ -941,6 +941,7 @@ export function buildTextureArray(names, kind = 'c', opts = {}) {
     });
     e.promise = Promise.all(jobs).then((ok) => {
       const n = ok.filter(Boolean).length;
+      if (n && !e.dead) sendLayers(e, size, N);
       tex.userData.asset.status = n === ok.length ? 'ready' : (n ? 'partial' : 'failed');
       e.t1 = now();
       return tex;
@@ -961,27 +962,23 @@ function fillNeutral(data, off, len, nb) {
 }
 
 function writeLayer(e, i, bytes, size, list, kind) {
-  const tex = e.tex;
   const layer = size * size * 4;
   if (!e.full) {
     const N = list.length;
-    const data = new Uint8Array(layer * N);
+    e.full = new Uint8Array(layer * N);
     for (let l = 0; l < N; l++) {
-      if (l === i) continue;
-      fillNeutral(data, l * layer, layer, neutralBytes(list[l], kind));
+      if (l !== i) fillNeutral(e.full, l * layer, layer, neutralBytes(list[l], kind));
     }
-    data.set(bytes, i * layer);
-    e.full = data;
-    tex.dispose();                                   // 4x4xN storage -> size x size x N
-    tex.image = { data, width: size, height: size, depth: N };
-    tex.clearLayerUpdates();
-    e.fullPending = true;
-    tex.needsUpdate = true;
-  } else {
-    e.full.set(bytes, i * layer);
-    if (!e.fullPending) tex.addLayerUpdate(i);
-    tex.needsUpdate = true;
   }
+  e.full.set(bytes, i * layer);
+}
+
+function sendLayers(e, size, N) {
+  const tex = e.tex;
+  tex.dispose();                                   // 4x4xN storage -> size x size x N
+  tex.image = { data: e.full, width: size, height: size, depth: N };
+  tex.clearLayerUpdates();
+  tex.needsUpdate = true;
 }
 
 // ---------------------------------------------------------------------------

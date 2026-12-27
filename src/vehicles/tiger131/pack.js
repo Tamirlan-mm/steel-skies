@@ -1,21 +1,28 @@
-// Tiger 131: the model pack. Fetches the files, has them decoded in a worker
-// (decode.worker.js; on the page itself when no worker can start), builds the
+// Tiger 131: the model pack. Fetches the files, has them decoded in workers
+// (cook.worker.js; on the page itself when none can start), builds the
 // geometries and puts the atlases on a renderer.
 //
 // What stays in memory: the geometry arrays (once, shared by both renderers)
 // and the COMPRESSED pictures. A decoded 4K picture is 64 MB, so pictures are
-// decoded one at a time, uploaded, and let go; a lost context decodes again.
+// decoded one or two at a time, uploaded, and let go; a lost context decodes
+// again.
 import * as THREE from 'three';
 import { mediaUrl } from '../../core/assets.js';
 import { markShared } from '../../core/materials.js';
-import * as decoder from './decode.worker.js';
+import * as decoder from './cook.worker.js';
 
 // a new bake gets a new folder, so a cached old file never meets a new one
-export const PACK_DIR = 'tiger131/v1/';
+export const PACK_DIR = 'tiger131/v2/';
 const NET_JOBS = 4;
 const HELLO_MS = 6000;    // a worker silent for this long is taken as blocked
 const IDLE_MS = 15000;    // ...and one with nothing to do is let go
 const FRAMES = ['hull', 'turret', 'gun', 'recoil'];
+// The inside: the turret first (three of the five seats look into it), then the
+// two seats in front, then the stowage. The engine room has no seat: nothing of
+// it is asked for.
+export const INSIDE_SETS = ['turin', 'liner', 'front', 'bay'];
+// the lids that are modelled open, shut (rig.js LIDS): the light mesh is one piece
+const SHUT = { cupola_lid: 106, loader_lid: -90 };
 
 // ---------------------------------------------------------------------------
 // the network: a few files at a time, one more try on a dropped connection
@@ -43,7 +50,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // server answers a missing file with the index page, status 200). An error from
 // here says `missing`: the file did not come, which is no fault of the model's
 // and may be asked for again later; `final` when the host says it has none.
+// tank.json may list what there is (`files`): then nothing is asked for in vain.
+let listed = null;
 function fetchBlob(rel, optional = false) {
+  if (optional && listed && !listed.has(rel)) return Promise.resolve(null);
   return lane(async () => {
     let res = null;
     for (let go = 0; ; go++) {
@@ -66,9 +76,12 @@ function fetchBlob(rel, optional = false) {
 }
 
 // ---------------------------------------------------------------------------
-// the decoder: a worker, or this thread
+// the decoders: workers, or this thread
 // ---------------------------------------------------------------------------
-let worker = null; // null: not started; false: cannot start here
+// Two where the machine has cores to spare: a 4K picture is a tenth of a second
+// and more, and there are fifteen of them behind the loading screen.
+const CROWD = typeof navigator !== 'undefined' && navigator.hardwareConcurrency >= 8 ? 2 : 1;
+let workers = []; // false: none can start here
 let jobId = 0;
 let restAt = 0;
 // on the page: hand the frame back whenever 8 ms are used up
@@ -80,11 +93,12 @@ async function rest() {
 const here = (op, blob, opt) => decoder.run(op, blob, opt, rest);
 
 function startWorker() {
-  if (worker !== null) return worker || null;
-  worker = false;
-  if (typeof Worker !== 'function' || globalThis.__STEEL_SKIES_TIGER_WORKER__ === false) return null;
+  if (typeof Worker !== 'function' || globalThis.__STEEL_SKIES_TIGER_WORKER__ === false) {
+    workers = false;
+    return null;
+  }
   try {
-    const w = new Worker(new URL('./decode.worker.js', import.meta.url), { type: 'module' });
+    const w = new Worker(new URL('./cook.worker.js', import.meta.url), { type: 'module' });
     const W = { w, jobs: new Map(), hello: 0, idle: 0 };
     W.hello = setTimeout(() => loseWorker(W, 'no answer'), HELLO_MS);
     w.onmessage = (ev) => {
@@ -106,20 +120,33 @@ function startWorker() {
       loseWorker(W, (ev && ev.message) || 'could not start');
     };
     w.onmessageerror = () => loseWorker(W, 'unreadable answer');
-    worker = W;
+    workers.push(W);
+    return W;
   } catch (e) {
-    worker = false;
+    workers = false;
+    return null;
   }
-  return worker || null;
+}
+
+// the one with the least to do; one more is started before two wait
+function freeWorker() {
+  if (!workers) return null;
+  let best = null;
+  for (const W of workers) if (!best || W.jobs.size < best.jobs.size) best = W;
+  if ((!best || best.jobs.size) && workers.length < CROWD) return startWorker() || best;
+  return best;
 }
 
 // whatever it was working on is done on the page instead
 function loseWorker(W, why) {
   clearTimeout(W.hello);
   clearTimeout(W.idle);
-  if (worker === W) worker = false;
   W.why = why;
   try { W.w.terminate(); } catch (e) { /* gone already */ }
+  if (workers) {
+    workers = workers.filter((o) => o !== W);
+    if (!workers.length) workers = false;
+  }
   const jobs = [...W.jobs.values()];
   W.jobs.clear();
   for (const j of jobs) here(j.op, j.blob, j.opt).then(j.resolve, j.reject);
@@ -129,9 +156,9 @@ function restWorker(W) {
   clearTimeout(W.idle);
   if (W.jobs.size) return;
   W.idle = setTimeout(() => {
-    if (W.jobs.size || worker !== W) return;
+    if (W.jobs.size || !workers || !workers.includes(W)) return;
     W.w.terminate();
-    worker = null; // the next job starts a new one
+    workers = workers.filter((o) => o !== W); // the next job starts a new one
   }, IDLE_MS);
 }
 
@@ -142,7 +169,7 @@ function decode(op, file, blob, opt = {}) {
   });
 }
 function send(op, blob, opt) {
-  const W = startWorker();
+  const W = freeWorker();
   if (!W) return here(op, blob, opt);
   return new Promise((resolve, reject) => {
     const id = ++jobId;
@@ -155,8 +182,19 @@ function send(op, blob, opt) {
     }
   });
 }
+// the memory of a picture that is on the card, for the next one
+function giveBack(pic) {
+  const W = workers && workers[0];
+  if (!W) return;
+  const list = pic.levels.map((l) => l.data.buffer);
+  try {
+    W.w.postMessage({ back: list }, list);
+  } catch (e) {
+    /* let go here, then */
+  }
+}
 // 'worker' | 'page' | 'idle', for the debug handle
-export const decoderKind = () => (worker ? 'worker' : worker === false ? 'page' : 'idle');
+export const decoderKind = () => (!workers ? 'page' : workers.length ? 'worker' : 'idle');
 
 // ---------------------------------------------------------------------------
 // geometry
@@ -215,20 +253,26 @@ const sizes = new Map(); // '2k' | '4k' -> Promise<pack>
 
 async function loadBase() {
   const meta = JSON.parse(await (await fetchBlob('tank.json')).text());
+  listed = Array.isArray(meta.files) && meta.files.length ? new Set(meta.files) : null;
   const names = Object.keys(meta.sets || {});
   const outside = names.filter((n) => !meta.sets[n].light);
   if (!outside.length) throw new Error('tank.json lists no outside set');
   const sets = new Map();
   for (const n of names) {
     const info = meta.sets[n];
-    sets.set(n, { name: n, light: info.light || 0, probe: info.probe || null, groups: [], extra: {}, ready: false });
+    sets.set(n, { name: n, light: info.light || 0, layerScale: Array.isArray(info.layers) && info.layers.length === 3 ? info.layers : null, probe: info.probe || null, groups: [], extra: {}, ready: false });
   }
   const mid = new Map();
+  const low = new Map();
+  const shut = { ...SHUT };
+  for (const k of Object.keys(shut)) if (meta.lids && meta.lids[k]) [shut[k]] = meta.lids[k];
   const probes = new Map();
   const put = async (n, into, file, optional) => {
     const blob = await fetchBlob(file, optional);
     if (!blob) return false;
-    const d = await decode('set', file, blob);
+    // the third level is worked out of the second unless the pack brings its own
+    const d = await decode('set', file, blob, { light: into === mid && !meta.low, shut });
+    if (d.light && d.light.length) low.set(n, { ...sets.get(n), groups: d.light.map(makeGroup), extra: {}, ready: true });
     if (!d.groups.length) throw new Error(`${file}: no groups`);
     const s = into.get(n) || { ...sets.get(n), name: n };
     s.groups = d.groups.map(makeGroup);
@@ -244,10 +288,14 @@ async function loadBase() {
     await Promise.all(outside.slice(1).map((n) => put(n, mid, `${n}_mid.json`, true)));
     // one missing would be a hole in the tank
     if (mid.size < outside.length) mid.clear();
+    if (meta.low) await Promise.all(outside.map((n) => put(n, low, `${n}_low.json`, true)));
+    if (low.size < outside.length) low.clear();
   })());
-  const wantProbes = new Set(names.map((n) => meta.sets[n].probe).filter(Boolean));
+  const wantProbes = new Set(INSIDE_SETS.map((n) => meta.sets[n] && meta.sets[n].probe).filter(Boolean));
   const list = meta.probes && !Array.isArray(meta.probes) ? meta.probes : {};
   for (const p of wantProbes) {
+    // (a pack that names its probes has no others)
+    if (Object.keys(list).length && !list[p]) continue;
     jobs.push(fetchBlob(list[p] || `probe_${p}.json`, true).then(async (b) => {
       if (b) probes.set(p, { bytes: decoder.fromBase64(JSON.parse(await b.text()).b64) });
     }));
@@ -264,7 +312,7 @@ async function loadBase() {
   });
   const all = await Promise.all([shade, grain, proxy, ...jobs]);
   return {
-    meta, sets, mid, probes, shade: all[0], grainFile: all[1], proxy: all[2],
+    meta, sets, mid, low, probes, shade: all[0], grainFile: all[1], proxy: all[2],
     outside, inside: names.filter((n) => meta.sets[n].light),
   };
 }
@@ -300,7 +348,7 @@ function fetchFiles(size, set) {
 /**
  * The pack with the atlases of one size ('2k' | '4k'): the outside complete, the
  * inside sets listed but empty. Both sizes share every geometry.
- *   sets, mid   Map name -> { name, light, probe, groups, extra, ready }
+ *   sets, mid, low  Map name -> { name, light, probe, groups, extra, ready }
  *   shade       { hull: { size, lo, hi, data }, turret }  (model frame)
  *   proxy       null, or per frame the file's record plus .geometry
  *   probes      Map name -> { bytes } (a Radiance .hdr file)
@@ -353,15 +401,17 @@ export function loadInside(pack, names = pack.inside) {
 export function packView(pack) {
   const sets = new Map();
   const mid = new Map();
+  const low = new Map();
   for (const [n, s] of pack.sets) sets.set(n, { ...s, groups: ownGroups(s.groups) });
   for (const [n, s] of pack.mid) mid.set(n, { ...s, groups: ownGroups(s.groups) });
+  for (const [n, s] of pack.low) low.set(n, { ...s, groups: ownGroups(s.groups) });
   let proxy = null;
   if (pack.proxy) {
     proxy = {};
     for (const k of Object.keys(pack.proxy)) proxy[k] = { ...pack.proxy[k], geometry: ownGeometry(pack.proxy[k].geometry) };
   }
   return {
-    ...pack, sets, mid, proxy,
+    ...pack, sets, mid, low, proxy,
     refresh(name) {
       const from = pack.sets.get(name);
       const to = sets.get(name);
@@ -372,7 +422,7 @@ export function packView(pack) {
       return to;
     },
     dispose() {
-      for (const m of [sets, mid]) for (const s of m.values()) for (const g of s.groups) g.geometry.dispose();
+      for (const m of [sets, mid, low]) for (const s of m.values()) for (const g of s.groups) g.geometry.dispose();
       if (proxy) for (const k of Object.keys(proxy)) proxy[k].geometry.dispose();
     },
   };
@@ -381,10 +431,10 @@ export function packView(pack) {
 // ---------------------------------------------------------------------------
 // textures
 // ---------------------------------------------------------------------------
-// bytes sent per frame while a battle is drawing: one 256-row band of a 4K atlas
-const BAND_BYTES = 4 * 1024 * 1024;
-const _src = new THREE.Vector2();
-const _box = new THREE.Box2();
+// Bytes sent per frame while a battle is drawing. A copy of this size out of
+// plain memory is a fraction of a millisecond for the page and for the browser's
+// own graphics process.
+const BAND_BYTES = 2 * 1024 * 1024;
 
 function nextFrame() {
   return new Promise((resolve) => {
@@ -419,63 +469,107 @@ export function emptyTextures(set, renderer) {
   return { c: atlas(true, renderer), n: atlas(false, renderer), o: atlas(false, renderer), l: set.light ? atlas(false, renderer) : null };
 }
 
-// One picture onto the card, then the decoded copy is let go. Whole: one call.
-// Banded: storage first, then rows a few MB per frame. generateMipmaps has to be
-// true when the storage is made (that fixes the number of levels) and again for
-// the last band (that fills them); three only looks at it at those two moments.
-async function upload(renderer, tex, bmp, bands, wanted, tick) {
-  const w = bmp.width;
-  const h = bmp.height;
-  const size = { width: w, height: h };
+// A whole picture in one call: only while nobody is drawing.
+async function uploadBitmap(renderer, tex, bmp) {
+  const size = { width: bmp.width, height: bmp.height };
   try {
-    if (!bands()) {
-      tex.image = bmp;
-      tex.source.dataReady = true;
-      tex.needsUpdate = true;
-      renderer.initTexture(tex);
-      await nextTask();
-      return wanted();
-    }
-    tex.image = size;
-    tex.source.dataReady = false;
+    tex.image = bmp;
+    tex.source.dataReady = true;
     tex.needsUpdate = true;
     renderer.initTexture(tex);
-    const src = new THREE.Texture(bmp);
-    const max = renderer.capabilities.maxTextureSize;
-    if (w > max || h > max) throw new Error(`atlas ${w}x${h}, the card takes ${max}`);
-    const rows = Math.max(16, Math.floor(BAND_BYTES / (w * 4)));
-    for (let y = 0; y < h;) {
-      await tick();
-      if (!wanted()) return false;
-      // the hold may have begun or ended meanwhile: then all the rest at once
-      const n = bands() ? Math.min(rows, h - y) : h - y;
-      tex.generateMipmaps = y + n >= h;
-      _box.min.set(0, y);
-      _box.max.set(w, y + n);
-      renderer.copyTextureToTexture(src, tex, _box, _src.set(0, y), 0);
-      y += n;
-    }
-    return wanted();
+    await nextTask();
   } finally {
-    tex.generateMipmaps = true;
     // nothing may ever upload a closed picture: three makes empty storage of
     // this if the context is lost, and index.js starts over then
-    if (tex.image === bmp || tex.image === size) {
-      tex.image = size;
-      tex.source.dataReady = false;
-    }
+    tex.image = size;
+    tex.source.dataReady = false;
     bmp.close();
   }
+}
+
+// The levels a worker has made (cook.worker.js), a few rows per frame. three
+// makes the empty storage; the rows go past it, because its own copy between
+// textures asks the card five questions each time, and every question waits until
+// the graphics process has done all it was given before.
+async function uploadLevels(renderer, tex, pic, bands, wanted, tick) {
+  const { w, h, levels } = pic;
+  const max = renderer.capabilities.maxTextureSize;
+  if (w > max || h > max) throw new Error(`atlas ${w}x${h}, the card takes ${max}`);
+  tex.image = { width: w, height: h };
+  tex.mipmaps = levels.map((l) => ({ width: l.w, height: l.h, data: null }));
+  tex.generateMipmaps = false;
+  tex.source.dataReady = false;
+  tex.needsUpdate = true;
+  renderer.initTexture(tex);
+  const gl = renderer.getContext();
+  const { state } = renderer;
+  let l = 0;
+  let y = 0;
+  while (l < levels.length) {
+    await tick();
+    if (!wanted() || gl.isContextLost()) return;
+    const to = renderer.properties.get(tex).__webglTexture;
+    if (!to) return;
+    state.activeTexture(gl.TEXTURE0);
+    state.bindTexture(gl.TEXTURE_2D, to);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    // the hold may have begun or ended meanwhile: then all the rest at once
+    let room = bands() ? BAND_BYTES : Infinity;
+    while (l < levels.length && room > 0) {
+      const v = levels[l];
+      const row = v.w * 4;
+      const n = Math.min(v.h - y, Math.max(1, Math.floor(room / row)));
+      gl.texSubImage2D(gl.TEXTURE_2D, l, 0, y, v.w, n, gl.RGBA, gl.UNSIGNED_BYTE, v.data, y * row);
+      room -= n * row;
+      y += n;
+      if (y >= v.h) {
+        l++;
+        y = 0;
+      }
+    }
+  }
+  giveBack(pic);
 }
 
 // a light map this set has no file for: an even, half-bright compartment
 const flatLight = () => createImageBitmap(new ImageData(new Uint8ClampedArray([150, 60, 60, 255]), 1, 1));
 
+// As a bitmap while nobody draws (the card makes the levels), as bytes with their
+// levels while a battle runs. A browser whose workers cannot read a picture back
+// gets bitmaps all the way.
+let noLevels = false;
+async function picture(file, blob, opt, bands) {
+  if (bands() && !noLevels) {
+    try {
+      return await decode('levels', file, blob, opt);
+    } catch (e) {
+      noLevels = true;
+    }
+  }
+  return decode('image', file, blob, opt);
+}
+async function put(renderer, tex, pic, again, bands, wanted, tick) {
+  // (unpacked for the loading screen, and the battle has begun meanwhile)
+  if (pic.close && pic.width > 64 && bands() && !noLevels) {
+    pic.close();
+    pic = await again();
+  }
+  if (!wanted()) {
+    if (pic.close) pic.close();
+    return;
+  }
+  if (pic.levels) await uploadLevels(renderer, tex, pic, bands, wanted, tick);
+  else await uploadBitmap(renderer, tex, pic);
+}
+
 /**
  * The atlases of one set on one renderer: { c, n, o, l } (l null outside), all
  * with mip levels. Null when stillWanted() turned false on the way; what was
  * made for this call is freed then, textures handed in through `into` are not.
- *   bands        false: a picture per task (nobody is drawing); true: a few MB
+ *   bands        false: a picture per task (nobody is drawing); true: a little
  *                per frame; or a function, asked before every step
  *   tick         what a banded step waits for (default: the next frame)
  */
@@ -486,21 +580,25 @@ export async function uploadSet(pack, setName, renderer, { bands = false, stillW
   const wanted = stillWanted || (() => true);
   const f = await fetchFiles(pack.size, set);
   const t = into || emptyTextures(set, renderer);
+  const list = ['c', 'n', 'o', 'l'].filter((k) => t[k]);
+  const get = (k) => (f[k] ? picture(`${pack.size}/${setName} ${k}`, f[k], { layers: k === 'l' && f.layers, srgb: k === 'c' }, banded) : flatLight());
+  let next = null;
   try {
-    for (const k of ['c', 'n', 'o', 'l']) {
-      if (!t[k]) continue;
-      if (!wanted()) break;
-      const bmp = f[k] ? await decode('image', `${pack.size}/${setName} ${k}`, f[k], { layers: k === 'l' && f.layers }) : await flatLight();
-      if (!wanted()) {
-        bmp.close();
-        break;
-      }
-      await upload(renderer, t[k], bmp, banded, wanted, tick);
+    for (let i = 0; i < list.length && wanted(); i++) {
+      const k = list[i];
+      const p = next || get(k);
+      // the next one is unpacked meanwhile, while there is nobody to disturb
+      next = CROWD > 1 && !banded() && i + 1 < list.length ? get(list[i + 1]) : null;
+      if (next) next.catch(() => {});
+      await put(renderer, t[k], await p, () => get(k), banded, wanted, tick);
     }
   } catch (e) {
     if (!into) disposeTextures(t);
     throw e;
+  } finally {
+    if (next) next.then((q) => { if (q.close) q.close(); }, () => {});
   }
+  if (t.l) t.l.userData.none = !f.l;
   if (!wanted()) {
     if (!into) disposeTextures(t);
     return null;
@@ -508,12 +606,14 @@ export async function uploadSet(pack, setName, renderer, { bands = false, stillW
   return t;
 }
 
-// the fine paint grain: one small tiling picture, whole
-export async function uploadGrain(pack, renderer) {
+// the fine paint grain: one small tiling picture
+export async function uploadGrain(pack, renderer, { bands = false, stillWanted = null, tick = nextFrame } = {}) {
   const t = atlas(false, renderer);
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
-  await upload(renderer, t, await decode('image', 'grain.webp', pack.grainFile), () => false, () => true, nextTask);
+  const banded = typeof bands === 'function' ? bands : () => !!bands;
+  const get = () => picture('grain.webp', pack.grainFile, {}, banded);
+  await put(renderer, t, await get(), get, banded, stillWanted || (() => true), tick);
   return t;
 }
 

@@ -20,12 +20,15 @@ import { InteriorLayer, breechPhase } from '../interior/layer.js';
 import {
   GeoBuilder, layerMaterial, layerMesh, lin, ORDER_HOLE, ORDER_GLASS, ORDER_BODY,
 } from '../interior/common.js';
+import { Pane, WorldCopy, glassUniforms, measuring } from '../interior/blockGlass.js';
 import { RIG_OFFSET, recoilTravel } from './rig.js';
 
 const SETS = ['liner', 'turin', 'front', 'bay'];
+// parts of the outside sets that the crew sees from behind (_hangInner)
+const INNER_PARTS = new Set(['cupola_lid', 'loader_lid', 'escape_lid', 'lid_driver', 'lid_radio', 'visor', 'hull_mg']);
+const LID_ROLE = { cupola_lid: 'commander', loader_lid: 'loader', lid_driver: 'driver', lid_radio: 'radio' };
 const ROUNDS = { AP: 'round_ap', HE: 'round_he' };
 const ROUND_LEN = { AP: 0.869, HE: 0.932 };
-const GLASS_GAP = 0.0015;  // the hole lies this far in front of its glass
 const EJECT_AT = 0.76;     // s after the shot: the breech is nearly home and open
 const HOLD_FROM = 0.5;     // the empty case is seen in the chamber from here on
 const ELEV_TURNS = 10;     // turns of the handwheel per radian
@@ -35,8 +38,20 @@ const TAU = Math.PI * 2;
 // the simplified one's)
 const EXPOSURE = 0.97;
 const LAMP_COL = [1, 0.93, 0.82]; // the roof lamps
+// at the glass the eye is set for the bright world in it: the compartment falls
+// back by this much
+const GLASS_EXPO = 0.6;
+const NEAR_GLASS = 4; // the light through the glass on the frame round it
+// daylight out of the panes on the pack's surfaces (materials.js uSlitPos,
+// uSlitNor, uSlitCol): so many of them, that strong 25 cm ahead by a bright day
+const SLITS = 4;
+const SLIT_LIGHT = 0.6;
+const SLIT_AHEAD = 0.3; // m before his eyes: the panes nearest to there count
 // head out, the eye is set for the daylight outside: a dim room below
 const WORLD_EXPO = 0.8;
+// how many times brighter than the lamps' white a noon sky is. The daylight
+// layers are baked under a sky of 1; with the lids open it wins over the lamps.
+const SKY_LIGHT = 6;
 // the round in the loader's hands, base of the case, gun frame: up from the
 // rack, past his chest, over the bag's back plate, into the chamber
 const RACK_AT = [-0.82, -0.86, -1.75];
@@ -64,6 +79,8 @@ function about(out, p, axis, ang) {
 }
 
 const NO_CREW = { update() {}, dispose() {} };
+const measured = new WeakMap(); // geometry -> window -> what measuring() found
+const MEASURE_MS = 0.8;         // of a frame that looking for the panes may take
 
 export class Tiger131Inside extends InteriorLayer {
   // `tank.detail` is the rig: its pack, its materials and its recoil clock.
@@ -85,6 +102,11 @@ export class Tiger131Inside extends InteriorLayer {
   // ------------------------------------------------------------------ build
   build() {
     this.rig = this.tank.detail || null;
+    // (there before the first _share(): that hands this block to the materials)
+    const four = () => ({ value: Array.from({ length: SLITS }, () => new THREE.Vector3()) });
+    this.u.uSlitPos = four();
+    this.u.uSlitNor = four();
+    this.u.uSlitCol = four();
     const C = this.def.colors;
     this.col = {};
     for (const k of Object.keys(C)) this.col[k] = lin(C[k]);
@@ -128,10 +150,11 @@ export class Tiger131Inside extends InteriorLayer {
       this.hang[k] = n;
     }
 
-    this._buildLiner();
-    this._buildTurretFittings();
-    this._buildFront();
-    this._buildBay();
+    // the stand-ins wait: only those of the sets that are not there are needed
+    this.toStand = {
+      turin: this._buildTurretFittings, liner: this._buildLiner, front: this._buildFront, bay: this._buildBay,
+    };
+    this._buildDrum();
     this._buildWindows();
     this._buildLids();
     // the dark beyond everything, seen in gaps only
@@ -161,6 +184,28 @@ export class Tiger131Inside extends InteriorLayer {
     const m = this._add(this.frames[frame], builder, mat);
     if (m) this.standIn[set].push(m);
     return m;
+  }
+
+  // The stand-ins of what has not arrived: all of them, or one (a frame).
+  _fill(one = false) {
+    for (const name of Object.keys(this.toStand)) {
+      const make = this.toStand[name];
+      delete this.toStand[name];
+      if (this.up.has(name)) continue;
+      make.call(this);
+      if (one) return;
+    }
+  }
+
+  // The drum of the cupola behind the glass of its slits. It stays when the set
+  // is up: a model without the wall between two blocks would show the dark
+  // beyond it there.
+  _buildDrum() {
+    const { wall } = this.col;
+    const [x, , z] = this.def.stations.commander.eye;
+    const b = new GeoBuilder();
+    b.cyl(x, 0.95, z, 0.352, 0.27, [wall[0] * 0.86, wall[1] * 0.96, wall[2] * 0.8], { seg: 48, caps: false, inside: true });
+    this.only.turret.add(layerMesh(b.build(), this.mats.lit));
   }
 
   // the bare armour from inside
@@ -223,8 +268,6 @@ export class Tiger131Inside extends InteriorLayer {
     const t = new GeoBuilder();
     const cu = D.stations.commander.eye;
     t.insideTurret(0, T.cz, T.rx, T.rz, T.y0, T.y1, wall, wall, 36, { x: cu[0], z: cu[2], r: 0.31 });
-    // the drum of the cupola behind the glass of its slits
-    t.cyl(cu[0], 0.95, cu[2], 0.345, 0.26, wall, { seg: 36, caps: false, inside: true });
     const lid = D.lids.find((l) => l.role === 'commander');
     const at = (i, r) => [cu[0] + Math.sin((i / 36) * TAU) * r, 1.078, cu[2] + Math.cos((i / 36) * TAU) * r];
     for (let i = 0; i < 36; i++) t.quad(at(i, lid.r), at(i, 0.345), at(i + 1, 0.345), at(i + 1, lid.r), wall);
@@ -287,7 +330,7 @@ export class Tiger131Inside extends InteriorLayer {
     // the frame of the visor's glass: a steel surround on four bolts, the glass
     // in its rubber, the pad for the driver's forehead above
     const v = D.windows.find((x) => x.set === 'front');
-    const rubber = this.col.dark.map((c) => c * 1.7);
+    const rubber = this.col.dark.map((c) => c * 3.2);
     const steel = this.col.wall.map((c) => c * 0.62);
     b.pushTR(v.pos, [-v.pitch, v.yaw, 0]);
     b.frame(v.w + 0.024, v.h + 0.024, 0.036, 0.022, steel, 0.012);
@@ -316,26 +359,81 @@ export class Tiger131Inside extends InteriorLayer {
     this._stand('bay', 'hull', r);
   }
 
-  // The glass of the slits and the visor: a hole to the world, always open, and
-  // a breath of green over it. A part of the compartment in front still covers
-  // it, the hole has its own depth.
+  // The thick glass of the slits and the visor (interior/blockGlass.js), at the
+  // stated places until the set that brings the glass is up (_measure).
   _buildWindows() {
-    const hole = { hull: new GeoBuilder(), turret: new GeoBuilder() };
-    const glass = { hull: new GeoBuilder(), turret: new GeoBuilder() };
-    const tint = lin(0x7d9590);
-    for (const w of this.def.windows) {
-      for (const [set, gap] of [[hole, GLASS_GAP], [glass, GLASS_GAP * 1.5]]) {
-        const b = set[w.frame];
-        b.pushTR(w.pos, [-(w.pitch || 0), w.yaw, 0]);
-        b.rect(w.w, w.h, tint, -gap);
-        b.pop();
+    this.glass = glassUniforms(this.u);
+    this.copy = new WorldCopy();
+    this.wantCopy = false;
+    this.toMeasure = [];
+    const hook = (pane) => (renderer, scene, camera) => {
+      if (this.wantCopy) {
+        this.wantCopy = false;
+        this.copy.take(renderer);
+        const t = this.copy.texture;
+        this.glass.tWorld.value = t;
+        this.glass.uHasWorld.value = t ? 1 : 0;
       }
+      const rt = renderer.getRenderTarget();
+      pane.look(camera, rt ? rt.height : renderer.domElement.height);
+    };
+    this.panes = this.def.windows.map((w, i) => {
+      const pane = new Pane(w, this.glass, this.mats.hole, i);
+      // (the hole is the first of the three to be drawn)
+      pane.hole.onBeforeRender = hook(pane);
+      this.only[w.frame].add(pane.group);
+      return pane;
+    });
+    const at = (role) => this.panes.filter((p) => p.w.seat === role);
+    this.seats = { commander: at('commander'), driver: at('driver') };
+  }
+
+  // the panes a crewman puts his eyes to, or null
+  seatPanes(key) {
+    const list = this.seats[key];
+    return list && list.length ? list : null;
+  }
+
+  // Where the glass of a pane and the edge of its frame really are, a little of
+  // it a frame; those of the seat he sits at first.
+  _measure(seat = null) {
+    if (!this.measuring) {
+      let i = this.toMeasure.length - 1;
+      if (seat) {
+        const k = this.toMeasure.findIndex((p) => p.w.seat === seat);
+        if (k >= 0) i = k;
+      }
+      const pane = this.toMeasure[i];
+      if (!pane) return;
+      const f = pane.w.frame;
+      const parts = [];
+      for (const m of this.hung) {
+        if (m.isInstancedMesh || m.parent !== this.hang[f] || m.userData.set === 'bay' || !m.visible) continue;
+        parts.push({ geometry: m.geometry, offset: RIG_OFFSET[f] });
+      }
+      // (the same model gives the same answer: the layer is built anew often enough)
+      const key = parts.length ? parts[0].geometry : null;
+      let known = key && measured.get(key);
+      if (key && !known) measured.set(key, (known = new Map()));
+      const had = known && known.get(pane.w);
+      if (had && had.n === parts.length) {
+        this.toMeasure.splice(i, 1);
+        pane.place(had.m);
+        return;
+      }
+      this.measuring = { pane, known, n: parts.length, run: measuring(parts, pane.w) };
     }
-    for (const f of ['hull', 'turret']) {
-      if (!hole[f].count) continue;
-      this.only[f].add(layerMesh(hole[f].build(), this.mats.hole, ORDER_HOLE));
-      this.only[f].add(layerMesh(glass[f].build(), this.mats.glass, ORDER_GLASS));
-    }
+    const job = this.measuring;
+    const end = performance.now() + MEASURE_MS;
+    let r;
+    do r = job.run.next(); while (!r.done && performance.now() < end);
+    if (!r.done) return;
+    this.measuring = null;
+    const i = this.toMeasure.indexOf(job.pane);
+    if (i < 0) return;
+    this.toMeasure.splice(i, 1);
+    if (job.known) job.known.set(job.pane.w, { n: job.n, m: r.value });
+    job.pane.place(r.value);
   }
 
   // The lids from below. The outside model has the real ones, but it is not
@@ -343,6 +441,7 @@ export class Tiger131Inside extends InteriorLayer {
   _buildLids() {
     const { wall, metal, dark } = this.col;
     this.lidMeshes = [];
+    this.inner = [];
     for (const l of this.def.lids) {
       const [x, y, z] = l.pos;
       const plate = (yy, h, c) => {
@@ -355,6 +454,7 @@ export class Tiger131Inside extends InteriorLayer {
       b.bar([x - 0.09, y - 0.022, z - 0.05], [x + 0.09, y - 0.022, z - 0.05], 0.016, metal);
       const m = layerMesh(b.build(), this.mats.lit);
       this.only[l.frame].add(m);
+      m.userData.role = l.role;
       this.lidMeshes.push(m);
       if (l.role !== 'commander') continue;
       // the commander stands in his hatch: the sky (_cupolaHatch swaps them)
@@ -477,8 +577,46 @@ export class Tiger131Inside extends InteriorLayer {
     for (const m of this.standIn[name]) m.visible = false;
     // (a round without a case of its own keeps the plain one)
     if (name === 'bay' && !this.caseGeo) for (const c of this.cases) c.mesh.children[0].visible = true;
+    const glassOf = { turin: 'turret', front: 'hull' }[name];
+    if (glassOf) {
+      // (what was being looked for among fewer parts is looked for again)
+      this.measuring = null;
+      for (const p of this.panes) if (p.w.frame === glassOf && !this.toMeasure.includes(p)) this.toMeasure.push(p);
+    }
     if (lids) for (const m of this.lidMeshes) if (m !== this.cupolaLid) m.visible = false;
     this.up.add(name);
+    if (name === 'turin') this._hangInner('turret');
+    if (name === 'front') this._hangInner('fit');
+  }
+
+  // The real lids and the ball of the bow MG belong to the outside sets, which
+  // are not drawn from a closed seat. Here they hang once more, for the crew's
+  // side of them, in the pose the outside has.
+  _hangInner(name) {
+    const r = this.rig;
+    const mat = r.mats.inner && r.mats.inner.get(name);
+    const set = r.pack.sets.get(name);
+    if (!mat || !set) return;
+    for (const g of set.groups) {
+      if (!INNER_PARTS.has(g.name) || g.layout) continue;
+      const mesh = this._dress(new THREE.Mesh(g.geometry, mat), g.name, name);
+      this.hang[g.frame].add(mesh);
+      this.inner.push({ mesh, lid: r.lids[g.name], p: g.pivot && g.pivot.p, a: g.pivot && g.pivot.a.clone().normalize(), at: null });
+      this.stats.tris += (g.geometry.index ? g.geometry.index.count : 0) / 3;
+      const role = LID_ROLE[g.name];
+      for (const m of this.lidMeshes) if (role && m.userData.role === role) m.visible = false;
+      if (role === 'commander') this.cupolaLid = mesh; // _cupolaHatch() swaps this one now
+    }
+  }
+
+  _poseInner() {
+    for (const n of this.inner) {
+      n.mesh.visible = !this.world && !(n.mesh === this.cupolaLid && this.cupolaOpen.visible);
+      if (!n.lid || n.at === n.lid.k) continue;
+      n.at = n.lid.k;
+      about(n.mesh.matrix, n.p, n.a, ((n.lid.shut + (n.lid.open - n.lid.shut) * smooth(0, 1, n.lid.k)) * Math.PI) / 180);
+      n.mesh.matrixWorldNeedsUpdate = true;
+    }
   }
 
   _dress(mesh, name, set) {
@@ -537,6 +675,7 @@ export class Tiger131Inside extends InteriorLayer {
 
   update(dt, view) {
     this._sync();
+    this._fill();
     const cam = view.world || null;
     if (!!cam !== this.world) {
       this.world = !!cam;
@@ -556,8 +695,38 @@ export class Tiger131Inside extends InteriorLayer {
       u.uIA.value = this.squash.a;
       u.uIB.value = this.squash.b;
     }
+    if (this.toMeasure.length) this._measure(view.key);
     this._turnWheels(dt);
+    this._poseInner();
     super.update(dt, view);
+    if (!cam) this._panes(view);
+  }
+
+  // Which panes are before the eyes, and what lights them where there is no copy
+  // of the world to read.
+  _panes(view) {
+    const e = view.viewMatrix.elements;
+    let any = false;
+    for (const p of this.panes) {
+      const m = p.group.matrixWorld.elements;
+      const x = m[12] - this.offset.x - e[12];
+      const y = m[13] - this.offset.y - e[13];
+      const z = m[14] - this.offset.z - e[14];
+      const d = Math.hypot(x, y, z);
+      // behind him, or its back turned to him
+      const on = d < 0.25 || ((x * e[8] + y * e[9] + z * e[10]) / d > 0.1 && x * m[8] + y * m[9] + z * m[10] > 0.01);
+      p.group.visible = on;
+      any = any || on;
+    }
+    this.wantCopy = any;
+    const g = this.glass;
+    const k = Math.min(1.2, this.day.sky * 0.5 + this.day.sun * 0.12);
+    const sky = this.day.skyCol;
+    g.uSkyCol.value.set(sky[0], sky[1], sky[2]).multiplyScalar(k);
+    g.uGroundCol.value.set(sky[0] * 0.3 + 0.05, sky[1] * 0.3 + 0.05, sky[2] * 0.2 + 0.02).multiplyScalar(k);
+    const ex = (this.block ? this.block.uExpo.value : 1);
+    const c = this.light.lamp;
+    g.uCabin.value.set(c.x * 0.75 * ex, c.y * 0.7 * ex, c.z * 0.55 * ex, 1);
   }
 
   // The handwheels follow the gun and the turret, the driver's the steering.
@@ -759,7 +928,7 @@ export class Tiger131Inside extends InteriorLayer {
     L.lamp.fromArray(LAMP_COL).multiplyScalar(lamp);
     const sky = this.day.skyCol;
     const top = Math.max(sky[0], sky[1], sky[2], 1e-3);
-    L.day.set(sky[0] / top, sky[1] / top, sky[2] / top).multiplyScalar(day);
+    L.day.set(sky[0] / top, sky[1] / top, sky[2] / top).multiplyScalar(day * SKY_LIGHT);
     // a lid takes its time to swing, and the light comes with it
     const want = view.world || this.commanderOut ? 1 : 0;
     L.hatch += (want - L.hatch) * Math.min(1, dt * 4);
@@ -774,7 +943,54 @@ export class Tiger131Inside extends InteriorLayer {
         u.uLampR.value[1] = 0.3;
       }
     }
+    if (view.pane) {
+      // the light that comes in through the glass before him: from the slit onto
+      // the steel round it, gone a hand's breadth away
+      const p = view.pane;
+      u.uLampPos.value[1].set(0, 0.004, -0.045).applyMatrix4(p.group.matrix).applyMatrix4(this.frames[p.w.frame].matrix);
+      // (at dusk the eye opens up)
+      const k = NEAR_GLASS * Math.sqrt(day);
+      u.uLampCol.value[1].set((sky[0] * 0.2 + 0.62) * k, (sky[1] * 0.2 + 0.6) * k, (sky[2] * 0.2 + 0.54) * k);
+      u.uLampR.value[1] = 0.1;
+      u.uExpo.value *= GLASS_EXPO;
+    }
+    this._slits(view);
     this._share(view);
+  }
+
+  // The panes that shine on what is before him: the nearest ones. The set of them
+  // changes behind his back only, so no light is seen to jump.
+  _slits(view) {
+    const u = this.u;
+    const e = view.viewMatrix.elements;
+    const list = this.near || (this.near = this.panes.map((pane) => ({ pane, m: new THREE.Matrix4(), d: 0 })));
+    for (const n of list) {
+      const g = n.pane.group;
+      n.m.compose(g.position, g.quaternion, g.scale).premultiply(this.frames[n.pane.w.frame].matrix);
+      const m = n.m.elements;
+      // (view matrix: the eye without the layer's offset, his look along its z)
+      n.d = Math.hypot(
+        m[12] - this.offset.x - e[12] - e[8] * SLIT_AHEAD,
+        m[13] - this.offset.y - e[13] - e[9] * SLIT_AHEAD,
+        m[14] - this.offset.z - e[14] - e[10] * SLIT_AHEAD,
+      );
+    }
+    list.sort((a, b) => a.d - b.d);
+    for (let i = 0; i < SLITS; i++) {
+      const n = list[i];
+      const col = u.uSlitCol.value[i];
+      if (!n) {
+        col.setScalar(0);
+        continue;
+      }
+      const m = n.m.elements;
+      u.uSlitPos.value[i].set(m[12], m[13], m[14]);
+      u.uSlitNor.value[i].set(-m[8], -m[9], -m[10]).normalize();
+      // (the eye takes the light of the day for white, as on the walls of the slit)
+      const d = this.light.day;
+      const g = (d.x * 0.3 + d.y * 0.5 + d.z * 0.2) * 0.65;
+      col.set(d.x * 0.35 + g * 1.04, d.y * 0.35 + g, d.z * 0.35 + g * 0.94).multiplyScalar(SLIT_LIGHT / SKY_LIGHT);
+    }
   }
 
   _nearWindow(st) {
@@ -803,7 +1019,7 @@ export class Tiger131Inside extends InteriorLayer {
       m.bindLayer(this.block);
     }
     const ex = Number.isFinite(view.exposure) && view.exposure > 0 ? view.exposure : 1.1;
-    this.block.uExpo.value = view.world ? WORLD_EXPO : Math.min(1.6, Math.max(0.35, (EXPOSURE / ex) ** 0.85));
+    this.block.uExpo.value = view.world ? WORLD_EXPO : Math.min(1.6, Math.max(0.35, (EXPOSURE / ex) ** 0.85)) * (view.pane ? GLASS_EXPO : 1);
     m.U.uCabin.value.copy(this.light.lamp);
     m.U.uDay.value.copy(this.light.day);
     m.U.uHatch.value.copy(this.light.open);
@@ -817,6 +1033,8 @@ export class Tiger131Inside extends InteriorLayer {
       if (m.isInstancedMesh) m.dispose();
     }
     this.hung.length = 0;
+    for (const p of this.panes || []) p.dispose();
+    if (this.copy) this.copy.dispose();
     if (this.caseGeo) this.caseGeo.dispose();
     const m = this.block && this.rig.mats;
     if (m) {

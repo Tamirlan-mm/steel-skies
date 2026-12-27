@@ -20,32 +20,37 @@
 // of visible flags (rig.show) at one moment of battle.update (tickBattle), or
 // between two frames of the hangar; it is never made from inside a frame that
 // is being drawn, except to go BACK to the old model.
+//
+// A battle may be running while all this goes on (the files came late, a tank
+// spawns). Then a frame gets one piece of it at a time, small enough to go
+// unnoticed: some rows of a picture, one buffer, one program, one rig. Programs
+// are given to the browser's own compiler and asked for only when it says they
+// are done, and the card is not asked anything that makes it stop and answer.
 import * as THREE from 'three';
-import { compileQuietly } from '../../core/postfx.js';
 import { assetsEnabled } from '../../core/assets.js';
-import { opticSteps } from '../../ui/hud.js';
 import { sunCaster } from '../../world/scenery.js';
 import { sightHidesOwnTank, stationHidesOwnTurret } from '../interior/sight.js';
+import { wreckMaterial } from '../tankEntity.js';
 import { failTiger, isTiger, tigerGtao, tigerFailure } from './gate.js';
 import {
-  fetchPack, loadInside, packView, emptyTextures, uploadSet, uploadGrain, disposeTextures, decoderKind,
+  fetchPack, loadInside, packView, emptyTextures, uploadSet, uploadGrain, disposeTextures, decoderKind, INSIDE_SETS,
 } from './pack.js';
 import { createMaterials, probeFromHDR, TankShadow } from './materials.js';
-import { TigerRig, disposeRigPack } from './rig.js';
+import { TigerRig, disposeRigPack, proxiesOf } from './rig.js';
 import { insideOf } from './inside.js';
 
-// ---- levels of detail (screen pixels per metre of tank) ----
-const FULL_PX = 40;       // the whole mesh from here up
-const MID_PX = 8;         // the reduced one from here up, the old Tiger below
-const HOLD = 1.25;        // a level is kept until 25 % past its limit
+// ---- levels of detail, by the tank's height in the picture (pixels) ----
+const TANK_H = 3.0;       // m, ground to cupola
+const FULL_H = 420;       // the whole mesh from here up
+const MID_H = 110;        // the middle one from here up, the light one below
+const OLD_H = 32;         // the old Tiger below: a tenth of the light one's triangles
+const HOLD = 1.15;        // a level is kept until 15 % past its limit
 const MAX_FULL = 2;       // whole meshes at once, the player's own among them
 const LEVEL_EVERY = 0.25; // s between looks at the distances
 const SHADOWS = 2;        // tanks with a shadow map of their own
-const SLICE_MS = 5;       // of a drawn frame that preparing may take
+const SLICE_MS = 3;       // of a drawn frame that preparing may take
+const FEED_BYTES = 1.5 * 1024 * 1024; // of buffers a frame
 const SETTLE_MS = 1500;   // frames after a swap say nothing about the machine
-// The inside: the turret first (three of the five seats look into it), then the
-// two seats in front, then the stowage. The engine room has no seat.
-const INSIDE_SETS = ['turin', 'liner', 'front', 'bay'];
 const AGAIN = [4000, 60000]; // ms before a file is asked for again: twice as long each time
 const REHEARSAL = 29;     // a layer nothing else in the game uses
 
@@ -168,11 +173,14 @@ function openView(kind, owner, renderer, scene, camera, asked) {
     levelT: 0,
     sliceT: 0,
     live: false,
+    expect: false,         // battle: there is a Tiger on the field
+    lookKey: '',           // what the levels were last picked for
     insideJobs: null,      // Map set -> Promise
     insideUp: new Set(),   // inside sets on the card
     busy: 0,               // uploads and compiles under way
     quiet: 0,              // until this time a slow frame is ours
     job: null,
+    feed: null,            // scene and material that carry buffers to the card
     nudge: null,           // ends the wait for a file that did not come
     prevHook: null,
     hook: null,
@@ -191,10 +199,8 @@ function uploadOptions(v) {
   return { bands: () => !drawingNobody(v), stillWanted: () => !v.gone };
 }
 
-// Between two pieces of work: goes straight on until SLICE_MS are used up,
-// then waits for the next frame (or the next task while nobody draws).
-function step(v) {
-  if (now() - v.sliceT < SLICE_MS) return Promise.resolve();
+// The next frame, or the next task while nobody draws.
+function beat(v) {
   return new Promise((r) => {
     if (drawingNobody(v) || typeof requestAnimationFrame !== 'function') {
       setTimeout(() => {
@@ -215,6 +221,10 @@ function step(v) {
     requestAnimationFrame(go);
   });
 }
+// Between two pieces of work: goes straight on until the slice is used up.
+function step(v) {
+  return now() - v.sliceT < (drawingNobody(v) ? 12 : SLICE_MS) ? Promise.resolve() : beat(v);
+}
 
 async function build(v) {
   const pack = await patientPack(v);
@@ -232,7 +242,7 @@ async function build(v) {
     for (const n of pack.outside) {
       if (!(await uploadSet(pack, n, r, { ...uploadOptions(v), into: v.tex.get(n) }))) return false;
     }
-    const grain = await uploadGrain(pack, r);
+    const grain = await uploadGrain(pack, r, uploadOptions(v));
     if (v.gone) {
       disposeTextures(grain);
       return false;
@@ -245,6 +255,8 @@ async function build(v) {
     await rehearse(v);
     if (v.gone) return false;
     checkCard(v);
+    await readyRigs(v);
+    if (v.gone) return false;
     v.state = 'ready';
     v.quiet = now() + SETTLE_MS;
     return true;
@@ -253,8 +265,10 @@ async function build(v) {
   }
 }
 
-// The card said it ran out: better the old Tiger than a lost context.
+// The card said it ran out: better the old Tiger than a lost context. Asked behind
+// the loading screen alone: the answer waits for everything the card has to do.
 function checkCard(v) {
+  if (!drawingNobody(v)) return;
   const gl = v.renderer.getContext();
   if (gl.isContextLost()) return;
   for (let i = 0; i < 6; i++) {
@@ -305,26 +319,24 @@ async function oneInside(v, name) {
   v.busy++;
   try {
     if (!(await uploadSet(v.base, name, v.renderer, { ...uploadOptions(v), into: v.tex.get(name) }))) return;
-    makeProbe(v, name);
+    v.mats.setLight(name, !!v.tex.get(name).l && !v.tex.get(name).l.userData.none);
+    await makeProbe(v, name);
+    if (v.gone) return;
     const set = v.pack.refresh(name);
-    // its buffers and its programs, on throw-away meshes: seen from a seat, and
-    // through an open hatch
+    await feed(v, set.groups.map((g) => g.geometry));
+    if (v.gone) return;
+    // its programs, on throw-away meshes: one as a part, one as many
     const root = new THREE.Group();
-    const add = (g, mat) => {
-      const k = g.layout ? g.layout.length / 16 : 0;
-      const o = k ? new THREE.InstancedMesh(g.geometry, mat, k) : new THREE.Mesh(g.geometry, mat);
-      if (k) o.instanceMatrix.array.set(g.layout);
-      root.add(o);
-    };
     const seat = v.mats.inside.get(name);
-    const world = v.mats.world && v.mats.world.get(name);
-    for (const g of set.groups) add(g, seat);
-    if (world && world !== seat) for (const many of [false, true]) {
+    for (const many of [false, true]) {
       const g = set.groups.find((q) => !!q.layout === many);
-      if (g) add(g, world);
+      if (!g) continue;
+      const o = many ? new THREE.InstancedMesh(g.geometry, seat, g.layout.length / 16) : new THREE.Mesh(g.geometry, seat);
+      if (many) o.instanceMatrix.array.set(g.layout);
+      root.add(o);
     }
     try {
-      await tryOut(v, root);
+      await tryOut(v, root, root.children.slice());
     } finally {
       for (const o of root.children) if (o.isInstancedMesh) o.dispose();
     }
@@ -337,11 +349,16 @@ async function oneInside(v, name) {
   }
 }
 // The reflections of the compartment a set belongs to, made once per view.
-function makeProbe(v, name) {
+async function makeProbe(v, name) {
   const p = v.base.sets.get(name).probe;
   const file = p && v.base.probes.get(p);
   if (!file || v.probes.some((q) => q.name === p) || typeof v.mats.setProbe !== 'function') return;
-  const target = probeFromHDR(v.renderer, file.bytes);
+  const target = await probeFromHDR(v.renderer, file.bytes, () => beat(v), () => !v.gone);
+  if (!target) return;
+  if (v.gone) {
+    target.dispose();
+    return;
+  }
   v.probes.push({ name: p, target });
   v.mats.setProbe(p, target);
 }
@@ -349,11 +366,21 @@ function makeProbe(v, name) {
 // ---------------------------------------------------------------------------
 // the rehearsal: programs and buffers before anything is shown
 // ---------------------------------------------------------------------------
-// A rig on bare nodes is compiled against the real scene (lights, fog,
-// environment) and then drawn mesh by mesh into a few pixels, one mesh a frame.
-// That sends every vertex buffer, and a material that does not work fails here,
-// unseen, instead of on the player's tank.
+// Buffers go up by themselves, a little per frame; then a rig on bare nodes is
+// compiled against the real scene (lights, fog, environment) and one mesh of
+// every material is drawn into a few pixels. A material that does not work fails
+// here, unseen, instead of on the player's tank. The burnt twins, the shadow maps
+// and what draws them come with it: nothing is left for the moment of a kill.
 async function rehearse(v) {
+  const { pack } = v;
+  await beat(v);
+  proxiesOf(pack);
+  for (const m of [pack.sets, pack.mid, pack.low]) {
+    const list = [];
+    for (const s of m.values()) if (!s.light) for (const g of s.groups) list.push(g.geometry);
+    await feed(v, list);
+    if (v.gone) return;
+  }
   const stub = {
     group: new THREE.Group(), turretGroup: new THREE.Group(), gunGroup: new THREE.Group(), recoilGroup: new THREE.Group(),
     alive: true, recoilZ: 0,
@@ -367,21 +394,48 @@ async function rehearse(v) {
   const rig = new TigerRig(stub, v.pack, v.mats);
   v.probe = rig;
   try {
+    await beat(v);
+    if (v.gone) return;
     if (rig.show('full') !== 'full') throw new Error('the outside sets make no model');
     rig.tick(0, stub);
-    // a first shadow of one small part: from here on the shadow sampler of the
-    // materials has a depth texture on it (a draw without one is thrown away)
+    // the shadow maps, each with a first shadow of one small part: from here on
+    // the shadow sampler of the materials has a depth texture on it (a draw
+    // without one is thrown away)
     const all = rig.meshes;
     const size = (o) => o.geometry.index.count;
-    rig.meshes = [all.reduce((a, o) => (size(o) < size(a) ? o : a))];
-    drawShadow(v, 0, rig);
-    rig.meshes = all;
-    await tryOut(v, stub.group);
-    if (v.gone) return;
-    drawShadow(v, 0, rig);
-    if (v.pack.mid.size) {
-      rig.show('mid');
-      await tryOut(v, stub.group);
+    const least = (list) => list.reduce((a, o) => (!a || size(o) < size(a) ? o : a), null);
+    const small = [least(all.filter((o) => !o.isInstancedMesh)), least(all.filter((o) => o.isInstancedMesh))].filter(Boolean);
+    for (let i = v.kind === 'stage' ? 0 : SHADOWS - 1; i >= 0; i--) {
+      await beat(v);
+      if (v.gone) return;
+      const s = v.shadows[i] = new TankShadow(v.renderer);
+      await compileSoon(v, s.trials(small), s.scene, s.camera, s.target);
+      await beat(v);
+      if (v.gone) return;
+      rig.meshes = small;
+      drawShadow(v, i, rig);
+      rig.meshes = all;
+      if (i) s.update(null);
+    }
+    for (const t of v.mats.textures()) {
+      await beat(v);
+      if (v.gone) return;
+      v.renderer.initTexture(t);
+    }
+    // one mesh for every material: they are the same ones at every level
+    const one = new Map();
+    for (const o of all) if (!one.has(o.material)) one.set(o.material, o);
+    const list = [...one.values()];
+    if (rig.ground && rig.ground.mesh.visible) list.push(rig.ground.mesh);
+    rig.ringPlugs[0].visible = true;
+    list.push(rig.ringPlugs[0]);
+    await compileCaster(v);
+    await tryOut(v, stub.group, list);
+    for (const o of one.values()) {
+      if (v.gone) return;
+      await beat(v);
+      o.material = wreckMaterial(o.material, o.material.userData.coatY);
+      await tryOut(v, stub.group, [o]);
     }
   } finally {
     if (v.shadows[0]) v.shadows[0].update(null);
@@ -390,44 +444,190 @@ async function rehearse(v) {
   }
 }
 
-const drawn = (m) => m && m.visible !== false && m.colorWrite !== false;
+// The rigs of the tanks on the field, hidden, while nobody draws: the first frame
+// then only flips flags.
+async function readyRigs(v) {
+  if (v.kind !== 'battle') return;
+  for (const t of tigersOf(v.owner).slice()) {
+    if (t.detail) continue;
+    const e = entryOf(v, t);
+    e.own = t === v.owner.player;
+    e.fresh = true;
+    for (;;) {
+      await beat(v);
+      if (v.gone || !drawingNobody(v) || !readyRig(v, e)) break;
+    }
+    if (v.gone || !drawingNobody(v)) return;
+  }
+}
+// One piece of a tank's rig: true when there was one missing.
+const ORDER = { own: ['full', 'mid', 'low'], other: ['low', 'mid', 'full'] };
+function readyRig(v, e) {
+  if (!e.rig) {
+    dress(v, e);
+    return true;
+  }
+  for (const l of ORDER[e.own ? 'own' : 'other']) if (e.rig.prepare(l)) return true;
+  return false;
+}
 
-async function tryOut(v, root) {
-  const { renderer, scene, camera } = v;
+// ---- buffers
+// three sends all of a geometry when it is first drawn: five megabytes and more
+// for a hull. A buffer belongs to its attribute, not to the geometry, so each one
+// goes up in a geometry of its own, some every frame.
+const NOWHERE = new THREE.Sphere();
+async function feed(v, geometries) {
+  if (!v.feed) {
+    const scene = new THREE.Scene();
+    scene.matrixWorldAutoUpdate = false;
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: 'void main() { gl_Position = vec4(position * 1e-6 + 2.0, 1.0); }',
+      fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', depthTest: false, depthWrite: false,
+    });
+    mat.colorWrite = false;
+    v.feed = { scene, mat, eye: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+    const o = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), mat);
+    await compileSoon(v, [o], scene, v.feed.eye, smallTarget(v));
+    o.geometry.dispose();
+  }
+  let load = [];
+  let bytes = 0;
+  const send = async () => {
+    if (!load.length) return;
+    await beat(v);
+    if (v.gone) return;
+    const { scene, eye: cam, mat } = v.feed;
+    for (const g of load) {
+      const o = new THREE.Mesh(g, mat);
+      o.frustumCulled = false;
+      scene.add(o);
+    }
+    drawInto(v, smallTarget(v), scene, cam);
+    scene.clear();
+    for (const g of load) {
+      // what is freed with a geometry is what it still has
+      g.attributes = {};
+      g.index = null;
+      g.dispose();
+    }
+    load = [];
+    bytes = 0;
+  };
+  for (const g of geometries) {
+    const pos = g.attributes.position;
+    for (const a of [...Object.values(g.attributes), g.index]) {
+      if (!a) continue;
+      if (bytes && bytes + a.array.byteLength > FEED_BYTES) await send();
+      if (v.gone) return;
+      const one = new THREE.BufferGeometry();
+      one.setAttribute('position', pos);
+      if (a === g.index) one.setIndex(a);
+      else if (a !== pos) one.setAttribute('extra', a);
+      one.setDrawRange(0, 3);
+      // (or three works one out for each of these, over all its corners, to sort by)
+      one.boundingSphere = NOWHERE;
+      load.push(one);
+      bytes += a.array.byteLength;
+    }
+  }
+  await send();
+}
+
+function smallTarget(v) {
   if (!v.rt) {
     v.rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: false });
   }
-  // the target decides tone mapping and colour space of a program
-  const prev = renderer.getRenderTarget();
-  let programs;
+  return v.rt;
+}
+function drawInto(v, target, scene, camera) {
+  const r = v.renderer;
+  const prev = r.getRenderTarget();
+  const { autoClear } = r;
+  const sm = r.shadowMap;
+  const { autoUpdate, needsUpdate } = sm;
+  const { checkShaderErrors } = r.debug;
+  r.debug.checkShaderErrors = false;
+  sm.autoUpdate = false;
+  sm.needsUpdate = false;
+  r.autoClear = true;
   try {
-    renderer.setRenderTarget(v.toScreen ? null : v.rt);
-    programs = compileQuietly(renderer, root, camera, scene);
+    r.setRenderTarget(target);
+    r.render(scene, camera);
   } finally {
-    renderer.setRenderTarget(prev);
+    r.setRenderTarget(prev);
+    r.autoClear = autoClear;
+    r.debug.checkShaderErrors = checkShaderErrors;
+    sm.autoUpdate = autoUpdate;
+    sm.needsUpdate = needsUpdate;
   }
-  await programs;
-  if (v.gone) return;
-  checkPrograms(renderer, root);
-  const list = [];
-  root.traverse((o) => { if (o.isMesh && drawn(o.material) && o.name !== 'shadowProxy') list.push(o); });
-  for (const o of list) {
-    await step(v);
+}
+
+const drawn = (m) => m && m.visible !== false && m.colorWrite !== false;
+
+// ---- programs
+// Handed to the compiler one a frame (the text alone takes three a millisecond or
+// two), then left alone until all of them are linked. `target` decides tone
+// mapping and colour space of a program.
+async function compileSoon(v, meshes, scene, camera, target, noWait = false) {
+  const { renderer } = v;
+  const wait = [];
+  for (const o of meshes) {
+    if (!noWait) await step(v);
     if (v.gone) return;
+    const prev = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(target);
+      renderer.compile(o, camera, scene);
+    } finally {
+      renderer.setRenderTarget(prev);
+    }
+    const p = renderer.properties.get(o.material).currentProgram;
+    if (p) wait.push(p);
+  }
+  if (noWait) return;
+  const t0 = now();
+  for (const p of wait) {
+    while (p.program && !p.isReady() && now() - t0 < 30000) {
+      await beat(v);
+      if (v.gone || renderer.getContext().isContextLost()) return;
+    }
+  }
+}
+
+// The shadow proxies go through the sun's own shadow pass, which has one depth
+// program per side; that pass knows no fog.
+async function compileCaster(v) {
+  const o = v.caster = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)),
+    new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
+  await step(v);
+  if (v.gone) return;
+  const { fog } = v.scene;
+  v.scene.fog = null;
+  try {
+    await compileSoon(v, [o], v.scene, v.camera, smallTarget(v), true);
+  } finally {
+    v.scene.fog = fog;
+  }
+}
+
+async function tryOut(v, root, list) {
+  const use = list.filter((o) => o.isMesh && drawn(o.material) && o.name !== 'shadowProxy');
+  await compileSoon(v, use, v.scene, v.camera, v.toScreen ? null : smallTarget(v));
+  for (const o of use) {
+    await beat(v);
+    if (v.gone) return;
+    checkPrograms(v.renderer, o);
     drawOnce(v, root, o);
   }
 }
 
-function checkPrograms(renderer, root) {
+function checkPrograms(renderer, mesh) {
   const gl = renderer.getContext();
   if (gl.isContextLost()) return;
-  root.traverse((o) => {
-    if (!o.isMesh || !o.material) return;
-    const p = renderer.properties.get(o.material).currentProgram;
-    if (p && p.program && !gl.getProgramParameter(p.program, gl.LINK_STATUS)) {
-      throw new Error(`the program of ${o.material.name || o.name} does not link: ${gl.getProgramInfoLog(p.program) || ''}`.slice(0, 400));
-    }
-  });
+  const p = renderer.properties.get(mesh.material).currentProgram;
+  if (p && p.program && !gl.getProgramParameter(p.program, gl.LINK_STATUS)) {
+    throw new Error(`the program of ${mesh.material.name || mesh.name} does not link: ${gl.getProgramInfoLog(p.program) || ''}`.slice(0, 400));
+  }
 }
 
 const _dir = new THREE.Vector3();
@@ -454,7 +654,10 @@ function drawOnce(v, root, mesh) {
   const mask = mesh.layers.mask;
   const culled = mesh.frustumCulled;
   const tone = renderer.toneMapping;
+  const { checkShaderErrors } = renderer.debug;
   try {
+    // (checkPrograms has asked the one question that matters)
+    renderer.debug.checkShaderErrors = false;
     for (const o of lights) o.layers.enable(REHEARSAL);
     mesh.layers.enable(REHEARSAL);
     mesh.frustumCulled = false;
@@ -469,6 +672,7 @@ function drawOnce(v, root, mesh) {
     scene.remove(root);
     renderer.setRenderTarget(prev);
     renderer.toneMapping = tone;
+    renderer.debug.checkShaderErrors = checkShaderErrors;
     sm.autoUpdate = autoUpdate;
     sm.needsUpdate = needsUpdate;
     scene.onBeforeRender = hook;
@@ -567,10 +771,14 @@ function drawShadow(v, slot, rig) {
 }
 
 function drawShadows(v) {
-  for (let i = 0; i < SHADOWS; i++) if (v.shadowOf[i]) drawShadow(v, i, v.shadowOf[i]);
+  for (let i = 0; i < SHADOWS; i++) {
+    const rig = v.shadowOf[i];
+    // through its own gunner's sight nothing of a tank is drawn: no shade either
+    if (rig && !(rig.tank && rig.tank._sightHidden)) drawShadow(v, i, rig);
+  }
 }
 
-// The slots: the player's tank, then the nearest whole one. A tank keeps its
+// The slots: the player's tank, then the nearest one that is not small. A tank keeps its
 // slot while it stays among them, so no map changes hands without need.
 function assignShadows(v, rigs) {
   const want = rigs.slice(0, SHADOWS);
@@ -678,6 +886,9 @@ export function prepareBattle(battle, renderer, size, target, stillWanted) {
   }
   v.toScreen = !target;
   v.told = true;
+  // the smooth edges come with the model: their buffers are made before the first
+  // frame, not in the one the model turns up in (isLive)
+  v.expect = tigersOf(battle).length > 0;
   // the bench gives no callback: it waits for this promise before it draws
   let waiting = true;
   v.hold = stillWanted || (() => waiting);
@@ -745,6 +956,7 @@ export function tickBattle(battle, dt, tier) {
     return;
   }
   v.stamp++;
+  v.expect = list.length > 0;
   if (v.state !== 'ready') return;
 
   // tanks that are gone, and their rigs with them
@@ -764,39 +976,43 @@ export function tickBattle(battle, dt, tier) {
     news = true;
   }
   v.levelT -= dt;
-  if (news || left || v.levelT <= 0) {
+  // a sight at the eye or a hatch shut overhead is another picture altogether
+  const look = `${Math.round(v.camera.fov * 4)}|${shutIn(battle)}|${v.stamp < 4}`;
+  const cut = look !== v.lookKey;
+  if (cut) v.lookKey = look;
+  if (news || left || cut || v.levelT <= 0) {
     v.levelT = LEVEL_EVERY;
     pickLevels(v, battle, list);
   }
-  if (swap(v, battle) || left) settle(v);
+  if (swap(v, battle, cut) || left) settle(v);
   tellStations(v, battle);
   for (const e of v.entries.values()) if (e.rig) e.rig.tick(dt, e.tank);
 }
 
-// The narrowest field the player can put on the scene: his own sight's last
-// step, so that zooming in never changes a model.
-function narrowestFov(battle) {
-  const p = battle.player;
-  if (p && p.spec && p.spec.hull) {
-    let f = 60;
-    for (const s of opticSteps(p.spec)) f = Math.min(f, s.fov);
-    return f;
-  }
-  return p ? 22 : 60; // an aircraft's gunsight zoom (planeCamera.js)
+// The player looks out of a closed seat of his own tank: of its outside he sees
+// what a slit shows, and the middle mesh is good enough for that.
+function shutIn(battle) {
+  const cs = battle._crewStations;
+  return !!cs && cs.tank === battle.player && !!cs.viewing && !cs.hatch && !cs.commanderOut;
 }
 
 function pickLevels(v, battle, list) {
   const h = v.renderer.domElement.height || 1080;
-  const k = h / (2 * Math.tan((narrowestFov(battle) * Math.PI) / 360));
-  const cam = v.camera.position;
+  const k = (TANK_H * h) / (2 * Math.tan((Math.min(120, v.camera.fov || 60) * Math.PI) / 360));
+  // (before its first frame the camera has not been put anywhere yet)
+  const cam = v.stamp < 4 && battle.player ? battle.player.group.position : v.camera.position;
+  const inside = shutIn(battle);
   const rank = [];
   for (const t of list) {
     const e = v.entries.get(t);
     // the player's own, his wreck too until he drives something else
     e.own = t === battle.player;
     e.px = e.own ? Infinity : k / Math.max(1, cam.distanceTo(t.group.position));
-    if (e.px >= (e.level === 'full' ? FULL_PX / HOLD : FULL_PX)) rank.push(e);
-    e.want = e.px >= (e.level !== 'old' ? MID_PX / HOLD : MID_PX) && v.pack.mid.size ? 'mid' : 'old';
+    const at = (limit, held) => e.px >= (held ? limit / HOLD : limit);
+    const mid = at(MID_H, e.level === 'full' || e.level === 'mid');
+    // (a pack without the family: the old Tiger is cheaper than the next finer mesh)
+    e.want = mid ? (v.pack.mid.size ? 'mid' : 'old') : v.pack.low.size && at(OLD_H, e.level !== 'old') ? 'low' : 'old';
+    if (e.own ? !inside : at(FULL_H, e.level === 'full')) rank.push(e);
   }
   const weight = (e) => (e.level === 'full' ? e.px * HOLD : e.px);
   rank.sort((a, b) => weight(b) - weight(a));
@@ -831,39 +1047,48 @@ function seated(battle, e) {
   return e.seat === key;
 }
 
-function swap(v, battle) {
-  let built = 0;
+// is this level so far off the mark that it shows even while it is looked at?
+const FINE = { full: FULL_H, mid: MID_H, low: 0, old: 0 };
+const crude = (e) => e.px > FINE[e.want] * 1.5 && FINE[e.want] > FINE[e.level];
+
+function swap(v, battle, cut) {
   let changed = false;
+  let built = false;
   for (const e of v.entries.values()) {
     if (e.want === e.level) continue;
-    if (!e.fresh) {
-      if (e.own ? seated(battle, e) : underCrosshair(v.camera, e.tank)) continue;
-      // a new rig is a few milliseconds of work: one a frame, but his own first
-      if (!e.rig && !e.own && built > 0) continue;
-    }
-    if (!e.rig) {
-      dress(v, e);
-      built++;
+    // Between two of the new meshes his own tank changes at once, with the cut to
+    // or from a seat; the others while nobody looks closely.
+    const old = e.level === 'old';
+    if (!e.fresh && (e.own ? old && seated(battle, e) : !cut && !crude(e) && underCrosshair(v.camera, e.tank))) continue;
+    if (!e.rig || !e.rig.has(e.want)) {
+      // a piece of a rig is some milliseconds of work: one a frame. His own comes
+      // whole, at the spawn, or he would see the old one for a moment.
+      if (!(e.own && e.fresh)) continue;
+      if (!e.rig) dress(v, e);
+      built = true;
     }
     showLevel(e, e.want);
     e.want = e.level;
     e.seat = null;
+    e.fresh = false;
     changed = true;
   }
-  for (const e of v.entries.values()) e.fresh = false;
+  if (!built) {
+    for (const e of [...v.entries.values()].sort((a, b) => b.px - a.px)) if (readyRig(v, e)) break;
+  }
   if (changed) v.quiet = now() + SETTLE_MS;
   return changed;
 }
 
 function settle(v) {
-  const full = [];
+  const near = [];
   v.live = false;
   for (const e of v.entries.values()) {
     if (e.level !== 'old') v.live = true;
-    if (e.level === 'full' && e.rig) full.push(e);
+    if ((e.level === 'full' || e.level === 'mid') && e.rig) near.push(e);
   }
-  full.sort((a, b) => b.px - a.px);
-  assignShadows(v, full.map((e) => e.rig));
+  near.sort((a, b) => b.px - a.px);
+  assignShadows(v, near.map((e) => e.rig));
 }
 
 // The seats read their numbers from the model that is on the tank: tell them
@@ -1023,11 +1248,14 @@ function dropView(v) {
     safe(() => v.pack.dispose());
   }
   if (v.rt) safe(() => v.rt.dispose());
+  if (v.feed) safe(() => v.feed.mat.dispose());
+  if (v.caster) safe(() => { v.caster.geometry.dispose(); v.caster.material.dispose(); });
   v.mats = null;
   v.tex = null;
   v.grain = null;
   v.pack = null;
   v.rt = null;
+  v.feed = null;
 }
 
 export function rollback(reason) {
@@ -1081,10 +1309,11 @@ function watchContext(renderer) {
 // ---------------------------------------------------------------------------
 // questions from outside
 // ---------------------------------------------------------------------------
+// (a battle that is getting its Tigers ready counts: see prepareBattle)
 export function isLive(renderer = null) {
   for (const k of ['battle', 'stage']) {
     const v = views[k];
-    if (v && v.live && (!renderer || v.renderer === renderer)) return true;
+    if (v && (v.live || v.expect) && (!renderer || v.renderer === renderer)) return true;
   }
   return false;
 }
@@ -1127,7 +1356,7 @@ function textureBytes(v) {
 // what is where, for the console and the checks
 export function report() {
   const one = (v) => v && {
-    state: v.state, size: v.pack ? v.pack.size : v.asked, live: v.live, busy: v.busy, mid: v.pack ? v.pack.mid.size : 0,
+    state: v.state, size: v.pack ? v.pack.size : v.asked, live: v.live, busy: v.busy, mid: v.pack ? v.pack.mid.size : 0, low: v.pack ? v.pack.low.size : 0,
     inside: [...v.insideUp], textureMB: +(textureBytes(v) / 1048576).toFixed(1),
     tanks: [...v.entries.values()].map((e) => ({
       id: e.tank.id, own: !!e.own, level: e.level, px: Number.isFinite(e.px) ? +e.px.toFixed(1) : 'own', alive: e.tank.alive !== false,

@@ -1,3 +1,4 @@
+import { STRICH, ringStrokes } from '../core/opticRing.js';
 import { WORLD_SIZE, terrainHeight, terrainFeatures } from '../world/terrain.js';
 import { activePreset } from '../world/presets.js';
 import { relabelHelp, keyLabel, input } from '../core/input.js'; // settings lane: current key names
@@ -470,6 +471,11 @@ export const MIL_MRAD = Object.freeze({ de: 0.9817, us: 0.9817, aa: 0.9817, su: 
 export const OPTICS = Object.freeze({
   tiger: {
     name: 'TZF 9b', mag: 2.5, field: 25, family: 'de',
+    // the modelled eyepiece (vehicles/interior/sightState.js): one real
+    // picture, 2.5x and 25 deg, at three sizes on the screen. The first shows
+    // the whole field, the second, where the player starts, the whole range
+    // ring, the third the marks and the target. `close`: right button held
+    views: [null, 16.5, 10.2], start: 1, close: 6.4,
     source: 'US TME 30-451: 2.4x / 26 deg; later histories 2.5x / 25 deg (bible H-31)',
   },
   wirbelwind: {
@@ -528,6 +534,14 @@ export function opticSteps(spec) {
 
 function buildOpticSteps(o) {
   const steps = [];
+  if (o.views) {
+    // the wheel moves the eye nearer to the picture, not the glass: the label
+    // stays the instrument's own
+    for (const f of o.views) {
+      steps.push({ kind: 'view', fov: f || fieldStepFov(o.field), optic: o, label: `${o.name} · ${fmtMag(o.mag)}` });
+    }
+    return steps;
+  }
   if (o.field) {
     steps.push({
       kind: 'field', fov: fieldStepFov(o.field), optic: o,
@@ -544,6 +558,30 @@ function buildOpticSteps(o) {
   }
   return steps;
 }
+
+// The panels that step back while a glass is up, and where they stand then: x
+// and y are the gaps to their corner of the screen (x null: in the middle), min
+// the smallest size at which they can still be read (HUD._stepBack).
+const QUIET = [
+  { el: 'minimap', x: 16, y: 46, min: 0.55 },
+  { el: 'ammoPanel', x: 16, y: 46, min: 0.8 },
+  { el: 'damagePanel', x: 16, y: 50, min: 0.7 },
+  { el: 'statusPanel', x: 16, y: 50, min: 0.8 },
+  { el: 'topBar', x: 16, y: 8, min: 0.65 },
+  { el: 'compassWrap', x: null, y: 6, min: 0.55 },
+  { el: 'speedo', x: null, y: 44, min: 0.8 },
+];
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+// the range plate's canvas, Strich a side: the labels end at 146
+const PLATE_STRICH = 304;
+// tangent of the TZF 9b's apparent half field (2.5 x 25 deg)
+const EYE_TAN = 0.554;
+// The post chain lights the marks when the picture is dark; here nobody knows how
+// dark it is, so they carry a faint pale edge: gone against the sky, and the only
+// thing to be seen of them against a wood in the shade. CSS px either side.
+const GLASS_EDGE = 0.8;
+const GLASS_EDGE_COL = 'rgba(214,208,176,0.3)';
 
 // Pixels from the screen centre of a ray `angleRad` off the axis, for a
 // camera of vertical field `fovDeg` on a viewport `H` pixels tall. Exact
@@ -745,6 +783,20 @@ export class HUD {
     this.scopeInfo = $('scopeInfo');
     this.scopeRange = $('scopeRange');
     this.scopeLegend = $('scopeLegend');
+    // a telescope with a real eyepiece (setGlass): the words beside it, and,
+    // where no post chain draws it, its range plate and the shadow of the eye
+    this.glassText = { left: $('glassLeft'), right: $('glassRight'), call: $('glassCall') };
+    this.glassRing = $('glassRing');
+    this.glassEye = $('glassEye');
+    this._glassOn = false;
+    this._glassDrawn = null;
+    this._glassSig = '';
+    this._glassLay = '';
+    this._plateDrawn = { px: 0, line: 0, fov: 0 };
+    this._ringPx = 0;    // px a Strich while the range ring is on the screen
+    this.loadBar = $('glassLoad') ? $('glassLoad').firstElementChild : null;
+    this.glassLoad = $('glassLoad');
+    this._back = { key: '', sig: '', size: '', turn: false, hurtT: 0, sum: '', bad: 0, hull: 1 };
     this.penMark = $('penMark');
     this.scopeGeom = null;
     this.reflector = null;
@@ -776,6 +828,7 @@ export class HUD {
 
     // ---- new WT-style furniture ----
     this.compassWrap = $('compassWrap');
+    this.topBar = $('topBar');
     this.compass = $('compass');
     this.compassCtx = this.compass ? this.compass.getContext('2d') : null;
     this.matchTop = $('matchTop');
@@ -880,6 +933,7 @@ export class HUD {
     this.killfeed.innerHTML = '';
     this.hitmsg.innerHTML = '';
     this.setScopeVisible(false);
+    this.setGlass(null);
     this.setPenIndicator(null);
     this.setReflectorSight(0, 0, false);
     this.setDeathInfo(null);
@@ -994,6 +1048,326 @@ export class HUD {
     // line would print across the range drum (style.css #hud.scoped)
     if (this.root && this.root.classList) this.root.classList.toggle('scoped', on);
     if (on) this._scopeSig = '';
+  }
+
+  // ---- a telescope with a real eyepiece (vehicles/interior/sightState.js) ----
+  // state: battle.opticState, or null when none is up. fov: the camera's, deg.
+  // drawn: the post chain paints the eyepiece (core/optic.js); without it (low
+  // tier, phones) it is drawn here, with the same marks at the same places.
+  // On the glass nothing else but the arcade player's penetration mark.
+  // seat: no telescope, but the player sits closed down behind his vision block
+  // (the seat's name); words: what stands beside the glass then.
+  setGlass(state, fov = 0, drawn = false, seat = '', words = null) {
+    const on = !!state;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const R = on ? angleToPx(rad(state.halfField), fov, H) : 0;
+    this._stepBack(on ? `glass${state.kind}` : seat, R, W, H);
+    const said = on ? state.text : seat ? words : null;
+    if (said) {
+      const t = this.glassText;
+      if (t.left) setText(t.left, said.left);
+      if (t.right) setText(t.right, said.right);
+      if (t.call) setText(t.call, said.call);
+    }
+    if (on !== this._glassOn) {
+      this._glassOn = on;
+      this._glassSig = this._glassLay = '';
+      this._glassDrawn = null;
+      this.scope.classList.toggle('hidden', !on);
+      if (this.root && this.root.classList) {
+        this.root.classList.toggle('scoped', on);
+        this.root.classList.toggle('glass', on);
+      }
+      if (!on) {
+        this._scopeSig = '';
+        // (the next tank's scope is drawn on the same canvas)
+        if (this.scopeCanvas) setStyle(this.scopeCanvas, 'display', '');
+        if (this.glassRing) setStyle(this.glassRing, 'display', 'none');
+        if (this.glassEye) setStyle(this.glassEye, 'display', 'none');
+        if (this.markersRoot) setStyle(this.markersRoot, 'clipPath', '');
+        if (this.scopeDot) setStyle(this.scopeDot, 'marginLeft', '');
+        this._ringPx = 0;
+      }
+    }
+    if (!on) return;
+    if (drawn !== this._glassDrawn) {
+      this._glassDrawn = drawn;
+      this._glassSig = '';
+      if (this.scopeCanvas) setStyle(this.scopeCanvas, 'display', drawn ? 'none' : 'block');
+      if (this.glassRing) setStyle(this.glassRing, 'display', 'none');
+      if (this.glassEye) setStyle(this.glassEye, 'display', 'none');
+    }
+    const strich = angleToPx(STRICH, fov, H);
+    // a mark of the world belongs to the picture, not to the tube round it, and
+    // while the eye is still coming up only the middle of the picture is lit
+    const lit = Math.min(1, 2.6 / Math.max(1e-3, state.eye.z * EYE_TAN));
+    if (this.markersRoot) setStyle(this.markersRoot, 'clipPath', `circle(${Math.round((R * lit) / 4) * 4}px at 50% 50%)`);
+    this._ringPx = state.kind === 1 ? strich : 0;
+    const lay = `${W}x${H}|${Math.round(R)}|${state.kind}`;
+    if (lay !== this._glassLay) {
+      this._glassLay = lay;
+      this.root.classList.toggle('glassSeat', state.kind !== 1);
+      // 14 Strich under the tip and beside the engraved line, not on it
+      if (this.scopeDot) {
+        setStyle(this.scopeDot, 'top', `${Math.round(H / 2 + 14 * strich)}px`);
+        setStyle(this.scopeDot, 'marginLeft', `${Math.round(9 + 2 * strich)}px`);
+      }
+    }
+    if (!drawn) this._drawGlass(state, fov, W, H, strich, R);
+  }
+
+  // Every instrument panel steps back while a glass is at the player's eye: into
+  // the dark corner beside the picture if it fits there, smaller if need be, or
+  // away. Holding Tab brings them all back, a hit the damage list for a while.
+  // key: which glass, '' for none. R: radius of the lit picture, px; 0 behind a
+  // vision block, where style.css has the places.
+  _stepBack(key, R, W, H) {
+    const b = this._back;
+    if (!key && !b.key) return;
+    const hurt = b.hurtT > 0 && now() < b.hurtT;
+    const sig = `${key}|${W}x${H}|${Math.round(R)}|${this._sbShown ? 1 : 0}|${hurt ? 1 : 0}`;
+    if (sig === b.sig) return;
+    b.sig = sig;
+    const root = this.root.classList;
+    const touch = isTouchLayout(); // has its own places for everything
+    if (key !== b.key) {
+      b.key = key;
+      b.turn = !b.turn;
+      root.toggle('quiet', !!key);
+      root.toggle('quietB', b.turn); // starts the station line's fading again
+      root.toggle('quietDesk', !!key && !touch);
+      root.toggle('quietEye', key.startsWith('glass'));
+      b.size = '';
+    }
+    root.toggle('peek', !!this._sbShown);
+    root.toggle('hurt', hurt);
+    if (!key || !(R > 0) || touch || this._sbShown) {
+      for (const c of QUIET) {
+        const el = this[c.el];
+        if (!el) continue;
+        setFlag(el, 'away', false);
+        setStyle(el, 'transform', '');
+        if (c.el === 'ammoPanel') setStyle(el, 'bottom', '');
+      }
+      return;
+    }
+    // (their own sizes, asked for once per glass and window: a layout)
+    if (b.size !== `${W}x${H}`) {
+      b.size = `${W}x${H}`;
+      for (const c of QUIET) {
+        const el = this[c.el];
+        b[c.el] = el ? [el.offsetWidth, el.offsetHeight] : [0, 0];
+      }
+    }
+    let map = 0;
+    for (const c of QUIET) {
+      const el = this[c.el];
+      if (!el) continue;
+      const [w, h] = b[c.el];
+      const oy = c.el === 'ammoPanel' ? c.y + map + 8 : c.y;
+      let k = 0;
+      for (let s = 1; s >= c.min - 1e-6; s -= 0.05) {
+        const x = c.x === null ? 0 : Math.max(0, W / 2 - c.x - w * s);
+        if (Math.hypot(x, Math.max(0, H / 2 - oy - h * s)) < R + 3) continue;
+        if (c.el !== 'topBar' && oy + h * s > H - 72) continue; // a low window: clear of the score
+        k = s;
+        break;
+      }
+      if (c.el === 'minimap') map = h * k;
+      if (c.el === 'ammoPanel') setStyle(el, 'bottom', `${Math.round(oy)}px`);
+      setFlag(el, 'away', k === 0);
+      if (k > 0) setStyle(el, 'transform', `${c.x === null ? 'translateX(-50%) ' : ''}scale(${k.toFixed(2)})`);
+    }
+  }
+
+  // The damage list as one word: a change for the worse shows it for a while
+  // also in a sight (_stepBack).
+  _watchDamage(data) {
+    const b = this._back;
+    let bad = 0;
+    let sum = '';
+    const add = (v) => {
+      const st = this._condState(v);
+      sum += st;
+      bad += st === 'ok' ? 0 : 1;
+    };
+    add(data.hull);
+    add(data.turret);
+    for (const c of data.crew || []) add(c.state != null ? c.state : c.health);
+    for (const m of data.modules || []) add(m.state != null ? m.state : m.health);
+    const hull = typeof data.hull === 'number' ? frac01(data.hull) : 1;
+    const busy = !!(data.fire || data.repairing);
+    if (busy || (sum !== b.sum && bad > b.bad) || hull < b.hull - 0.005) b.hurtT = now() + 5000;
+    b.hull = hull;
+    b.sum = sum;
+    b.bad = bad;
+  }
+
+  _drawGlass(state, fov, W, H, strich, R) {
+    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    const line = Math.max(1.6 / dpr, Math.min(2.6 * H / 1440, Math.max(0.45 * strich, 1.9 * H / 1440)));
+    const sig = `${W}x${H}|${dpr}|${fov.toFixed(2)}|${state.kind}|${state.plate.toFixed(2)}`;
+    if (sig !== this._glassSig) {
+      this._glassSig = sig;
+      this._drawGlassMarks(state, W, H, dpr, strich, R, line);
+    }
+    this._turnRing(state, fov, dpr, strich);
+    this._drawEyeShadow(state, W, H, R);
+  }
+
+  // The dark tube, the field stop and the fixed and sliding marks.
+  _drawGlassMarks(state, W, H, dpr, u, R, line) {
+    const cv = this.scopeCanvas;
+    const ctx = cv && cv.getContext ? this._scopeCtx || (this._scopeCtx = cv.getContext('2d')) : null;
+    if (!ctx) return;
+    const cw = Math.round(W * dpr);
+    const ch = Math.round(H * dpr);
+    if (cv.width !== cw) cv.width = cw;
+    if (cv.height !== ch) cv.height = ch;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.setTransform(dpr, 0, 0, dpr, W * dpr / 2, H * dpr / 2);
+    ctx.fillStyle = '#040404';
+    ctx.beginPath();
+    ctx.rect(-W / 2, -H / 2, W, H);
+    ctx.arc(0, 0, R, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,0.97)';
+    const ink = () => {
+      ctx.save();
+      ctx.lineWidth = line + 2 * GLASS_EDGE;
+      ctx.strokeStyle = GLASS_EDGE_COL;
+      ctx.stroke();
+      ctx.restore();
+      ctx.lineWidth = line;
+      ctx.stroke();
+    };
+    const at = (x, y) => [x * u, -y * u];
+    const p = -state.plate;
+    ctx.beginPath();
+    if (state.kind === 1) {
+      ctx.moveTo(...at(0, p));
+      ctx.lineTo(...at(2.3, p - 4));
+      ctx.lineTo(...at(-2.3, p - 4));
+      ctx.closePath();
+      for (const x of [-12, -8, -4, 4, 8, 12]) {
+        ctx.moveTo(...at(x - 1.15, p - 2));
+        ctx.lineTo(...at(x, p));
+        ctx.lineTo(...at(x + 1.15, p - 2));
+      }
+      ctx.moveTo(...at(0, p - 8));
+      ctx.lineTo(...at(0, p - 260));
+      ink();
+      // the pointer over the range plate, fixed in the tube
+      ctx.fillStyle = 'rgba(0,0,0,0.97)';
+      ctx.beginPath();
+      ctx.moveTo(...at(0, 137));
+      ctx.lineTo(...at(19, 137 + 19 / 0.1539));
+      ctx.lineTo(...at(-19, 137 + 19 / 0.1539));
+      ctx.fill();
+    } else if (state.kind === 2) {
+      ctx.moveTo(...at(-8, p - 13.3));
+      ctx.lineTo(...at(0, p));
+      ctx.lineTo(...at(8, p - 13.3));
+      for (const s of [-1, 1]) {
+        ctx.moveTo(...at(s * 8.9, p));
+        ctx.lineTo(...at(s * 300, p));
+      }
+      ctx.moveTo(...at(0, p - 13.3));
+      ctx.lineTo(...at(0, p - 300));
+      ink();
+    } else {
+      ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+      ctx.moveTo(...at(-50, 0));
+      ctx.lineTo(...at(50, 0));
+      for (let x = -50; x <= 50; x += 5) {
+        ctx.moveTo(...at(x, 0));
+        ctx.lineTo(...at(x, x === 0 ? 7 : x % 10 === 0 ? 5 : 2.5));
+      }
+      ink();
+    }
+    ctx.restore();
+  }
+
+  // The range plate on a canvas of its own: turning it is a transform, not a
+  // drawing. While the view glides to another size it is only stretched, and
+  // drawn again once the size stands.
+  _turnRing(state, fov, dpr, u) {
+    const cv = this.glassRing;
+    if (!cv || !cv.getContext) return;
+    if (state.kind !== 1) {
+      setStyle(cv, 'display', 'none');
+      return;
+    }
+    const st = this._plateDrawn;
+    const px = Math.min(1600, Math.round(PLATE_STRICH * u * dpr));
+    const still = Math.abs(fov - st.fov) < 0.01;
+    st.fov = fov;
+    if (px !== st.px && (still || st.px === 0)) {
+      st.px = px;
+      cv.width = cv.height = px;
+      const ctx = cv.getContext('2d');
+      const s = px / PLATE_STRICH;
+      ctx.setTransform(s, 0, 0, -s, px / 2, px / 2);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (const line of ringStrokes()) {
+        ctx.moveTo(line[0][0], line[0][1]);
+        for (let i = 1; i < line.length; i++) ctx.lineTo(line[i][0], line[i][1]);
+      }
+      const wide = Math.max(0.58, 1.6 / s);
+      ctx.lineWidth = wide + (2 * GLASS_EDGE * dpr) / s;
+      ctx.strokeStyle = GLASS_EDGE_COL;
+      ctx.stroke();
+      ctx.lineWidth = wide;
+      ctx.strokeStyle = 'rgba(0,0,0,0.97)';
+      ctx.stroke();
+    }
+    setStyle(cv, 'display', 'block');
+    // (a hundredth of a degree is far below a pixel, and saves the style write)
+    setStyle(cv, 'transform',
+      `translate(-50%, -50%) rotate(${(-state.ringDeg).toFixed(2)}deg) scale(${((PLATE_STRICH * u) / st.px).toFixed(4)})`);
+  }
+
+  // The eye beside its beam. A point q of the field (0 middle, 1 rim) loses its
+  // light as |eye + z * tan(apparent half field) * q| goes from 1.5 to 4.5 mm:
+  // for any eye that is one round gradient, on a canvas of a few pixels.
+  _drawEyeShadow(state, W, H, R) {
+    const cv = this.glassEye;
+    if (!cv || !cv.getContext) return;
+    const e = state.eye;
+    const side = Math.hypot(e.x, e.y);
+    if (side + Math.abs(e.z) * EYE_TAN < 1.6) {
+      setStyle(cv, 'display', 'none');
+      return;
+    }
+    const ctx = this._eyeCtx || (this._eyeCtx = cv.getContext('2d'));
+    if (!ctx) return;
+    const w = 128;
+    const h = Math.max(8, Math.round((w * H) / W));
+    if (cv.width !== w) cv.width = w;
+    if (cv.height !== h) cv.height = h;
+    const per = Math.max(0.25, Math.abs(e.z) * EYE_TAN); // mm per field radius
+    const k = (R * w) / W / per;                         // canvas px per mm
+    const cx = w / 2 - e.x * k;
+    const cy = h / 2 + e.y * k;
+    const g = ctx.createRadialGradient(cx, cy, 1.5 * k, cx, cy, 4.5 * k);
+    for (let i = 0; i <= 6; i++) {
+      const t = i / 6;
+      g.addColorStop(t, `rgba(0,0,0,${(t * t * (3 - 2 * t)).toFixed(3)})`);
+    }
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    setStyle(cv, 'display', 'block');
   }
 
   // marks: [{ px, label }] — ballistic holdover marks, pixels below the screen
@@ -1618,6 +1992,10 @@ export class HUD {
   setReload(frac, ready) {
     this.reloadBar.style.width = `${Math.round(frac * 100)}%`;
     this.reloadBar.className = ready ? 'ready' : '';
+    if (this._back.key && this.glassLoad) {
+      setFlag(this.glassLoad, 'on', !ready);
+      if (!ready) setStyle(this.loadBar, 'transform', `scaleX(${clamp(frac, 0, 1).toFixed(3)})`);
+    }
     const done = ready && this.wasReloading;
     this.wasReloading = !ready;
     return done; // battle plays the ready click
@@ -1989,6 +2367,7 @@ export class HUD {
     }
     this.damagePanelOwned = true;
     this._damagePanelActive = true;
+    this._watchDamage(data);
     setShown(this.statusPanel, false);
     setShown(this.damagePanel, true);
 
@@ -3446,6 +3825,13 @@ export class HUD {
     // whole pixels: a label has no business sitting on a half-pixel
     setStyle(el, 'left', `${Math.round(screenX)}px`);
     setStyle(el, 'top', `${Math.round(screenY)}px`);
+    // over the range ring of a sight the figures come first
+    let dim = '';
+    if (this._ringPx > 0) {
+      const r = Math.hypot(screenX - window.innerWidth / 2, screenY - window.innerHeight / 2) / this._ringPx;
+      if (r > 106 && r < 148) dim = '0.4';
+    }
+    setStyle(el, 'opacity', dim);
     this._markerText(el, text);
   }
 

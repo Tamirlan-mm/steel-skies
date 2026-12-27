@@ -5,6 +5,7 @@ import * as terrainNS from '../world/terrain.js';
 import { activePreset, planckianLinear } from '../world/presets.js';
 import { getMaterialQuality, markShared } from '../core/materials.js';
 import { blastOf, BLAST_KG, REF_KG } from './blast.js';
+import { GunFire } from './gunFire.js';
 
 const { terrainHeight } = terrainNS;
 // the per-point surface (AV-03); a namespace read so this file still loads
@@ -3384,6 +3385,10 @@ export class Effects {
     });
     this.flashIdx = 0;
 
+    // the player's own shots while he looks through glass (atGlass)
+    this.gunFire = null;
+    this.glassMan = null;
+
     // Global quality knob, 0..1. Scales spawn counts and emission rates only —
     // nothing gameplay-visible depends on it, smoke screens still block sight.
     this.density = 1;
@@ -3625,6 +3630,30 @@ export class Effects {
 
   // ---------------- guns ----------------
 
+  // The tank whose player has a glass before his eyes right now, or null: its
+  // own shots are drawn by gunFire.js, everybody else's stay as they are.
+  // Returns the meshes when they are new, so that their programs can be made
+  // ahead of the first shot.
+  atGlass(tank) {
+    this.glassMan = tank || null;
+    if (this.gunFire || !tank) return null;
+    this.gunFire = new GunFire(this.scene, this.fxU);
+    return [this.gunFire.gas, this.gunFire.dust];
+  }
+
+  _throughGlass(pos, s, groundY) {
+    const t = this.glassMan;
+    if (!t || !this.gunFire || typeof t.muzzleWorld !== 'function') return false;
+    if (t.muzzleWorld(tv).distanceToSquared(pos) > 1) return false;
+    let gy = groundY;
+    if (gy === null || gy === undefined || pos.y - gy > 2.5) gy = null;
+    const lookAt = gy === null ? null : this.surfaceAt(pos.x + nd.x * 1.5, pos.z + nd.z * 1.5);
+    const rgb = (c, out) => out.set(((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255);
+    this.gunFire.fire(pos, nd, bR, gy, rgb(PROPELLANT, tv2), lookAt ? rgb(lookAt.dust, tv3) : tv3,
+      lookAt ? clamp(lookAt.factor, 0.25, 1.2) * 0.75 * clamp(s, 0.4, 1.2) : 0, this.windX, this.windZ);
+    return true;
+  }
+
   muzzleFlash(pos, dir) {
     // kept for callers that have no calibre to give; muzzleBlast is the real one
     this.muzzleBlast(pos, dir, 75, null);
@@ -3645,6 +3674,7 @@ export class Effects {
     const frame2 = 1 / 30; // two 60 Hz frames: the flame and its light
     // One light, dark after two frames, reaching 30-60 m.
     this.flash(pos, 160 + 340 * s, 0xffd8a0, 30 + 30 * Math.min(1, s), 22, frame2);
+    if (this.glassMan && this._throughGlass(pos, s, groundY)) return;
 
     // The flame itself: one bright core and a couple of tongues along the
     // bore, together 1.5-3 m long for a 75-105 mm gun (shorter below that).
@@ -4968,6 +4998,7 @@ export class Effects {
     this.tracers.update(dt, this);
     this.decals.update(dt);
     if (this.prints) this.prints.update();
+    if (this.gunFire) this.gunFire.update(dt);
     for (const l of this.flashes) {
       if (l.intensity <= 0) continue;
       if (l.userData.fresh) {
@@ -4991,6 +5022,7 @@ export class Effects {
     this.decals.clear();
     this.glow.clear();
     if (this.prints) this.prints.clear();
+    if (this.gunFire) this.gunFire.clear();
     this.wrecks.length = 0;
     for (let i = 0; i < this.smokePoints.length; i++) this.smokePoints[i].live = false;
     for (let i = 0; i < MAX_COLUMNS; i++) this.columns[i].active = false;
@@ -5006,6 +5038,7 @@ export class Effects {
     this.decals.dispose();
     this.glow.dispose();
     if (this.prints) this.prints.dispose();
+    if (this.gunFire) this.gunFire.dispose();
     this.core.dispose();
     for (const l of this.flashes) l.parent?.remove(l);
   }

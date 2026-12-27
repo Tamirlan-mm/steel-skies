@@ -24,6 +24,8 @@ import { groundMaterial } from './ground.js';
 const COAT_Y = { hull: 0.175, fit: 0.17, rear: 0.149, turret: 0.19 };
 const COAT_Y_ANY = 0.17;
 // the outside set that is bare steel, rubber and tracks
+// outside sets with parts that are seen from within, and the probe of the room
+const INNER = { turret: 'turret', fit: 'front' };
 const RUNNING = 'run';
 
 // baked occlusion: alone, and while the screen-space pass adds its own
@@ -57,17 +59,20 @@ varying vec3 vTp;
 varying vec3 vTn;
 varying vec3 vTg;
 varying vec3 vTgn;
+varying float vTl;
 `;
 const VERT_REST = /* glsl */ `
 #ifdef USE_INSTANCING
   vTp = (instanceMatrix * vec4(transformed, 1.0)).xyz;
   vTn = mat3(instanceMatrix) * normal;
   vTg = transformed + fract(vec3(0.3719, 0.6187, 0.8303) * float(gl_InstanceID)) * 2.0;
+  vTl = fract(float(gl_InstanceID) * 0.754877 + fract(float(gl_InstanceID) * 0.2360679) * 0.37);
   vTgn = normal;
 #else
   vTp = transformed;
   vTn = normal;
   vTg = transformed;
+  vTl = 0.5;
   vTgn = normal;
 #endif
 `;
@@ -77,6 +82,7 @@ varying vec3 vTp;
 varying vec3 vTn;
 varying vec3 vTg;
 varying vec3 vTgn;
+varying float vTl;
 uniform sampler2D tGrain;
 uniform float tGrainK;
 vec4 tigerGrain(vec3 o, vec3 dx, vec3 dy) {
@@ -169,6 +175,7 @@ uniform float tBurn;
 uniform float tSoot;
 uniform float tRolls;
 uniform float tSmooth;
+uniform float tLinks;
 uniform vec3 tStage;
 uniform float tStageDim;
 uniform vec3 uZMud;
@@ -232,6 +239,13 @@ float tigerShade() {
   return sum / 16.0;
 }
 float tWorldLit = 1.0;
+`;
+
+// One cast link is not the next: some are worn brighter, some hold more dirt,
+// which is browner than steel. The number belongs to the link and runs with it.
+const OUT_LINKS = /* glsl */ `
+float tDirt = tLinks * (vTl - 0.5);
+diffuseColor.rgb *= 1.0 + tDirt * vec3(-0.34, -0.42, -0.52);
 `;
 
 // the burnt-out twin: soot over the camouflage, rust where the paint is gone
@@ -351,10 +365,21 @@ if (uK < 1.0) {
   gl_Position.z = -gl_Position.w + (zi + gl_Position.w) * uK;
 }
 `;
+// openings that let daylight in at a time (uSlitPos, uSlitNor, uSlitCol)
+const SLITS = 4;
 const IN_PARS = /* glsl */ `
 uniform mat4 modelMatrix;
+#ifdef TIGER_LAMPS
+uniform mat4 modelViewMatrix;
+uniform vec4 tLampAt[TIGER_LAMPS];
+uniform float tLampI[TIGER_LAMPS];
+uniform float tShine;
+#endif
+uniform vec3 uSlitPos[${SLITS}];
+uniform vec3 uSlitNor[${SLITS}];
+uniform vec3 uSlitCol[${SLITS}];
 uniform sampler2D tLight;
-uniform float tLightK;
+uniform vec3 tLightK;
 uniform float tBare;
 uniform vec3 uCabin;
 uniform vec3 uDay;
@@ -379,7 +404,8 @@ vec3 geometryViewDir = normalize(vViewPosition);
 vec3 geometryClearcoatNormal = vec3(0.0);
 vec3 tLayers = texture2D(tLight, vMapUv).rgb;
 tLayers *= tLayers;
-vec3 tLit = (uCabin * tLayers.r + uDay * tLayers.g + uHatch * tLayers.b) * tLightK;
+tLayers *= tLightK;
+vec3 tLit = uCabin * tLayers.r + uDay * tLayers.g + uHatch * tLayers.b;
 // (a set that came without its map: the dome light as a plain lamp, or every
 // part would be lit alike from all sides)
 tLit *= 1.0 - 0.45 * tBare;
@@ -397,6 +423,45 @@ for (int i = 0; i < ${LAMPS}; i++) {
   RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   tLit += c * 0.2;
 }
+// Daylight out of a vision slit: a small bright opening that shines one way. It
+// lights the frame round the glass and what lies before it, strongest at the lip
+// (where 1 / d2 would run away it stops at the size of the opening).
+for (int i = 0; i < ${SLITS}; i++) {
+  if (uSlitCol[i].r + uSlitCol[i].g + uSlitCol[i].b < 1e-5) continue;
+  vec3 d = uSlitPos[i] - vTw;
+  float d2 = dot(d, d);
+  if (d2 > 1.5) continue;
+  vec3 l = d / sqrt(max(d2, 1e-8));
+  // (a little of it reaches round the corner of the frame)
+  float lies = clamp(dot(uSlitNor[i], -l) * 0.9 + 0.1, 0.0, 1.0);
+  vec3 c = uSlitCol[i] * (lies * 0.0634 / (d2 + 0.0009));
+  directLight.direction = normalize((viewMatrix * vec4(l, 0.0)).xyz);
+  directLight.color = c * PI;
+  RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+}
+#ifdef TIGER_LAMPS
+// The bulbs of the compartment have no place in the picture of their light: here
+// is their glint on paint, steel and leather, and only that. A bulb is seen from
+// this point if the baked light is at least what it alone would bring.
+if (tShine > 0.5) {
+  float have = tLayers.r;
+  for (int i = 0; i < TIGER_LAMPS; i++) {
+    vec3 q = tLampAt[i].xyz - vTp;
+    float d2 = dot(q, q);
+    if (d2 > 5.0) continue;
+    vec3 l = normalize((modelViewMatrix * vec4(q, 0.0)).xyz);
+    float nl = dot(geometryNormal, l);
+    if (nl <= 0.0) continue;
+    float e = tLampI[i] * nl / max(d2, 0.01);
+    float seen = smoothstep(0.5, 1.05, have / (e + 1e-4));
+    if (seen <= 0.0) continue;
+    // a bulb of some size: the glint is as wide, not a needle's point
+    PhysicalMaterial wide = material;
+    wide.roughness = sqrt(min(1.0, material.roughness * material.roughness + tLampAt[i].w / (2.0 * sqrt(d2))));
+    reflectedLight.directSpecular += uCabin * (e * seen * PI) * BRDF_GGX(l, geometryViewDir, geometryNormal, wide);
+  }
+}
+#endif
 vec3 irradiance = tLit * PI;
 vec3 iblIrradiance = vec3(0.0);
 vec3 clearcoatRadiance = vec3(0.0);
@@ -474,9 +539,9 @@ function patchOutside(shader) {
   shader.vertexShader = v;
   let f = shader.fragmentShader;
   f = after(f, '#include <common>', GRAIN_PARS + OUT_PARS);
-  f = after(f, '#include <map_fragment>', GRAIN_MAP + OUT_BURN);
+  f = after(f, '#include <map_fragment>', GRAIN_MAP + OUT_LINKS + OUT_BURN);
   f = swap(f, '#include <roughnessmap_fragment>', OUT_ORM);
-  f = swap(f, '#include <metalnessmap_fragment>', METAL);
+  f = swap(f, '#include <metalnessmap_fragment>', `${METAL}roughnessFactor = clamp(roughnessFactor * (1.0 + 0.3 * tDirt), 0.04, 1.0);\n`);
   f = after(f, '#include <normal_fragment_maps>', OUT_GRAIN);
   f = swap(f, '#include <lights_physical_fragment>', `${OUT_WEATHER}\n#include <lights_physical_fragment>\n${NO_SHEEN}${OUT_FILM}`);
   f = swap(f, '#include <lights_fragment_begin>', sunLoop() + OUT_STAGE);
@@ -512,14 +577,46 @@ function patchInside(shader) {
 // map) and so do two tanks: isShaderMaterial and uniformsNeedUpdate are three's
 // own way to ask for another upload. The hooks live on the class, so the burnt
 // twin that tankEntity makes (new constructor, copy) has them as well.
+//
+// Where the material changes as well, three has just uploaded everything, these
+// numbers among them. A second upload in the same draw would put every texture on
+// a unit of its own again: 10 and 10 is more than the 16 there are, a warning per
+// draw. Whether it has been is not told, but it leaves a trace: three writes the
+// opacity afresh each time. So a number that is no opacity goes in there before
+// the draw, and if it is gone when three asks, there is nothing left to do.
+const UNSENT = -7;
 export class TigerMaterial extends THREE.MeshStandardMaterial {
   constructor() {
     super();
     this.isShaderMaterial = true;
     this.uniformsGroups = [];
-    this.uniformsNeedUpdate = false;
     this.look = null;     // { inside, state, own: uniforms of this set, turret, layer }
     this._stamp = -1;
+    this._ask = false;
+    this._sent = null;    // the uniforms three uploads for this material
+    this._mark = null;    // ...while its opacity holds UNSENT
+  }
+
+  get uniformsNeedUpdate() {
+    if (!this._ask) return false;
+    const m = this._mark;
+    this._mark = null;
+    // (compiled within this draw: another set of uniforms, and fresh)
+    if (!m || m !== this._sent || m.opacity.value !== UNSENT) {
+      this._ask = false;
+      return false;
+    }
+    m.opacity.value = this.opacity;
+    return true;
+  }
+
+  set uniformsNeedUpdate(on) {
+    this._ask = !!on;
+    const u = this._sent;
+    if (on && u && u.opacity) {
+      u.opacity.value = UNSENT;
+      this._mark = u;
+    }
   }
 
   copy(source) {
@@ -531,13 +628,14 @@ export class TigerMaterial extends THREE.MeshStandardMaterial {
   }
 
   customProgramCacheKey() {
-    return this.look && this.look.inside ? 'tiger131-in-1' : 'tiger131-out-1';
+    return this.look && this.look.inside ? 'tiger131-in-2' : 'tiger131-out-2';
   }
 
   onBeforeCompile(shader) {
     const look = this.look;
     if (!look) return;
     const { vertexShader, fragmentShader } = shader;
+    this._sent = shader.uniforms;
     try {
       Object.assign(shader.uniforms, look.state.uniforms, look.own);
       if (look.inside) {
@@ -652,6 +750,7 @@ class LookState {
     const lampPos = [];
     const lampCol = [];
     const lampR = [];
+    const zeros = () => ({ value: Array.from({ length: SLITS }, () => new THREE.Vector3()) });
     for (let i = 0; i < LAMPS; i++) {
       lampPos.push(new THREE.Vector3(0, -1000, 0));
       lampCol.push(new THREE.Vector3());
@@ -662,7 +761,7 @@ class LookState {
       tHull: { value: null }, tHullLo: v3(), tHullSize: v3(1, 1, 1),
       tTurret: { value: null }, tTurretLo: v3(), tTurretSize: v3(1, 1, 1),
       tToHull: { value: new THREE.Matrix4() }, tToTurret: { value: new THREE.Matrix4() },
-      tIsTurret: { value: 0 }, tSmooth: { value: 0 },
+      tIsTurret: { value: 0 }, tSmooth: { value: 0 }, tLinks: { value: 0 },
       tStage: v3(), tStageDim: { value: 0 },
       tAo: { value: AO_ALONE },
       tShMap: { value: null }, tShOn: { value: 0 }, tShM: { value: new THREE.Matrix4() },
@@ -676,7 +775,12 @@ class LookState {
       uK: { value: 1 }, uIA: { value: -1 }, uIB: { value: 0 },
       uLampPos: { value: lampPos }, uLampCol: { value: lampCol }, uLampR: { value: lampR },
       uSmoke: { value: 0 }, uSmokeCol: v3(0.32, 0.31, 0.3), uExpo: { value: 1 },
+      // daylight out of the vision slits: the middle of the opening and the way it
+      // shines (into the tank, unit length), both in the world; the light it
+      // throws on a surface 25 cm straight before it. Black: no such opening.
+      uSlitPos: zeros(), uSlitNor: zeros(), uSlitCol: zeros(),
     };
+    this.dark = this.uniforms.uSlitCol.value;
   }
 
   placeOutside(renderer, object, turretSet) {
@@ -688,11 +792,13 @@ class LookState {
     const on = !!(s && sh && sh.ready && sh.renderer === renderer);
     // the barrel and its brake: all that hangs on the recoiling node
     const smooth = tur && rig && rig.nodes && object.parent && underNode(object, rig.nodes.recoil) ? 1 : 0;
-    if (!on && u.tSmooth.value === smooth && this.key === (s || this) && this.keyStamp === (s ? s.stamp : 0) && u.tIsTurret.value === tur && u.tShOn.value === 0) return;
+    const links = object.name === 'link' ? 1 : 0;
+    if (!on && u.tSmooth.value === smooth && u.tLinks.value === links && this.key === (s || this) && this.keyStamp === (s ? s.stamp : 0) && u.tIsTurret.value === tur && u.tShOn.value === 0) return;
     this.key = s || this;
     this.keyStamp = s ? s.stamp : 0;
     u.tIsTurret.value = tur;
     u.tSmooth.value = smooth;
+    u.tLinks.value = links;
     u.tToHull.value.copy(tur && s ? s.t2h : IDENT);
     u.tToTurret.value.copy(!tur && s ? s.h2t : IDENT);
     u.tShOn.value = on ? 1 : 0;
@@ -716,10 +822,17 @@ class LookState {
       if (L.uLampPos) u.uLampPos.value = L.uLampPos.value;
       if (L.uLampCol) u.uLampCol.value = L.uLampCol.value;
       if (L.uLampR) u.uLampR.value = L.uLampR.value;
+      const slits = [L.uSlitPos, L.uSlitNor, L.uSlitCol].every((k) => k && k.value && k.value.length >= SLITS);
+      if (slits) {
+        u.uSlitPos.value = L.uSlitPos.value;
+        u.uSlitNor.value = L.uSlitNor.value;
+      }
+      u.uSlitCol.value = slits ? L.uSlitCol.value : this.dark;
       this.stamp++;
     } else if (layerSet && this.layer && u.uK.value !== 1) {
       u.uK.value = 1;
       u.uExpo.value = 1;
+      u.uSlitCol.value = this.dark;
       this.stamp++;
     }
   }
@@ -755,8 +868,11 @@ function skyTable(t) {
 }
 
 // A Radiance picture (bytes of an .hdr file) as a reflection probe of this
-// renderer. dispose() the target when the inside goes.
-export function probeFromHDR(renderer, bytes) {
+// renderer. dispose() the target when the inside goes. `beat` is awaited between
+// its pieces: the generator would otherwise build its two programs and use them in
+// the same breath, which stops everything until they are compiled. Null when
+// wanted() turned false on the way.
+export async function probeFromHDR(renderer, bytes, beat = () => Promise.resolve(), wanted = () => true) {
   const buf = bytes.byteOffset || bytes.byteLength !== bytes.buffer.byteLength ? bytes.slice().buffer : bytes.buffer;
   const d = new RGBELoader().parse(buf);
   const t = new THREE.DataTexture(d.data, d.width, d.height, THREE.RGBAFormat, d.type);
@@ -767,10 +883,40 @@ export function probeFromHDR(renderer, bytes) {
   t.mapping = THREE.EquirectangularReflectionMapping;
   t.needsUpdate = true;
   const gen = new THREE.PMREMGenerator(renderer);
-  const target = gen.fromEquirectangular(t);
-  gen.dispose();
-  t.dispose();
-  return target;
+  const { checkShaderErrors } = renderer.debug;
+  let target = null;
+  try {
+    await beat();
+    // (three keeps these to itself: without them it goes the plain way)
+    if (gen._setSize && gen._allocateTargets && gen._compileMaterial && gen.compileEquirectangularShader) {
+      gen._setSize(d.width / 4);
+      target = gen._allocateTargets();
+      const prev = renderer.getRenderTarget();
+      try {
+        renderer.setRenderTarget(target);
+        gen.compileEquirectangularShader();
+        gen._compileMaterial(gen._blurMaterial);
+      } finally {
+        renderer.setRenderTarget(prev);
+      }
+      const t0 = performance.now();
+      for (const m of [gen._equirectMaterial, gen._blurMaterial]) {
+        const p = renderer.properties.get(m).currentProgram;
+        while (p && !p.isReady() && performance.now() - t0 < 30000 && wanted()) await beat();
+      }
+    }
+    await beat();
+    if (!wanted()) {
+      if (target) target.dispose();
+      return null;
+    }
+    renderer.debug.checkShaderErrors = false;
+    return gen.fromEquirectangular(t, target);
+  } finally {
+    renderer.debug.checkShaderErrors = checkShaderErrors;
+    gen.dispose();
+    t.dispose();
+  }
 }
 
 const each = (m, fn) => {
@@ -802,7 +948,9 @@ export function createMaterials(pack, textures, { kind = 'battle', gtao = false,
   const out = new Map();
   const inside = new Map();
   const world = new Map();
+  const inner = new Map();
   const probeTex = new Map();
+  const shine = new Map();   // inside set -> its switch for the bulbs' glint
   each(probes, (k, v) => probeTex.set(k, v && v.isWebGLRenderTarget ? v.texture : v));
 
   const gray = flat(128, 128, 128);
@@ -851,10 +999,63 @@ export function createMaterials(pack, textures, { kind = 'battle', gtao = false,
       return m;
     };
     out.set(name, { mesh: make(false), inst: make(true) });
+    if (INNER[name] && kind !== 'stage') inner.set(name, innerSide(name, t));
   }
+
+  // The crew's side of what hangs on an outside set (lids, the ball of the MG):
+  // the same pictures in the light of the compartment. None was baked for these
+  // parts, so the dome lamp lights them.
+  function innerSide(name, t) {
+    const light = flat(200, 90, 60);
+    mine.push(light);
+    const probe = probeTex.get(INNER[name]) || null;
+    const m = base(name, t, {
+      inside: true, state, turret: false, layer: true,
+      own: {
+        tLight: { value: light }, tLightK: { value: new THREE.Vector3(1, 1, 1) }, tBare: { value: 1 },
+        tProbeLayers: { value: 0 }, tProbeK: { value: 1 },
+      },
+    });
+    m.name = `tiger ${name} (inner side)`;
+    if (probe) {
+      m.envMap = probe;
+      m.defines.TIGER_PROBE = '';
+    }
+    asLayer(m);
+    return m;
+  }
+
+  // drawn with the interior layer, after the world, under its glass
+  function asLayer(m) {
+    m.transparent = true;
+    m.fog = false;
+    m.userData.layer = true;
+    m.userData.msaa = true;
+  }
+
+  // The bulbs a set can see: the two work lamps over the engine shine for the
+  // engine room alone.
+  const bulbs = (pack.meta && Array.isArray(pack.meta.lamps) ? pack.meta.lamps : []).filter((l) => l && l.p && l.I);
+  function lampsOf(name) {
+    const list = bulbs.filter((l) => name === 'engine' || l.p[2] > -0.9).slice(0, 12);
+    if (!list.length) return null;
+    return {
+      tLampAt: { value: list.map((l) => new THREE.Vector4(l.p[0], l.p[1], l.p[2], +l.r || 0.04)) },
+      // (their colour is in uCabin, with the lamp's flicker)
+      tLampI: { value: list.map((l) => 0.2126 * l.I[0] + 0.7152 * l.I[1] + 0.0722 * l.I[2]) },
+      tShine: { value: 0 },
+    };
+  }
+
+  // each of the three layers is stored with a scale of its own (the pack names
+  // them when it brings `<set>_g.webp`); the older colour picture has one for all
+  const lightScale = (meta, map) => (map && meta.layerScale
+    ? new THREE.Vector3().fromArray(meta.layerScale)
+    : new THREE.Vector3().setScalar(+meta.light || 1));
 
   function addInside(name, t) {
     const meta = info(name);
+    const lamps = t.l ? lampsOf(name) : null;
     const probe = probeTex.get(meta.probe) || null;
     let light = t.l;
     if (!light) {
@@ -862,25 +1063,22 @@ export function createMaterials(pack, textures, { kind = 'battle', gtao = false,
       mine.push(light);
     }
     const own = {
-      tLight: { value: light }, tLightK: { value: +meta.light || 1 }, tBare: { value: t.l ? 0 : 1 },
+      tLight: { value: light }, tLightK: { value: lightScale(meta, t.l) }, tBare: { value: t.l ? 0 : 1 },
       tProbeLayers: { value: meta.probeLayers ? 1 : 0 }, tProbeK: { value: 1 },
+      ...lamps,
     };
+    if (lamps) shine.set(name, lamps.tShine);
     const make = (layer) => {
       // outside the layer the depth, the exposure and the air are the world's
       const plain = layer ? null : { uK: { value: 1 }, uExpo: { value: 1 }, uSmoke: { value: 0 } };
       const m = base(name, t, { inside: true, state, own: { ...own, ...plain }, turret: false, layer });
       m.name = `tiger ${name} ${layer ? '(layer)' : '(world)'}`;
+      if (lamps) m.defines.TIGER_LAMPS = lamps.tLampI.value.length;
       if (probe) {
         m.envMap = probe;
         m.defines.TIGER_PROBE = '';
       }
-      if (layer) {
-        // drawn with the interior layer, after the world, under its glass
-        m.transparent = true;
-        m.fog = false;
-        m.userData.layer = true;
-        m.userData.msaa = true;
-      }
+      if (layer) asLayer(m);
       return m;
     };
     const w = make(false);
@@ -895,6 +1093,7 @@ export function createMaterials(pack, textures, { kind = 'battle', gtao = false,
     out,
     inside,
     world,
+    inner,
     U,
     addSet(name, t) {
       if (!t || !t.c || out.has(name) || inside.has(name)) return;
@@ -917,13 +1116,20 @@ export function createMaterials(pack, textures, { kind = 'battle', gtao = false,
     setProbe(name, tex) {
       const p = tex && tex.isWebGLRenderTarget ? tex.texture : tex;
       probeTex.set(name, p);
-      for (const [set, m] of [...inside, ...world]) {
-        if (info(set).probe !== name) continue;
+      for (const [set, m] of [...inside, ...world, ...inner]) {
+        if ((INNER[set] || info(set).probe) !== name) continue;
         m.envMap = p;
         if (p) m.defines.TIGER_PROBE = '';
         else delete m.defines.TIGER_PROBE;
         m.needsUpdate = true;
       }
+    },
+    // the light map of an inside set is on the card (false: the host has none)
+    setLight(name, there) {
+      const on = shine.get(name);
+      if (!on) return;
+      on.value = there ? 1 : 0;
+      state.stamp++;
     },
     // The interior layer's uniform block (createLayerUniforms of the layer that
     // is up), read again at every draw; null: back to the world's depth.
@@ -938,12 +1144,15 @@ export function createMaterials(pack, textures, { kind = 'battle', gtao = false,
     },
     // call after writing to U by hand between two draws of one render
     touch() { state.stamp++; },
+    // the small ones made here (sky tables, stand-ins), to be sent one by one
+    textures: () => mine.slice(),
     // every material there is, for warming up and for checks
     all() {
       const list = [];
       for (const m of out.values()) list.push(m.mesh, m.inst);
       for (const m of world.values()) list.push(m);
       if (kind !== 'stage') for (const m of inside.values()) list.push(m);
+      list.push(...inner.values());
       return list;
     },
     // the pictures belong to the pack's owner, the rest goes
@@ -995,7 +1204,8 @@ const sameNumbers = (a, b) => {
  *   update(rig, sunDir)  before the frame is rendered; sunDir points AT the sun
  *                        (world). Another rig than last time: the map changes
  *                        hands. null: off.
- *   rig.meshes           what casts: every outside mesh of the level in force
+ *   rig.casters          what casts: the outside meshes, one level lighter than
+ *                        the ones in force where there is such a level
  *   rig.blockers         ...and what is never drawn but stops the sun
  */
 export class TankShadow {
@@ -1057,6 +1267,11 @@ export class TankShadow {
     return t;
   }
 
+  // stand-ins of some meshes, to have the programs of this scene compiled on
+  trials(meshes) {
+    return meshes.map((o) => (o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, this.material, 0) : new THREE.Mesh(o.geometry, this.material)));
+  }
+
   _let(rig) {
     if (this.rig && this.rig !== rig && this.rig.tankShadow === this) this.rig.tankShadow = null;
     if (this.rig !== rig) {
@@ -1071,6 +1286,7 @@ export class TankShadow {
   // -> true while the rig has its own shadow
   update(rig, sunDir) {
     if (rig && (rig.disposed || !rig.nodes || rig.level === 'old' || !(rig.meshes && rig.meshes.length))) rig = null;
+    const cast = rig && (rig.casters || rig.meshes);
     this._let(rig);
     if (!rig) return false;
     if (rig.tankShadow && rig.tankShadow !== this) rig.tankShadow.update(null);
@@ -1109,7 +1325,7 @@ export class TankShadow {
     now.length = 0;
     for (const k of [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14]) now.push(cam.matrixWorldInverse.elements[k]);
     for (const t of this.scene.children) t.visible = false;
-    for (const o of rig.blockers ? [...rig.meshes, ...rig.blockers] : rig.meshes) {
+    for (const o of rig.blockers ? [...cast, ...rig.blockers] : cast) {
       if (!this._casts(o, rig)) continue;
       const t = this._twin(o);
       t.visible = true;
@@ -1133,6 +1349,8 @@ export class TankShadow {
     const autoClear = r.autoClear;
     const sm = r.shadowMap;
     const { autoUpdate, needsUpdate } = sm;
+    const { checkShaderErrors } = r.debug; // four questions to the card for a one-line shader
+    r.debug.checkShaderErrors = false;
     sm.autoUpdate = false;
     sm.needsUpdate = false;
     r.autoClear = true;
@@ -1143,6 +1361,7 @@ export class TankShadow {
     } finally {
       r.setRenderTarget(was, face, mip);
       r.autoClear = autoClear;
+      r.debug.checkShaderErrors = checkShaderErrors;
       sm.autoUpdate = autoUpdate;
       sm.needsUpdate = needsUpdate;
     }

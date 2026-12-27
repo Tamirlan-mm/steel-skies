@@ -9,6 +9,7 @@ import {
   suspensionFor,
   driveRunningGear,
   mgMountsFor,
+  elevMinOver,
 } from './tanks.js';
 import { isTiger, tigerTier } from './tiger131/gate.js';
 import { terrainHeight, PLAY_BOUND } from '../world/terrain.js';
@@ -63,6 +64,8 @@ const RICOCHET = {
 const NORMALIZATION = { AP: 0.07, APHE: 0.07, APCR: 0.035, HEAT: 0, HE: 0 };
 
 const DEFAULT_ELEV = { min: -0.14, max: 0.38 };
+const RAD2DEG = 180 / Math.PI;
+const DECK_LIFT = 0.6; // rad/s the deck pushes a gun up that lies too low
 
 // One plate solution, reused: which face was really struck, how it was lying,
 // and what that makes it worth against this shell. Read it, do not keep it.
@@ -506,6 +509,10 @@ export class Tank {
     this.aimPoint = new THREE.Vector3(0, 0, 100);
     // sniper optics: no gravity auto-compensation, use the scope marks
     this.manualAim = false;
+    // the player's telescope (interior/sightState.js): lay the gun so that its
+    // round passes this point. { point, v, g, mg } or null; null is the
+    // solution below as it always was, and the AI never sets it
+    this.lay = null;
 
     this.alive = true;
     this.reload = 1.5;
@@ -902,7 +909,53 @@ export class Tank {
       Math.max(0.001, Math.hypot(tmpDir.x, tmpDir.z)),
     );
     const elev = this.spec.gunElev || DEFAULT_ELEV;
-    return { yawLocal, pitch: clamp(pitchLocal, elev.min, elev.max) };
+    return { yawLocal, pitch: clamp(pitchLocal, this.elevMin(yawLocal), elev.max) };
+  }
+
+  // How far the gun goes down with the turret at `yaw` (radians off the bow).
+  // A detailed model that knows its own deck says so (rig.elevMin, degrees), a
+  // spec that has it in numbers does (tanks.js gunElevOver): the Tiger plays the
+  // same whichever model is drawn. Everything else has one stop all round.
+  elevMin(yaw) {
+    const min = (this.spec.gunElev || DEFAULT_ELEV).min;
+    const rig = this.detail;
+    const own = !!rig && typeof rig.elevMin === 'function';
+    if (!own && !this.spec.gunElevOver) return min;
+    const at = Math.abs(wrapAngle(yaw)) * RAD2DEG;
+    const deg = own ? rig.elevMin(at) : elevMinOver(this.spec, at);
+    return Number.isFinite(deg) ? Math.max(min, deg / RAD2DEG) : min;
+  }
+
+  // The same for `lay`, exact: the round leaves the muzzle, not the turret's
+  // floor, so the bore line has to pass a point above the target by the drop
+  // of the flight. Solved in the hull's frame from the trunnion's own place;
+  // the drop needs the time of flight and the time the distance, which settles
+  // to under a millimetre in three rounds.
+  laySolution(lay) {
+    const port = lay.mg && this.coaxPort ? this.coaxPort.position : this.muzzle.position;
+    const t = this.turretGroup.position;
+    const gun = this.gunGroup.position;
+    const ox = gun.x + port.x;
+    tmpQ2.copy(this.group.quaternion).invert();
+    let lift = 0;
+    let yawLocal = 0;
+    let pitch = 0;
+    for (let i = 0; i < 3; i++) {
+      tmpDir.copy(lay.point).sub(this.group.position);
+      tmpDir.y += lift;
+      tmpDir.applyQuaternion(tmpQ2).sub(t);
+      const flat = Math.max(0.5, Math.hypot(tmpDir.x, tmpDir.z));
+      yawLocal = Math.atan2(tmpDir.x, tmpDir.z) - Math.asin(clamp(ox / flat, -1, 1));
+      const z = Math.max(0.25, Math.sqrt(Math.max(0, flat * flat - ox * ox)) - gun.z);
+      const y = tmpDir.y - gun.y;
+      const reach = Math.hypot(y, z);
+      pitch = Math.atan2(y, z) - Math.asin(clamp(port.y / reach, -1, 1));
+      const flight = Math.max(0, reach - port.z) / lay.v;
+      lift = 0.5 * lay.g * flight * flight;
+    }
+    const elev = this.spec.gunElev || DEFAULT_ELEV;
+    yawLocal = wrapAngle(yawLocal);
+    return { yawLocal, pitch: clamp(pitch, this.elevMin(yawLocal), elev.max) };
   }
 
   isAimedAt(point, tol = 0.015) {
@@ -1818,7 +1871,9 @@ export class Tank {
     }
 
     const prevTurretYaw = this.turretYaw;
-    const sol = this.aimSolution(this.aimPoint, !this.manualAim);
+    const sol = this.lay
+      ? this.laySolution(this.lay)
+      : this.aimSolution(this.aimPoint, !this.manualAim);
     let desiredYaw = sol.yawLocal;
     if (spec.turretYawLimit != null) {
       // casemate: the gun only nudges — the hull does the aiming
@@ -1828,7 +1883,12 @@ export class Tank {
     this.turretGroup.rotation.y = this.turretYaw;
     this.turretRate = dt > 0 ? Math.abs(wrapAngle(this.turretYaw - prevTurretYaw)) / dt : 0;
 
-    this.gunPitch = angleToward(this.gunPitch, sol.pitch, this.effPitchSpeed * dt);
+    // the deck under the gun as it swings: the stop at the angle it stands at
+    // now lifts it on the way, also with a dead elevation drive, for then it is
+    // the deck that does the lifting
+    const floor = this.elevMin(this.turretYaw);
+    const rate = this.gunPitch < floor ? Math.max(this.effPitchSpeed, DECK_LIFT) : this.effPitchSpeed;
+    this.gunPitch = angleToward(this.gunPitch, Math.max(sol.pitch, floor), rate * dt);
     this.gunGroup.rotation.x = -this.gunPitch;
   }
 

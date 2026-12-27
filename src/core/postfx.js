@@ -17,6 +17,7 @@ import { installAtmosphere, makeHeightFog, CIRRUS_GLSL, makeCirrusUniforms, setC
 import { hdriFor, loadHDRI, assetStatus, hdriRotationY, assetsEnabled } from './assets.js';
 import { makeCloudMarchMaterial, updateCloudMarch, CLOUD_MAX_PIXELS } from '../world/clouds.js';
 import { tigerLive, drawWithTiger } from '../vehicles/tiger131/gate.js';
+import { makeOpticPass, opticUsable, syncOpticPass, ringTexture } from './optic.js';
 
 // This module is the PRESENTATION layer: everything between "the simulation
 // has a state" and "a pixel reaches the screen".
@@ -53,6 +54,7 @@ import { tigerLive, drawWithTiger } from '../vehicles/tiger131/gate.js';
 //
 // ORDERING, AND WHY
 //   RenderPass -> AO -> SeeThroughPass -> Bloom -> OutputPass -> SMAA -> Finish
+//   (or, with a telescope up, the eyepiece of core/optic.js in Finish's slot)
 // (Finish = L-07 grade + K-01 vignette and grain/dither, one display-referred
 // pass, switched off — bit-identical — inside battle optics.)
 // The high tier also carries three dormant passes (wave 3c): a linear-depth
@@ -1274,10 +1276,8 @@ class Multisampler {
     }
   }
 
-  // Put a finished picture and the frame's depth back into the twin, so that a
-  // second scene draw can go on from there. Afterwards the twin is bound.
-  refill(texture, depth) {
-    const { renderer, target } = this;
+  // the quad that carries a picture into the twin; asked for early by warmUp()
+  filler() {
     if (!this.quad) {
       this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
         uniforms: { tColor: { value: null }, tDepth: { value: null } },
@@ -1297,7 +1297,15 @@ void main() {
         toneMapped: false,
       }));
     }
-    const u = this.quad.material.uniforms;
+    return this.quad;
+  }
+
+  // Put a finished picture and the frame's depth back into the twin, so that a
+  // second scene draw can go on from there. Afterwards the twin is bound.
+  refill(texture, depth) {
+    const { renderer, target } = this;
+    const quad = this.filler();
+    const u = quad.material.uniforms;
     u.tColor.value = texture;
     u.tDepth.value = depth;
     target.samples = MSAA_SAMPLES;
@@ -1306,7 +1314,7 @@ void main() {
       // without `samples` three does not resolve (and so throw away) the twin
       // at the end of this render()
       target.samples = 0;
-      this.quad.render(renderer);
+      quad.render(renderer);
     } finally {
       target.samples = 0;
       u.tColor.value = null;
@@ -1894,6 +1902,9 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
   let gradeMatrix = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   let gradeOn = 0;
   let optic = false;
+  // the state object of a telescope that is up (setOptic), null for the old
+  // sights: core/optic.js then draws the last pass instead of the finish
+  let opticState = null;
   let lensGrain = LENS.grain;
   let lensVignette = LENS.vignette;
   let finishWanted = opts.finish !== false;
@@ -1976,6 +1987,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
   let outputPass = null;
   let smaaPass = null;
   let finishPass = null;
+  let opticPass = null;    // the eyepiece (core/optic.js), in the finish's slot
   let depthPass = null;    // S-02 / K-02 (high only), see LinearDepthPass
   let cloudPass = null;
   let blurPass = null;
@@ -2088,6 +2100,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
     disposePass(outputPass);
     disposePass(smaaPass);
     disposePass(finishPass);
+    disposePass(opticPass);
     disposePass(depthPass);
     disposePass(cloudPass);
     disposePass(blurPass);
@@ -2101,6 +2114,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
     outputPass = null;
     smaaPass = null;
     finishPass = null;
+    opticPass = null;
     depthPass = null;
     cloudPass = null;
     blurPass = null;
@@ -2210,15 +2224,79 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
   // pass is DISABLED there rather than set to identity, so EffectComposer
   // hands the screen to the pass before it and the sight picture is
   // bit-identical to a chain without the finish (L-07, K-01).
+  // A telescope that comes with a state object is drawn by the optic pass in
+  // the same slot. One it cannot draw (no range plate, a program that did not
+  // link, a field that is no number) keeps the finish pass and its picture.
+  const opticDraws = () => opticState !== null && opticUsable(opticPass, opticState, curCamera);
   function syncFinish() {
     if (!finishPass) return;
-    finishPass.enabled = finishWanted && !optic;
+    const glass = opticDraws();
+    if (opticPass) opticPass.enabled = glass;
+    finishPass.enabled = finishWanted && (!optic || (opticState !== null && !glass));
     const u = finishPass.uniforms;
     const m = gradeMatrix;
     u.uGrade.value.set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
     u.uGradeOn.value = gradeOn;
     u.uGrain.value = lensGrain;
     u.uVignette.value = lensVignette;
+  }
+
+  // The range plate of the telescope: made once per session (core/optic.js),
+  // put on the card with the rest of the battle's textures.
+  let plateReady = false;
+  function readyPlate() {
+    if (plateReady) return;
+    plateReady = true;
+    const t = ringTexture();
+    if (opticPass) opticPass.uniforms.tRing.value = t;
+    try {
+      if (t && renderer.initTexture) renderer.initTexture(t);
+    } catch {
+      /* the first draw uploads it */
+    }
+  }
+  // Once a frame while a telescope is up: this frame's state and camera into
+  // the pass. It has the finish pass's last word on sharpening and upscale.
+  const _canvas = new THREE.Vector2();
+  function aimOptic() {
+    checkOptic(opticPass);
+    syncFinish();
+    if (!opticPass || !opticPass.enabled) return;
+    if (opticState.sun) curCamera.updateMatrixWorld();
+    renderer.getDrawingBufferSize(_canvas);
+    const f = finishPass.uniforms;
+    const src = composer.renderTarget1;
+    const ok = syncOpticPass(opticPass, opticState, curCamera, {
+      canvasW: _canvas.x,
+      canvasH: _canvas.y,
+      sourceW: src.width,
+      sourceH: src.height,
+      sharp: f.uSharp.value,
+      upscale: f.uUpscale.value > 0.5,
+      seed: frameNo,
+      dither: 1,
+    });
+    if (ok) {
+      if (gradeOn) opticPass.uniforms.uGrade.value.copy(f.uGrade.value);
+      else opticPass.uniforms.uGrade.value.identity();
+    } else {
+      opticPass.enabled = false;
+      finishPass.enabled = finishWanted;
+    }
+  }
+  // A program that did not link draws nothing at all: ask once it is there,
+  // before a telescope can put it on the screen.
+  function checkOptic(pass) {
+    if (!pass || pass.__checked) return;
+    try {
+      const p = renderer.properties.get(pass.material).currentProgram;
+      const gl = renderer.getContext();
+      if (!p || !p.program) return;
+      pass.__checked = true;
+      if (!gl.isContextLost() && gl.getProgramParameter(p.program, gl.LINK_STATUS) === false) pass.__failed = true;
+    } catch {
+      /* three reports a broken program itself */
+    }
   }
 
   // Builds the chain for the current quality. Returns false — leaving the
@@ -2355,6 +2433,11 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
       // L-07 + K-01: last, on the finished display-referred picture.
       finishPass = makeFinishPass();
       composer.addPass(keepDepth(finishPass));
+      // the eyepiece shares the slot; off until a telescope is up. The plate
+      // is only bound here: warmUp() makes it, or the first telescope
+      opticPass = makeOpticPass({ lite: quality !== 'high' });
+      composer.addPass(keepDepth(opticPass));
+      if (plateReady) opticPass.uniforms.tRing.value = ringTexture();
       syncFinish();
 
       // P-02: the depth stays the scene's for the whole frame. Two things
@@ -2367,6 +2450,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
         outputPass.material,
         smaaPass && smaaPass.materialBlend,
         finishPass.material,
+        opticPass.material,
       ]) {
         if (!m) continue;
         m.depthTest = false;
@@ -2675,6 +2759,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
         finishPass.uniforms.uUpscale.value = renderScale < 1 ? 1 : 0;
         finishPass.uniforms.uTexel.value.set(1 / Math.max(1, sz.width), 1 / Math.max(1, sz.height));
       }
+      if (opticState) aimOptic();
       syncMsaa();
       const timing = gpuBegin();
       try {
@@ -2690,6 +2775,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
           if (build() && active()) {
             try {
               syncLens(0);
+              if (opticState) aimOptic();
               syncMsaa();
               composer.render(Number.isFinite(dt) ? dt : 0);
               return;
@@ -2843,11 +2929,31 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
     // A battle sight is up: grade, vignette and grain all off, and the sight
     // picture is bit-identical to a chain without them (the battle optics
     // carry their own H-30 field stop).
+    // Or a telescope drawn by the optic pass: a state object (battle.opticState,
+    // one object reused every frame; its fields are read at draw time):
+    //   { kind: 1 TZF 9b | 2 KZF 2 | 3 field glasses, halfField (deg),
+    //     ringDeg, plate (Strich, down), eye: { x, y, z } (mm), veil, haze,
+    //     flash, sun: null | world direction { x, y, z } }
     setOptic(on) {
       const want = !!on;
-      if (want === optic) return;
+      const state = on && typeof on === 'object' ? on : null;
+      if (want === optic && state === opticState) return;
       optic = want;
+      opticState = state;
+      if (state) readyPlate();
       syncFinish();
+    },
+    // The optic pass is the one drawing the telescope that is up. False with
+    // none up, on the low tier, and when it had to fall back to the finish.
+    get opticActive() {
+      return active() && opticDraws();
+    },
+    // The pass stands and could draw the next telescope that is raised.
+    get opticReady() {
+      return active() && !!opticPass && !opticPass.__failed && !!opticPass.uniforms.tRing.value;
+    },
+    get opticPassObject() {
+      return opticPass;
     },
 
     // Contract R3-S lands the player's toggles here: { blur: bool, grain:
@@ -2969,6 +3075,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
       const toScreen = new THREE.Scene();
       const geo = new THREE.PlaneGeometry(2, 2);
       const seen = new Set();
+      readyPlate();
       const add = (m, screen) => {
         if (!m || !m.isMaterial || seen.has(m)) return;
         seen.add(m);
@@ -2985,7 +3092,8 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
       for (let i = 0; i < composer.passes.length; i++) {
         const pass = composer.passes[i];
         if (!pass) continue;
-        const screen = composer.renderToScreen !== false && i === last;
+        // the eyepiece is off now, but the day it is on it is the last one
+        const screen = composer.renderToScreen !== false && (i === last || pass === opticPass);
         for (const k of Object.keys(pass)) {
           const v = pass[k];
           if (!v || typeof v !== 'object') continue;
@@ -2993,6 +3101,17 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
           else if (v.material && v.material.isMaterial) add(v.material, screen);
           else if (v._mesh && v._mesh.material) add(v._mesh.material, screen);
         }
+      }
+      // the first look from a closed seat needs this one
+      if (seeThroughPass && seeThroughPass.ms) add(ms.filler().material, false);
+      // the old sights switch the finish off, and the edge filter (or the
+      // output pass) before it then draws the screen itself: its second program
+      const lastBut = smaaPass || outputPass;
+      const screenToo = lastBut && (lastBut.materialBlend || lastBut.material);
+      if (screenToo && screenToo.isMaterial) {
+        const mesh = new THREE.Mesh(geo, screenToo);
+        mesh.frustumCulled = false;
+        toScreen.add(mesh);
       }
       const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       const prev = renderer.getRenderTarget();
@@ -3007,7 +3126,11 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
       } finally {
         renderer.setRenderTarget(prev);
       }
-      const end = () => geo.dispose();
+      const glass = opticPass;
+      const end = () => {
+        geo.dispose();
+        checkOptic(glass);
+      };
       return Promise.all(jobs).then(end, end);
     },
 
