@@ -29,6 +29,8 @@ def decal():
     one(190);one(960)
     d.arc((400,45,700,375),195,440,fill=255,width=w);d.arc((390,325,715,715),275,165-360+360,fill=255,width=w+2)
     im=im.resize((550,380),Image.LANCZOS);im.save('tex/num.png')
+# tunables: number rectangle on the turret sides (F0,F1,z0,z1), green fields (scale, strength), chipped spots (lower = more)
+NUM=(-.135,.27,2.10,2.38);CAMO=(.95,.62);SPOTS=.662
 SCARS=[(.093,2.22,2.067,.026,.064,.022),(.043,2.47,2.059,.026,.064,.022),(-.004,1.952,2.002,.036,.040,.030)]
 def paint(name,cast=0.0,rubber=False,steel=False,gloss=0.0):
     m=bpy.data.materials.new(name);s=N(m);out=s.n('OutputMaterial');b=s.n('BsdfPrincipled');s.t.links.new(b.outputs[0],out.inputs[0])
@@ -46,17 +48,17 @@ def paint(name,cast=0.0,rubber=False,steel=False,gloss=0.0):
         h=s.m('ADD',s.m('MULTIPLY',fin,.0010),s.m('ADD',s.m('MULTIPLY',s.mr(cut,.60,.72),-.0022),s.m('MULTIPLY',gr,.0002)));rough=s.mr(dust,0,.8,.72,.93)
         bump=s.n('Bump',i={'Height':h,'Distance':1.0,'Strength':1});s.t.links.new(col,b.inputs['Base Color']);s.t.links.new(rough,b.inputs['Roughness']);s.t.links.new(bump.outputs[0],b.inputs['Normal']);SOCK[name]=(s,col,rough,0.0,out);return m
     # ---- coat: RAL 8000 Gelbbraun with RAL 7008 Graugruen fields, sun-faded
-    camo=s.noise(co,.95,2,.4,.35);cm=s.mr(camo,.535,.56);coat=s.mix(s.m('MULTIPLY',cm,0.0 if steel else .62),srgb('9a7f50'),srgb('716846'))
+    camo=s.noise(co,CAMO[0],2,.4,.35);cm=s.mr(camo,.535,.56);coat=s.mix(s.m('MULTIPLY',cm,0.0 if steel else CAMO[1]),srgb('9a7f50'),srgb('716846'))
     coat=s.mix(s.m('MULTIPLY',s.mr(big,.35,.72),.35),coat,srgb('aa8d5e'));coat=s.mix(s.m('MULTIPLY',s.mr(mid,.42,.75),.22),coat,srgb('836a41'))
     if not steel:
         # number, both sides (planar from the side; F = -y)
-        u=s.mr(s.m('MULTIPLY',xyz.outputs[1],-1),-.135,.27,0,1,False);v=s.mr(xyz.outputs[2],2.10,2.38,0,1,False)
+        u=s.mr(s.m('MULTIPLY',xyz.outputs[1],-1),NUM[0],NUM[1],0,1,False);v=s.mr(xyz.outputs[2],NUM[2],NUM[3],0,1,False)
         im=bpy.data.images.load('//tex/num.png') if 0 else bpy.data.images.load(__import__('os').path.abspath('tex/num.png'),check_existing=True);im.colorspace_settings.name='Non-Color'
         t=s.n('TexImage',image=im,extension='CLIP',i={0:s.n('CombineXYZ',i={0:u,1:v}).outputs[0]}).outputs[0]
         side=s.m('GREATER_THAN',s.m('ABSOLUTE',xyz.outputs[0]),.9);inb=s.m('MULTIPLY',s.m('MULTIPLY',s.m('GREATER_THAN',u,.001),s.m('LESS_THAN',u,.999)),s.m('MULTIPLY',s.m('GREATER_THAN',v,.001),s.m('LESS_THAN',v,.999)))
         nm=s.m('MULTIPLY',s.m('MULTIPLY',t,s.m('MULTIPLY',side,inb)),s.mr(fin,.30,.44,.55,.92));coat=s.mix(nm,coat,srgb('9c3a30'))
     # chips on edges: primer rim, bare steel core
-    brk=s.m('ADD',s.m('MULTIPLY',fin,.6),s.m('MULTIPLY',mid,.4));chip=s.m('MULTIPLY',conv,s.mr(brk,.50,.60));spots=s.mr(s.m('ADD',s.m('MULTIPLY',s.noise(co,34,5,.7),.7),s.m('MULTIPLY',big,.3)),.662,.69)
+    brk=s.m('ADD',s.m('MULTIPLY',fin,.6),s.m('MULTIPLY',mid,.4));chip=s.m('MULTIPLY',conv,s.mr(brk,.50,.60));spots=s.mr(s.m('ADD',s.m('MULTIPLY',s.noise(co,34,5,.7),.7),s.m('MULTIPLY',big,.3)),SPOTS,SPOTS+.028)
     chipA=s.m('MAXIMUM',s.m('MULTIPLY',chip,.75),s.m('MULTIPLY',spots,.55));core=s.mr(chipA,.55,.75)
     if cast and name=='cast':
         # shot scars: paint gone, dark bare steel
