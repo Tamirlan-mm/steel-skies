@@ -13,7 +13,9 @@ PH=[('ref/big1920.jpg','На ходу, справа спереди',1,[60,120,17
  ('01_exterior_museums/09_bovington_tiger131_detail_03.jpg','Зал, левый борт сзади',0,None,{},f'Фото: <a href="{W}The_Tank_Museum_(2306).jpg">Wikimedia Commons</a>, CC BY-SA 4.0, искажения объектива убраны.')]
 out=[]
 for i,(k,name,sun,crop,lids,cr) in enumerate(PH):
-    q=C[k];p='../pack/tiger1_photo_pack/'+k;p=p if os.path.exists(p) else '../'+k;im=np.asarray(Image.open(p).convert('RGB'));H,Wd=im.shape[:2];X,Y=np.meshgrid(np.arange(Wd)+.5,np.arange(H)+.5);u,v=(X-Wd/2)/q['f'],(Y-H/2)/q['f'];s=1+q['k1']*(u*u+v*v)
+    q=C[k];p='../pack/tiger1_photo_pack/'+k;p=p if os.path.exists(p) else '../'+k
+    if not os.path.exists(p): print('no photo',k);continue
+    im=np.asarray(Image.open(p).convert('RGB'));H,Wd=im.shape[:2];X,Y=np.meshgrid(np.arange(Wd)+.5,np.arange(H)+.5);u,v=(X-Wd/2)/q['f'],(Y-H/2)/q['f'];s=1+q['k1']*(u*u+v*v)
     x=np.clip(q['cx']+q['f']*u*s,0,Wd-1).astype(int);y=np.clip(q['cy']+q['f']*v*s,0,H-1).astype(int);f=f'photo{i}.jpg';Image.fromarray(im[y,x]).save(f'{pub}/{f}',quality=88)
     out.append(dict(name=name,file=f,size=[Wd,H],crop=crop or [0,0,Wd,H],f=q['f'],pos=q['pos'],r=q['r'],u=q['u'],b=q['b'],yaw=q['turretYawDeg'] or 0,elev=q['gunElevDeg'] or 0,sun=sun,lids=1 if sun else 0,credit=cr))
 probes={k:f'probe_{k}.json' for k in('turret','front','engine') if os.path.exists(f'{pub}/probe_{k}.json')}

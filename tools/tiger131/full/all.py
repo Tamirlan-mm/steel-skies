@@ -10,5 +10,12 @@ def run(jobs,n):
         time.sleep(1)
     return bad
 if not os.environ.get('LIGHT'): run([(s,['full/bake2.py',s,px,f'{out}/{s}']) for s in want],J)
-have=[s for s in OUTS+INS if os.path.exists(f'{out}/{s}.npz')];pre=','.join(f'{out}/{s}' for s in have)
+have=[s for s in OUTS+INS if os.path.exists(f'{out}/{s}.npz')];
+if any(s in INS for s in want):      # the small pictures the light bake reads, made once before several processes ask for them
+    from PIL import Image as I;I.MAX_IMAGE_PIXELS=None
+    for s in have:
+        for k in('color','orm'):
+            f=f'{out}/{s}_{k}_s512.png'
+            if not os.path.exists(f) or os.path.getmtime(f)<os.path.getmtime(f'{out}/{s}_{k}.png'): I.open(f'{out}/{s}_{k}.png').convert('RGB').resize((512,512),I.LANCZOS).save(f)
+pre=','.join(f'{out}/{s}' for s in have)
 run([(s+'_light',['full/light.py','bake',s,os.environ.get('LPX','2048'),os.environ.get('SPP','256'),f'{out}/{s}',pre]) for s in want if s in INS and s in have],int(os.environ.get('LJOBS','2')));print('READY',round(time.time()-t0),flush=True)

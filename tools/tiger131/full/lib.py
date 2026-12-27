@@ -137,7 +137,7 @@ def wobble(o,amp=.002,scale=3,seed=0):
 def text(name,s,M,size,mat,depth=.0006,font=None,align='CENTER',width=None):
     """raised lettering (stencils, plates, dials) lying in the XZ plane of frame M, facing +Y"""
     cu=bpy.data.curves.new(name,'FONT');cu.body=s;cu.size=size;cu.extrude=depth/2;cu.align_x=align;cu.align_y='CENTER';cu.resolution_u=3
-    if font: cu.font=bpy.data.fonts.load(font,check_existing=True)
+    if font: cu.font=bpy.data.fonts.load(os.path.abspath(font),check_existing=True)
     t=bpy.data.objects.new(name,cu);bpy.context.scene.collection.objects.link(t);dg=bpy.context.evaluated_depsgraph_get();me=bpy.data.meshes.new_from_object(t.evaluated_get(dg));bpy.data.objects.remove(t)
     if width and me.vertices:
         xs=[v.co.x for v in me.vertices];k=width/max(1e-6,max(xs)-min(xs));me.transform(Matrix.Diagonal((k,1,1,1)))

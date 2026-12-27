@@ -68,6 +68,11 @@ def weld(name,pts,w,mat,seed=0,closed=False,step=None,curve=False):
                 B=[bm.verts.new(c+d*L*t+(v.co-c)*q) for v in R0];[bm.faces.new((A[k],A[(k+1)%10],B[(k+1)%10],B[k])) for k in range(10)];A=B
             e=bm.verts.new(c+d*L);[bm.faces.new((A[k],A[(k+1)%10],e)) for k in range(10)]
     bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(me);bm.free();sm(o,180);return o
+def buckle(o,amp,scale,seed,d):
+    """like wobble(), but both faces of a thin sheet move the same way (wobble() can push them through each other)"""
+    d=Vector(d).normalized()
+    for v in o.data.vertices: q=v.co-d*v.co.dot(d);v.co+=d*amp*noise.noise(q*scale+Vector((seed,seed*.7,0)))
+    o.data.update();return o
 def faceout(o):
     bm=bmesh.new();bm.from_mesh(o.data)
     if bm.calc_volume(signed=True)<0: bmesh.ops.reverse_faces(bm,faces=bm.faces);bm.to_mesh(o.data)
@@ -108,7 +113,7 @@ def digits(h=.264,step=.0042,seed=1,w=.0170):
         e=[np.hypot(A-cx-r*math.cos(math.radians(q)),B-cy-r*math.sin(math.radians(q))) for q in(a0,a1)];cut=np.minimum(*[np.maximum(rr,np.where(m,-1,q)) for q in e]);return np.where(m,rr,np.maximum(rr,np.minimum(*e)))
     cx=.196;three=np.minimum(arc(cx-.002,h-.017-.0505,.0505,-68,172),arc(cx,.017+.056,.056,196,75));three=np.minimum(three,np.maximum(np.maximum(cx-.022-A,A-(cx+.028)),np.abs(B-.1335-(A-cx)*.05)-.0125-e_*.7))
     f=np.minimum(np.minimum(one(0),three),one(.315));rng=np.random.default_rng(seed);from scipy.ndimage import gaussian_filter as G
-    n1,n2=G(rng.standard_normal(f.shape),.9),G(rng.standard_normal(f.shape),2.6);n1/=n1.std();n2/=n2.std();f=f+n1*.0003+n2*.00025;n3=G(rng.standard_normal(f.shape),5.);n3/=n3.std();f=np.maximum(f,(n1*.45+n2*.70+n3*.45-1.22)*.004)      # wavering edge; an eighth of the paint has flaked away
+    n1,n2=G(rng.standard_normal(f.shape),.9),G(rng.standard_normal(f.shape),2.6);n1/=n1.std();n2/=n2.std();f=f+n1*.0003+n2*.00025;n3=G(rng.standard_normal(f.shape),5.);n3/=n3.std();f=np.maximum(f,(n1*.45+n2*.70+n3*.45-1.95)*.004)      # wavering edge, a few flaked spots (01/08 shows the number nearly whole)
     vol=np.stack([np.maximum(f,.001)]+[f]*2+[np.maximum(f,.001)],2);v,fa,_,_=marching_cubes(vol,0,spacing=(step,step,1));v[:,0]+=a[0];v[:,1]+=b[0];return v,fa
 def lay(name,vf,fn,mat,tree=None,up=.0005,out=None):
     """drop the digits on a surface: fn(a,b) -> (start point outside, direction inwards)"""
@@ -125,6 +130,7 @@ def lay(name,vf,fn,mat,tree=None,up=.0005,out=None):
 # ------------------------------------------------------------------------------------------------ shell
 def shell(M):
     C,R=M['cast'],M['rolled'];out=[cast('wall',R),cast('roof',R),cast('bars',C)];wall=out[0]
+    paint_in(wall,M['dark'],lambda x,F,z,a,b,c_:((z<1.96)&(c_<-.80))|((z<1.862)&(a*x+b*(F-TF)<-.3)))      # grease and dirt under the lower edge
     paint_in(out[1],M['ivory'],lambda x,F,z,a,b,c_:(z<ZR-.004)&(np.hypot(x-S.CUPOLA_X,F-TF-S.CUPOLA_V)<.50)&(np.abs(c_)<.5))      # reveal of the cupola hole
     # seam between roof plate and wall: four different hands, two gaps ground flush
     pts=[]
@@ -171,18 +177,18 @@ def smoke(M):
             if sg>0: p,d=((P(1.284,.873,2.469),D3(.483,.647,.590)),(P(1.221,.857,2.560),D3(.257,.756,.603)),(P(1.214,.770,2.652),D3(.523,.454,.721)))[i];d=d.normalized()
             o=lathe('cup%d'%i,[(-.182,0),(-.182,.0430),(-.178,.0470),(-.172,.0486),(-.012,.0486),(0,.0483),(.0006,.0463),(-.002,.0446),(-.160,.0446),(-.160,0)],p,d,R,56,32);side=d.cross(Vector((0,0,1))).normalized();oth=d.cross(side).normalized();rr=np.random.default_rng(10*i+sg+3)
             # two notches at the mouth, opposite each other, with round ends: inboard and outboard
-            e0=(D3(-sg*.55,.14,.235)+side*rr.uniform(-.08,.08));e0=(e0-d*e0.dot(d)).normalized();tn=d.cross(e0)
-            for e,w,h_ in((e0,rr.uniform(.0125,.0150),rr.uniform(.012,.016)),((-e0+tn*rr.uniform(-.10,.10)).normalized(),rr.uniform(.0095,.0120),rr.uniform(.010,.014))):
+            e0=D3(-sg*.87,.14,.455)+side*rr.uniform(-.10,.10);e0=(e0-d*e0.dot(d)).normalized();e1=D3(sg*.74,.14,-.655)+side*rr.uniform(-.12,.12);e1=(e1-d*e1.dot(d)).normalized()
+            for e,w,h_ in((e0,rr.uniform(.0145,.0175),rr.uniform(.016,.021)),(e1,rr.uniform(.0095,.0125),rr.uniform(.011,.015))):
                 boolean(o,prism('c',[(-w*.62,.010),(-w*.50,-h_+w*.5)]+[(-w*.5*math.cos(u_),-h_+w*.5-w*.5*math.sin(u_)) for u_ in(.5,1.05,1.57,2.09,2.64)]+[(w*.50,-h_+w*.5),(w*.62,.010)],.034,.062,frame(p,e,d),None,0,2,0))
             sm(o,32);out.append(o);b=p-d*.182
             out.append(lathe('cupend',[(-.0065,0),(-.0065,.0180),(-.0055,.0190),(.002,.0190)],b,d,M['black'],20))
             out.append(boxo('cupbar',frame(b-d*.004,d,oth),(.074,.007,.012),C,.0012));out+=[cyl('cuprv',b+e*.030-d*.007,-d,.0055,.005,C,12,.001) for e in(side,-side)]
             # each cup sits on one short web, out of sight between the cup and the carrier plate
             q=p-d*.150;h_=(q-Fm.translation).dot(nn)-.0075;foot_=q-nn*(h_+.002);e=foot_-q;c0=q+e.normalized()*.0450
-            if (foot_-c0).dot(e)>0: out.append(boxo('cuprib',frame((c0+foot_)/2,d,e),(.034,.006,(foot_-c0).length),R,.0008))
+            if (foot_-c0).dot(e)>0: out.append(boxo('cuprib',frame((c0+foot_)/2,d,e),(.020,.006,(foot_-c0).length),R,.0008))
             # firing leads of the two lower cups: straight thin wires from the cup foot to the plate
             if i<2:
-                q=Fm@Vector((sx*(-.010+.006*i),.0085,-.092+.112*i));out.append(tube('fuse_wire',[b-d*.004,b-d*.013+(q-b)*.10,q+Fm.to_3x3()@Vector((sx*-.062,.026,.002)),q+Fm.to_3x3()@Vector((sx*-.012,.0035,0)),q-nn*.003],.0019,M['wire'],8));out.append(lathe('fuse_end',[(-.003,0),(-.003,.0052),(.0025,.0050),(.0040,.0030),(.0042,0)],q-nn*.0005,nn,C,14,40))
+                q=Fm@Vector((sx*(-.010+.006*i),.0085,-.092+.112*i));out.append(tube('fuse_wire',[b-d*.004,b-d*.010+(q-b)*.12,b-d*.006+(q-b)*.55,q+(b-q).normalized()*.006+nn*.0025,q-nn*.003],.0019,M['wire'],8));out.append(lathe('fuse_end',[(-.003,0),(-.003,.0052),(.0025,.0050),(.0040,.0030),(.0042,0)],q-nn*.0005,nn,C,14,40))
         zs=zroof(v0);out.append(weld('smk1',[P(sg*(.961+dx-.150),v0-.05,zs+.003),P(sg*(.961+dx-.150),v0+.05,zroof(v0+.05)+.003)],.011,C,60+sg));out.append(weld('smk1b',[P(sg*(.961+dx-.150),v0+.050,zroof(v0+.05)+.004),P(sg*(.961+dx-.045),v0+.050,zroof(v0+.05)+.004)],.012,C,62+sg));out.append(weld('smk1c',[P(sg*(.961+dx-.150),v0-.050,zroof(v0-.05)+.003),P(sg*(.961+dx-.045),v0-.050,zroof(v0-.05)+.003)],.012,C,64+sg))
         for z in(-.0085,.0085): out.append(weld('smk2',[wp(s0+k*.050,legz+z*(1.25+.25*math.sin(k*40)),.003) for k in(-1,-.75,-.5,-.25,0,.25,.5,.75,1)],.0205,C,66+sg+int(z*999)))
         for k in(-1,1): out.append(weld('smk3',[wp(s0+k*.0505,legz-.009,.002),wp(s0+k*.0505,legz+.009,.002)],.016,C,68+k))
@@ -193,7 +199,7 @@ def cupola(M):
     d=lathe('cupola',prof,c0,z,M['rolled'],180,26,True)
     for k in range(5):
         a=pi/2+2*pi/5*k;n=dirn(a);F_=frame(c0+n*.40+z*S.CUPOLA_SLIT_H,n);boolean(d,prism('c',rrect(.188,.0150,.0072,6),-.10,.10,F_,None))
-        out.append(boxo('cglass',frame(c0+n*.3385+z*S.CUPOLA_SLIT_H,n),(.150,.038,.066),M['glass'],.003))
+        out.append(boxo('cglass',frame(c0+n*.3385+z*S.CUPOLA_SLIT_H,n),(.150,.038,.066),M['black'],.003))
         if k==0: out.append(cyl('aimwire',c0+n*.4335+z*(S.CUPOLA_SLIT_H-.013)+D3(.002,0,0),z,.0016,.028,C,8,.0005))
     for k in range(10):
         a=pi/2+math.radians(18+36*k);n=dirn(a)
@@ -235,7 +241,7 @@ def cup_lid(M,h):
         out.append(prism('clid_str',[(k-.021,.262),(k2-.017,z2+.012),(k2-.009,z2),(k2+.009,z2),(k2+.017,z2+.012),(k+.021,.262)],-.002,.0125,F_,C,.0030));out.append(lathe('clid_kn',[(-.0215,.0092),(-.0215,.0160),(-.0200,.0172),(.0200,.0172),(.0215,.0160),(.0215,.0092)],ph+t*k,t,C,28,40,True));out.append(boxo('clid_kb',frame(ph+t*k-n*.012-z*.004,t,z),(.034,.040,.018),C,.003))
         for q in((.110,.205) if z2<.1 else (.205,)): out+=rivet('clid_rv',F_@Vector((k2+(k-k2)*(q-z2)/(.262-z2),.0120,q)),z,C,.0125)
     out.append(lathe('clid_knob',[(0,0),(0,.0175),(.018,.0165),(.030,.0150),(.034,.0110),(.0350,0)],F_@Vector((.012,.007,.020)),z,C,28,40));out.append(bent('clid_lev',[F_@Vector((.012,.0135,.030)),F_@Vector((.011,.0125,.004)),F_@Vector((.009,-.0015,-.030)),F_@Vector((.005,-.0030,-.112))],.0165,.0080,C,t,.0025,.02))
-    boolean(b,prism('c',rrect(.036,.138,.0165,8,.007,-.062),-.0100,.02,F_,None,0,2,0));bevel(b,.0012,2,45);sm(b,24)          # closed at the bottom, 10 mm deep
+    boolean(b,prism('c',rrect(.046,.142,.0200,8,.009,-.062),-.0080,.02,F_,None,0,2,0));bevel(b,.0012,2,45);sm(b,24)          # closed at the bottom, 10 mm deep
     # outer handle, two bosses, padlock fork
     q=[(-.080,-.001,-.195),(-.080,.030,-.192),(-.070,.040,-.190),(.070,.040,-.190),(.080,.030,-.192),(.080,-.001,-.195)];out.append(tube('clid_h',[F_@Vector(v) for v in q],.0088,C,16));out+=[weld('clid_h',ringpts(F_@Vector((k,.001,-.195)),z,.0095,14),.006,C,4,True) for k in(-.08,.08)]
     for a in(50,-50): out.append(lathe('clid_boss',[(-.004,0),(-.004,.020),(.006,.0195),(.009,.016),(.0095,0)],F_@Vector((.190*math.sin(math.radians(a)),0,.190*math.cos(math.radians(a))*0+.02)),z,C,24,40))
@@ -268,7 +274,7 @@ def loader(M):
     for a,b,r_ in((.0,.018,.0),): out.append(prism('lwedge',[(-.030,-.001),(.030,-.001),(.020,.030),(-.014,.034)],-.022,.022,frame(F_@Vector((a,.030,pv+b)),Vector((math.cos(r_),math.sin(r_),0)),z),C,.004))
     # ---- lid, built shut
     L=[];lc=-.0035;Lf=F_@Matrix.Translation((0,.0355,lc));L.append(prism('llid',rrect(.550,.391,.105,14,0,.011),0,.0105,Lf,C,.0030,3))
-    L.append(pan('llidpan',lambda i:rrect(.502-2*i,.343-2*i,max(.02,.086-i),12,0,.011),[(0,.004),(0,.0108),(.003,.0128),(.007,.0160),(.012,.0194),(.018,.0222),(.025,.0241),(.034,.0252),(.050,.0258),(.120,.0262)],Lf,C,60))
+    L.append(pan('llidpan',lambda i:rrect(.502-2*i,.343-2*i,max(.02,.086-i),12,0,.011),[(0,.004),(0,.0108),(.003,.0128),(.007,.0160),(.012,.0194),(.018,.0222),(.025,.0241),(.034,.0252),(.050,.0258),(.120,.0262)],Lf,M['rolled'],60))
     for e in(-.0955,.0955):
         e2=e+.010*sx;zz=pv-lc;L.append(prism('lstr',[(e2-.0235,zz-.012),(e2-.0235,.0320)]+[(e2-.0235*math.cos(t),.0320-.0235*math.sin(t)) for t in(pi*k/10 for k in range(1,10))]+[(e2+.0235,.0320),(e2+.0235,zz-.012)],.0242,.0355,Lf,C,.0030));L.append(lathe('lkn',[(-.0265,.0096),(-.0265,.0172),(-.0245,.0190),(.0245,.0190),(.0265,.0172),(.0265,.0096)],ph+Vector((e2*sx,0,0)),(1,0,0),C,28,40,True))
         L.append(boxo('lkb',Lf@Matrix.Translation((e2,.0285,zz-.020)),(.047,.018,.032),C,.003))
@@ -380,11 +386,11 @@ def rearbin(M,wallrays):
     ztop=lambda v:np.interp(-v,[1.003,1.398],[zi,zt])
     for sg in(1,-1):
         a,b=S.BIN_CORNERS[0],S.BIN_CORNERS[1];p=[P(sg*a[0],a[1],zb),P(sg*b[0],b[1],zb),P(sg*b[0],b[1],zt),P(sg*a[0],a[1],zi)];d=(p[1]-p[0]).normalized();nn=d.cross(Vector((0,0,1)));nn=nn if nn.x*sg>0 else -nn
-        o=slab('binside',p if (p[1]-p[0]).cross(p[2]-p[1]).dot(nn)>0 else p[::-1],.0022,M['rolled']);grid(o,.013);wobble(o,.0034,4,sg*3);r=np.random.default_rng(20+sg);D_=[(p[0].lerp(p[1],r.uniform(.12,.9))+Vector((0,0,r.uniform(.05,.6))),r.uniform(.035,.13),r.uniform(.0030,.0085)*(1 if r.random()<.72 else -.45)) for _ in range(12)];K_=[(p[0].lerp(p[1],r.uniform(.45,.95))+Vector((0,0,r.uniform(.30,.60))),r.uniform(-.5,.3),r.uniform(.06,.14),r.uniform(.002,.0045)) for _ in range(5)]
+        o=slab('binside',p if (p[1]-p[0]).cross(p[2]-p[1]).dot(nn)>0 else p[::-1],.0022,M['rolled']);grid(o,.0085);buckle(o,.0034,4,sg*3,nn);r=np.random.default_rng(20+sg);D_=[(p[0].lerp(p[1],r.uniform(.12,.9))+Vector((0,0,r.uniform(.05,.6))),r.uniform(.070,.16),r.uniform(.0035,.0080)*(1 if r.random()<.72 else -.45)) for _ in range(12)];D_=[(a,b_,math.copysign(min(abs(c_),1.25*b_*b_),c_)) for a,b_,c_ in D_];K_=[(p[0].lerp(p[1],r.uniform(.45,.95))+Vector((0,0,r.uniform(.30,.60))),r.uniform(-.5,.3),r.uniform(.06,.14),r.uniform(.0018,.0032)) for _ in range(5)]
         fr_=lambda co:max(0,min(1,(co-p[0]).dot(d)/.03,(p[1]-co).dot(d)/.03,(co.z-zb)/.03,(ztop(co.y*-1-TF)-co.z)/.03))      # edges stay where they are
         for v in o.data.vertices:
             h_=sum(d_*math.exp(-2.2*((v.co-q_).length/r__)**2) for q_,r__,d_ in D_)
-            for q_,a_,l_,d_ in K_: e_=v.co-q_;u_=e_.dot(d);w_=e_.z;x_=u_*math.cos(a_)+w_*math.sin(a_);y_=-u_*math.sin(a_)+w_*math.cos(a_);h_+=d_*math.exp(-(x_/l_)**2*2)*(math.exp(-(y_/.016)**2)-.5*math.exp(-((y_-.026)/.02)**2))      # creases
+            for q_,a_,l_,d_ in K_: e_=v.co-q_;u_=e_.dot(d);w_=e_.z;x_=u_*math.cos(a_)+w_*math.sin(a_);y_=-u_*math.sin(a_)+w_*math.cos(a_);h_+=d_*math.exp(-(x_/l_)**2*2)*(math.exp(-(y_/.034)**2)-.5*math.exp(-((y_-.055)/.040)**2))      # creases
             v.co-=nn*h_*fr_(v.co)
         o.data.update()
         sm(o,40);out.append(o);out.append(weld('bincorner',[p[1]+Vector((0,0,.003)),p[2]-Vector((0,0,.004))],.0045,Sh,100+sg))
@@ -414,7 +420,7 @@ def rearbin(M,wallrays):
     # two lids: flat sheet, 14 mm turned-down lip over the rear face, hinges at the turret side
     for sg in(1,-1):
         L=[];U0,U1=.232,.714;k=30;rim=[(RO+.006)*D3(sg*math.sin(u/RO),-math.cos(u/RO),0) for u in np.linspace(U0,U1,k)];ri=[(R_+.100)*D3(sg*math.sin(u/RO*1.0),-math.cos(u/RO*1.0),0) for u in np.linspace(U0*.985,U1*.985,k)]
-        q=[o0+a for a in rim]+[o0+a for a in ri[::-1]];zl=lambda p:zz(p)+.0115;o=sheet('binlid',q,zl,.0022,Sh);grid(o,.022);wobble(o,.0034,3.4,5+sg);sm(o,40);L.append(o)
+        q=[o0+a for a in rim]+[o0+a for a in ri[::-1]];zl=lambda p:zz(p)+.0115;o=sheet('binlid',q,zl,.0022,Sh);grid(o,.022);buckle(o,.0034,3.4,5+sg,(0,0,1));sm(o,40);L.append(o)
         lip=q[:k];bm=bmesh.new();cen=o0
         def wallstrip(pp,name):
             bm=bmesh.new();a=[]
@@ -497,6 +503,6 @@ def build(M):
         def f(a,b):
             F=f1-(f1-f0)*a/.385 if sg>0 else f0+(f1-f0)*a/.385;ph=math.asin((F-TF)/R_);ph=ph if sg>0 else pi-ph;return P((R_+.05)*math.cos(ph),(R_+.05)*math.sin(ph),z0+b),D3(-math.cos(ph),-math.sin(ph),0)
         return f
-    out+=[lay('num_l',dig,side(0,1),M['inkred'],tree),lay('num_r',digits(seed=5,w=.0195),side(0,-1),M['inkred'],tree)]
+    out+=[lay('num_l',dig,side(0,1),M['inkred'],tree),lay('num_r',digits(seed=5,w=.0180),side(0,-1),M['inkred'],tree)]
     T=lambda p:(p.x,-p.y,p.z);PIVOTS.update(cupola_lid=(T(h[0]),T(h[1])),loader_lid=(T(lph),(1,0,0)),escape_lid=(T(eph),T(et)))
     return dict(turret=out,turret_inner=inner(M),mantlet=gunmount(M),barrel=barrel(M),cupola_lid=cup_lid(M,h),loader_lid=ll,escape_lid=el,bin=rearbin(M,tree))

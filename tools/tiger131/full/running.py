@@ -70,20 +70,20 @@ def hexnut(name,p,out,mat,af=.030,h=.016,dome=.008,washer=.0,rot=0,seg=20):
     bm.faces.new(L[0]);bm.faces.new(L[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);return obj(name,bm,mat,28)
 # ------------------------------------------------------------------ paint that belongs to these parts only
 def paints(M):
-    mats2.coat('toothiron','74645a','84705c',cast=.9,wear=1.1,primer='8a6c52',bare='8f887e',dust=.0,dirt=.7,dirtc='43372d',rough=(.6,.8),metal=.3,spot=.4,streak=0);M['toothiron']=bpy.data.materials['toothiron']
+    mats2.coat('toothiron','6b5445','857160',cast=.9,wear=1.1,primer='8a6c52',bare='8f887e',dust=.0,dirt=.7,dirtc='43372d',rough=(.6,.8),metal=.3,spot=.4,streak=0);M['toothiron']=bpy.data.materials['toothiron']
     mats2.coat('pinsteel','766d63','7d7266',cast=.3,wear=1.2,primer='8a6c52',bare='a8a299',dust=.0,dirt=.6,dirtc='54463a',rough=(.45,.65),metal=.5,spot=.3,streak=0);M['pinsteel']=bpy.data.materials['pinsteel']
     mats2.coat('idlerpaint','63533a','4f4433',cast=.8,wear=1.0,primer='584434',bare='857d72',dust=.0,dirt=.95,dirtc='32281d',rough=(.6,.85),spot=.5,streak=0);M['idlerpaint']=bpy.data.materials['idlerpaint']      # ribs and webs under old mud
-    mats2.coat('idlercap','8a7550','6f5e42',cast=.3,wear=1.0,primer='6a4a37',bare='8d867b',dust=.0,dirt=.8,dirtc='3f3223',rough=(.42,.62),spot=.7,streak=0);M['idlercap']=bpy.data.materials['idlercap']
+    mats2.coat('idlercap','85735a','665740',cast=.3,wear=1.2,primer='6a4f3c',bare='8d867b',dust=.0,dirt=.9,dirtc='3f3223',rough=(.50,.70),spot=.9,streak=0,grain=2.2);M['idlercap']=bpy.data.materials['idlercap']
     sr=srgb if 'srgb' in globals() else mats.srgb
     # wheels: plain sand paint, radial wipe marks, dried mud in the corners, paint rubbed off the lip
     mats.paint('wheelpaint',.05,steel=True,gloss=.10);s,col,ro,me,out=mats.SOCK['wheelpaint'];m=bpy.data.materials['wheelpaint'];b=[n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'][0]
     co=s.n('TexCoord').outputs['Object'];xyz=s.n('SeparateXYZ',i={0:co});y,z=xyz.outputs[1],xyz.outputs[2];R=s.m('SQRT',s.m('ADD',s.m('MULTIPLY',y,y),s.m('MULTIPLY',z,z)));A=s.m('ARCTAN2',z,y)
     pol=s.n('CombineXYZ',i={0:s.m('MULTIPLY',s.m('SINE',A),6),1:s.m('MULTIPLY',s.m('COSINE',A),6),2:s.m('MULTIPLY',R,2.2)}).outputs[0];wipe=s.noise(co,4.6,4,.55);fin=s.noise(co,60,5,.65);mid=s.noise(co,9,4,.6)
     x_=s.m('ABSOLUTE',xyz.outputs[0]);dish=s.m('MULTIPLY',s.mr(R,.16,.19),s.mr(R,.342,.336));col=s.mix(s.m('MULTIPLY',s.m('MULTIPLY',s.mr(wipe,.50,.72),dish),.10),col,sr('b7a27a'));col=s.mix(s.m('MULTIPLY',s.m('MULTIPLY',s.mr(wipe,.46,.30),dish),.09),col,sr('6b5b3c'))
-    scr=[s.mr(s.noise(s.n('Mapping',i={0:co,'Rotation':(a,0,0),'Scale':(30,q,170)}).outputs[0],1,3,.62),t,t+.03) for a,q,t in((.5,9,.690),(1.9,13,.700),(2.7,7,.695))];scr=s.m('MULTIPLY',s.m('MAXIMUM',s.m('MAXIMUM',scr[0],scr[1]),scr[2]),s.m('MULTIPLY',s.mr(mid,.42,.60),dish))
-    col=s.mix(s.m('MULTIPLY',scr,.38),col,sr('c9b78f'))                          # fine scratches in all directions
+    scr=[s.mr(s.noise(s.n('Mapping',vector_type='TEXTURE',i={0:co,'Rotation':(a,0,0),'Scale':(1/30,1/q,1/170)}).outputs[0],1,3,.62),t,t+.03) for a,q,t in((.5,9,.705),(1.75,13,.710),(2.6,7,.708))];scr=s.m('MULTIPLY',s.m('MAXIMUM',s.m('MAXIMUM',scr[0],scr[1]),scr[2]),s.m('MULTIPLY',s.mr(mid,.42,.60),dish))
+    col=s.mix(s.m('MULTIPLY',scr,.24),col,sr('c4b187'))                          # fine scratches in all directions
     sm_=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(s.noise(co,17,4,.7),.60,.69),s.mr(R,.275,.330)),s.mr(R,.340,.332));col=s.mix(s.m('MULTIPLY',sm_,.32),col,sr('5d5a52'))      # rubber smears near the rim
-    run=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(s.noise(pol,2.9,3,.6),.52,.66),s.mr(R,.060,.074)),s.m('MULTIPLY',s.mr(s.m('ADD',R,s.m('MULTIPLY',mid,.06)),.158,.095),s.m('GREATER_THAN',x_,-1)));col=s.mix(s.m('MULTIPLY',run,.62),col,sr('4a3520'))      # grease and rust that crept out of the bore
+    run=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(s.noise(co,24,4,.62),.50,.66),s.mr(R,.060,.074)),s.m('MULTIPLY',s.mr(s.m('ADD',R,s.m('MULTIPLY',mid,.06)),.158,.095),s.m('GREATER_THAN',x_,-1)));col=s.mix(s.m('MULTIPLY',run,.62),col,sr('4a3520'))      # grease and rust that crept out of the bore
     mud=s.m('MULTIPLY',s.m('MAXIMUM',s.m('MULTIPLY',s.mr(R,.146,.158),s.mr(R,.186,.166)),s.m('MULTIPLY',s.mr(R,.308,.330),s.mr(R,.345,.338))),s.mr(s.m('ADD',s.m('MULTIPLY',mid,.6),s.m('MULTIPLY',fin,.4)),.44,.62));col=s.mix(s.m('MULTIPLY',mud,.62),col,sr('8d7657'))
     rub=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(R,.3345,.3375),s.mr(R,.3425,.3410)),s.mr(s.m('ADD',s.m('MULTIPLY',wipe,.5),s.m('MULTIPLY',fin,.5)),.54,.62));col=s.mix(s.m('MULTIPLY',rub,.55),col,sr('9a958c'))
     well=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(R,.0700,.0665),s.mr(x_,.030,.075)),s.mr(mid,.30,.60,.72,1));deep=s.m('MAXIMUM',s.mr(R,.026,.021),s.mr(x_,.085,.135));bore=s.m('MULTIPLY',well,s.m('MULTIPLY',s.m('LESS_THAN',R,.069),s.m('LESS_THAN',x_,.165)));col=s.mix(s.m('MULTIPLY',bore,.80),col,s.mix(s.mr(fin,.35,.65),s.mix(deep,sr('2c2013'),sr('0f0b07')),s.mix(deep,sr('50391f'),sr('19120b'))))      # old grease and dirt down the hub
@@ -95,8 +95,8 @@ def paints(M):
     fin=s.noise(co,60,5,.65);mid=s.noise(co,10,4,.6);ringn=s.noise(s.n('CombineXYZ',i={0:s.m('MULTIPLY',s.m('SINE',A),2.2),1:s.m('MULTIPLY',s.m('COSINE',A),2.2),2:s.m('MULTIPLY',R,30)}).outputs[0],4.5,5,.75)
     tread=s.m('MULTIPLY',s.mr(s.m('ADD',R,s.m('MULTIPLY',s.m('SUBTRACT',mid,.5),.005)),.3930,.3962),s.mr(fin,.25,.60,.55,1));col=s.mix(s.m('MULTIPLY',tread,.72),col,s.mix(s.mr(mid,.35,.65),sr('847d70'),sr('6f6a62')))
     scuff=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(ringn,.52,.74),s.mr(mid,.42,.66)),s.m('SUBTRACT',1,tread));col=s.mix(s.m('MULTIPLY',scuff,.26),col,sr('7a7b79'));foot=s.m('MULTIPLY',s.mr(R,.3500,.3440),s.mr(mid,.40,.62));col=s.mix(s.m('MULTIPLY',foot,.55),col,sr('7d6a4c'))
-    wall=s.m('SUBTRACT',1,tread);cuts=[s.mr(s.noise(s.n('Mapping',i={0:co,'Rotation':(a,0,0),'Scale':(60,q,190)}).outputs[0],1,3,.62),t,t+.022) for a,q,t in((.35,22,.690),(1.2,30,.695),(2.1,18,.695),(2.8,34,.690))]      # cuts and scuffs a few cm long, every direction
-    cut=s.m('MAXIMUM',s.m('MAXIMUM',cuts[0],cuts[1]),s.m('MAXIMUM',cuts[2],cuts[3]));cut=s.m('MULTIPLY',s.m('MULTIPLY',cut,wall),s.mr(mid,.40,.58,.15,1));col=s.mix(s.m('MULTIPLY',cut,.62),col,sr('9a9a95'))
+    wall=s.m('SUBTRACT',1,tread);cuts=[s.mr(s.noise(s.n('Mapping',vector_type='TEXTURE',i={0:co,'Rotation':(a,0,0),'Scale':(1/60,1/q,1/190)}).outputs[0],1,3,.62),t,t+.022) for a,q,t in((.35,26,.690),(1.15,38,.695),(1.95,24,.695),(2.75,42,.690))]      # cuts and scuffs a few cm long, every direction
+    cut=s.m('MAXIMUM',s.m('MAXIMUM',cuts[0],cuts[1]),s.m('MAXIMUM',cuts[2],cuts[3]));cut=s.m('MULTIPLY',s.m('MULTIPLY',cut,wall),s.mr(mid,.40,.58,.15,1));col=s.mix(s.m('MULTIPLY',cut,.42),col,sr('8f8e88'))
     spot=s.m('MULTIPLY',s.mr(s.noise(co,46,3,.6),.665,.70),wall);col=s.mix(s.m('MULTIPLY',spot,.55),col,sr('17171a'))                              # torn-out bits
     film=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(R,.372,.394),wall),s.mr(mid,.30,.62));col=s.mix(s.m('MULTIPLY',film,.34),col,sr('82796b'))                 # dust at the edge of the tread
     bu=[n for n in m.node_tree.nodes if n.type=='BUMP'][0];h0=bu.inputs['Height'].links[0].from_socket;s.t.links.new(s.m('ADD',h0,s.m('ADD',s.m('MULTIPLY',cut,-.0009),s.m('MULTIPLY',spot,-.0016))),bu.inputs['Height'])
@@ -106,7 +106,7 @@ def paints(M):
     deep=s.m('MULTIPLY',s.mr(s.m('ADD',xyz.outputs[0],s.m('MULTIPLY',mid,.05)),.232,.185),s.m('MULTIPLY',s.mr(R,.165,.175),s.mr(fin,.25,.60,.70,1)));col=s.mix(s.m('MULTIPLY',deep,.86),col,s.mix(s.mr(mid,.38,.62),sr('4a3a29'),sr('63503a')))
     rimd=s.m('MULTIPLY',s.mr(R,.3700,.3790),s.mr(fin,.35,.60,.3,1));col=s.mix(s.m('MULTIPLY',rimd,.5),col,sr('7d6a50'));ro=s.m('ADD',ro,s.m('MULTIPLY',deep,.22),clamp=True);K=s.t.links.new;K(col,b.inputs['Base Color']);K(ro,b.inputs['Roughness']);mats.SOCK['sprocketpaint']=(s,col,ro,me,out);M['sprocketpaint']=m
     # track casting: polished ground pads, rust in their notches, pale dust in the pockets, rubbed running face
-    mats2.coat('trackcast','81776d','8c8074',cast=.55,wear=1.35,primer='9a8a78',bare='aca69d',dust=.0,dirt=.95,dirtc='3a3029',rough=(.60,.8),metal=.2,spot=.35,streak=0,grain=.25)
+    mats2.coat('trackcast','665a4d','74675a',cast=.55,wear=1.35,primer='9a8a78',bare='aca69d',dust=.0,dirt=.95,dirtc='3a3029',rough=(.60,.8),metal=.2,spot=.35,streak=0,grain=.25)
     s,col,ro,me,out=mats.SOCK['trackcast'];m=bpy.data.materials['trackcast'];b=[n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'][0]
     co=s.n('TexCoord').outputs['Object'];xyz=s.n('SeparateXYZ',i={0:co});x,y,z=xyz.outputs;H=s.m('SUBTRACT',.022,z);fin=s.noise(co,70,5,.65);mid=s.noise(co,14,4,.6);N_=s.n('SeparateXYZ',i={0:s.n('NewGeometry').outputs['Normal']}).outputs
     scr=s.noise(s.n('Mapping',i={0:co,'Rotation':(0,0,.25),'Scale':(30,420,60)}).outputs[0],1,4,.7)
@@ -114,11 +114,11 @@ def paints(M):
     big=s.noise(co,5.5,4,.6);u=s.m('SUBTRACT',.2625,x);un=s.m('ADD',u,s.m('ADD',s.m('MULTIPLY',s.m('SUBTRACT',fin,.5),.020),s.m('MULTIPLY',s.m('SUBTRACT',mid,.5),.018)));strip=lambda a,b,k:s.m('MULTIPLY',s.m('MULTIPLY',s.mr(un,a-.002,a+.004),s.mr(un,b+.002,b-.004)),k)
     nt=s.m('MAXIMUM',s.m('MAXIMUM',strip(.152,.198,.62),strip(.331,.377,.95)),strip(.484,.530,.75))      # the three notches keep their rust, each a different amount, with ragged ends
     blot=s.m('MULTIPLY',s.mr(s.m('ADD',s.m('MULTIPLY',mid,.55),s.m('MULTIPLY',fin,.45)),.47,.60),s.mr(H,-.10,.01,.30,1));col=s.mix(s.m('MULTIPLY',blot,.34),col,sr('4d4239'))
-    pale=s.m('MULTIPLY',s.mr(H,.050,.075),s.mr(big,.36,.60));col=s.mix(s.m('MULTIPLY',pale,.34),col,sr('b3a28e'))                                        # dried mud on the sides of the bar
-    rust=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(H,.080,.092),s.mr(mid,.30,.55,.45,1)),s.m('ADD',.22,s.m('MULTIPLY',nt,.62)));col=s.mix(s.m('MULTIPLY',rust,.68),col,s.mix(s.mr(fin,.35,.65),sr('8d6a4f'),sr('b08c6c')))
-    hol=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(H,.047,.032),s.mr(H,.003,.009)),s.m('MULTIPLY',s.mr(u,.700,.670),s.mr(fin,.30,.62,1,.62)));col=s.mix(s.m('MULTIPLY',hol,.80),col,s.mix(s.mr(big,.40,.62),sr('33291f'),sr('54382a')))          # the pockets stay dark: old dirt in some, rust in others
+    pale=s.m('MULTIPLY',s.mr(H,.050,.075),s.mr(big,.36,.60));col=s.mix(s.m('MULTIPLY',pale,.34),col,sr('b19a7e'))                                        # dried mud on the sides of the bar
+    rust=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(H,.080,.092),s.mr(mid,.30,.55,.45,1)),s.m('ADD',.22,s.m('MULTIPLY',nt,.62)));col=s.mix(s.m('MULTIPLY',rust,.68),col,s.mix(s.mr(fin,.35,.65),sr('87603f'),sr('b0855c')))
+    hol=s.m('MULTIPLY',s.m('MULTIPLY',s.m('MAXIMUM',s.mr(H,.047,.032),s.m('MULTIPLY',s.mr(H,.074,.046),s.m('MULTIPLY',s.mr(y,.040,.046),s.mr(y,.106,.101)))),s.mr(H,.003,.009)),s.m('MULTIPLY',s.mr(u,.700,.670),s.mr(fin,.30,.62,1,.62)));col=s.mix(s.m('MULTIPLY',hol,.90),col,s.mix(s.mr(big,.40,.62),sr('2a221b'),sr('4c3024')))          # the pockets stay dark: old dirt in some, rust in others
     slot=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(s.m('ABSOLUTE',s.m('SUBTRACT',y,.017)),.0068,.0050),s.mr(u,.640,.650)),s.m('MULTIPLY',s.mr(H,.052,.056),s.mr(H,.091,.087)));col=s.mix(s.m('MULTIPLY',slot,.70),col,sr('3a2c20'))
-    crest=s.m('MULTIPLY',s.mr(s.n('NewGeometry').outputs['Pointiness'],.515,.60),s.mr(fin,.30,.55,.35,1));col=s.mix(s.m('MULTIPLY',crest,.62),col,sr('bdb4a8'))                                   # rubbed ribs and corners
+    crest=s.m('MULTIPLY',s.mr(s.n('NewGeometry').outputs['Pointiness'],.508,.565),s.mr(fin,.30,.55,.35,1));col=s.mix(s.m('MULTIPLY',crest,.74),col,sr('bfb4a4'))                                   # rubbed ribs and corners
     pn=s.m('ADD',s.m('MULTIPLY',fin,.32),s.m('ADD',s.m('MULTIPLY',mid,.38),s.m('MULTIPLY',big,.30)));pad=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(H,.0915,.0970),s.m('SUBTRACT',1,s.m('MULTIPLY',nt,.85))),s.mr(pn,.445,.495));col=s.mix(s.m('MULTIPLY',pad,.85),col,s.mix(s.mr(scr,.32,.68),sr('989591'),sr('d6d3ce')))
     face=s.m('MULTIPLY',s.m('MULTIPLY',s.mr(s.m('ABSOLUTE',H),.0022,.0010),1),s.mr(mid,.30,.55,.25,1));col=s.mix(s.m('MULTIPLY',face,.6),col,sr('8f8a80'));hornw=s.m('MULTIPLY',s.mr(H,-.066,-.090),s.mr(fin,.42,.58));col=s.mix(s.m('MULTIPLY',hornw,.6),col,sr('8b857c'))
     ro=s.m('SUBTRACT',ro,s.m('ADD',s.m('MULTIPLY',pad,.32),s.m('ADD',s.m('MULTIPLY',crest,.12),s.m('MULTIPLY',face,.12))),clamp=True);me=s.m('MAXIMUM',me,s.m('MAXIMUM',s.m('MULTIPLY',pad,.75),s.m('MULTIPLY',face,.35)));K=s.t.links.new;K(col,b.inputs['Base Color']);K(ro,b.inputs['Roughness']);K(me,b.inputs['Metallic']);mats.SOCK['trackcast']=(s,col,ro,me,out);M['trackcast']=m
@@ -164,7 +164,8 @@ def link_sd(X,Y,Z,hh):
         side=(np.abs(u-u0-k*.02)-t)*.99;pr=smax(np.maximum(w0-v,v-w1)*.95,-100-h,36);ho=smax(side,pr,4.5);ho=np.maximum(ho,h-12);d=smin(d,ho,9)
         d=np.maximum(d,-np.maximum(np.sqrt(np.maximum(np.abs(v-46)-8,0)**2+np.maximum(np.abs(h+20.5)-1,0)**2)-10.5,np.abs(u-u0)-22))
     # the casting is never clean
-    flat=np.clip(np.abs(h-99)/2,.25,1);d=d+(lump(d.shape,hh,.075,1,.50)+lump(d.shape,hh,.020,2,.38)+lump(d.shape,hh,.0075,3,.24))*flat
+    flat=np.clip(np.abs(h-99)/2,.25,1)*(1-.62*np.clip((v-40)/4,0,1)*np.clip((108-v)/3,0,1)*np.clip((h-12)/8,0,1));      # thin ribs keep clean edges
+    d=d+(lump(d.shape,hh,.075,1,.50)+lump(d.shape,hh,.020,2,.38)+lump(d.shape,hh,.0075,3,.24))*flat
     d=d+(np.clip(lump(d.shape,hh,.0055,4,1.)-.95,0,1.5)*.8)*flat;ch=lump(d.shape,hh,.011,7,1.);d=d+np.clip(ch-1.1,0,2)*1.1*np.clip((np.abs(v-16)-14)/3,0,1)*np.clip((h-93)/4,0,1)  # chipped pad edges
     return d/1000
 def track_link(M):
@@ -290,7 +291,7 @@ def spider_sd(X,Y,Z,hh):
     p=2*np.pi/10;b=(a+p/2)%p-p/2                                    # angle to the nearest spoke (spokes at 0, 36 ... degrees)
     back=np.interp(r,[0,.150,.19,.30,.320,.40],[.085,.085,.095,.180,.198,.198]).astype(np.float32);d=smax(np.maximum((X-f)*.92,back-X),r-.3392,.0012)
     d=smin(d,smax(np.maximum(np.maximum(X-.2285,.2020-X),.3240-r),r-.3795,.003),.004)     # seat of the toothed ring
-    w=.0130+dp*(.12+np.clip((.292-r)/.12,0,1)*.13);o=smax(smax(w-r*np.sin(np.abs(b)),(.1735+dp*.27)-r,.032),r-(.2985-dp*.06),.040)
+    w=.0130+dp*(.12+np.clip((.292-r)/.12,0,1)*.13);o=smax(smax(w-r*np.sin(np.abs(b)),(.1735+dp*.27)-r,.021),r-(.2985-dp*.06),.027)
     d=smax(d,-o,.007);d=smin(d,smax(np.maximum(X-.1880,.080-X),r-.1690,.006),.010)
     d=smax(d,-np.maximum(np.sqrt((r-.1625)**2+(X-.1890)**2)-.0045,0*X-1),.002)                            # dark groove round the cap
     return d+lump(d.shape,hh,.07,11,.0006)+lump(d.shape,hh,.018,12,.00028)
@@ -310,8 +311,8 @@ def sprocket(M):
     for p,r,x in cb: boolean(c,lathe('c',[(x,0),(x,r),(.27,r+.0005),(.27,0)],p,X_,None,48))
     bevel(c,.0014,2,40);sm(c,30);o.append(c)
     def big(p,x,rot,dn=.0085):
-        R=.0545/2;q=[];h=hexnut('hb',p+X_*(x-dn),X_,P,.0540,.0215,.0,0,rot);cone=lathe('hbc',[(.0205,0),(.0205,.0190),(.0216,.0190),(.0232,.0140),(.0246,.0090),(.0254,.0040),(.0256,.0016),(.0257,0)],p+X_*(x-dn),X_,P,36,50)
-        for t in(rot+.6,rot+3.6): u=at(0,1,t);Mx=Matrix((X_.cross(u),u,X_)).transposed().to_4x4();Mx.translation=p+X_*(x+.0075)+u*(.0295);q.append(boxo('tabl',Mx@Matrix.Rotation(-.15,4,'X'),(.020,.0028,.016),P,.001,1))
+        R=.0545/2;q=[];h=hexnut('hb',p+X_*(x-dn),X_,P,.0540,.0215,.0,0,rot);cone=lathe('hbc',[(.0195,0),(.0195,.0252),(.0208,.0243),(.0222,.0200),(.0233,.0140),(.0240,.0080),(.0243,.0030),(.0244,0)],p+X_*(x-dn),X_,P,36,50)
+        for t in(rot+3.6,): u=at(0,1,t);Mx=Matrix((X_.cross(u),u,X_)).transposed().to_4x4();Mx.translation=p+X_*(x+.0075)+u*(.0295);q.append(boxo('tabl',Mx@Matrix.Rotation(-.15,4,'X'),(.017,.0024,.011),P,.001,1))
         return [h,cone,lathe('hbw',[(-.001,0),(-.001,.0345),(.0022,.0345),(.0028,.0335),(.0028,0)],p+X_*x,X_,P,40)]+q
     for k,a in enumerate(B): o+=big(at(0,.115,a),xb,a+.4*math.sin(7*k+1))
     o+=big(O_.copy(),.2285,.25,.0140);o+=[lathe('plugw',[(0,0),(0,.0125),(.0030,.0118),(.0035,.0085),(.0030,.0080),(.0030,0)],at(.2155,.077,math.pi),X_,M['exhaust'],28),lathe('plug',[(.0025,0),(.0025,.0062),(.0085,.0060),(.0098,.0048),(.0100,0)],at(.2155,.077,math.pi),X_,M['bare'],20)]

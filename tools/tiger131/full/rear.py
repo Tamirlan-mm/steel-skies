@@ -276,7 +276,7 @@ def feifel(m,M):
         hc=[[(ur(x),s_) for x,s_ in((1.130,-.0745),(1.112,-.067),(1.092,-.063),(1.075,-.055),(1.066,-.044),(1.054,-.038),(1.046,-.044),(1.040,-.058),(1.050,-.071),(1.09,-.0748))],ragged(ur(1.407),.080,.016,.0065,11,7)]
     else:
         def dc(u,s_):
-            q=-fold(u,s_,(uo(28),-.066),(uo(78),.022),.016,.062,.026)-fold(u,s_,(uo(-14),.070),(uo(24),-.066),.017,.050,.017)
+            q=-fold(u,s_,(uo(28),-.066),(uo(78),.022),.016,.062,.016)-fold(u,s_,(uo(-14),.070),(uo(24),-.066),.017,.050,.011)
             q=q-fold(u,s_,(uo(-30),.078),(uo(-20),-.03),.014,.030,.009)-G(u,s_,uo(22),.02,.085,.045,.014)+G(u,s_,uo(30),.062,.09,.022,.006)-fold(u,s_,(uo(112),-.04),(uo(92),.06),.018,.05,.008)-fold(u,s_,(uo(140),-.060),(uo(66),-.030),.010,.030,.013)-crease(u,s_,(uo(66),-.030),(uo(118),.034),.018,.009)-crease(u,s_,(uo(84),-.066),(uo(150),-.052),.012,.007)-G(u,s_,ur(1.02),-.02,.05,.04,.004)-crease(u,s_,(ur(1.0),.02),(ur(1.03),.09),.02,.003)
             return q+.0014*nz(u,s_,7,8,4)
         hc=[]
@@ -865,7 +865,7 @@ def own_mats(M):
     c('hoseblack','413f40','4b4844',cast=0,wear=1.4,primer='6a5a42',bare='8d8984',dust=.3,rough=(.4,.6));c('disctan','8a7a5c','7a6d55',cast=.05,wear=1.6,primer='45433f',bare='5a5753',dust=.25,spot=1.2);c('bolt','8f8a80','7f7a70',cast=0,wear=1,primer='6a5a42',bare='b0aca6',dust=.2,rough=(.35,.5),metal=.5)
     c('strap','8c7a50','7c6b46',cast=.1,wear=.5,primer='5a4a34',bare='8a7a58',dust=.35,rough=(.65,.8),grain=1.8);c('castprimer','a29066','8d8258',cast=.8,wear=1.6,primer='a3b592',bare='8fae96',dust=.5);c('woodburnt','5a432e','3a2e25',cast=0,wear=.7,primer='7a5a40',bare='8a6a4c',rough=(.55,.75),grain=1.8)
     c('sootrolled','7f6f50','665a42',camo=.4,cast=.12,wear=.9,primer='6a5a42',dust=.45,dustc='6f6350',dirt=.95,dirtc='332c22',rough=(.6,.82),spot=.5);c('sootcast','7d6e52','62573f',camo=.4,cast=.7,wear=.9,primer='6a5a42',dust=.45,dustc='736650',dirt=.95,dirtc='332c22',rough=(.62,.85),spot=.5)
-    c('feifel','87734b','655d40',camo=.55,cast=.02,wear=.6,spot=.35,dust=.35,dustc='7d6c4c',dirt=.7,dirtc='3a3226')
+    c('feifel','7b6a46','5e573c',camo=.55,cast=.02,wear=.6,spot=.35,dust=.35,dustc='7d6c4c',dirt=.7,dirtc='3a3226')
     return M
 PARTS=dict(exhaust=lambda M:exhaust(1,M)+exhaust(-1,M),shield=lambda M:shield(1,M)+shield(-1,M),feifel=lambda M:feifel(1,M)+feifel(-1,M),mudguard=lambda M:mudguard(1,M)+mudguard(-1,M),starter=lambda M:starter(M),jack=lambda M:jack(M),toolbox=lambda M:toolbox(M),lower=lambda M:lower(M),
  sides=lambda M:(lambda L:L+mirrored(L)+cableclamps(M))(side_casting(M)),deckplate=lambda M:deckplate(M),hatch=lambda M:hatch(M),hoses=lambda M:hoses(M))

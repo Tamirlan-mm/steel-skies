@@ -111,7 +111,7 @@ def visor(M):
     for x in(.3105,.7045): mv.append(lathe('visor_ear',[(-.011,0),(-.011,.0085),(-.009,.0105),(.009,.0105),(.011,.0085),(.011,0)],PM@Vector((x,.016,q(1.731))),X_,M['toolsteel'],20,40));mv.append(boxo('visor_ear',mat4(PM@Vector((x,.006,q(1.729))),X_,PN,PU),(.013,.022,.020),M['toolsteel'],.002))
     fix.append(bar([(.0,1.500),(.056,1.500),(.056,1.537),(.050,1.5465),(.0,1.5465)],.3155,.6995,'visor_lower_bar'))
     # the slit runs into the driver plate (hull_shell); its glass block stands 5 cm back in a black rubber frame, the walls of the slit stay bare
-    fix+=[boxo('visor_block_f',mat4(PM@Vector((.505,-.0565,q(1.5825))),X_,PN,PU),(.2355,.009,.0745),M['black'],.0015),boxo('visor_block',mat4(PM@Vector((.505,-.0530,q(1.5825))),X_,PN,PU),(.176,.010,.0600),M['glass'],.002)]
+    fix+=[boxo('visor_block_f',mat4(PM@Vector((.505,-.0472,q(1.5825))),X_,PN,PU),(.3470,.0050,.0590),M['black'],.0008),boxo('visor_block',mat4(PM@Vector((.505,-.0455,q(1.5825))),X_,PN,PU),(.186,.0060,.0560),M['glass'],.0015)]
     # splash guard on the glacis
     top=[(.267,2.722,1.501),(.736,2.722,1.501)];bm=bmesh.new()
     pts=[(.244,2.758,gz(2.758)-.003),(.785,2.758,gz(2.758)-.003),(.732,2.7265,1.501),(.271,2.7265,1.501),(.248,2.660,gz(2.660)-.003),(.781,2.660,gz(2.660)-.003),(.732,2.690,1.501),(.271,2.690,1.501)]
@@ -141,7 +141,7 @@ def dome():
     v,fa,_,_=marching_cubes(d.astype(np.float32),0,spacing=(h,)*3);v=v+np.array([a[0] for a in ax]);np.savez(f,v=v,f=fa);return v,fa
 MGB=None
 def hull_mg(M):
-    C=PL(S.MG_BALL_X,S.MG_BALL_Z,0);L=mat4(C,X_,PN,PU);v,f=dome();me=bpy.data.meshes.new('mg_dome');me.from_pydata([tuple(L@Vector(p)) for p in v.tolist()],[],f.tolist());me.update();o=link(bpy.data.objects.new('mg_dome',me),M['cast']);outward(o);sm(o,180);fix=[o]
+    C=PL(S.MG_BALL_X,S.MG_BALL_Z,0);L=mat4(C,X_,PN,PU);v,f=dome();me=bpy.data.meshes.new('mg_dome');me.from_pydata([tuple(L@Vector(p)) for p in v.tolist()],[],f.tolist());me.update();o=link(bpy.data.objects.new('mg_dome',me),M['rolled']);outward(o);sm(o,180);fix=[o]
     # ball with sight hole and the armoured barrel
     bc=L@Vector((.0235,-.088,-.008));b=lathe('mg_ball',[(-.02,0)]+[(-.02,.114)]+[(.121*math.sin(t),.121*math.cos(t)) for t in(math.radians(a) for a in range(-6,86,4))]+[(.121,0)],bc,PN,M['cast'],72,60)
     a0,a1=V(-.569,2.580,1.605),V(-.534,2.861,1.579);ax=(a1-a0).normalized();p0=a1-ax*.265;cut(b,lathe('c',[(-.05,0),(-.05,.0058),(.06,.0058),(.06,0)],bc+(L.to_3x3()@Vector((.042,.10,-.018))),PN,None,24))
@@ -172,7 +172,7 @@ def lid(M,s):
     # double wire loop at the front rim
     lw=(F_*math.cos(math.radians(24))-X_*s*math.sin(math.radians(24)))                       # two thin hoops standing nearly fore and aft
     for k in(0,1):
-        c=C+F_*(.358-.014*k)+X_*s*(.036+.010*k)+Z_*.004;l=(lw+X_*s*(.10*k)).normalized();o.append(tube('lid_wire',[c-l*.055-Z_*.004]+[c-l*.060*math.cos(t)+Z_*(.030+(.080+.005*k)*math.sin(t)) for t in(math.radians(x) for x in range(8,176,12))]+[c+l*.055-Z_*.004],.0024,M['wire'],8,.006))
+        c=C+F_*(.358-.014*k)+X_*s*(.036+.010*k)+Z_*.004;l=(lw+X_*s*(.10*k)).normalized();o.append(tube('lid_wire',[c-l*.055-Z_*.004]+[c-l*.060*math.cos(t)+Z_*(.030+(.080+.005*k)*math.sin(t)) for t in(math.radians(x) for x in range(8,176,12))]+[c+l*.055-Z_*.004],.0017,M['wire'],8,.006))
     # hinge: hidden under a smooth tapered cover (photos 01/06, big1920: no lugs or arms to be seen)
     hx=S.HATCH_X+.292;ZH=R+.020
     o.append(prism('lid_tail',[(.205,.0265),(.215,.0312),(.284,.0322),(.292,.0305),(.319,.0125),(.319,.0095),(.205,.0095)],-.098,.098,mat4(C,X_*s,F_,Z_),m,.0035,3));t=o[-1]
@@ -329,7 +329,7 @@ def towcables(M):
     ze=R+.0215;P=[V(-1.525,1.535,ze),V(-1.528,1.40,R+.020),V(-1.527,1.20,R+.020),V(-1.523,.90,z+.004),V(-1.523,.47,R+.021),V(-1.521,.06,z+.004),V(-1.508,-.22,R+.019),V(-1.4925,-.45,R+.0225),V(-1.4985,-.64,R+.0240),V(-1.490,-.90,R+.040),V(-1.484,-1.20,R+.056),V(-1.470,-1.46,R+.070),V(-1.405,-1.66,R+.079),V(-1.270,-1.765,R+.084),V(-1.080,-1.800,R+.086),V(-.880,-1.785,R+.086),V(-.735,-1.705,R+.086),V(-.640,-1.56,R+.083),V(-.607,-1.38,R+.077),V(-.660,-1.12,R+.066),V(-.830,-.74,R+.050),V(-1.075,-.34,R+.036),V(-1.280,-.06,R+.030),V(-1.360,.06,z+.004),V(-1.360,.47,R+.024),V(-1.360,.90,z+.004),V(-1.345,1.25,R+.021),V(-1.328,1.38,R+.020),V(-1.322,1.473,ze)]
     o+=rope('towcable_r',P,r,M['rope'],.27);o+=eye('eye_r1',P[0]+F_*.055,P[0]-P[1],X_,M);o+=eye('eye_r2',P[-1]+F_*.055,P[-1]-P[-2],X_,M);o+=cableclamp('eyecl_r1',V(-1.523,1.796,0),F_,M);o+=cableclamp('eyecl_r2',V(-1.320,1.734,0),F_,M)
     # LEFT
-    P=[V(1.515,1.463,ze),V(1.519,1.34,R+.020),V(1.523,1.20,R+.022),V(1.523,.90,z+.004),V(1.520,.47,R+.019),V(1.523,.06,z+.004),V(1.525,-.30,R+.026),V(1.525,-.80,R+.024),V(1.522,-1.15,R+.046),V(1.512,-1.42,R+.066),V(1.480,-1.63,R+.081),V(1.405,-1.768,R+.0865),V(1.290,-1.870,R+.087),V(1.186,-1.922,R+.086),V(1.082,-1.925,R+.086),V(1.002,-1.880,R+.086),V(.932,-1.805,R+.086),V(.880,-1.690,R+.085),V(.862,-1.56,R+.082),V(.868,-1.40,R+.076),V(.885,-1.12,R+.064),V(.930,-.85,R+.054),V(1.040,-.52,R+.042),V(1.215,-.16,R+.033),V(1.355,.06,z+.004),V(1.360,.47,R+.024),V(1.360,.90,z+.004),V(1.350,1.25,R+.020),V(1.340,1.475,ze)]
+    P=[V(1.515,1.463,ze),V(1.519,1.34,R+.020),V(1.523,1.20,R+.022),V(1.523,.90,z+.004),V(1.520,.47,R+.019),V(1.523,.06,z+.004),V(1.525,-.30,R+.022),V(1.546,-.52,R+.021),V(1.575,-.70,R+.0155),V(1.591,-.88,1.812),V(1.592,-1.08,1.806),V(1.591,-1.25,1.818),V(1.583,-1.40,1.843),V(1.552,-1.53,1.868),V(1.490,-1.66,1.891),V(1.405,-1.768,R+.0865),V(1.290,-1.870,R+.087),V(1.186,-1.922,R+.086),V(1.082,-1.925,R+.086),V(1.002,-1.880,R+.086),V(.932,-1.805,R+.086),V(.880,-1.690,R+.085),V(.862,-1.56,R+.082),V(.868,-1.40,R+.076),V(.885,-1.12,R+.064),V(.930,-.85,R+.054),V(1.040,-.52,R+.042),V(1.215,-.16,R+.033),V(1.355,.06,z+.004),V(1.360,.47,R+.024),V(1.360,.90,z+.004),V(1.350,1.25,R+.020),V(1.340,1.475,ze)]
     o+=rope('towcable_l',P,r,M['rope'],.27);o+=eye('eye_l1',P[0]+F_*.055,P[0]-P[1],X_,M);o+=eye('eye_l2',P[-1]+F_*.055,P[-1]-P[-2],X_,M);o+=cableclamp('eyecl_l1',V(1.512,1.724,0),F_,M);o+=cableclamp('eyecl_l2',V(1.337,1.736,0),F_,M)
     # over the deck the loops are held by the clamps of rear.py (left x 1.405 F -1.768, right x -.700 F -1.678)
     return o
@@ -567,8 +567,9 @@ def sidecable(M):
         q=1 if F>0 else -1;T=frm(F,z);o.append(boxo('sc_post',T@Matrix.Translation((.010*q,.004,0)),(.044,.010,.040),m,.002));o.append(strip('sc_hook',[T@Vector((.022*q,.006,0)),T@Vector((.014*q,.026,0)),T@Vector((-.010*q,.030,0)),T@Vector((-.014*q,.026,0)),T@Vector((-.014*q,.018,0))],.034,.0045,Z_,m,None,.006));o.append(weld('scp%d'%(F*10),[T@Vector((.010*q+a,.001,b)) for a,b in rrect(.046,.042,.003,1)],.007,m,int(abs(F)*30),True))
     for (F,z),d in(((-2.261,1.759),(-1,-.035)),((-2.226,1.459),(-1,-.44))):                 # eyes with thimbles on pinned U plates
         u=(F_*d[0]+Z_*d[1]).normalized();w=u.cross(X_);C=V(x+.002,F+dF,z);Q=[C-u*.052]+[C+u*(.004+.034*math.cos(t))+w*.027*math.sin(t) for t in(math.radians(a) for a in range(150,-151,-30))]+[C-u*.052]
-        o+=cable('sc_eye',Q,r,m2,6,.05,.005);o.append(tube('sc_thim',[C+u*(.004+.0265*math.cos(t))+w*.0195*math.sin(t) for t in(2*math.pi*k/20 for k in range(20))],.0058,m2,10,.006,True));o.append(tube('sc_slv',[C-u*.100,C-u*.046],.0088,M['steel'],14,smooth=False))
-        T=frm(F-.055,z-.006);o.append(boxo('sc_pl',T@Matrix.Translation((0,.004,0)),(.120,.010,.036),m,.002));o.append(boxo('sc_pl',T@Matrix.Translation((.010,.030,0)),(.095,.0045,.034),m,.0015));o.append(boxo('sc_pl',T@Matrix.Translation((-.040,.017,0)),(.0045,.028,.034),m,.001));o.append(lathe('sc_pin',[(-.004,0),(-.004,.0068),(.036,.0068),(.038,.0095),(.043,.0088),(.043,0)],T@Vector((.052,0,.004)),X_,m,18,30));o+=cotter('sc_cot',T@Vector((.052,.041,-.002)),-Z_,M['steel'],.03);o.append(weld('scpl%d'%(z*100),[T@Vector((a,.001,b)) for a,b in rrect(.124,.040,.003,1)],.007,m,int(z*30),True))
+        P=[C-u*.052]+[C+u*(.006+.036*math.cos(t))+w*.0285*math.sin(t) for t in(math.radians(a) for a in range(125,-126,-25))];o.append(tube('sc_thim',P,.0064,M['galvring'],14,.005,True))         # forged galvanised eye, dark crimped sleeve (photo 137)
+        o.append(lathe('sc_slv',[(-.112,0),(-.112,.0078),(-.108,.0088),(-.054,.0088),(-.050,.0080),(-.050,0)],C,u,M['gunblue'],18,30))
+        T=frm(F-.055,z-.006);o.append(boxo('sc_pl',T@Matrix.Translation((0,.004,0)),(.120,.010,.036),m,.002));o.append(boxo('sc_pl',T@Matrix.Translation((-.034,.0035,-.022)),(.034,.0095,.050),m,.002));o.append(boxo('sc_pl',T@Matrix.Translation((.010,.030,0)),(.095,.0045,.034),m,.0015));o.append(boxo('sc_pl',T@Matrix.Translation((-.040,.017,0)),(.0045,.028,.034),m,.001));o.append(lathe('sc_pin',[(-.004,0),(-.004,.0068),(.036,.0068),(.038,.0095),(.043,.0088),(.043,0)],T@Vector((.052,0,.004)),X_,m,18,30));o+=cotter('sc_cot',T@Vector((.052,.041,-.002)),-Z_,M['steel'],.03);o.append(weld('scpl%d'%(z*100),[T@Vector((a,.001,b)) for a,b in rrect(.124,.040,.003,1)],.007,m,int(z*30),True))
     return o
 # ------------------------------------------------------------------ speed
 class quick:
@@ -609,10 +610,10 @@ def build(M):
 def build_(M):
     import mats2
     C_=lambda n,*a,**k: n in M or M.__setitem__(n,mats2.coat(n,*a,**k))
-    C_('galv','9d9c96','888781',cast=0,wear=.6,primer='7b7870',bare='b6b5b0',dust=.12,dirt=.75,dirtc='3b372f',rough=(.40,.55),metal=.45)   # galvanised wire
+    C_('galv','8b8a85','777671',cast=0,wear=.6,primer='7b7870',bare='b6b5b0',dust=.12,dirt=.75,dirtc='3b372f',rough=(.40,.55),metal=.45)   # galvanised wire
     C_('spareblue','43474d','50545a',cast=.8,wear=2.6,primer='77756f',bare='bdb9b1',dust=.10,dustc='7d7a72',dirt=.6,dirtc='1d1d1f',rough=(.42,.6),metal=.2,spot=.45)     # bare forged links, blue-black, bright on the edges
     C_('gunblue','2a2e34','353a41',cast=.03,wear=1.3,primer='3b3e43',bare='83868a',dust=.10,dirt=.4,dirtc='141518',rough=(.30,.46),metal=.6)
-    C_('forged','36302e','423a36',cast=.5,wear=1.2,primer='4a3c34',bare='7d7873',dust=.15,rough=(.5,.65),metal=.4);C_('wornclamp','8d7a55','75684b',cast=.1,wear=2.0,primer='5a4a3a',bare='8f8b84',dust=.3,rough=(.42,.6),metal=.15,spot=.8)
+    C_('galvring','a3a5a4','8f9190',cast=.15,wear=.8,primer='85847f',bare='c0c0bd',dust=.08,dirt=.6,dirtc='3b3a36',rough=(.35,.5),metal=.4);C_('forged','36302e','423a36',cast=.5,wear=1.2,primer='4a3c34',bare='7d7873',dust=.15,rough=(.5,.65),metal=.4);C_('wornclamp','8d7a55','75684b',cast=.1,wear=2.0,primer='5a4a3a',bare='8f8b84',dust=.3,rough=(.42,.6),metal=.15,spot=.8)
     if 'wooddark' not in M: M['wooddark']=mats2.coat('wooddark','5a4037','473029',cast=0,wear=.7,primer='7d6250',bare='8f7560',dust=.3,rough=(.6,.78),grain=1.6)   # old stained jack block and handles
     fv,mv=visor(M);fm,mm,bc=hull_mg(M);ld,h1=lid(M,1);lr,h2=lid(M,-1);G=fv+fm+h1+h2
     for f in(ventilator,lamp_and_mines,jackblock,rooftools,rods,towcables,mudguards,skirts,sparetrack,nose,glacis,sidecable): G+=f(M)

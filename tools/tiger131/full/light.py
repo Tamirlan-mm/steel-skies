@@ -10,7 +10,7 @@ def scene(pre,tex,only=None,bump=None):
     reset();S={}
     for p in pre:
         R,m=meshes(p,tex,bump=bump if only==load(p)[0]['set'] else None);S[load(p)[0]['set']]=(R,m)
-    s=bpy.context.scene;s.render.engine='CYCLES';import gpu;gpu.setup(s);s.cycles.max_bounces=8;s.cycles.diffuse_bounces=6;s.cycles.glossy_bounces=2;s.cycles.caustics_reflective=False;s.cycles.sample_clamp_indirect=4
+    s=bpy.context.scene;s.render.engine='CYCLES';import card;card.setup(s);s.cycles.max_bounces=8;s.cycles.diffuse_bounces=6;s.cycles.glossy_bounces=2;s.cycles.caustics_reflective=False;s.cycles.sample_clamp_indirect=4
     w=bpy.data.worlds.new('w');s.world=w;w.use_nodes=True;nt=w.node_tree;e=nt.nodes.new('ShaderNodeTexEnvironment');e.image=bpy.data.images.load(os.path.abspath('hdr/hangar.hdr'));nt.links.new(e.outputs[0],nt.nodes['Background'].inputs[0]);nt.nodes['Background'].inputs[1].default_value=LP['world']
     for i,d in enumerate(LP['lamps']):
         spot='to' in d;l=bpy.data.lights.new('l%d'%i,'SPOT' if spot else 'POINT');l.energy=d['W'];l.color=d['rgb'];l.shadow_soft_size=d['r'];o=link(bpy.data.objects.new('l%d'%i,l));o.location=V(*d['at'])

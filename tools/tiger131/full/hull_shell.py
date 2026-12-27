@@ -122,8 +122,13 @@ def join(L,name=None):
     o=bpy.context.view_layer.objects.active;o.select_set(False)
     if name: o.name=name
     return o
+def weldpaint():
+    """hull paint for the weld seams without worn edges: on 'cast' every ripple counted as a sharp edge and turned primer brown"""
+    import mats2,camo
+    return bpy.data.materials.get('weldpaint') or mats2.coat('weldpaint',camo.SAND,camo.OLIVE,camo=.64,cast=.15,wear=.35,spot=.15,dust=.5,dirt=.7)
 def seam(name,A,B,out,bulge,mat,seed=0,pitch=.010,rip=.0011,step=.0026,n=9,wander=.10,sink=.005,closed=False,blob=1.,ends=True):
     """broad hand-laid seam between the two edge lines A and B (polylines with the same number of points): crescent ripples, restarts, wandering edges"""
+    if mat is not None and mat.name=='cast': mat=weldpaint()
     A=[Vector(p) for p in A];B=[Vector(p) for p in B]
     if closed: A.append(A[0]);B.append(B[0])
     M=[(a+b)/2 for a,b in zip(A,B)];S_=[0]
@@ -177,7 +182,7 @@ def front(M):
     d=loft('driver_plate',[sec(x) for x in(-1.57,-1.489,-1.487,-1.18,1.18,1.487,1.489,1.57)],m);ax=V(0,_c,math.sin(math.radians(9)));B=lambda x,z,o=0:V(x,fo(z),z)+ax*o   # point on the outer face, o out
     # visor: slit through the plate, narrow glass box towards the inside; axle holes; pockets of the side covers
     vz=(S.VISOR_SLIT_Z[0]+S.VISOR_SLIT_Z[1])/2+.004;fm=lambda x,z:frame(B(x,z),ax)
-    cu=loft('cut',[[fm(S.VISOR_X,vz)@Vector((sx*w,y,sz*h)) for sx,sz in((-1,-1),(1,-1),(1,1),(-1,1))] for y,w,h in((.02,.186,.030),(-.022,.176,.027),(-.024,.120,.038),(-.13,.120,.040))],None);boolean(d,cu)
+    cu=loft('cut',[[fm(S.VISOR_X,vz)@Vector((sx*w,y,sz*h)) for sx,sz in((-1,-1),(1,-1),(1,1),(-1,1))] for y,w,h in((.02,.186,.030),(-.046,.172,.027),(-.048,.120,.038),(-.13,.120,.040))],None);boolean(d,cu)
     # ball mount: seat of the ball, wider on the outside
     cu=lathe('cut',[(-.13,0),(-.13,.104),(-.052,.104),(.02,.150),(.02,0)],B(S.MG_BALL_X,S.MG_BALL_Z),ax,None,72,None);boolean(d,cu)
     bevel(d,.0035,2)
@@ -310,7 +315,7 @@ def sides(M):
     # rear corner: coarse vertical seam on the rear face, 40-45 wide; and the seam plate / tow lug
     rn=V(0,R_[2],R_[5]);q=lambda x,s_,o:V(x,*rp(s_,o))
     for s in(1,-1):
-        ss=(.012,.2,.4,.6,.722);O.append(seam('rear%d'%s,[q(s*(1.503-.004*k%.007),a,.0005) for k,a in enumerate(ss)],[q(s*1.5455,a,.0005) for a in ss],rn,.0028,c,100+s,.0078,.0032,.0015,13,.05,.006,blob=.6))
+        ss=(.012,.2,.4,.6,.722);O.append(seam('rear%d'%s,[q(s*(1.503-.004*k%.007),a,.0005) for k,a in enumerate(ss)],[q(s*1.5455,a,.0005) for a in ss],rn,.0034,c,100+s,.0080,.0048,.0014,13,.05,.007,blob=.9))
         O.append(seam('rlug%d'%s,[q(s*.898,a,.026) for a in(.755,.9,1.05,1.20)],[q(s*.872,a,.0) for a in(.755,.9,1.05,1.20)],(rn+Vector((-s,0,0))).normalized(),.002,c,104+s,.0105,.0018,.0028,8,.07))
         Fz=(1.352,1.395,1.504);O.append(seam('rtab%d'%s,[q(s*x,a,.0004) for x,a in((1.50,.600),(1.385,.600),(1.365,.62),(1.365,.728))],[q(s*x,a,.0004) for x,a in((1.50,.588),(1.379,.588),(1.352,.615),(1.352,.728))],rn,.0012,c,106+s,.009,.0012,.003,5,.14))
     return O,sideplates
@@ -439,7 +444,7 @@ def inner(M):
     vz=(S.VISOR_SLIT_Z[0]+S.VISOR_SLIT_Z[1])/2+.004;fm=frame(Bo(S.VISOR_X,vz),ax);hv=lambda:loft('cut',[[fm@Vector((sx*.120,y,sz*.040)) for sx,sz in((-1,-1),(1,-1),(1,1),(-1,1))] for y in(-.05,-.14)],None)
     O.append(skin('in_front',P[::-1],iv,[hv(),cyl(Bo(S.MG_BALL_X,S.MG_BALL_Z),ax,.104,.104,-.14,-.05,72)],(.03,0,.03),.0011,3))
     # walls of the visor box and of the ball seat
-    O.append(open_box('in_visorbox',fm,.1180,.0378,-.103,-.026,iv));O.append(lathe('in_ballseat',[(-.1035,.1075),(-.1030,.1030),(-.0515,.1030),(-.049,.1045)],Bo(S.MG_BALL_X,S.MG_BALL_Z),ax,iv,72,40))
+    O.append(open_box('in_visorbox',fm,.1180,.0378,-.103,-.049,iv));O.append(lathe('in_ballseat',[(-.1035,.1075),(-.1030,.1030),(-.0515,.1030),(-.049,.1045)],Bo(S.MG_BALL_X,S.MG_BALL_Z),ax,iv,72,40))
     O.append(skin('in_front_lip',[V(xl+.03,fi(y0)-.004,y0-.0005),V(xl+.03,fo(1.334)-.02,1.3338),V(-xl-.03,fo(1.334)-.02,1.3338),V(-xl-.03,fi(y0)-.004,y0-.0005)],gr,[],(.06,0,0),.0006,4))
     dn=lambda F,q:(F-.1734*q,gl(F)-.98485*q);t=S.T_GLACIS;O.append(skin('in_glacis',[V(-xl,*dn(3.253,t)),V(xl,*dn(3.253,t)),V(xl,*dn(2.62,t)),V(-xl,*dn(2.62,t))][::-1],gr,[],(.05,.05,0),.0010,5))
     L=S.HULL_INNER_POLY

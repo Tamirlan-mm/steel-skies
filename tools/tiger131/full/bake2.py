@@ -1,10 +1,10 @@
-"""rq.sh venv/bin/python full/bake2.py <set> <res> <outprefix> [budget_tris]   high-poly groups -> light meshes on one atlas -> normal/colour/ORM
+"""rq.sh venv/bin/python full/bake2.py <set> <res> <outprefix>   high-poly groups -> light meshes on one atlas -> normal/colour/ORM
 Writes <out>_normal/_color/_orm.png, <out>.npz (geometry per group) and <out>.json (layouts, pivots). pack2.py turns these into web files.
 A set is a list of (module, group-or-*). Groups stay separate so they can move; groups that a module places by layout() are baked standing apart. Optional object hints set by modules:
 o['lo']=ratio for the light mesh, o['lo']=0 bakes the object into whatever lies under it (default for ink lettering and thin welds)."""
 from lib import *;import mats,mats2,importlib,time,json,parts
-from sets import SETS;from budget import share
-name,res,out=sys.argv[1],int(sys.argv[2]),sys.argv[3];budget=int(sys.argv[4]) if len(sys.argv)>4 else SETS[name].get('tris',150000)
+from sets import SETS
+name,res,out=sys.argv[1],int(sys.argv[2]),sys.argv[3];
 t0=time.time();log=lambda *a:print('##',name,*a,round(time.time()-t0,1),flush=True)
 reset();M=mats2.make();S=SETS[name];groups={};LAY={};PV={}
 for mod,g in S['parts']:
@@ -33,19 +33,17 @@ for gi,(g,L) in enumerate(G.items()):
             else: lo=None
         if lo==0: continue
         rows.append([gi,g,o,n,lo])
-want,cc=share([(r[3],max(r[2].dimensions.length,1e-4),r[4],1) for r in rows],budget);log('share',round(cc,1),'objects',len(rows),'sum',round(sum(want)))
-for (gi,g,o,n,lo),wt in zip(rows,want):
-    c=o.copy();c.data=o.data.copy();bpy.context.scene.collection.objects.link(c);r=wt/max(n,1)
+err=float(os.environ.get('ERR',S.get('err',.0003 if S.get('inside') else .0005)));fine=[]
+for (gi,g,o,n,lo) in rows:
+    c=o.copy();c.data=o.data.copy();bpy.context.scene.collection.objects.link(c)
     if lo==2:
-        bm=bmesh.new();bm.from_mesh(c.data);f=Vector(o['front']);bm.normal_update();bmesh.ops.delete(bm,geom=[x for x in bm.faces if x.normal.dot(f)<.9],context='FACES');bm.to_mesh(c.data);bm.free();r=min(1,wt/max(ntris([c]),1))
-    if r<.995:
-        d=c.modifiers.new('d','DECIMATE');d.ratio=r;d.use_collapse_triangulate=True
-    lows.append(c)
-log('thinning');dg=bpy.context.evaluated_depsgraph_get()      # all modifiers in one evaluation: applying them one by one took ten minutes
-done=[bpy.data.meshes.new_from_object(c.evaluated_get(dg)) if c.modifiers else None for c in lows]
-for c,me_,(gi,*_) in zip(lows,done,rows):
-    if me_: c.modifiers.clear();c.data=me_
-    at=c.data.attributes.new('part','INT','FACE');at.data.foreach_set('value',[gi]*len(c.data.polygons))
+        bm=bmesh.new();bm.from_mesh(c.data);f=Vector(o['front']);bm.normal_update();bmesh.ops.delete(bm,geom=[x for x in bm.faces if x.normal.dot(f)<.9],context='FACES');bm.to_mesh(c.data);bm.free()
+    lows.append(c);fine.append(.00005 if lo==2 else min(err*(2 if c.name.startswith('weld') else 1),max(c.dimensions.length,.004)*.02))
+from thin import thin
+log('thinned to',thin(lows,fine),'tris, error',err,'objects',len(rows));keep=[bool(len(c.data.polygons)) for c in lows]
+for c,k in zip(lows,keep): k or bpy.data.objects.remove(c)
+lows=[c for c,k in zip(lows,keep) if k];rows=[r for r,k in zip(rows,keep) if k]
+for c,(gi,*_) in zip(lows,rows): at=c.data.attributes.new('part','INT','FACE');at.data.foreach_set('value',[gi]*len(c.data.polygons))
 # hatches open in the viewer: while baking they stand aside, else rays from the roof under a shut lid hit the lid and leave its print ('aside' also keeps their paint noise in place)
 LIDS=[g for g in('lid_driver','lid_radio','cupola_lid','loader_lid','escape_lid','deck_hatch') if g in G];names=list(G)
 def aside(o,g):
@@ -80,7 +78,7 @@ bpy.ops.uv.smart_project(angle_limit=math.radians(62),island_margin=0,area_weigh
 import uvpack;uvpack.repack(L_,res,name,bool(S.get('inside')),log=log);log('uv')
 if os.environ.get('UVONLY'): sys.exit()
 L_.data.materials.clear();mt=bpy.data.materials.new('t131_'+name);mt.use_nodes=True;L_.data.materials.append(mt);nt=mt.node_tree;L_.data.polygons.foreach_set('material_index',[0]*len(L_.data.polygons))
-s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.use_denoising=False;s.world=bpy.data.worlds.new('w');import gpu;gpu.setup(s)
+s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.use_denoising=False;s.world=bpy.data.worlds.new('w');import card;card.setup(s)
 def bake(key,typ,spp,noncolor):
     im=bpy.data.images.new(name+'_'+key,res,res,alpha=False);im.colorspace_settings.name='Non-Color' if noncolor else 'sRGB';n=nt.nodes.new('ShaderNodeTexImage');n.image=im;nt.nodes.active=n
     bpy.ops.object.select_all(action='DESELECT');H_.select_set(True);L_.select_set(True);bpy.context.view_layer.objects.active=L_;s.cycles.samples=spp
