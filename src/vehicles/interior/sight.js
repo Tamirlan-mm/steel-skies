@@ -17,10 +17,9 @@ import * as THREE from 'three';
 // about +-0.04 m on a square-on photo, worse where `basis` says oblique. These are
 // the REAL offsets from the bore, not fits to the game's outside model, which may
 // not have a hole there. Elevated guns in the photos make y the least sure number.
-//   tiger      Two holes in the LEFT of the mantlet (tiger1.info/EN/Telescope-holes.html).
-//              "TigerTank1Bovington.jpg", square-on: their midpoint 95 px left of
-//              the bore, mantlet 332 px = 1.49 m -> 0.42; oblique "Tiger 131
-//              front-left2 2017 Bovington" -> 0.38. y +15 px -> +0.07.
+//   tiger      Two holes in the LEFT of the mantlet (tiger1.info/EN/Telescope-holes.html),
+//              0.440 and 0.522 from the bore and 0.068 above it: triangulated between
+//              seven photographs of Tiger 131. The spec states the same point (sightAp).
 //   panther    TZF 12a on A and G (TM-E 30-451, lonesentry.com); gunner left of the
 //              breech (Wikipedia). "Panzerkampfwagen V Ausf. D and G.jpg", both
 //              tanks square-on: the port nearer the gun, tank's left, 0.25-0.29.
@@ -53,7 +52,7 @@ import * as THREE from 'three';
 //              Erdzielfernrohr 3x8 on the Pz IV AA vehicles, tankarchives.com).
 //              'Flakvisier 38' matches ui/hud.js; reflector class is the sourced part.
 export const SIGHTS = Object.freeze({
-  tiger: { name: 'TZF 9b', x: 0.4, y: 0.07, type: 'telescope', basis: 'photo square-on + oblique; side sourced' },
+  tiger: { name: 'TZF 9b', x: 0.44, y: 0.068, z: 0.28, type: 'telescope', basis: 'measured on Tiger 131, inner of the two holes' },
   panther: { name: 'TZF 12a', x: 0.27, y: 0.03, type: 'telescope', basis: 'photo square-on; type sourced' },
   wirbelwind: { name: 'Flakvisier 38', x: 0, y: 0.42, z: -0.35, type: 'reflector', basis: 'fit; sources disagree on the sight' },
   t34: { name: 'TSh-16', x: 0.24, y: 0.02, type: 'telescope', basis: 'photo near square-on; type + side sourced' },
@@ -71,12 +70,32 @@ const _ray = new THREE.Raycaster();
 const _o = new THREE.Vector3();
 const _d = new THREE.Vector3();
 
+// Every mesh of a detailed model hung under the tank (nodes marked
+// userData.tigerNode): a million triangles without a tree, so no ray is ever
+// cast at them. Such a model states its apertures as numbers.
+export function detailMeshes(tank) {
+  const out = new Set();
+  if (!tank || !tank.group || typeof tank.group.traverse !== 'function') return out;
+  tank.group.traverse((o) => {
+    if (o.userData && o.userData.tigerNode) o.traverse((m) => out.add(m));
+  });
+  return out;
+}
+
+// drawn, or hidden only by the views below for the time being
+function shownMesh(tank, o) {
+  return o.visible || !!((tank._sightHidden && tank._sightHidden.includes(o))
+    || (tank._stationHidden && tank._stationHidden.includes(o)));
+}
+
 function outsideMeshes(tank) {
   const list = [];
   if (!tank.group || typeof tank.group.traverse !== 'function') return list;
   const recoil = tank.gunGroup && tank.gunGroup.userData ? tank.gunGroup.userData.recoilGroup : null;
+  const skip = detailMeshes(tank);
   tank.group.traverse((o) => {
-    if (!o.isMesh || !o.geometry) return;
+    if (!o.isMesh || !o.geometry || skip.has(o)) return;
+    if (tank.detail && !shownMesh(tank, o)) return;
     const m = o.material;
     if (!m || m.colorWrite === false || m.visible === false) return;
     if (o.name === 'contactShadow' || o.name === 'shadowProxy') return;
@@ -173,7 +192,9 @@ export function stationHidesOwnTurret(tank, on) {
   if (on) {
     const hidden = tank._stationHidden || (tank._stationHidden = []);
     for (const c of tg.children) {
-      if (!c.visible || !c.isMesh || c.name === 'shadowProxy') continue;
+      // (a detailed model hangs its whole shell on one marked node)
+      const shell = c.isMesh || (c.userData && c.userData.tigerNode);
+      if (!c.visible || !shell || c.name === 'shadowProxy') continue;
       c.visible = false;
       hidden.push(c);
     }

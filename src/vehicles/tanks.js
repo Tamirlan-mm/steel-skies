@@ -353,6 +353,25 @@ export const TANK_SPECS = {
     turret: { w: 2.10, h: 0.86, len: 2.52, offZ: 0.20 },
     // 8.8cm KwK 36: the muzzle sits 2.13m ahead of the nose, no further
     gunLen: 4.24,
+    // Measured on Tiger 131 (vehicles/tiger131): hit volumes, trunnion and gun
+    // points of the vehicle that is drawn on the better machines. They hold for
+    // every tank of this type at every distance, whichever mesh is on screen,
+    // so no machine and no level of detail shoots at a different tank. `hull`
+    // and `turret` above still shape the procedural mesh and the internals.
+    // hull: nose plate to rear plate, over the track guards; turret: walls,
+    // front of the gun shield, back of the rear bin.
+    hitBox: {
+      hull: { min: [-1.85, 0.05, -2.57], max: [1.85, 1.81, 3.33] },
+      turret: { min: [-1.16, 0, -1.57], max: [1.16, 0.86, 1.44] },
+    },
+    gunMount: { x: 0, y: 0.425, z: 1.18 },
+    // the procedural gun keeps its old place in its turret (trunnions y 0.4128,
+    // z 0.8568), so its meshes sit back from the real trunnions by this much
+    gunDraw: { x: 0, y: -0.0122, z: -0.3232 },
+    muzzleZ: 4.19, // 5cm ahead of the brake's face
+    sightAp: [0.44, 0.068, 0.28], // the TZF 9b's objective in the gun shield
+    mgPorts: { coax: [-0.453, 0.07, 0.279], hull: [-0.534, 1.57, 2.8] },
+    trackGauge: 2.82, // centre to centre of the 725mm tracks
     armor: {
       hull: { front: 102, side: 80, rear: 80, top: 26 },
       turret: { front: 120, side: 80, rear: 80, top: 26 },
@@ -361,6 +380,8 @@ export const TANK_SPECS = {
       hullSlope: { front: 9, side: 0, rear: 8 },
       turretSlope: { front: 5, side: 0, rear: 0 },
       mantlet: 150,
+      // the gun shield's own outline, turret frame: wider on the left (sight)
+      mantletZone: { x0: -0.735, x1: 0.845, y0: 0.15, y1: 0.7 },
     },
     shells: {
       // PzGr 39 is itself a capped APHE round, and the filler costs it the same
@@ -894,6 +915,15 @@ export function plateNormal(zone, slopeDeg, localDir, out) {
   return out.set(localDir && localDir.x > 0 ? -c : c, y, 0);
 }
 
+// Where the gun shield covers the turret front, turret frame: the outline the
+// spec states, or a share of the turret box for every spec that states none.
+export function mantletZone(spec) {
+  const z = spec.armor && spec.armor.mantletZone;
+  if (z) return z;
+  const t = spec.turret;
+  return { x0: -t.w * 0.24, x1: t.w * 0.24, y0: t.h * 0.16, y1: t.h * 0.86 };
+}
+
 // Thickness and lay of one armour face. `armor.hull` / `armor.turret` stay the
 // base thickness they always were; the optional slope tables and the mantlet
 // entry refine them, and a spec carrying none of that behaves exactly as it
@@ -911,12 +941,11 @@ export function armourFace(spec, isTurret, zone, localPoint, localDir, outNormal
   // on most of these vehicles it is much the thicker of the two — which is why
   // aiming at the mantlet is usually the wrong idea.
   if (isTurret && key === 'front') {
-    const t = spec.turret;
+    const mz = mantletZone(spec);
     const onMantlet =
       !!localPoint &&
-      Math.abs(localPoint.x) < t.w * 0.24 &&
-      localPoint.y > t.h * 0.16 &&
-      localPoint.y < t.h * 0.86;
+      localPoint.x > mz.x0 && localPoint.x < mz.x1 &&
+      localPoint.y > mz.y0 && localPoint.y < mz.y1;
     if (onMantlet && spec.armor.mantlet) {
       thickness = spec.armor.mantlet;
       slope = spec.armor.mantletSlope ?? 0;
@@ -3578,7 +3607,8 @@ function buildTankGeometry(spec) {
 
   // the height of each frame's origin above the ground contact, for the zone
   // bake: turret parts sit on the hull roof, gun parts on the trunnion
-  const gunY = roofY + ((spec.gunMount && spec.gunMount.y) ?? t.h * 0.48);
+  const gunY = roofY + ((spec.gunMount && spec.gunMount.y) ?? t.h * 0.48)
+    + ((spec.gunDraw && spec.gunDraw.y) || 0);
   const frameY = {
     turArmour: roofY, turCast: roofY, turSteel: roofY, turMarker: roofY,
     gunSteel: gunY, gunArmour: gunY, recSteel: gunY, gunCrown: gunY,
@@ -3707,6 +3737,23 @@ export function gateTankShadows(tank, dt, inBox) {
   if (want === st.on) return;
   st.on = want;
   for (let i = 0; i < st.list.length; i++) st.list[i].castShadow = want;
+}
+
+// One more shadow-only caster on a frame of a tank (vehicles/tiger131): the
+// same proxy a battle build uses, so the gate above and the burnt-out pass
+// treat it alike. `material` replaces the gated one where no battle runs the
+// gate (the hangar). The caller owns the geometry.
+export function addShadowProxy(parent, geometry, side = THREE.DoubleSide, material = null) {
+  geometry.drawRange.count = 0;
+  const m = new THREE.Mesh(geometry, material || proxyMaterial(side));
+  m.name = 'shadowProxy';
+  m.userData.shadowProxy = true;
+  m.castShadow = true;
+  m.receiveShadow = false;
+  m.onBeforeShadow = openProxy;
+  m.onAfterShadow = closeProxy;
+  parent.add(m);
+  return m;
 }
 
 function openProxy(renderer, object, camera, shadowCamera, geometry) {
@@ -3979,10 +4026,13 @@ export function coaxPortLocal(spec) {
 export function mgMountsFor(spec) {
   const type = MG_BY_NATION[spec.nation] || 'MG34';
   const m = MG_MOUNTS[spec.id] || {};
-  const c = coaxPortLocal(spec);
+  // a spec may state its ports outright (mgPorts, same frames)
+  const at = spec.mgPorts || {};
+  const p3 = (a) => (a ? { x: a[0], y: a[1], z: a[2] } : null);
+  const c = p3(at.coax) || coaxPortLocal(spec);
   const coax = c ? { ...c, type: (m.coax && m.coax.type) || type } : null;
   let hull = null;
-  const bow = spec.mg ? cachedTankGeometry(spec).drawn.bowMg : null;
+  const bow = spec.mg ? p3(at.hull) || cachedTankGeometry(spec).drawn.bowMg : null;
   if (bow && m.hull !== null) {
     const a = m.hull || { yaw: 15, up: 15, down: 8 };
     hull = {
@@ -4084,7 +4134,7 @@ export function buildTankMesh(spec, tintColor = null, teamColor = 0x4f8fd0, opts
   gunGroup.userData.recoilGroup = recoilGroup;
 
   const muzzle = new THREE.Object3D();
-  muzzle.position.z = spec.gunLen + 0.15;
+  muzzle.position.z = spec.muzzleZ ?? spec.gunLen + 0.15;
   gunGroup.add(muzzle);
 
   const frames = {
@@ -4128,6 +4178,13 @@ export function buildTankMesh(spec, tintColor = null, teamColor = 0x4f8fd0, opts
     }
   }
 
+  // a spec with a measured trunnion keeps its drawn gun where it was
+  const gd = spec.gunDraw;
+  if (gd) {
+    for (const o of gunGroup.children) if (o.isMesh) o.position.set(gd.x || 0, gd.y || 0, gd.z || 0);
+    for (const o of recoilGroup.children) o.position.set(gd.x || 0, gd.y || 0, gd.z || 0);
+  }
+
   turretGroup.add(gunGroup);
   group.add(turretGroup);
 
@@ -4157,13 +4214,8 @@ export function buildTankMesh(spec, tintColor = null, teamColor = 0x4f8fd0, opts
   } else {
     const frameGroup = { hull: group, turret: turretGroup, gun: gunGroup, recoil: recoilGroup };
     for (const p of shadowProxies(cached, mats)) {
-      const m = new THREE.Mesh(p.geo, proxyMaterial(p.side));
-      m.name = 'shadowProxy';
-      m.userData.shadowProxy = true;
-      m.castShadow = true;
-      m.receiveShadow = false;
-      m.onBeforeShadow = openProxy;
-      m.onAfterShadow = closeProxy;
+      const m = addShadowProxy(frameGroup[p.frame], p.geo, p.side);
+      if (gd && (p.frame === 'gun' || p.frame === 'recoil')) m.position.set(gd.x || 0, gd.y || 0, gd.z || 0);
       if (p.kind === 'spin') {
         const d = runningGearDepthMaterials('spin');
         m.customDepthMaterial = d.depth;
@@ -4171,7 +4223,6 @@ export function buildTankMesh(spec, tintColor = null, teamColor = 0x4f8fd0, opts
         // driveRunningGear writes its influences with the real wheels'
         runningGear.wheels.push(m);
       }
-      frameGroup[p.frame].add(m);
     }
   }
 
@@ -4204,8 +4255,17 @@ export function buildTankMesh(spec, tintColor = null, teamColor = 0x4f8fd0, opts
     min: new THREE.Vector3(-t.w / 2, 0, -t.len / 2),
     max: new THREE.Vector3(t.w / 2, t.h, t.len / 2),
   };
-  growBox(hullBox, cached.drawn.hull, { minY: 0.05, maxY: trackH + h });
-  growBox(turretBox, cached.drawn.turret, { minY: 0 });
+  const hb = spec.hitBox;
+  if (hb) {
+    // measured volumes, taken as they stand
+    hullBox.min.fromArray(hb.hull.min);
+    hullBox.max.fromArray(hb.hull.max);
+    turretBox.min.fromArray(hb.turret.min);
+    turretBox.max.fromArray(hb.turret.max);
+  } else {
+    growBox(hullBox, cached.drawn.hull, { minY: 0.05, maxY: trackH + h });
+    growBox(turretBox, cached.drawn.turret, { minY: 0 });
+  }
 
   // `paintHex` is the coat the tank was ACTUALLY built in — the spec paint
   // whenever paintFor() refused the tint (the player's old 0x8a9464 is outside

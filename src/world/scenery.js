@@ -549,6 +549,12 @@ export function setSunAnchor(obj) {
   anchorObject = obj || null;
 }
 
+// The direction the shadows are cast from (unit, pointing at the sun), for a
+// shadow map of a vehicle's own (vehicles/tiger131). Null without a shadow rig.
+export function sunCaster(out = new THREE.Vector3()) {
+  return sunLight ? out.copy(casterDir) : null;
+}
+
 // P-04 caster culling: does a sphere (centre x, y, z, radius r) fall inside
 // the sun's shadow box, measured in the light's own x / y axes (the test
 // three's shadow frustum makes, so an object this says no to would draw

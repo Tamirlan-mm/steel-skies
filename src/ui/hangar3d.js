@@ -3,6 +3,7 @@ import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { buildTankMesh } from '../vehicles/tanks.js';
+import { attachTigerStage, detachTigerStage, releaseTigerStage, tigerLive, drawWithTiger } from '../vehicles/tiger131/gate.js';
 import {
   createPhotoRig, createPostFX, createFramePacer, postFXQualityFor, gpuNameOf,
 } from '../core/postfx.js';
@@ -873,6 +874,8 @@ export class Hangar3D {
         quality: STAGE_POST_TIER[this.quality] || 'medium',
         preset: STAGE,
         ...HANGAR_POST,
+        // the detailed Tiger's fine parts need real multisampling (high tier)
+        msaa: () => this.quality === 'high' && tigerLive(this.renderer),
         ...over,
       });
     } catch (err) {
@@ -1256,6 +1259,7 @@ export class Hangar3D {
     });
 
     this.swapT = 0;
+    attachTigerStage(this); // the detailed Tiger, if this is one
     this.refit();
   }
 
@@ -1263,6 +1267,7 @@ export class Hangar3D {
     // A swap interrupted half way must not leave the factory's shared armour
     // and steel half transparent for the battle that draws them next.
     this.finishFade();
+    detachTigerStage(this);
     if (this.modelRoot) {
       this.scene.remove(this.modelRoot);
       disposeTree(this.modelRoot, this.builderGeos);
@@ -1415,6 +1420,7 @@ export class Hangar3D {
     if (this.dead || this.running) return;
     this.running = true;
     this.lastMs = 0;
+    attachTigerStage(this);
     // K-05, as in battle: the turntable is stepped on the display's interval
     // (the rAF timestamp, the measured refresh interval, the scheduling noise
     // paid back slowly), so the slow orbit does not judder. Clamped at both
@@ -1433,6 +1439,7 @@ export class Hangar3D {
 
   stop() {
     this.running = false;
+    releaseTigerStage(this);
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.lastMs = 0;
@@ -1583,7 +1590,7 @@ export class Hangar3D {
       sm.autoUpdate = false;
       sm.needsUpdate = shadowDue;
       if (this.postfx) this.postfx.render(dt);
-      else this.renderer.render(this.scene, this.camera);
+      else drawWithTiger(this.renderer, () => this.renderer.render(this.scene, this.camera));
       if (info) this.renderStamp = info.frame;
     } catch (err) {
       // A lost context is fatal to the stage but not to the menu around it.

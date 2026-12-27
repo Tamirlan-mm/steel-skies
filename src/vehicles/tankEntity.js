@@ -332,9 +332,16 @@ function hexLuminance(hex) {
 // The burnt twin of one shared material. `coatY` is the luminance of the paint
 // the owning tank was built in; only the painted coat (the factory's armour
 // material — the one with a roughness map) is normalised by it.
-function wreckMaterial(src, coatY) {
+// A material that knows better says so in its userData: `coatY`, the mean
+// luminance of its own atlas, and `wreckKind` 'metal' for running gear that
+// carries a roughness map but no coat (vehicles/tiger131/materials.js). Such a
+// set is freed between battles, and its twins go with it.
+export function wreckMaterial(src, coatY) {
   let w = wreckMats.get(src);
   if (w) return w;
+  const known = !!src.userData && src.userData.coatY !== undefined;
+  const metal = !!src.userData && src.userData.wreckKind === 'metal';
+  if (known) coatY = src.userData.coatY;
   w = new src.constructor();
   // Everything but userData: that is where the triplanar patch parks its
   // compiled shader, and JSON-copying it is the Texture.toJSON this replaces.
@@ -363,10 +370,16 @@ function wreckMaterial(src, coatY) {
     };
   }
   if (own('customProgramCacheKey')) w.customProgramCacheKey = src.customProgramCacheKey;
+  if (known) {
+    src.addEventListener('dispose', () => {
+      w.dispose();
+      wreckMats.delete(src);
+    });
+  }
 
   if (w.color) {
     const c = w.color;
-    if (w.map && w.roughnessMap) {
+    if (w.map && w.roughnessMap && !metal) {
       // the painted coat: the albedo is in the map, the colour multiplies it
       const m = clamp(WRECK_COAT_Y / Math.max(1e-3, coatY), 0.1, 0.6);
       c.setRGB(c.r * m * WRECK_COAT_HUE[0], c.g * m * WRECK_COAT_HUE[1], c.b * m * WRECK_COAT_HUE[2]);
@@ -415,6 +428,10 @@ export class Tank {
     this.builderGeos = new Set();
     built.group.traverse((o) => { if (o.geometry) this.builderGeos.add(o.geometry); });
     this.isTank = true;
+    // the detailed model hung on this tank's nodes (vehicles/tiger131), if any
+    this.detail = null;
+    // a spec with a measured gun shield states its sight's place outright
+    if (spec.sightAp) this._sightAp = spec.sightAp.slice();
     this.bound = PLAY_BOUND; // battles on bigger maps override this
     this.group = built.group;
     this.turretGroup = built.turretGroup;
@@ -810,7 +827,10 @@ export class Tank {
     const h = this.spec.hull || {};
     const len = h.len || 5;
     const y = (h.trackH || 0.95) + 0.25;
-    out.set(0, y, -len / 2 - 0.15);
+    // the detailed model has its own stacks, while it is the one drawn
+    const own = this.detail && this.detail.exhaust;
+    if (own) out.copy(own);
+    else out.set(0, y, -len / 2 - 0.15);
     this.group.updateWorldMatrix(true, false);
     return out.applyMatrix4(this.group.matrixWorld);
   }
@@ -832,8 +852,18 @@ export class Tank {
   }
 
   get trackGauge() {
+    if (this.spec.trackGauge) return this.spec.trackGauge;
     const w = (this.spec.hull && this.spec.hull.w) || 3;
     return Math.max(0.5, w - this.trackWidth);
+  }
+
+  // How far the hull reaches from the group's origin along its own length:
+  // `back` for the tail, else the nose. The two differ only on a spec with
+  // measured hit volumes.
+  hullReach(back) {
+    const hb = this.spec.hitBox;
+    if (hb) return back ? -hb.hull.min[2] : hb.hull.max[2];
+    return this.spec.hull.len * 0.5;
   }
 
   // Launch solution to hit `point` with the selected shell: gravity-
@@ -2174,7 +2204,7 @@ export class Tank {
     const half =
       Math.abs(ld.x) * hull.w * 0.5 +
       Math.abs(ld.y) * (hull.trackH + hull.h) * 0.5 +
-      Math.abs(ld.z) * hull.len * 0.5;
+      Math.abs(ld.z) * this.hullReach(ld.z > 0);
     const standoff = Math.max(0, dist - half);
     if (standoff >= radius) return { result: 'none', events: [], modules: [] };
     const falloff = 1 - standoff / radius;
@@ -2377,7 +2407,7 @@ export class Tank {
     } else {
       const depth = zone === 'top'
         ? (fromBelow ? hull.trackH + hull.h * 0.5 : hull.h * 0.5)
-        : zone === 'side' ? hull.w * 0.5 : hull.len * 0.5;
+        : zone === 'side' ? hull.w * 0.5 : this.hullReach(zone === 'rear');
       entry = tmpEntry.copy(centre).addScaledVector(travel, -depth);
       dir = travel;
     }
@@ -2414,7 +2444,7 @@ export class Tank {
     const half =
       Math.abs(ld.x) * hull.w * 0.5 +
       Math.abs(ld.y) * (hull.trackH + hull.h) * 0.5 +
-      Math.abs(ld.z) * hull.len * 0.5;
+      Math.abs(ld.z) * this.hullReach(ld.z > 0);
     const standoff = Math.max(0, dist - half);
     if (standoff >= radius) return { result: 'none', events: [], modules: [], nearMiss: true };
 
@@ -2830,6 +2860,9 @@ export class Tank {
     const coatY = hexLuminance(this.paintHex ?? this.spec.color ?? 0x808080);
     this.group.traverse((o) => {
       if (!o.isMesh || !o.material) return;
+      // a shadow proxy is never drawn, and the shadow pass switches it on by
+      // its own material: a burnt copy left the wreck without a shadow
+      if (o.name === 'shadowProxy') return;
       o.material = Array.isArray(o.material)
         ? o.material.map((m) => wreckMaterial(m, coatY))
         : wreckMaterial(o.material, coatY);
@@ -2846,6 +2879,15 @@ export class Tank {
 
   dispose() {
     this.scene.remove(this.group);
+    // the detailed model's buffers are every such tank's: it leaves first
+    if (this.detail) {
+      try {
+        this.detail.dispose();
+      } catch (err) {
+        console.warn('detailed model: dispose failed', err);
+      }
+      this.detail = null;
+    }
     // The hull geometry is the per-spec cache and the materials (live or burnt)
     // are the shared factory's: every other tank of this type is drawing from
     // them. A blanket dispose here — run every time a wreck sank mid-battle —

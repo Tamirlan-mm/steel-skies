@@ -2721,6 +2721,10 @@ const SEAM_GROW = [0, 0, -1, 2, 3, 4];
 const PEN_RANK = { none: 0, no: 1, ricochet: 2, maybe: 3, yes: 4 };
 const PEN_KEYS = ['none', 'no', 'ricochet', 'maybe', 'yes'];
 
+const mantletZoneOf = tanksMod.mantletZone || ((spec) => ({
+  x0: -spec.turret.w * 0.24, x1: spec.turret.w * 0.24, y0: spec.turret.h * 0.16, y1: spec.turret.h * 0.86,
+}));
+
 // The analyst's collision boxes as plain numbers: the world -> box-frame
 // matrix (column-major elements, the throwaway vehicle never moves), the box,
 // and on the turret the gun-shield rectangle armourFace tests.
@@ -2738,7 +2742,7 @@ function heatBoxes(an, spec) {
       min: [box.min.x, box.min.y, box.min.z],
       max: [box.max.x, box.max.y, box.max.z],
       turret: isTurret,
-      shield: shield ? { x: tt.w * 0.24, y0: tt.h * 0.16, y1: tt.h * 0.86 } : null,
+      shield: shield ? mantletZoneOf(spec) : null,
     });
   }
   return out;
@@ -2759,8 +2763,8 @@ function heatCuts(boxes) {
       // across the turret front only; a gun shield stands well proud of it
       const flo = [lo[0], lo[1], b.max[2] - m];
       const fhi = [hi[0], hi[1], b.max[2] + 2 * m];
-      cuts.push({ f, axis: 0, value: -b.shield.x, lo: flo, hi: fhi });
-      cuts.push({ f, axis: 0, value: b.shield.x, lo: flo, hi: fhi });
+      cuts.push({ f, axis: 0, value: b.shield.x0, lo: flo, hi: fhi });
+      cuts.push({ f, axis: 0, value: b.shield.x1, lo: flo, hi: fhi });
       cuts.push({ f, axis: 1, value: b.shield.y0, lo: flo, hi: fhi });
       cuts.push({ f, axis: 1, value: b.shield.y1, lo: flo, hi: fhi });
     }
@@ -3101,7 +3105,7 @@ function heatSeamCode(boxes, cams, qx, qy, qz, sMax) {
     if (b.shield && axis === 2 && sign > 0) {
       const px = o[0] + (bx - o[0]) * tmin;
       const py = o[1] + (by - o[1]) * tmin;
-      if (Math.abs(px) < b.shield.x && py > b.shield.y0 && py < b.shield.y1) c += 32;
+      if (px > b.shield.x0 && px < b.shield.x1 && py > b.shield.y0 && py < b.shield.y1) c += 32;
     }
     code = c;
     const S = _seamHit;

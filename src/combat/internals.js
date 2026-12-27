@@ -289,6 +289,23 @@ export function buildInternals(spec) {
       V(0, t.h * 0.5, -t.len * 0.34), V(t.w * 0.28, t.h * 0.32, t.len * 0.13), 'Ammo rack'));
   }
 
+  // A spec with measured hit volumes (hitBox): its rear plate may stand ahead of
+  // where the shares of hull.len above end. The radiators move up to it, the
+  // engine and the fuel cells end at it.
+  if (spec.hitBox) {
+    const back = spec.hitBox.hull.min[2] + 0.07;
+    for (const m of mods) {
+      if (m.frame !== 'hull') continue;
+      const past = back - (m.pos.z - m.half.z);
+      if (past <= 0) continue;
+      if (m.kind === 'radiator') m.pos.z += past;
+      else {
+        m.pos.z += past / 2;
+        m.half.z -= past / 2;
+      }
+    }
+  }
+
   // --- crew stations (laid out above), last as they always were ---
   for (const c of crewBoxes) mods.push(c);
 

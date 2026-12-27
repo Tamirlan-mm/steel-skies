@@ -6,7 +6,8 @@ import {
   initAudio, updateEngineSound, setVolumes, resetAudio,
 } from './core/audio.js';
 import { setMaterialRenderer, setMaterialQuality, getMaterialQuality } from './core/materials.js';
-import { createPostFX, postFXQualityFor, createFramePacer, gpuNameOf, compileQuietly, RENDER_SCALE_FLOOR } from './core/postfx.js';
+import { createPostFX, postFXQualityFor, createFramePacer, gpuNameOf, gpuClassOf, compileQuietly, RENDER_SCALE_FLOOR } from './core/postfx.js';
+import { setTigerContext, prepareTigerBattle, endTigerBattle, tigerBusy, easeTiger } from './vehicles/tiger131/gate.js';
 import { activePreset } from './world/presets.js';
 import { warmEnvironment } from './world/scenery.js';
 import { HUD } from './ui/hud.js';
@@ -423,6 +424,8 @@ function applyGraphics(level) {
     return;
   }
   gfxWanted = want;
+  // the detailed Tiger (vehicles/tiger131) goes by the tier in force and the card
+  setTigerContext({ quality: want, gpuClass: gpuClassOf(gpuNameOf(renderer)), touch: TOUCH_DEVICE });
   // the composer can change tier mid-frame for free
   try {
     postfx?.setQuality(want);
@@ -791,6 +794,7 @@ function startBattle(battleMode, vehicleType, specId) {
   setLogContext({ mode: battleMode, vehicle: specId, graphics: readGraphics(), battle: battleSerial });
   logEvent('event', 'battle start', { mode: battleMode, vehicle: specId, type: vehicleType, graphics: readGraphics() });
   if (battle) {
+    endTigerBattle(battle);
     battle.dispose();
     battle = null;
   }
@@ -1372,6 +1376,7 @@ function endToResults(result) {
   `);
   document.getElementById('againBtn').addEventListener('click', () => {
     if (battle) {
+      endTigerBattle(battle);
       battle.dispose();
       battle = null;
     }
@@ -1661,6 +1666,11 @@ function warmShaders(b) {
     // frames of 1576 / 1667 ms on the player's own machine)
     Promise.all([scenePrograms, chainPrograms])
       .then(() => preloadTextures(b, () => shaderWarm.battle === b))
+      // then the detailed Tiger, if there is one on the field or in the lineup
+      // and its files are here (it never waits for the network)
+      .then(() => battle === b && prepareTigerBattle(
+        b, renderer, rt, () => shaderWarm.battle === b, !!budget?.lineup?.includes('tiger'),
+      ))
       .then(done, done);
   } catch (e) {
     done();
@@ -1756,6 +1766,8 @@ function watchFrameRate(live) {
     perfWatch.shown = false;
     perfWatch.hold = 0;
   }
+  // the detailed Tiger is on its way to the card: those frames do not count
+  if (tigerBusy()) perfWatch.hold = Math.max(perfWatch.hold, now + 500);
   if (now < perfWatch.hold) return;
   if (!live || externalDriver || perfWatch.shown || !(iv > 0) || iv > 250) return;
   perfWatch.t += iv;
@@ -1775,6 +1787,11 @@ function watchFrameRate(live) {
   // resolution gets its time to settle, and only then is the tier looked at.
   if (unpinScaleOnce()) {
     perfWatch.hold = now + 15000;
+    return;
+  }
+  // then the detailed Tiger steps down, before the tier does
+  if (easeTiger()) {
+    perfWatch.hold = now + 5000;
     return;
   }
   if (gfxWanted === 'low') return;
@@ -2087,6 +2104,7 @@ function debugShell() {
     endBattle() {
       if (battle) {
         battle.finished = true;
+        endTigerBattle(battle);
         battle.dispose();
         battle = null;
       }

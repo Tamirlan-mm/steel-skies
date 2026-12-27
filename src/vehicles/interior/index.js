@@ -7,7 +7,8 @@ import {
   deriveTankInterior, STATION_ORDER, STATION_LABEL, DEVICE_LABEL, DEVICE_DEFAULTS, limitsFor,
 } from './stations.js';
 import { InteriorLayer, breechPhase } from './layer.js';
-import { gunSightOrigin, sightHidesOwnTank, stationHidesOwnTurret } from './sight.js';
+import { gunSightOrigin, sightHidesOwnTank, stationHidesOwnTurret, detailMeshes } from './sight.js';
+import { guard, failTiger } from '../tiger131/gate.js';
 
 export { defineTankInterior, definedTankInteriors, breechPhase, STATION_ORDER };
 
@@ -38,7 +39,9 @@ export { defineTankInterior, definedTankInteriors, breechPhase, STATION_ORDER };
 //
 // Per-vehicle data: src/vehicles/interior/<specId>.js (registry.js has the
 // file format); resolveTankInterior(spec) merges it over stations.js's
-// derived defaults.
+// derived defaults. A tank that wears a detailed model (tank.detail) has an
+// interior of its own, defined as '<specId>@<variant>', for as long as that
+// model is the one drawn: modelChanged().
 
 // ---- per-vehicle files: every ./<specId>.js beside this one (Vite). In node
 // import.meta.glob does not exist, the call throws and nothing is loaded:
@@ -148,14 +151,24 @@ function finalize(def, base) {
 
 const resolved = new WeakMap();
 
+// The detailed model a tank is drawn with right now, null for the plain one.
+export function tankVariant(tank) {
+  const d = tank && tank.detail;
+  return (d && d.level !== 'old' && d.variant) || null;
+}
+
 // The interior of one spec: the derived defaults with its per-vehicle file
-// (if any) merged over them. Cached per spec object.
-export function resolveTankInterior(spec) {
+// (if any) merged over them. Cached per spec object and variant; a variant
+// nobody has defined gets the plain interior.
+export function resolveTankInterior(spec, variant = null) {
   if (!spec) return null;
-  let r = resolved.get(spec);
+  if (variant && !tankInteriorDefinition(`${spec.id}@${variant}`)) variant = null;
+  let all = resolved.get(spec);
+  if (!all) resolved.set(spec, (all = new Map()));
+  let r = all.get(variant);
   if (r) return r;
   const base = deriveTankInterior(spec);
-  const defn = tankInteriorDefinition(spec.id);
+  const defn = tankInteriorDefinition(variant ? `${spec.id}@${variant}` : spec.id);
   let over = null;
   if (defn) {
     try {
@@ -167,7 +180,8 @@ export function resolveTankInterior(spec) {
   }
   r = finalize(over ? mergeDef(base, over) : base, base);
   r.source = over ? 'file' : 'default';
-  resolved.set(spec, r);
+  r.variant = variant;
+  all.set(variant, r);
   return r;
 }
 
@@ -278,8 +292,9 @@ const _rm = new THREE.Matrix3();
 function exteriorMeshes(tank) {
   const list = [];
   if (!tank || !tank.group || typeof tank.group.traverse !== 'function') return list;
+  const detail = detailMeshes(tank);
   tank.group.traverse((o) => {
-    if (!o.isMesh || !o.visible || !o.geometry) return;
+    if (!o.isMesh || !o.visible || !o.geometry || detail.has(o)) return;
     const m = o.material;
     if (!m || m.colorWrite === false || m.visible === false) return;
     if (o.name === 'contactShadow' || o.name === 'shadowProxy') return;
@@ -312,6 +327,8 @@ function castLocal(node, meshes, from, dir, far) {
 export function stationApertures(tank, def) {
   const out = {};
   if (!tank || !def || !def.stations) return out;
+  // measured beforehand: nothing to cast at
+  if (def.apertures) return def.apertures;
   const meshes = exteriorMeshes(tank);
   if (!meshes.length) return out;
   const spec = tank.spec;
@@ -382,6 +399,10 @@ function stationPref() {
   return typeof v === 'object' && v.station ? { station: String(v.station), hatch: !!v.hatch, look: !!v.look } : null;
 }
 
+// a detailed interior that failed once is not tried again
+let insideBad = false;
+const HATCH_ROLES = ['commander', 'loader', 'driver', 'radio'];
+
 export class TankStations {
   constructor(battle) {
     this.battle = battle;
@@ -394,6 +415,8 @@ export class TankStations {
     // his look-around view (his vision device / seated in the turret)
     this.gunnerLook = false;
     this._ext = {};
+    this._variant = null; // the model this.def was resolved for
+    this._lids = {}; // role -> true while its hatch was asked open
     this.yaw = 0;
     this.pitch = 0;
     this.viewing = false;
@@ -420,29 +443,22 @@ export class TankStations {
     if (this.tank) {
       sightHidesOwnTank(this.tank, false);
       stationHidesOwnTurret(this.tank, false);
+      this._syncLids(false);
     }
-    if (this.layer) {
-      this.layer.dispose();
-      this.layer = null;
-    }
+    this._dropLayer();
     this.tank = tank || null;
-    this.def = tank && tank.spec ? resolveTankInterior(tank.spec) : null;
+    this._variant = tankVariant(tank);
+    this._lids = {};
+    this.def = tank && tank.spec ? resolveTankInterior(tank.spec, this._variant) : null;
     this.station = null;
     this.hatch = false;
     this.gunnerLook = false;
     this.commanderOut = false;
     this._crewSeen = tank && tank.crewAlive ? { ...tank.crewAlive } : null;
-    this._ext = {};
-    if (tank && this.def) {
-      try {
-        this._ext = stationApertures(tank, this.def);
-      } catch (e) {
-        this._ext = {};
-      }
-    }
+    this._measure();
     if (tank) {
       tank.onInteriorEvent = (type, a, b) => {
-        if (this.layer && this.viewing) this.layer.onEvent(type, a, b);
+        if (this.viewing) this._layerCall('onEvent', type, a, b);
         // a hit: a commander riding head-out ducks back in (crew.js figure)
         if (type === 'hit' || type === 'pen') this.commanderOut = false;
       };
@@ -454,6 +470,109 @@ export class TankStations {
         this.enter('gunner');
         if (pref.look) this.lookAround(true);
       }
+    }
+  }
+
+  _measure() {
+    this._ext = {};
+    if (!this.tank || !this.def) return;
+    try {
+      this._ext = stationApertures(this.tank, this.def);
+    } catch (e) {
+      this._ext = {};
+    }
+  }
+
+  // The vehicle has changed its looks (tank.detail came up or went away): the
+  // interior goes with it, the player stays where he sits, looking the same way.
+  // Called after the swap; beginFrame notices one nobody reported.
+  modelChanged(tank) {
+    if (!tank || tank !== this.tank) return;
+    this._variant = tankVariant(tank);
+    const def = resolveTankInterior(tank.spec, this._variant);
+    // what was hidden belonged to the other model; hidden anew next frame
+    sightHidesOwnTank(tank, false);
+    stationHidesOwnTurret(tank, false);
+    this._dropLayer();
+    this._lids = {};
+    this.def = def;
+    this._measure();
+    if (this.station && !this.current()) this.exit();
+    const st = this.current();
+    if (this.hatch && !(st && st.hatch)) this.hatch = false;
+  }
+
+  _dropLayer() {
+    const l = this.layer;
+    this.layer = null;
+    if (!l) return;
+    if (!l.detailed) {
+      l.dispose();
+      return;
+    }
+    // (not through guard(): after a failure that one runs nothing any more)
+    try {
+      l.dispose();
+    } catch (e) {
+      insideBad = true;
+      if (l.root) l.root.removeFromParent();
+      failTiger(e);
+    }
+  }
+
+  // Tell the layer that is up something from outside: the damage code and the
+  // camera must not feel it when the detailed one fails.
+  _layerCall(method, ...args) {
+    const l = this.layer;
+    if (!l) return;
+    if (l.detailed) this._guarded(() => l[method](...args));
+    else l[method](...args);
+  }
+
+  // Run a piece of the detailed interior. The first failure puts the plain
+  // model back everywhere (gate.js); here the simplified layer takes over.
+  _guarded(fn) {
+    let ok = false;
+    guard(() => {
+      fn();
+      ok = true;
+    });
+    if (!ok) {
+      insideBad = true;
+      this._dropLayer();
+    }
+    return ok;
+  }
+
+  // The interior of the vehicle as it is drawn now: a detailed model brings its
+  // own (detail.createInside), everything else the simplified one.
+  _ensureLayer(tank) {
+    const d = this.def.variant ? tank.detail : null;
+    const own = !insideBad && !!d && typeof d.createInside === 'function';
+    if (this.layer && !!this.layer.detailed !== own) this._dropLayer();
+    if (!this.layer && own) {
+      this._guarded(() => {
+        this.layer = d.createInside(this.battle.scene, this.def) || null;
+      });
+    }
+    if (!this.layer) this.layer = new InteriorLayer(this.battle.scene, tank, this.def);
+    return this.layer;
+  }
+
+  // the lids of a detailed model: open over a head that is out
+  _syncLids(viewing) {
+    const d = this.tank && this.tank.detail;
+    if (!d || typeof d.setLid !== 'function') return;
+    for (const role of HATCH_ROLES) {
+      const open = !!viewing && ((this.hatch && this.station === role) || (role === 'commander' && !!this.commanderOut));
+      if (open === !!this._lids[role]) continue;
+      this._lids[role] = open;
+      guard(() => d.setLid(role, open ? 1 : 0));
+    }
+    const world = !!viewing && this.hatch && !!this.layer && !!this.layer.detailed;
+    if (world !== !!this._lids.inside && typeof d.setInside === 'function') {
+      this._lids.inside = world;
+      guard(() => d.setInside(world));
     }
   }
 
@@ -727,7 +846,7 @@ export class TankStations {
     for (const k of Object.keys(t.crewAlive)) {
       const was = this._crewSeen[k];
       const now = t.crewAlive[k];
-      if (was > 0 && now <= 0 && this.layer && this.viewing) this.layer.onEvent('crew', k);
+      if (was > 0 && now <= 0 && this.viewing) this._layerCall('onEvent', 'crew', k);
       this._crewSeen[k] = now;
     }
   }
@@ -743,6 +862,7 @@ export class TankStations {
   beginFrame(tank) {
     const b = this.battle;
     if (tank && tank !== this.tank) this.attach(tank);
+    else if (this.tank && tankVariant(this.tank) !== this._variant) this.modelChanged(this.tank);
     if (b.sniper && this.station && this.station !== 'gunner') {
       this._prevSeat = this.station;
       this.station = 'gunner';
@@ -765,7 +885,8 @@ export class TankStations {
       const seat = v ? this.current() : null;
       stationHidesOwnTurret(this.tank, !!(seat && seat.frame === 'turret' && !(this.hatch && seat.hatch) && !(this.tank.spec.shape && this.tank.spec.shape.openTurret)));
     }
-    if (!v && this.layer) this.layer.setVisible(false);
+    if (!v) this._layerCall('setVisible', false);
+    this._syncLids(v);
     this._syncTag();
     return v;
   }
@@ -822,19 +943,38 @@ export class TankStations {
     // the hatch stays as the player left it at the commander's station: from
     // the other seats his legs and torso are seen, standing out of it (wave 8)
     if (this.station === 'commander') this.commanderOut = !!this.hatch;
-    if (pose.type === 'hatch') {
-      if (this.layer) this.layer.setVisible(false);
+    const def = this.def;
+    if (pose.type === 'hatch' && !(def.variant && this._ensureLayer(tank).detailed)) {
+      this._layerCall('setVisible', false);
     } else {
-      if (!this.layer) this.layer = new InteriorLayer(this.battle.scene, tank, this.def);
-      this.layer.setVisible(true);
-      this.layer.commanderOut = !!this.commanderOut;
+      const layer = this._ensureLayer(tank);
+      // (the detailed one failed and the vehicle is the plain one again)
+      if (this.def !== def) return this.placeCamera(camera, tank, 0);
       this._offset.copy(pose.aperture).sub(pose.eye);
-      if (typeof window !== 'undefined' && window.innerHeight) this.layer.setPixelHeight(window.innerHeight);
+      const show = () => {
+        layer.setVisible(true);
+        layer.commanderOut = !!this.commanderOut;
+        if (typeof window !== 'undefined' && window.innerHeight) layer.setPixelHeight(window.innerHeight);
+      };
       const r = this.battle.renderer;
-      this.layer.update(dt, {
+      const view = {
         key, station: st, offset: this._offset, viewMatrix: pose.view,
         fov: this.fov, aspect: camera.aspect, exposure: r && Number.isFinite(r.toneMappingExposure) ? r.toneMappingExposure : 1.1,
-      });
+      };
+      if (!layer.detailed) {
+        show();
+        layer.update(dt, view);
+      } else {
+        // head out: the compartment lies under the open hatch, part of the
+        // world and measured in its depth
+        view.world = pose.type === 'hatch' ? camera : null;
+        if (view.world) this._offset.set(0, 0, 0);
+        const ok = this._guarded(() => {
+          show();
+          layer.update(dt, view);
+        });
+        if (!ok) return this.placeCamera(camera, tank, 0);
+      }
     }
     this.layerMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
     return this.fov;
@@ -845,7 +985,7 @@ export class TankStations {
     // shown at every station, the gunner's sight too (its hint is the
     // look-around key)
     const sight = !this.viewing && this.station === 'gunner' && this.battle.sniper && !this.battle.spectate;
-    const tid = this.tank && this.tank.spec ? this.tank.spec.id : '';
+    const tid = this.tank && this.tank.spec ? `${this.tank.spec.id}@${this._variant || ''}` : '';
     const key = this.viewing ? `${tid}|${this.station}|${this.hatch ? 1 : 0}|${this.gunnerLook ? 1 : 0}|${this._layActive ? 1 : 0}` : sight ? `${tid}|gunner|sight` : '';
     if (key === this._tagKey) return;
     this._tagKey = key;
@@ -880,9 +1020,11 @@ export class TankStations {
         ? `E — ${sight ? 'look around' : 'sight'} · ` : '';
       // a gunner with no vision device of his own (Panther G, Tiger: the
       // real men had only the sight) — said so on the tag (wave 8)
-      const label = this.station === 'gunner' && this.gunnerLook && st.device.type === 'none'
+      // (a definition may name what its seats look through: def.tags)
+      const own = dev !== 'hatch' && this.def.tags && this.def.tags[sight ? 'sight' : this.currentKey()];
+      const label = own || (this.station === 'gunner' && this.gunnerLook && st.device.type === 'none'
         ? (this.def.layout && this.def.layout.turret ? 'SEAT VIEW — no gunner periscope on this tank, sight only' : 'OPEN TOP')
-        : DEVICE_LABEL[dev] || '';
+        : DEVICE_LABEL[dev] || '');
       const lay = !sight && this._laySeat() ? ' · RMB — lay the gun here' : '';
       el.innerHTML = `<b>${this._label(this.station)}</b><span>${this._layActive && !sight ? 'GUN TRAVERSING' : label}</span>` +
         `<i>${look}C — next · ${this.locked ? (sight ? 'Shift — leave the sight' : 'Shift — gunner sight') : 'X — third person'}${lay}${hint}</i>`;
@@ -916,6 +1058,7 @@ export class TankStations {
   state() {
     return {
       tank: this.tank ? this.tank.spec.id : null,
+      variant: this._variant,
       source: this.def ? this.def.source : null,
       station: this.station,
       hatch: this.hatch,
@@ -933,8 +1076,7 @@ export class TankStations {
 
   dispose() {
     if (this.tank && this.tank.onInteriorEvent) this.tank.onInteriorEvent = null;
-    if (this.layer) this.layer.dispose();
-    this.layer = null;
+    this._dropLayer();
     if (this._tag) this._tag.classList.add('hidden');
     const hud = this.battle && this.battle.hud;
     if (hud && typeof hud.setCrewStation === 'function') {
@@ -1004,7 +1146,7 @@ try {
       const t = c && c.tank;
       if (!t || !c.layer) return false;
       const p = t.position.clone().add(new THREE.Vector3(0, 1.4, 0));
-      c.layer.onEvent(type, type === 'pen' ? p : 1, new THREE.Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw)).negate());
+      c._layerCall('onEvent', type, type === 'pen' ? p : 1, new THREE.Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw)).negate());
       return true;
     },
   };

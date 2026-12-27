@@ -16,6 +16,7 @@ import {
 import { installAtmosphere, makeHeightFog, CIRRUS_GLSL, makeCirrusUniforms, setCirrus } from './atmosphere.js';
 import { hdriFor, loadHDRI, assetStatus, hdriRotationY, assetsEnabled } from './assets.js';
 import { makeCloudMarchMaterial, updateCloudMarch, CLOUD_MAX_PIXELS } from '../world/clouds.js';
+import { tigerLive, drawWithTiger } from '../vehicles/tiger131/gate.js';
 
 // This module is the PRESENTATION layer: everything between "the simulation
 // has a state" and "a pixel reaches the screen".
@@ -241,10 +242,12 @@ export function gpuNameOf(renderer) {
 // deleted program simply counts as done, and the wait gives up after 30 s.
 // Without KHR_parallel_shader_compile there is nothing to wait for without
 // blocking, so it resolves at once (the first frame finishes the job).
-export function compileQuietly(renderer, scene, camera) {
+// targetScene: compile the materials of `scene` as parts of that scene (its
+// lights, fog and environment) when they are not in it yet.
+export function compileQuietly(renderer, scene, camera, targetScene = null) {
   let materials = null;
   try {
-    materials = renderer.compile(scene, camera);
+    materials = targetScene ? renderer.compile(scene, camera, targetScene) : renderer.compile(scene, camera);
   } catch {
     return Promise.resolve();
   }
@@ -987,6 +990,7 @@ function createSceneSplit() {
   let clearCount = 0;
   // 0 idle, 1 opaque half, 2 AO, 3 see-through half
   let phase = 0;
+  let fine = false; // a see-through material that is to be drawn multisampled
 
   function note(m, casts) {
     if (!m) return;
@@ -1003,7 +1007,10 @@ function createSceneSplit() {
     kinds[count] = see ? (casts ? KIND_CASTER : KIND_CLEAR) : KIND_SOLID;
     wasColorWrite[count] = m.colorWrite;
     wasDepthWrite[count] = m.depthWrite;
-    if (see) clearCount++;
+    if (see) {
+      clearCount++;
+      if (m.userData.msaa === true) fine = true;
+    }
     count++;
   }
 
@@ -1035,10 +1042,16 @@ function createSceneSplit() {
   }
 
   const split = {
+    // This frame's see-through half holds a detailed interior (userData.msaa).
+    get fine() {
+      return fine;
+    },
+
     // Before the opaque half. Returns false when the frame has nothing
     // see-through in it, in which case the halves collapse back into one.
     begin(scene) {
       split.end();
+      fine = false;
       if (!scene) return false;
       scene.traverseVisible(visit);
       if (clearCount === 0) return false;
@@ -1144,21 +1157,201 @@ function occlusionPass(pass, getScene) {
   return pass;
 }
 
+// ---------------------------------------------------------------------------
+// 4x multisampling of the scene draws
+// ---------------------------------------------------------------------------
+//
+// Only while a detailed vehicle is on screen (vehicles/tiger131), and then only
+// on high: its rods, tools and links are thinner than a pixel at 20 m, and an
+// edge filter over the finished picture cannot bring back a line that was never
+// sampled. Everything else keeps the chain it had, to the bit.
+//
+// The first composer buffer gets a multisampled twin (three makes one with a
+// target whose `samples` is set at its setup). `samples` is then set only
+// around the scene draw: three draws into the twin and resolves colour and
+// depth into the buffer's own texture and the shared depth at the end of
+// that one render() call, and every pass after it sees the buffers it always
+// saw. Full-screen passes are never multisampled.
+const MSAA_SAMPLES = 4;
+const MSAA_HOLD = 10000; // ms a chain keeps it after the last need, against flapping
+
+// ?msaa=1 / ?msaa=0, for tests and doubtful drivers
+function msaaAsked() {
+  try {
+    const v = new URLSearchParams(location.search).get('msaa');
+    return v === '1' ? true : v === '0' ? false : null;
+  } catch {
+    return null; // node
+  }
+}
+
+function msaaSupported(renderer) {
+  try {
+    const gl = renderer.getContext();
+    if (typeof gl.renderbufferStorageMultisample !== 'function') return false;
+    // three then resolves in the tile memory, without the depth texture
+    if (renderer.extensions.has('WEBGL_multisampled_render_to_texture')) return false;
+    if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) return false;
+    const n = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES);
+    return !!n && Array.from(n).some((v) => v >= MSAA_SAMPLES);
+  } catch {
+    return false;
+  }
+}
+
+class Multisampler {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.able = null;       // null: not asked yet
+    this.on = false;        // this frame
+    this.target = null;     // the buffer that has the twin
+    this.last = -1e9;
+    this.quad = null;
+  }
+
+  // Before the chain runs: with or without? Allocates or frees the twin.
+  begin(composer, want, forced) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (want) this.last = now;
+    const on = want || (!forced && now - this.last < MSAA_HOLD);
+    if (!on) {
+      if (this.target) this.drop();
+      this.on = false;
+      return;
+    }
+    if (this.able === null) this.able = msaaSupported(this.renderer);
+    this.on = this.able && this.ready(composer.renderTarget1);
+    // the opaque half draws into the buffer that comes first in the chain
+    if (this.on && composer.readBuffer !== composer.renderTarget1) composer.swapBuffers();
+  }
+
+  // a resize or a lost context took the twin away with the buffer
+  ready(rt) {
+    const { renderer } = this;
+    if (this.target === rt && renderer.properties.get(rt).__webglMultisampledFramebuffer) return true;
+    const was = renderer.getRenderTarget();
+    let ok = false;
+    try {
+      rt.dispose();
+      rt.samples = MSAA_SAMPLES;
+      this.target = rt;
+      renderer.setRenderTarget(rt);
+      const gl = renderer.getContext();
+      ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+        && !!renderer.properties.get(rt).__webglMultisampledFramebuffer;
+    } catch {
+      ok = false;
+    }
+    rt.samples = 0;
+    renderer.setRenderTarget(was);
+    if (!ok) {
+      this.able = false; // not on this machine
+      this.drop();
+    }
+    return ok;
+  }
+
+  drop() {
+    if (this.target) {
+      this.target.samples = 0;
+      this.target.dispose(); // three sets it up again, plain, at its next use
+    }
+    this.target = null;
+    this.on = false;
+  }
+
+  // Around a draw that ends in exactly one renderer.render() into `rt`.
+  draw(rt, fn) {
+    if (!this.on || rt !== this.target) {
+      fn();
+      return;
+    }
+    rt.samples = MSAA_SAMPLES;
+    try {
+      fn();
+    } finally {
+      rt.samples = 0;
+    }
+  }
+
+  // Put a finished picture and the frame's depth back into the twin, so that a
+  // second scene draw can go on from there. Afterwards the twin is bound.
+  refill(texture, depth) {
+    const { renderer, target } = this;
+    if (!this.quad) {
+      this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
+        uniforms: { tColor: { value: null }, tDepth: { value: null } },
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: `
+uniform sampler2D tColor;
+uniform highp sampler2D tDepth;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  gl_FragColor = texelFetch(tColor, p, 0);
+  gl_FragDepth = texelFetch(tDepth, p, 0).x;
+}`,
+        depthTest: true,
+        depthFunc: THREE.AlwaysDepth,
+        depthWrite: true,
+        blending: THREE.NoBlending,
+        toneMapped: false,
+      }));
+    }
+    const u = this.quad.material.uniforms;
+    u.tColor.value = texture;
+    u.tDepth.value = depth;
+    target.samples = MSAA_SAMPLES;
+    try {
+      renderer.setRenderTarget(target);
+      // without `samples` three does not resolve (and so throw away) the twin
+      // at the end of this render()
+      target.samples = 0;
+      this.quad.render(renderer);
+    } finally {
+      target.samples = 0;
+      u.tColor.value = null;
+      u.tDepth.value = null;
+    }
+  }
+
+  dispose() {
+    this.drop();
+    if (this.quad) {
+      this.quad.material.dispose();
+      this.quad.dispose();
+      this.quad = null;
+    }
+  }
+}
+
+// The RenderPass, whichever half of the scene it draws.
+function multisampledPass(pass, ms) {
+  const base = pass.render.bind(pass);
+  pass.render = function sceneDraw(renderer, writeBuffer, readBuffer, dt, mask) {
+    if (!ms.on || this.renderToScreen) base(renderer, writeBuffer, readBuffer, dt, mask);
+    else ms.draw(readBuffer, () => base(renderer, writeBuffer, readBuffer, dt, mask));
+  };
+  return pass;
+}
+
 // Half 3: the see-through things, over the occluded opaque picture, into the
 // buffer the chain's result is in (needsSwap false). No clear, no background:
 // both would wipe what halves 1 and 2 drew.
 class SeeThroughPass extends Pass {
-  constructor(split, getScene, getCamera) {
+  constructor(split, getScene, getCamera, ms = null, getDepth = null) {
     super();
     this.needsSwap = false;
     this.split = split;
     this.getScene = getScene;
     this.getCamera = getCamera;
+    this.ms = ms;
+    this.getDepth = getDepth;
   }
 
   render(renderer, writeBuffer, readBuffer) {
     const scene = this.getScene();
     const camera = this.getCamera();
+    this.needsSwap = false;
     if (!scene || !camera || !this.split.toSeeThrough()) {
       this.split.end();
       return;
@@ -1168,6 +1361,18 @@ class SeeThroughPass extends Pass {
     scene.background = null;
     renderer.autoClear = false;
     try {
+      const { ms } = this;
+      if (ms && ms.on && this.split.fine && !this.renderToScreen) {
+        // the detailed interior fills the screen: its edges are drawn like
+        // the opaque half's. The picture ends up in the multisampled buffer.
+        ms.refill(readBuffer.texture, this.getDepth());
+        ms.draw(ms.target, () => {
+          renderer.setRenderTarget(ms.target);
+          secondLook(renderer, scene, drawScene, renderer, scene, camera);
+        });
+        this.needsSwap = readBuffer !== ms.target;
+        return;
+      }
       renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
       secondLook(renderer, scene, drawScene, renderer, scene, camera);
     } finally {
@@ -1679,6 +1884,9 @@ export function blurStreakPx(camera, prevVP, p, dt, width, height) {
 //                  16 -> 8 samples (off when omitted; the battle passes 2.4e6)
 //   opts.preset    a composed preset: sets the L-07 grade (setPreset later)
 //   opts.finish    false to build without the grade/lens pass
+//   opts.msaa      true | false | () => bool: 4x multisampling of the scene
+//                  draws, on any tier with a chain. Default: on high, while a
+//                  detailed Tiger is drawn (setMsaa later; ?msaa=1|0 wins)
 export function createPostFX(renderer, scene, camera, opts = {}) {
   if (!renderer) throw new Error('createPostFX: a renderer is required');
 
@@ -1789,6 +1997,25 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
   // kept from writing their own depth into it (see build()).
   let sharedDepth = null;
 
+  const ms = new Multisampler(renderer);
+  let msaaWish = opts.msaa;
+  let msaaUrl; // read once
+  function syncMsaa() {
+    if (msaaUrl === undefined) msaaUrl = msaaAsked();
+    let want = msaaUrl;
+    let forced = want !== null;
+    if (want === null) {
+      if (typeof msaaWish === 'boolean') {
+        want = msaaWish;
+        forced = true;
+      } else {
+        want = typeof msaaWish === 'function' ? !!msaaWish() : quality === 'high' && tigerLive(renderer);
+      }
+    }
+    if (want || ms.target) ms.begin(composer, want, forced);
+    else ms.on = false;
+  }
+
   const split = createSceneSplit();
   const getScene = () => curScene;
   const getCamera = () => curCamera;
@@ -1846,6 +2073,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
 
   function teardown() {
     split.end();
+    ms.dispose();
     if (composer) {
       try {
         composer.dispose();
@@ -2010,7 +2238,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
       composer.setPixelRatio(pixelRatio());
       composer.setSize(width, height);
 
-      renderPass = new RenderPass(curScene, curCamera);
+      renderPass = multisampledPass(new RenderPass(curScene, curCamera), ms);
       renderPass.__kind = 'render';
       if (quality === 'high') {
         const samples = isBigCanvas() ? Math.min(aoSamples, 8) : aoSamples;
@@ -2070,7 +2298,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
         composer.addPass(splitOpaquePass(renderPass, split, getScene));
         composer.addPass(occlusionPass(aoPass, getScene));
         addSkyPasses();
-        seeThroughPass = new SeeThroughPass(split, getScene, getCamera);
+        seeThroughPass = new SeeThroughPass(split, getScene, getCamera, ms, () => sharedDepth);
         seeThroughPass.__kind = 'seeThrough';
         composer.addPass(seeThroughPass);
       } else {
@@ -2166,7 +2394,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
   function direct() {
     // no chain, no slab: the S-01 deck is the sky's clouds (S-02 fallback)
     showDeck(sceneVolume(), true);
-    if (curScene && curCamera) renderer.render(curScene, curCamera);
+    if (curScene && curCamera) drawWithTiger(renderer, () => renderer.render(curScene, curCamera));
   }
 
   if (opts.preset) {
@@ -2447,9 +2675,10 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
         finishPass.uniforms.uUpscale.value = renderScale < 1 ? 1 : 0;
         finishPass.uniforms.uTexel.value.set(1 / Math.max(1, sz.width), 1 / Math.max(1, sz.height));
       }
+      syncMsaa();
       const timing = gpuBegin();
       try {
-        composer.render(Number.isFinite(dt) ? dt : 0);
+        drawWithTiger(renderer, () => composer.render(Number.isFinite(dt) ? dt : 0));
         if (timing) gpuEnd();
       } catch (e) {
         if (timing) gpuEnd();
@@ -2461,6 +2690,7 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
           if (build() && active()) {
             try {
               syncLens(0);
+              syncMsaa();
               composer.render(Number.isFinite(dt) ? dt : 0);
               return;
             } catch {
@@ -2642,6 +2872,16 @@ export function createPostFX(renderer, scene, camera, opts = {}) {
       }
       if (o.finish !== undefined) finishWanted = !!o.finish;
       syncFinish();
+    },
+
+    // Multisampling of the scene draws: true | false | () => bool, or null for
+    // the rule in opts.msaa's note. Takes effect at the next frame.
+    setMsaa(v) {
+      msaaWish = v === null ? undefined : v;
+    },
+    // { on, able (null: never needed), samples } of the last frame
+    get msaaState() {
+      return { on: ms.on, able: ms.able, samples: ms.on ? MSAA_SAMPLES : 0 };
     },
 
     // K-02: the object whose pixels the blur leaves alone (the player vehicle:

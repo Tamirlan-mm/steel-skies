@@ -39,6 +39,7 @@ import { opticSteps } from '../ui/hud.js';
 import { clamp, lerp, rand, wrapAngle } from '../core/utils.js';
 import { stationsFor } from '../vehicles/interior/index.js';
 import { gunSightOrigin } from '../vehicles/interior/sight.js';
+import { tickTigers } from '../vehicles/tiger131/gate.js';
 import { isRealisticRules, isSimulator, SIM_HUD, frontText } from './simRules.js';
 
 const TICKETS_MAX = 2100;
@@ -751,6 +752,9 @@ export class Battle {
         tank.crewLog.length = 0;
       }
     }
+
+    // the detailed Tigers: swaps, chains, recoil (wrecks too)
+    tickTigers(this, dt);
 
     // player fire input (SPAA fires its stream on LMB instead of shells)
     if (this.player.alive && input.locked && input.fireHeld && !this.player.spec.aa) {

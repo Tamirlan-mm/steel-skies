@@ -85,6 +85,7 @@ import { opticSteps } from '../ui/hud.js';
 import { clamp, lerp, rand, wrapAngle } from '../core/utils.js';
 import { stationsFor } from '../vehicles/interior/index.js';
 import { gunSightOrigin } from '../vehicles/interior/sight.js';
+import { tickTigers } from '../vehicles/tiger131/gate.js';
 import { frontText, isRealisticRules, isSimulator, flightModelOf, SIM_HUD, simAAPlanes } from './simRules.js';
 
 // The terrain mesh is +/-1300: it covers the aircraft limit (MAP_EDGE 1200) and
@@ -993,6 +994,8 @@ export class CombinedBattle {
       }
       if (tank === this.player) this.trackPlayerTankState(wasBurning);
     }
+    // the detailed Tigers: swaps, chains, recoil (wrecks too)
+    tickTigers(this, dt);
 
     for (const plane of this.planes) {
       const wasAlive = plane.alive;

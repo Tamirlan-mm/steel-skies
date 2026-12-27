@@ -1056,7 +1056,7 @@ let envMode = 'battle';
 // other than the battle's get the garage environment; three uploads a
 // material's uniforms at its first draw in each render() call, after this
 // hook, so two renderers sharing the materials each see their own values.
-function syncVehicleEnv(renderer) {
+export function syncVehicleEnv(renderer) {
   if (battleRenderer && renderer && renderer.isWebGLRenderer && renderer !== battleRenderer) {
     if (envMode !== 'garage') {
       envMode = 'garage';
@@ -1084,6 +1084,15 @@ function syncVehicleEnv(renderer) {
 export function vehicleEnvironment() {
   syncVehicleEnv();
   return { ...envNow };
+}
+
+// For a vehicle material that is not made here (vehicles/tiger131): the
+// environment uniforms above, by their names, in its shader; what it does with
+// them is its own affair. Call from onBeforeCompile. A material with a
+// before-render hook of its own calls syncVehicleEnv(renderer) in it.
+export function attachVehicleEnv(material, shader) {
+  Object.assign(shader.uniforms, ZONE_U);
+  if (material.onBeforeRender === THREE.Material.prototype.onBeforeRender) material.onBeforeRender = syncVehicleEnv;
 }
 
 // ---------------------------------------------------------------------------

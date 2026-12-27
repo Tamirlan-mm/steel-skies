@@ -48,7 +48,7 @@ export default defineTankInterior('tiger', (spec, base) => {
   const cu = spec.shape.cupola; // r 0.27, h 0.36, z -0.72, left
   const cupX = t.w * 0.26; // tanks.js: cs * t.w * 0.26
   const blockY = t.h + cu.h * 0.62;
-  const gmY = t.h * 0.48; // tanks.js default gun mount: y 0.413, z 0.857
+  const gmY = t.h * 0.48; // the drawn gun's trunnions (tanks.js): y 0.413, z 0.857
   const gmZ = t.len * 0.34;
 
   // ---- hull: the 9-degree driver's plate. tanks.js 'slab' puts its outside
@@ -82,7 +82,10 @@ export default defineTankInterior('tiger', (spec, base) => {
   // comes to y 0.413 + 0.175 cos 8 + 1.66 sin 8 = 0.818 in the turret frame,
   // under the 0.82 inside roof (40 mm roof plate, 1944): 0.35 m is as tall as
   // the ring can be in the drawn turret
-  BR.pos = [0, 0, -(brRear - BR.size[2] / 2)];
+  // the drawn gun sits back from the real trunnions the gun frame turns on
+  // (tanks.js gunDraw); the breech goes with it
+  const gd = spec.gunDraw || {};
+  BR.pos = [gd.x || 0, gd.y || 0, (gd.z || 0) - (brRear - BR.size[2] / 2)];
   const breechFaceZ = gmZ - brRear; // turret frame, in battery
 
   const gEye = [0.4, gmY + 0.06, 0.25];

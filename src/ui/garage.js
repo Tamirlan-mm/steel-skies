@@ -12,6 +12,7 @@ import { brOf, brLabel, brBracket, vehicleKind } from '../game/battleRating.js';
 import { vehicleThumb } from './thumbs.js';
 import { GROUND_MAPS, MAP_CHIP, getMapChoice, setMapChoice } from '../game/maps.js';
 import { HangarInspector, inspectorShellCatalogue } from './xray.js';
+import { prefetchTiger } from '../vehicles/tiger131/gate.js';
 import { input, ACTIONS, GROUPS, keyLabel } from '../core/input.js';
 
 // ---- settings lane (wave 4): graphics, mouse and controls in the hangar ----
@@ -531,6 +532,8 @@ export class Garage {
     const spec = this.viewedSpec();
     if (!spec) return;
     const kind = this.mode === 'air' ? 'air' : 'ground';
+    // the detailed Tiger's files come down quietly while the menu is up
+    if (spec.id === 'tiger' || progress.getLineup(this.battleMode).includes('tiger')) prefetchTiger();
     const key = `${kind}:${spec.id}`;
     if (key === this.hangarKey) return;
     this.hangarKey = key;

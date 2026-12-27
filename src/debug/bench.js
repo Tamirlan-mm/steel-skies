@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { terrainHeight, roadDistanceAt } from '../world/terrain.js';
 import { environmentState } from '../world/scenery.js';
 import { getMaterialQuality } from '../core/materials.js';
+import { isTiger, prefetchTiger, prepareTigerBattle, tigerLive, tigerTier } from '../vehicles/tiger131/gate.js';
 
 // P-01 bench mode (?bench).
 //
@@ -736,6 +737,15 @@ export function startBench(shell) {
     };
   }
 
+  // Nobody warms shaders while the bench drives, so the detailed Tiger is put on
+  // the card here, for a path with one on the field.
+  async function readyTiger(battle) {
+    if (!tigerTier() || !(battle.tanks || []).some((t) => isTiger(t.spec))) return;
+    if (!(await prefetchTiger())) return;
+    await prepareTigerBattle(battle, renderer, shell.postfx?.compileTarget?.() || null, null);
+    for (let i = 0; i < 20; i++) await step(false, null);
+  }
+
   async function runPath(tier, path, frames, results) {
     Math.random = mulberry32(SEED ^ (path.id.length * 7919));
     const battle = shell.startBattle(path.mode, path.vehicleType || path.mode, path.spec);
@@ -768,6 +778,8 @@ export function startBench(shell) {
       if (i === 0) shell.postfx?.setPassHook?.((passes) => instrumentPasses(passes, timer));
     }
     await settleEnvironment(6000);
+    // the detailed Tiger: whole pictures now, so that no upload is ever timed
+    await readyTiger(battle);
     // P-04: a fixed render scale on request (run({ scale: 1 }) or &scale=1),
     // else let the dynamic resolution settle before anything is recorded
     const pin = Number.isFinite(runOpts.scale) ? runOpts.scale : opts.scale;
@@ -817,6 +829,8 @@ export function startBench(shell) {
       const sd = stats(sdraws);
       extra.casters = sd ? Math.round(sd.p50) : casters;
       extra.pixelRatio = renderer.getPixelRatio();
+      // which Tiger was drawn, so that old and new figures are never mixed
+      extra.tiger = tigerLive(renderer) ? tigerTier() : 'old';
       const sc = stats(scales);
       extra.renderScale = sc ? { p50: sc.p50, min: +(Math.min(...scales)).toFixed(2), max: +(Math.max(...scales)).toFixed(2) } : null;
     } catch {
