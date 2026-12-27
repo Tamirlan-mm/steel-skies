@@ -14,6 +14,7 @@ import { addShadowProxy } from '../tanks.js';
 import { wreckMaterial } from '../tankEntity.js';
 import { markShared } from '../../core/materials.js';
 import { sightHidesOwnTank, stationHidesOwnTurret } from '../interior/sight.js';
+import { GroundShade } from './ground.js';
 
 const FRAMES = ['hull', 'turret', 'gun', 'recoil'];
 const DEG = Math.PI / 180;
@@ -28,8 +29,8 @@ export const RIG_OFFSET = {
   recoil: [0, -2.215, -1.462],
 };
 
-// The outline over everything drawn, hull frame, gun forward: what the hangar
-// frames and sets its contact shadow by (without the aerial). The ground is y 0.
+// The outline over everything drawn, hull frame, gun forward (without the
+// aerial). The ground is y 0.
 export const RIG_OUTLINE = {
   min: [-1.853, 0, -3.046], max: [1.853, 3.05, 3.415], muzzle: 5.52, ground: 0,
 };
@@ -47,6 +48,16 @@ const EJECT_AT = 0.76;
 // reload fraction over which the wedge shuts behind the round (layer.js)
 const WEDGE_SHUT = [0.8, 0.87];
 
+// Exhaust shields, air filters and their hoses stand higher than a depressed
+// barrel: over the rear the drawn gun rides up to the level, as if on a cam
+// (from / full: how far the turret is round, radians). The game's gun and where
+// it shoots are not touched.
+const REAR = { from: 2.38, full: 2.68 };
+export function rearLift(yaw, pitch) {
+  const a = Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw)));
+  return a <= REAR.from ? 0 : Math.max(0, -0.15 * (1 - smooth(REAR.from, REAR.full, a)) - pitch);
+}
+
 // [angle shut, angle open] in degrees about the lid's own hinge. The two turret
 // lids are modelled open, the others shut; tank.json may override.
 const LIDS = {
@@ -61,26 +72,53 @@ const LID_ALIAS = {
 };
 const LID_TIME = 0.7; // s from shut to open
 
-// Dark plugs under an open hatch and in the ring of a turret that is gone:
-// without the inside sets there is nothing behind the hole. Model frame.
+// Dark plugs under an open hatch and in the turret ring: without the inside sets
+// there is nothing behind the hole. Model frame.
 const PLUGS = [
   { lid: 'cupola_lid', frame: 'turret', at: [0.545, 2.86, -0.14], r: 0.26 },
   { lid: 'loader_lid', frame: 'turret', at: [-0.655, 2.6, 0.185], size: [0.54, 0.36] },
   { lid: 'lid_driver', frame: 'hull', at: [0.905, 1.765, 2.005], r: 0.24 },
   { lid: 'lid_radio', frame: 'hull', at: [-0.905, 1.765, 2.005], r: 0.24 },
   { lid: 'deck_hatch', frame: 'hull', at: [0, 1.7, -1.54], size: [1.1, 0.96] },
-  { ring: true, frame: 'hull', at: [0, 1.79, 0.282], r: 0.98 },
-  { ring: true, frame: 'turret', at: [0, 1.85, 0.282], r: 0.98, down: true },
+  // the ring: a burnt-out well from the race inwards, [radius, height] from the
+  // rim to the bottom
+  { ring: true, frame: 'hull', at: [0, 0, 0.282], well: [[0.965, 1.82], [0.955, 1.62], [0.9, 1.2], [0.7, 1.08], [0, 1.05]] },
+  { ring: true, frame: 'turret', at: [0, 0, 0.282], well: [[1.12, 1.9], [0.97, 1.96], [0.86, 2.2], [0.7, 2.36], [0, 2.4]] },
 ];
+// The turret's floor and a sheet across its open front, for their shadow alone:
+// with nothing in it the sun would shine in beside the gun and out again on to
+// the ring.
+const FLOOR = { at: [0, 1.935, 0.282], r: 1.02 };
+const FRONT = { at: [0, 2.24, 1.37], w: 1.96, h: 0.5 };
 
 let plugMat = null;
 function plugMaterial() {
   if (!plugMat) {
-    plugMat = new THREE.MeshBasicMaterial({ color: 0x060505 });
+    plugMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     plugMat.name = 'tiger dark plug';
     markShared(plugMat);
   }
   return plugMat;
+}
+
+// linear: soot at the rim, nothing to be seen further down
+const SOOT = [0.0095, 0.008, 0.007];
+const DEEP = [0.0018, 0.0015, 0.0015];
+function plugGeometry(p) {
+  let geo;
+  if (p.well) geo = new THREE.LatheGeometry(p.well.map(([r, y]) => new THREE.Vector2(r, y)), 40);
+  else {
+    geo = p.r ? new THREE.CircleGeometry(p.r, 28) : new THREE.PlaneGeometry(p.size[0], p.size[1]);
+    geo.rotateX(-Math.PI / 2);
+  }
+  const at = geo.attributes.position;
+  const c = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    const k = p.well ? smooth(0, 0.45, Math.abs(at.getY(i) - p.well[0][1])) : 1;
+    for (let j = 0; j < 3; j++) c[i * 3 + j] = SOOT[j] + (DEEP[j] - SOOT[j]) * k;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return geo;
 }
 
 const smooth = (a, b, x) => {
@@ -431,11 +469,17 @@ export class TigerRig {
       this.lids[k] = { shut: table[k][0], open: table[k][1], want: 0, k: 0, plug: null };
     }
     this.insideShown = false; // an inside set is drawn behind the open hatches
+    this.seated = false;      // the player's eye is inside
     this.ringPlugs = [];
     this._buildPlugs();
 
     this._collectOld();
     this._buildProxies();
+    this.ground = null;
+    if (mats && mats.ground) {
+      this.ground = new GroundShade(this, mats.ground, this.stage);
+      this.nodes.hull.add(this.ground.mesh);
+    }
     if (tank.alive === false) this.onDestroyed(!!tank.exploded);
   }
 
@@ -524,9 +568,7 @@ export class TigerRig {
 
   _buildPlugs() {
     for (const p of PLUGS) {
-      const geo = p.r ? new THREE.CircleGeometry(p.r, 28) : new THREE.PlaneGeometry(p.size[0], p.size[1]);
-      geo.rotateX(p.down ? Math.PI / 2 : -Math.PI / 2);
-      const o = new THREE.Mesh(geo, plugMaterial());
+      const o = new THREE.Mesh(plugGeometry(p), plugMaterial());
       o.name = 'tiger plug';
       o.position.fromArray(p.at);
       o.visible = false;
@@ -536,6 +578,18 @@ export class TigerRig {
       if (p.ring) this.ringPlugs.push(o);
       else this.lids[p.lid].plug = o;
     }
+    this.blockers = [
+      [new THREE.CircleGeometry(FLOOR.r, 40).rotateX(-Math.PI / 2), FLOOR],
+      [new THREE.PlaneGeometry(FRONT.w, FRONT.h), FRONT],
+    ].map(([geo, { at }]) => {
+      const o = new THREE.Mesh(geo, plugMaterial());
+      o.name = 'tiger plug';
+      o.position.fromArray(at);
+      o.visible = false;
+      o.raycast = noRaycast;
+      this.nodes.turret.add(o);
+      return o;
+    });
   }
 
   // The procedural vehicle's meshes, which this model takes turns with. The
@@ -556,8 +610,7 @@ export class TigerRig {
       if (o.name === 'shadowProxy' || (made && !made.has(o.geometry))) return;
       this.old.push(o);
     });
-    this.contactOld = this.contact
-      ? { scale: this.contact.scale.clone(), position: this.contact.position.clone() } : null;
+    this.contactWas = !this.contact || this.contact.visible;
   }
 
   // On the game's own nodes and named like the others: a seat in the turret
@@ -642,18 +695,10 @@ export class TigerRig {
     for (const o of this.proxies) o.castShadow = on;
   }
 
-  // the dark patch under the belly follows the outline that is drawn
+  // the old vehicle's dark disc under the belly gives way to a shade of our own
   _contact(on) {
-    const c = this.contact;
-    if (!c) return;
-    if (on) {
-      const { min, max } = RIG_OUTLINE;
-      c.scale.set((max[0] - min[0]) * 1.15, 1, (max[2] - min[2]) * 1.15);
-      c.position.set(0, this.contactOld.position.y, (max[2] + min[2]) / 2);
-    } else {
-      c.scale.copy(this.contactOld.scale);
-      c.position.copy(this.contactOld.position);
-    }
+    if (this.contact) this.contact.visible = on && this.ground ? false : this.contactWas;
+    if (on && this.ground) this.ground.update();
   }
 
   // ------------------------------------------------------------------ motion
@@ -756,10 +801,12 @@ export class TigerRig {
     b.open = this._wedge(tank);
     // recoilGroup carries the game's own short kick: take it back out, or a
     // wreck would keep it for good
-    this.nodes.recoil.position.z = RIG_OFFSET.recoil[2] - s - this.at.recoil.position.z;
-    this.proxies[3].position.z = this.nodes.recoil.position.z;
+    const lift = this.blown ? 0 : rearLift(this.turretYaw, -this.at.gun.rotation.x);
+    this._pose(2, lift, 0, 0);
+    this._pose(3, lift, s, this.at.recoil.position.z);
 
     if (!this.wrecked && tank.alive === false) this.onDestroyed(!!tank.exploded);
+    if (this.ground && this.level !== 'old') this.ground.update();
     if (tank.beltRunL !== undefined) this.run(tank.beltRunL, tank.beltRunR, tank.wheelRunL, tank.wheelRunR);
 
     let moved = false;
@@ -774,6 +821,20 @@ export class TigerRig {
       const L = this._shown();
       if (L) this._writeLids(L);
       this._plugs();
+    }
+  }
+
+  // gun and recoil node (and their shadow proxies): the trunnion is the origin of
+  // gunGroup, so a lift turns the offset with it
+  _pose(i, lift, back, own) {
+    const f = FRAMES[i];
+    const [x, y, z0] = RIG_OFFSET[f];
+    const z = z0 - back;
+    const c = Math.cos(lift);
+    const s = Math.sin(lift);
+    for (const o of [this.nodes[f], this.proxies[i]]) {
+      o.rotation.x = -lift;
+      o.position.set(x, y * c + z * s, z * c - y * s - own);
     }
   }
 
@@ -798,9 +859,11 @@ export class TigerRig {
     for (const o of L.hoses) o.visible = !deck; // they lie across the hatch
   }
 
-  // the inside sets are up (or gone): the plugs would stand in front of them
-  setInside(on) {
+  // the inside sets are up (or gone): the plugs would stand in front of them.
+  // seated: the eye is in there itself, whatever is drawn around it.
+  setInside(on, seated = on) {
     this.insideShown = !!on;
+    this.seated = !!seated;
     this._plugs();
   }
 
@@ -809,7 +872,9 @@ export class TigerRig {
       const lid = this.lids[k];
       if (lid.plug) lid.plug.visible = lid.k > 0 && !this.insideShown;
     }
-    for (const o of this.ringPlugs) o.visible = this.blown;
+    // (the turret's front plate stands ten centimetres over the deck: with nothing
+    // in the ring the meadow behind the tank would show through there)
+    for (const o of this.ringPlugs) o.visible = this.blown || !this.seated;
   }
 
   // ------------------------------------------------------------------ death
@@ -843,6 +908,8 @@ export class TigerRig {
     }
     for (const k of Object.keys(this.lids)) if (this.lids[k].plug) this.lids[k].plug.geometry.dispose();
     for (const o of this.ringPlugs) o.geometry.dispose();
+    for (const o of this.blockers) o.geometry.dispose();
+    if (this.ground) this.ground.dispose();
     for (const f of FRAMES) this.nodes[f].removeFromParent();
     for (const o of this.proxies) o.removeFromParent();
     delete this.tank.group.userData.shadowGate;

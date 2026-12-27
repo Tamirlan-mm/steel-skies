@@ -17,6 +17,7 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { attachVehicleEnv, markShared, syncVehicleEnv } from '../../core/materials.js';
 import { LAMPS } from '../interior/common.js';
 import { failTigerSoon } from './gate.js';
+import { groundMaterial } from './ground.js';
 
 // mean luminance of the painted atlases over the surface they cover (linear):
 // tankEntity's wreckMaterial brings the burnt coat down from here
@@ -84,7 +85,10 @@ vec4 tigerGrain(vec3 o, vec3 dx, vec3 dy) {
     : a.y > a.z ? textureGrad(tGrain, p.xz, dx.xz, dy.xz) : textureGrad(tGrain, p.xy, dx.xy, dy.xy);
 }
 `;
-// close up the atlas runs out of pixels: the grain takes over within 5 m
+// close up the atlas runs out of pixels: the grain takes over within 5 m. tPad:
+// rubber and leather, which are dark, neutral and no metal; the grain is a
+// painted plate's, so they get next to none of it, and they are never glossy.
+// tGlass: the blocks behind visor and slits, dark as well but polished.
 const GRAIN_MAP = /* glsl */ `
 vec3 tGx = dFdx(vTg), tGy = dFdy(vTg);
 float tGa = tGrainK * (1.0 - smoothstep(1.2, 5.0, length(vViewPosition)));
@@ -94,7 +98,13 @@ diffuseColor.rgb *= 1.0 + (tGs.g - 0.5) * 0.34 * tGa;
 // occlusion, roughness and metal are one picture: read once
 const ORM = /* glsl */ `
 vec4 tOrm = texture2D(roughnessMap, vRoughnessMapUv);
-float roughnessFactor = clamp(roughness * tOrm.g * (1.0 + (tGs.b - 0.5) * 0.7 * tGa), 0.04, 1.0);
+float tLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+float tGlass = (1.0 - smoothstep(0.12, 0.24, tOrm.g)) * (1.0 - smoothstep(0.1, 0.4, tOrm.b));
+float tCool = smoothstep(0.72, 0.98, diffuseColor.b / (diffuseColor.r + 1e-4)) * (1.0 - smoothstep(0.15, 0.26, tLum)) * TIGER_COOL;
+float tSoft = (1.0 - tGlass) * (1.0 - smoothstep(0.2, 0.5, tOrm.b));
+float tPad = tSoft * max(1.0 - smoothstep(0.03, 0.07, tLum), tCool);
+float roughnessFactor = clamp(roughness * tOrm.g * (1.0 + (tGs.b - 0.5) * 0.45 * tGa * (1.0 - tPad)), 0.04, 1.0);
+roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.72), tPad);
 `;
 const METAL = /* glsl */ `
 float metalnessFactor = metalness * tOrm.b;
@@ -102,8 +112,9 @@ float metalnessFactor = metalness * tOrm.b;
 const GRAIN_NORMAL = /* glsl */ `
 if (tGa > 0.01) {
   vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition);
-  float hx = (tigerGrain(tGx, tGx * 4.0, tGy * 4.0).r - tGs.r) * 0.0008 * tGa;
-  float hy = (tigerGrain(tGy, tGx * 4.0, tGy * 4.0).r - tGs.r) * 0.0008 * tGa;
+  float tGh = TIGER_RELIEF * tGa * (1.0 - 0.85 * tPad);
+  float hx = (tigerGrain(tGx, tGx * 4.0, tGy * 4.0).r - tGs.r) * tGh;
+  float hy = (tigerGrain(tGy, tGx * 4.0, tGy * 4.0).r - tGs.r) * tGh;
   vec3 r1 = cross(-sy, normal), r2 = cross(normal, -sx);
   float det = dot(-sx, r1);
   if (abs(det) > 1e-14) normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));
@@ -157,24 +168,31 @@ uniform float tShOn;
 uniform float tBurn;
 uniform float tSoot;
 uniform float tRolls;
+uniform float tSmooth;
+uniform vec3 tStage;
+uniform float tStageDim;
 uniform vec3 uZMud;
 uniform float uZSnow;
 uniform float uZWet;
 varying vec3 vTs;
 
-// how much sky this point sees along n, 0..1; outside the table all of it
-float tigerSky1(highp sampler3D t, vec3 lo, vec3 size, vec3 p, vec3 n) {
-  vec3 w = (vec3(p.x, -p.z, p.y) - lo) / size;
+// how much sky this point sees along n, 0..1; outside the table all of it. A
+// tank does not end its shade at the table's edge, so the value runs out before
+// it: over 45 cm on the other part's surface, only ahead of the nose on its own
+// (which reaches the sides of its table)
+float tigerSky1(highp sampler3D t, vec3 lo, vec3 size, vec3 p, vec3 n, float own) {
+  vec3 q = vec3(p.x, -p.z, p.y) - lo, w = q / size, r = size - q;
   if (any(lessThan(w, vec3(0.0))) || any(greaterThan(w, vec3(1.0)))) return 1.0;
+  float e = own > 0.5 ? q.y / 0.3 : min(min(min(q.x, r.x), min(q.y, r.y)), min(q.z, r.z)) / 0.45;
   vec4 s = textureLod(t, w, 0.0);
-  return clamp(s.x + dot(s.yzw * 2.0 - 1.004, vec3(n.x, -n.z, n.y)), 0.0, 1.0);
+  return mix(1.0, clamp(s.x + dot(s.yzw * 2.0 - 1.004, vec3(n.x, -n.z, n.y)), 0.0, 1.0), smoothstep(0.0, 1.0, e));
 }
 // x the hull's table, y the turret's: each in its own frame, so the shade
 // under the turret turns with it
 vec2 tigerSky() {
   vec3 n = normalize(vTn), p = vTp + n * 0.05;
-  return vec2(tigerSky1(tHull, tHullLo, tHullSize, (tToHull * vec4(p, 1.0)).xyz, mat3(tToHull) * n),
-    tigerSky1(tTurret, tTurretLo, tTurretSize, (tToTurret * vec4(p, 1.0)).xyz, mat3(tToTurret) * n));
+  return vec2(tigerSky1(tHull, tHullLo, tHullSize, (tToHull * vec4(p, 1.0)).xyz, mat3(tToHull) * n, 1.0 - tIsTurret),
+    tigerSky1(tTurret, tTurretLo, tTurretSize, (tToTurret * vec4(p, 1.0)).xyz, mat3(tToTurret) * n, tIsTurret));
 }
 
 float tigerHash(vec3 p) {
@@ -231,26 +249,40 @@ if (tBurn > 0.0) {
 // hangar (all three are 0 there); the relief of the plates stays as it is.
 const OUT_WEATHER = /* glsl */ `
 vec2 tSky = tigerSky();
+// tyres and spare links come out of the atlas pale and blue: black rubber
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.47, 0.44) * tLum, tSoft * tCool * (1.0 - tBurn));
+float tFilm = 0.0;
 if (uZWet + uZSnow > 0.001) {
   float up = dot(nonPerturbedNormal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
   float open = mix(tSky.x, tSky.y, tIsTurret);
+  // (nothing falls into a bore or a pipe: only the baked occlusion knows those)
+  float in1 = smoothstep(0.3, 0.6, tOrm.r);
   float low = tIsTurret > 0.5 ? 0.0 : 1.0 - smoothstep(0.12, 1.05, vTp.y);
   float n1 = tigerNoise(vTp * vec3(9.0, 3.5, 9.0));
   if (uZWet > 0.001) {
-    // paint and rust drink the water and darken, steel only shines
+    // Paint and rust drink the water: darker and deeper in colour; steel only
+    // shines. On the flats it stands in patches and mirrors the sky, down the
+    // sides it runs in streaks.
     float drinks = smoothstep(0.3, 0.7, roughnessFactor) * (1.0 - metalnessFactor);
-    float w = uZWet * mix(0.65, 1.0, n1) * mix(0.55, 1.0, smoothstep(0.1, 0.5, open));
+    float w = uZWet * mix(0.8, 1.0, n1) * mix(0.55, 1.0, smoothstep(0.1, 0.5, open)) * mix(0.4, 1.0, in1);
     float lies = smoothstep(-0.2, 0.9, up);
-    diffuseColor.rgb *= 1.0 - 0.26 * w * drinks * mix(0.7, 1.0, lies);
+    float runs = smoothstep(0.42, 0.66, tigerNoise(vTp * vec3(17.0, 1.1, 17.0)) * 0.75 + tGs.r * 0.25) * smoothstep(-0.3, 0.1, up) * (1.0 - smoothstep(0.6, 0.9, up));
+    vec3 deep = pow(max(diffuseColor.rgb, vec3(1e-4)), vec3(1.22, 1.32, 1.5));
+    diffuseColor.rgb = mix(diffuseColor.rgb, deep, w * drinks * mix(0.78, 1.0, max(lies, runs)));
+    float pool = tigerNoise(vTp * vec3(2.3, 1.0, 2.3)) * 0.55 + tigerNoise(vTp * vec3(8.0, 1.0, 8.0)) * 0.25 + tGs.r * 0.2;
+    // (round and smooth, a barrel holds neither patches nor streaks)
+    tFilm = w * smoothstep(0.7, 0.96, up) * mix(smoothstep(0.42, 0.56, pool), 0.35, tSmooth);
+    tFilm = max(tFilm, 0.4 * w * runs * (1.0 - tSmooth));
     // mud on the running gear, never more than a third of the colour
     float m = 0.3 * low * smoothstep(0.1, 0.8, uZWet) * smoothstep(0.25, 0.7, n1 * 0.6 + tigerNoise(vTp * 21.0) * 0.4);
     diffuseColor.rgb = mix(diffuseColor.rgb, uZMud, m);
     metalnessFactor *= 1.0 - m;
-    roughnessFactor = mix(roughnessFactor, max(roughnessFactor * 0.5, 0.16), w * mix(0.5, 0.95, lies) * (1.0 - 0.5 * m));
+    roughnessFactor = mix(roughnessFactor, max(roughnessFactor * 0.6, 0.3), w * (1.0 - 0.5 * m));
+    roughnessFactor = mix(roughnessFactor, 0.07, tFilm * (1.0 - 0.5 * m));
   }
   if (uZSnow > 0.001) {
     float n2 = n1 * 0.4 + tigerNoise(vTp * 14.0) * 0.35 + tigerNoise(vTp * 41.0) * 0.25;
-    float lie = smoothstep(0.55, 0.93, up) * smoothstep(0.25, 0.7, open) * uZSnow * (1.0 - tRolls);
+    float lie = smoothstep(0.55, 0.93, up) * smoothstep(0.25, 0.7, open) * uZSnow * (1.0 - tRolls) * in1;
     float s = smoothstep(0.0, 0.2, lie * 1.12 - n2) * 0.94;
     // slush thrown up from the tracks
     s = max(s, 0.3 * low * uZSnow * smoothstep(0.45, 0.75, n2));
@@ -260,11 +292,48 @@ if (uZWet + uZSnow > 0.001) {
   }
 }
 `;
+// The hangar only (0 in a battle): a large soft lamp over the viewer's left
+// shoulder and a weaker one behind the tank, for the moods with a low sun or
+// none. It fills what the sun leaves; the sky table shades it as it would a lamp
+// of that size.
+const OUT_STAGE = /* glsl */ `
+if (tStage.r > 0.0) {
+  float have = dot(reflectedLight.directDiffuse, vec3(0.3333)) / (dot(material.diffuseColor, vec3(0.3333)) + 1e-3);
+  float room = max(0.0, 1.0 - 0.6 * have / tStage.r) * smoothstep(0.1, 0.8, tSky.x * tSky.y) * mix(0.35, 1.0, tOrm.r);
+  IncidentLight lamp;
+  lamp.visible = true;
+  lamp.direction = vec3(-0.490, 0.686, 0.539);
+  lamp.color = tStage * (PI * room);
+  RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+  lamp.direction = vec3(0.640, 0.492, -0.590);
+  lamp.color = tStage.bgr * (PI * 0.8 * smoothstep(0.1, 0.8, tSky.x * tSky.y));
+  RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+}
+`;
+// a film of water mirrors like water, more so at a flat angle; paint that is only
+// damp keeps its colour instead of a grey haze over all of it
+const OUT_FILM = /* glsl */ `
+if (uZWet > 0.001) {
+  material.specularF90 = mix(material.specularF90, mix(0.3, 1.0, tFilm), uZWet * (1.0 - metalnessFactor));
+  material.specularColor = mix(material.specularColor, vec3(0.07), tFilm * (1.0 - metalnessFactor));
+}
+`;
 const OUT_AO = /* glsl */ `
 ${AO}
-float tSeen = tSky.x * tSky.y;
+float tSeen = tSky.x * tSky.y * (1.0 - tStageDim);
 reflectedLight.indirectDiffuse *= tSeen;
-reflectedLight.indirectSpecular *= min(1.0, tSeen * 1.25);
+// (glass sits deep in its slit: most of what it could mirror is armour, and a
+// bright meadow in it looks like a hole through the tank)
+reflectedLight.indirectSpecular *= min(1.0, tSeen * 1.25) * (1.0 - 0.8 * tGlass);
+#if NUM_HEMI_LIGHTS > 0
+if (tFilm > 0.0) {
+  // under a rain sky two thirds of the light come from the hemisphere light, and
+  // that has no mirror image: water shows this part of the sky as well
+  vec3 r = reflect(-geometryViewDir, geometryNormal);
+  float f = 0.04 + 0.96 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 4.0);
+  reflectedLight.indirectSpecular += getHemisphereLightIrradiance(hemisphereLights[0], r) * (RECIPROCAL_PI * 1.4 * f * tFilm * tSeen);
+}
+#endif
 `;
 
 // ---- inside
@@ -286,6 +355,7 @@ const IN_PARS = /* glsl */ `
 uniform mat4 modelMatrix;
 uniform sampler2D tLight;
 uniform float tLightK;
+uniform float tBare;
 uniform vec3 uCabin;
 uniform vec3 uDay;
 uniform vec3 uHatch;
@@ -310,12 +380,17 @@ vec3 geometryClearcoatNormal = vec3(0.0);
 vec3 tLayers = texture2D(tLight, vMapUv).rgb;
 tLayers *= tLayers;
 vec3 tLit = (uCabin * tLayers.r + uDay * tLayers.g + uHatch * tLayers.b) * tLightK;
+// (a set that came without its map: the dome light as a plain lamp, or every
+// part would be lit alike from all sides)
+tLit *= 1.0 - 0.45 * tBare;
 IncidentLight directLight;
 directLight.visible = true;
-for (int i = 1; i < ${LAMPS}; i++) {
+for (int i = 0; i < ${LAMPS}; i++) {
+  if (i == 0 && tBare < 0.5) continue;
   vec3 d = uLampPos[i] - vTw;
   float d2 = max(dot(d, d), 1e-6);
   vec3 c = uLampCol[i] / (1.0 + d2 / (uLampR[i] * uLampR[i]));
+  if (i == 0) c *= 0.4;
   if (c.r + c.g + c.b < 1e-5) continue;
   directLight.direction = normalize((viewMatrix * vec4(d, 0.0)).xyz);
   directLight.color = c * 0.8 * PI;
@@ -340,10 +415,15 @@ vec3 radiance;
 radiance = (uCabin * 0.3 + uDay * 0.1 + uHatch * 0.12) * mix(vec3(1.0), tLit / (dot(uCabin + uDay + uHatch, vec3(0.3333)) + 1e-4), 0.7);
 #endif
 `;
-const IN_AO = AO.replace('tAo ', 'tAoIn ');
+const IN_AO = AO.replace('tAo ', 'mix(tAoIn, 0.9, tBare) ');
 // the crew sits a hand's breadth away: with the outside's relief every pad and
 // handle looks hammered, so in here it is a third of that
-const IN_GRAIN = GRAIN_NORMAL.replaceAll('0.0008', '0.0003');
+const IN_GRAIN = GRAIN_NORMAL.replace('TIGER_RELIEF', '0.0003');
+const IN_ORM = ORM.replace('TIGER_COOL', '0.0');
+// outside it is the full 0.8 mm at three metres and more. From a hatch the same
+// would be hammered brass, and a barrel is turned on a lathe. Water fills it.
+const OUT_GRAIN = GRAIN_NORMAL.replace('TIGER_RELIEF', '(mix(0.0003, 0.0008, smoothstep(0.8, 3.2, length(vViewPosition))) * (1.0 - 0.8 * tSmooth) * (1.0 - 0.6 * uZWet))');
+const OUT_ORM = ORM.replace('TIGER_COOL', '1.0');
 // smoke hangs between the eye and the walls; then the crew's own exposure
 const IN_END = /* glsl */ `
 float tSmoke = clamp(uSmoke * (1.0 - exp(-length(vViewPosition) * 1.1)), 0.0, 0.94);
@@ -395,11 +475,11 @@ function patchOutside(shader) {
   let f = shader.fragmentShader;
   f = after(f, '#include <common>', GRAIN_PARS + OUT_PARS);
   f = after(f, '#include <map_fragment>', GRAIN_MAP + OUT_BURN);
-  f = swap(f, '#include <roughnessmap_fragment>', ORM);
+  f = swap(f, '#include <roughnessmap_fragment>', OUT_ORM);
   f = swap(f, '#include <metalnessmap_fragment>', METAL);
-  f = after(f, '#include <normal_fragment_maps>', GRAIN_NORMAL);
-  f = swap(f, '#include <lights_physical_fragment>', `${OUT_WEATHER}\n#include <lights_physical_fragment>\n${NO_SHEEN}`);
-  f = swap(f, '#include <lights_fragment_begin>', sunLoop());
+  f = after(f, '#include <normal_fragment_maps>', OUT_GRAIN);
+  f = swap(f, '#include <lights_physical_fragment>', `${OUT_WEATHER}\n#include <lights_physical_fragment>\n${NO_SHEEN}${OUT_FILM}`);
+  f = swap(f, '#include <lights_fragment_begin>', sunLoop() + OUT_STAGE);
   f = swap(f, '#include <aomap_fragment>', OUT_AO);
   shader.fragmentShader = f;
 }
@@ -413,7 +493,7 @@ function patchInside(shader) {
   let f = shader.fragmentShader;
   f = after(f, '#include <common>', GRAIN_PARS + IN_PARS);
   f = after(f, '#include <map_fragment>', GRAIN_MAP);
-  f = swap(f, '#include <roughnessmap_fragment>', ORM);
+  f = swap(f, '#include <roughnessmap_fragment>', IN_ORM);
   f = swap(f, '#include <metalnessmap_fragment>', METAL);
   f = after(f, '#include <normal_fragment_maps>', IN_GRAIN);
   f = after(f, '#include <lights_physical_fragment>', NO_SHEEN);
@@ -525,6 +605,16 @@ function onTurret(object, rig, fallback) {
   return t;
 }
 
+function underNode(object, node) {
+  const ud = object.userData;
+  if (ud.tigerRecoil === undefined) {
+    let o = object.parent;
+    while (o && o !== node) o = o.parent;
+    ud.tigerRecoil = !!o;
+  }
+  return ud.tigerRecoil;
+}
+
 // Hull and turret of one rig, seen from each other in rest coordinates.
 const stands = new WeakMap();
 let stampAll = 0;
@@ -572,7 +662,8 @@ class LookState {
       tHull: { value: null }, tHullLo: v3(), tHullSize: v3(1, 1, 1),
       tTurret: { value: null }, tTurretLo: v3(), tTurretSize: v3(1, 1, 1),
       tToHull: { value: new THREE.Matrix4() }, tToTurret: { value: new THREE.Matrix4() },
-      tIsTurret: { value: 0 },
+      tIsTurret: { value: 0 }, tSmooth: { value: 0 },
+      tStage: v3(), tStageDim: { value: 0 },
       tAo: { value: AO_ALONE },
       tShMap: { value: null }, tShOn: { value: 0 }, tShM: { value: new THREE.Matrix4() },
       tObjH: { value: new THREE.Matrix4() }, tSunH: v3(0, 1, 0), tSunW: v3(0, 1, 0),
@@ -595,10 +686,13 @@ class LookState {
     const s = rig && rig.nodes ? standOf(rig) : null;
     const sh = rig && rig.tankShadow;
     const on = !!(s && sh && sh.ready && sh.renderer === renderer);
-    if (!on && this.key === (s || this) && this.keyStamp === (s ? s.stamp : 0) && u.tIsTurret.value === tur && u.tShOn.value === 0) return;
+    // the barrel and its brake: all that hangs on the recoiling node
+    const smooth = tur && rig && rig.nodes && object.parent && underNode(object, rig.nodes.recoil) ? 1 : 0;
+    if (!on && u.tSmooth.value === smooth && this.key === (s || this) && this.keyStamp === (s ? s.stamp : 0) && u.tIsTurret.value === tur && u.tShOn.value === 0) return;
     this.key = s || this;
     this.keyStamp = s ? s.stamp : 0;
     u.tIsTurret.value = tur;
+    u.tSmooth.value = smooth;
     u.tToHull.value.copy(tur && s ? s.t2h : IDENT);
     u.tToTurret.value.copy(!tur && s ? s.h2t : IDENT);
     u.tShOn.value = on ? 1 : 0;
@@ -768,7 +862,7 @@ export function createMaterials(pack, textures, { kind = 'battle', gtao = false,
       mine.push(light);
     }
     const own = {
-      tLight: { value: light }, tLightK: { value: +meta.light || 1 },
+      tLight: { value: light }, tLightK: { value: +meta.light || 1 }, tBare: { value: t.l ? 0 : 1 },
       tProbeLayers: { value: meta.probeLayers ? 1 : 0 }, tProbeK: { value: 1 },
     };
     const make = (layer) => {
@@ -794,8 +888,10 @@ export function createMaterials(pack, textures, { kind = 'battle', gtao = false,
     inside.set(name, kind === 'stage' ? w : make(true));
   }
 
+  const ground = groundMaterial(lit);
   const mats = {
     kind,
+    ground,
     out,
     inside,
     world,
@@ -806,6 +902,15 @@ export function createMaterials(pack, textures, { kind = 'battle', gtao = false,
       else addOutside(name, t);
     },
     setGrain(t) { U.tGrain.value = t || gray; state.stamp++; },
+    // how much of the light on level ground is sky, 0..1 (ground.js)
+    setSkyShare(k) { ground.uniforms.uShare.value = Math.min(0.98, Math.max(0.05, k)); },
+    // the hangar's own lamp (white card radiance) and how much of the sky's
+    // flat light goes for it
+    setStageLight(k, dim) {
+      U.tStage.value.set(1, 0.92, 0.8).multiplyScalar(k);
+      U.tStageDim.value = dim;
+      state.stamp++;
+    },
     // occlusion on screen came or went
     setGtao(on) { U.tAo.value = on ? AO_WITH_GTAO : AO_ALONE; state.stamp++; },
     // a probe that arrives after its sets
@@ -844,6 +949,7 @@ export function createMaterials(pack, textures, { kind = 'battle', gtao = false,
     // the pictures belong to the pack's owner, the rest goes
     dispose() {
       for (const m of mats.all()) m.dispose();
+      ground.dispose();
       for (const t of mine) t.dispose();
       mine.length = 0;
       out.clear();
@@ -890,6 +996,7 @@ const sameNumbers = (a, b) => {
  *                        (world). Another rig than last time: the map changes
  *                        hands. null: off.
  *   rig.meshes           what casts: every outside mesh of the level in force
+ *   rig.blockers         ...and what is never drawn but stops the sun
  */
 export class TankShadow {
   constructor(renderer) {
@@ -1002,7 +1109,7 @@ export class TankShadow {
     now.length = 0;
     for (const k of [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14]) now.push(cam.matrixWorldInverse.elements[k]);
     for (const t of this.scene.children) t.visible = false;
-    for (const o of rig.meshes) {
+    for (const o of rig.blockers ? [...rig.meshes, ...rig.blockers] : rig.meshes) {
       if (!this._casts(o, rig)) continue;
       const t = this._twin(o);
       t.visible = true;

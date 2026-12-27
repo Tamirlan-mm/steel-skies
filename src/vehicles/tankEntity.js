@@ -10,6 +10,7 @@ import {
   driveRunningGear,
   mgMountsFor,
 } from './tanks.js';
+import { isTiger, tigerTier } from './tiger131/gate.js';
 import { terrainHeight, PLAY_BOUND } from '../world/terrain.js';
 import { clamp, moveToward, angleToward, wrapAngle } from '../core/utils.js';
 import { isSharedResource } from '../core/materials.js';
@@ -624,6 +625,7 @@ export class Tank {
 
     this.lastAttacker = null;
     this.wreckTurretVel = null;
+    this.wreckTurretLay = null; // its last half turn, on the ground
     this.radius = Math.max(spec.hull.len, spec.hull.w) * 0.55;
     this.recomputeCrew();
   }
@@ -830,7 +832,10 @@ export class Tank {
     // the detailed model has its own stacks, while it is the one drawn
     const own = this.detail && this.detail.exhaust;
     if (own) out.copy(own);
-    else out.set(0, y, -len / 2 - 0.15);
+    else {
+      const hd = this.spec.hullDraw;
+      out.set(0, y, hd ? (-len / 2 - 0.15) * hd.len + hd.z : -len / 2 - 0.15);
+    }
     this.group.updateWorldMatrix(true, false);
     return out.applyMatrix4(this.group.matrixWorld);
   }
@@ -1905,11 +1910,68 @@ export class Tank {
       this.turretGroup.position.addScaledVector(this.wreckTurretVel, dt);
       this.wreckTurretVel.y -= 22 * dt;
       this.turretGroup.rotation.x += 2.2 * dt;
+      // the detailed Tiger is looked at from close by: its turret comes down on
+      // the plate that strikes first and falls on its roof, on any level of it
+      if (this.detail || (isTiger(this.spec) && tigerTier())) {
+        if (this.wreckTurretVel.y < 0 && this.turretGap() <= 0) {
+          this.wreckTurretVel = null;
+          this.layTurret();
+        }
+        return;
+      }
       const wp = this.turretWorldPos(tmpV);
       if (this.wreckTurretVel.y < 0 && wp.y <= terrainHeight(wp.x, wp.z) + 0.4) {
         this.wreckTurretVel = null;
       }
+    } else if (this.wreckTurretLay) {
+      const l = this.wreckTurretLay;
+      l.t = Math.min(1, l.t + dt / 0.55);
+      this.turretGroup.quaternion.slerpQuaternions(l.from, l.to, l.t * l.t);
+      // it turns over the edge it stands on, and ends a little way in the soil
+      const down = this.turretGap() + 0.05 * l.t;
+      tmpDir.set(0, -down, 0).applyQuaternion(tmpQ2.copy(this.group.quaternion).invert());
+      this.turretGroup.position.add(tmpDir);
+      if (l.t >= 1) this.wreckTurretLay = null;
     }
+  }
+
+  // Height of the blown-off turret's lowest corner over the ground below it.
+  turretGap() {
+    const { min, max } = this.turretBox;
+    this.turretGroup.updateWorldMatrix(true, false);
+    let gap = Infinity;
+    for (let i = 0; i < 8; i++) {
+      tmpV.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z)
+        .applyMatrix4(this.turretGroup.matrixWorld);
+      gap = Math.min(gap, tmpV.y - terrainHeight(tmpV.x, tmpV.z));
+    }
+    return gap;
+  }
+
+  // Where it comes to rest: upside down along the ground, the gun kept in the
+  // direction it points in, a little up on the side of the cupola.
+  layTurret() {
+    const t = this.turretGroup;
+    t.updateWorldMatrix(true, false);
+    const p = t.getWorldPosition(tmpV);
+    const e = 1;
+    const up = tmpDir.set(
+      terrainHeight(p.x + e, p.z) - terrainHeight(p.x - e, p.z), -2 * e,
+      terrainHeight(p.x, p.z + e) - terrainHeight(p.x, p.z - e),
+    ).normalize();
+    // the turret's forward as the ground sees it (half turned over it points up)
+    const m = t.matrixWorld.elements;
+    const fwd = tmpArmDir.set(m[8], m[9], m[10]);
+    if (Math.abs(fwd.dot(up)) > 0.94) fwd.set(m[4], m[5], m[6]).multiplyScalar(fwd.dot(up) > 0 ? -1 : 1);
+    fwd.addScaledVector(up, -fwd.dot(up)).normalize();
+    const side = tmpArmPoint.crossVectors(up, fwd);
+    tmpMat.makeBasis(side, up, fwd);
+    const to = new THREE.Quaternion().setFromRotationMatrix(tmpMat);
+    const cu = this.spec.shape && this.spec.shape.cupolaLeft;
+    to.multiply(tmpQ2.setFromAxisAngle(tmpBurst.set(0, 0, 1), cu ? -0.13 : 0.13));
+    // into the hull's frame, which it still hangs on
+    to.premultiply(tmpQ2.copy(this.group.quaternion).invert());
+    this.wreckTurretLay = { t: 0, from: t.quaternion.clone(), to };
   }
 
   setShellType(type) {
@@ -2863,6 +2925,8 @@ export class Tank {
       // a shadow proxy is never drawn, and the shadow pass switches it on by
       // its own material: a burnt copy left the wreck without a shadow
       if (o.name === 'shadowProxy') return;
+      // nor do the shade and the dark holes of the detailed model burn
+      if (o.name === 'tiger plug' || (o.name === 'contactShadow' && o.userData.rig)) return;
       o.material = Array.isArray(o.material)
         ? o.material.map((m) => wreckMaterial(m, coatY))
         : wreckMaterial(o.material, coatY);

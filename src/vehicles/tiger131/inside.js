@@ -228,7 +228,14 @@ export class Tiger131Inside extends InteriorLayer {
     const lid = D.lids.find((l) => l.role === 'commander');
     const at = (i, r) => [cu[0] + Math.sin((i / 36) * TAU) * r, 1.078, cu[2] + Math.cos((i / 36) * TAU) * r];
     for (let i = 0; i < 36; i++) t.quad(at(i, lid.r), at(i, 0.345), at(i + 1, 0.345), at(i + 1, lid.r), wall);
-    this._stand('liner', 'turret', t);
+    const m = this._stand('liner', 'turret', t);
+    // the roof falls away ahead of the ring: a flat one would come out through
+    // the plate above it, and is seen there from an open hatch
+    const at3 = m.geometry.attributes.position;
+    for (let i = 0; i < at3.count; i++) {
+      const top = T.y1 - 0.01 - Math.max(0, at3.getZ(i) - 0.28) * 0.158;
+      if (at3.getY(i) <= T.y1 + 0.001 && at3.getY(i) > top) at3.setY(i, top);
+    }
   }
 
   _buildTurretFittings() {
@@ -267,7 +274,7 @@ export class Tiger131Inside extends InteriorLayer {
     b.box(...L.radio.pos, ...L.radio.size, this.col.radio);
     for (const e of L.extras) {
       if (e.frame !== 'hull' || e.r === L.driverWheel.r) continue;
-      if (e.cyl) b.cyl(e.pos[0], e.pos[1], e.pos[2], e.r, e.len, e.r < 0.05 ? dark : metal, { axis: e.axis, seg: 16 });
+      if (e.cyl) b.cyl(e.pos[0], e.pos[1], e.pos[2], e.r, e.len, e.r < 0.05 ? dark : metal, { axis: e.axis, seg: 56 });
       else b.box(...e.pos, ...e.size, metal);
     }
     // the steering wheel: a rim and two spokes
@@ -277,10 +284,19 @@ export class Tiger131Inside extends InteriorLayer {
     for (let i = 0; i < n; i++) b.bar(at(i), at(i + 1), 0.024, dark);
     b.bar(at(0), at(n / 2), 0.02, dark);
     b.bar(at(n / 4), at((n * 3) / 4), 0.02, dark);
-    // the frame of the visor's glass
+    // the frame of the visor's glass: a steel surround on four bolts, the glass
+    // in its rubber, the pad for the driver's forehead above
     const v = D.windows.find((x) => x.set === 'front');
+    const rubber = this.col.dark.map((c) => c * 1.7);
+    const steel = this.col.wall.map((c) => c * 0.62);
     b.pushTR(v.pos, [-v.pitch, v.yaw, 0]);
-    b.frame(v.w, v.h, 0.045, 0.03, dark, 0.012);
+    b.frame(v.w + 0.024, v.h + 0.024, 0.036, 0.022, steel, 0.012);
+    b.frame(v.w, v.h, 0.012, 0.03, rubber, 0.012);
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) b.cyl(sx * (v.w / 2 + 0.031), sy * (v.h / 2 + 0.031), -0.013, 0.008, 0.012, metal, { axis: 'z', seg: 12 });
+    }
+    b.box(0, v.h / 2 + 0.078, -0.012, v.w + 0.05, 0.052, 0.034, rubber);
+    b.box(0, v.h / 2 + 0.078, -0.034, v.w + 0.034, 0.038, 0.012, rubber);
     b.pop();
     this._stand('front', 'hull', b);
   }

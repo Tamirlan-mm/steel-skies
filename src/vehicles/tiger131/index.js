@@ -240,6 +240,8 @@ async function build(v) {
     v.grain = grain;
     v.pack.grain = grain;
     v.mats = createMaterials(v.pack, v.tex, { kind: v.kind, gtao: v.kind === 'battle' && tigerGtao(), grain });
+    v.mats.setSkyShare(skyShare(v));
+    if (v.kind === 'stage') v.mats.setStageLight(...stageLight(v));
     await rehearse(v);
     if (v.gone) return false;
     checkCard(v);
@@ -524,6 +526,36 @@ function sunDirection(v) {
   return _sun.lengthSq() > 1e-9 ? _sun.normalize() : _sun.set(0, 1, 0);
 }
 
+// How much of the light on level ground comes from the sky and not from the sun,
+// by the preset's own numbers (the sums of scenery.js hemiFallbackOf).
+const _sky = new THREE.Color();
+const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+function skyShare(v) {
+  const p = v.kind === 'stage' ? v.owner.stagePreset : v.owner.preset;
+  const L = p && p.light;
+  if (!L || !L.skyUpLin) return 0.4;
+  _sky.set(p.hemiSky ?? 0xcfe4ff);
+  const sky = L.hemiIntensity * lum(_sky.r, _sky.g, _sky.b) + Math.PI * L.envIntensity * lum(...L.skyUpLin);
+  _sky.set(p.sunColor ?? 0xfff2dd);
+  const sun = (p.sunIntensity ?? 2.6) * lum(_sky.r, _sky.g, _sky.b) * Math.max(0.05, sunDirection(v).y);
+  return sky / Math.max(1e-6, sky + sun);
+}
+
+// The hangar rolls its mood, and half of them leave the shown side of a tank in
+// flat or dim light. By the preset's numbers: what a white card on the shade side
+// reads on the screen, filled up to a photographer's level; where the sky alone
+// is brighter than that, some of it is taken away instead, to get contrast back.
+function stageLight(v) {
+  const p = v.owner.stagePreset;
+  const L = p && p.light;
+  if (!L || !L.ambVLin || !(L.exposure > 0)) return [0, 0];
+  const shade = lum(...L.ambVLin) * L.exposure;
+  const flat = Math.min(1, Math.max(0, (shade - 0.35) / 0.4));
+  // (a low sun leaves three sides out of four dark)
+  const want = L.lowSun ? 0.85 : 0.5;
+  return [(Math.max(0.16, want - shade) + 0.35 * flat) / L.exposure, 0.5 * flat];
+}
+
 function drawShadow(v, slot, rig) {
   const s = v.shadows[slot] || (v.shadows[slot] = new TankShadow(v.renderer));
   const prev = v.renderer.getRenderTarget();
@@ -565,9 +597,7 @@ function assignShadows(v, rigs) {
 function snapshot(group) {
   const list = [];
   group.traverse((o) => {
-    // (the rig sets the dark patch under the belly to its own outline)
-    const patch = o.name === 'contactShadow' ? { at: o.position.clone(), scale: o.scale.clone() } : null;
-    list.push({ o, visible: o.visible, cast: o.castShadow, patch });
+    list.push({ o, visible: o.visible, cast: o.castShadow });
   });
   return list;
 }
@@ -581,10 +611,6 @@ function restore(group, list) {
   for (const s of list) {
     s.o.visible = s.visible;
     s.o.castShadow = s.cast;
-    if (s.patch) {
-      s.o.position.copy(s.patch.at);
-      s.o.scale.copy(s.patch.scale);
-    }
   }
   delete group.userData.shadowGate;
 }
@@ -921,6 +947,8 @@ function dressStage(v) {
   if (Number.isFinite(stage.modelCenterY)) stage.modelCenterY += drop;
   stage.focusCentre?.setY(stage.focusCentre.y + drop);
   stage.shadowDirty = true;
+  // the stage's own dark disc is a stand-in for the shade the rig brings
+  if (stage.contact) stage.contact.mesh.visible = false;
   v.stageRig.rig = e.rig;
   v.stageRig.drop = drop;
   v.live = e.level !== 'old';
@@ -939,6 +967,7 @@ function undressStage(v) {
   safe(() => assignShadows(v, []));
   undress(s.e);
   if (stage.modelRoot === s.root) {
+    if (stage.contact) stage.contact.mesh.visible = true;
     s.root.position.y -= s.drop;
     if (Number.isFinite(stage.modelCenterY)) stage.modelCenterY -= s.drop;
     stage.focusCentre?.setY(stage.focusCentre.y - s.drop);

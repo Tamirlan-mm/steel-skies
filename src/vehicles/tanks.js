@@ -366,8 +366,12 @@ export const TANK_SPECS = {
     },
     gunMount: { x: 0, y: 0.425, z: 1.18 },
     // the procedural gun keeps its old place in its turret (trunnions y 0.4128,
-    // z 0.8568), so its meshes sit back from the real trunnions by this much
-    gunDraw: { x: 0, y: -0.0122, z: -0.3232 },
+    // z 0.8568), so its meshes sit back from the real trunnions by this much;
+    // the barrel is drawn that much longer, or the shot would leave thin air
+    gunDraw: { x: 0, y: -0.0122, z: -0.3232, barrel: 1.0527 },
+    // ...and its hull is drawn over its tracks, 6.4m from end to end: closed up
+    // to the measured volume above, or shells would fly through its tail
+    hullDraw: { z: 0.36, len: 0.912 },
     muzzleZ: 4.19, // 5cm ahead of the brake's face
     sightAp: [0.44, 0.068, 0.28], // the TZF 9b's objective in the gun shield
     mgPorts: { coax: [-0.453, 0.07, 0.279], hull: [-0.534, 1.57, 2.8] },
@@ -402,9 +406,10 @@ export const TANK_SPECS = {
       // diameter and the run has no daylight in it anywhere. `interleave` is
       // the x offset of each plane as a fraction of track width — without it
       // the wheels all sit in one plane and read as any eight-wheel chassis.
-      sprocket: { z: 2.66, y: 0.55, r: 0.457 },
-      idler: { z: -2.80, y: 0.44, r: 0.35 },
-      road: { count: 8, r: 0.40, y: 0.49, from: 1.45, to: -1.45 },
+      // (the wheels lie where hullDraw puts the hull above them)
+      sprocket: { z: 2.74, y: 0.55, r: 0.457 },
+      idler: { z: -2.10, y: 0.44, r: 0.35 },
+      road: { count: 8, r: 0.40, y: 0.49, from: 1.78, to: -1.12 },
       rollers: { count: 0 },
       interleave: [0.19, -0.09],
     },
@@ -4043,6 +4048,7 @@ export function mgMountsFor(spec) {
   return { coax, hull };
 }
 
+const RUNNING_GEAR = new Set(['trackBelt', 'wheelTyre', 'wheelGear']);
 export function buildTankMesh(spec, tintColor = null, teamColor = 0x4f8fd0, opts = {}) {
   const color = paintFor(spec, tintColor);
   const battleBuild = arguments.length >= 3 && teamColor != null;
@@ -4182,8 +4188,19 @@ export function buildTankMesh(spec, tintColor = null, teamColor = 0x4f8fd0, opts
   const gd = spec.gunDraw;
   if (gd) {
     for (const o of gunGroup.children) if (o.isMesh) o.position.set(gd.x || 0, gd.y || 0, gd.z || 0);
-    for (const o of recoilGroup.children) o.position.set(gd.x || 0, gd.y || 0, gd.z || 0);
+    for (const o of recoilGroup.children) {
+      o.position.set(gd.x || 0, gd.y || 0, gd.z || 0);
+      o.scale.z = gd.barrel || 1;
+    }
   }
+  // ...and one with measured hit volumes its hull inside them. The running gear
+  // is laid out there by `chassis`: squeezed, its wheels would not be round.
+  const hd = spec.hullDraw;
+  const fitHull = (o) => {
+    o.position.z = hd.z;
+    o.scale.z = hd.len;
+  };
+  if (hd) for (const o of group.children) if (o.isMesh && !RUNNING_GEAR.has(o.name)) fitHull(o);
 
   turretGroup.add(gunGroup);
   group.add(turretGroup);
@@ -4216,6 +4233,8 @@ export function buildTankMesh(spec, tintColor = null, teamColor = 0x4f8fd0, opts
     for (const p of shadowProxies(cached, mats)) {
       const m = addShadowProxy(frameGroup[p.frame], p.geo, p.side);
       if (gd && (p.frame === 'gun' || p.frame === 'recoil')) m.position.set(gd.x || 0, gd.y || 0, gd.z || 0);
+      if (gd && p.frame === 'recoil') m.scale.z = gd.barrel || 1;
+      if (hd && p.frame === 'hull' && p.kind !== 'spin') fitHull(m);
       if (p.kind === 'spin') {
         const d = runningGearDepthMaterials('spin');
         m.customDepthMaterial = d.depth;
@@ -4237,6 +4256,10 @@ export function buildTankMesh(spec, tintColor = null, teamColor = 0x4f8fd0, opts
     blob.receiveShadow = false;
     blob.renderOrder = -1;
     blob.userData.contactShadow = true;
+    if (hd) {
+      blob.scale.z *= hd.len;
+      blob.position.z = hd.z;
+    }
     group.add(blob);
   }
 

@@ -2599,7 +2599,7 @@ class TrackPrintField {
 // snowfield cannot blow out. One draw for every wreck; no PointLight.
 
 const GLOW_SLOTS = 26;       // = MAX_WRECKS
-const GLOW_GRID = 9;         // vertices per side of a patch
+const GLOW_GRID = 17;        // vertices per side of a patch
 const GLOW_HALF = 10;        // m, half the patch
 const GLOW_H = 4;            // m, height of the flame's centre above the ground
 const GLOW_E = 0.75;         // peak, in white-card radiance units (preset.light)
@@ -2704,9 +2704,11 @@ class GlowField {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      // just enough for the depth buffer: whatever stands on the ground shows
+      // the glow over its foot for as far as this pulls the patch forward
       polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -4,
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
@@ -2740,10 +2742,35 @@ class GlowField {
         const px = x + (i / cells * 2 - 1) * GLOW_HALF;
         const pz = z + (j / cells * 2 - 1) * GLOW_HALF;
         this.pos[k * 3] = px;
-        this.pos[k * 3 + 1] = this.ground.surfaceY(px, pz) + 0.06;
+        this.pos[k * 3 + 1] = this.ground.surfaceY(px, pz) + 0.012;
         this.pos[k * 3 + 2] = pz;
       }
     }
+    // The ground may break upwards inside a cell: lift the cell's corners by as
+    // much as it sticks out there, and nothing anywhere else.
+    const step = (GLOW_HALF * 2) / cells;
+    const up = new Float32Array(per);
+    for (let j = 0; j < cells; j++) {
+      for (let i = 0; i < cells; i++) {
+        const a = j * GLOW_GRID + i;
+        const at = [a, a + 1, a + GLOW_GRID, a + GLOW_GRID + 1];
+        const y = at.map((n) => this.pos[(s * per + n) * 3 + 1]);
+        const px = this.pos[(s * per + a) * 3];
+        const pz = this.pos[(s * per + a) * 3 + 2];
+        let d = 0;
+        for (let n = 0; n < 9; n++) {
+          const u = (n % 3) * 0.5;
+          const v = Math.floor(n / 3) * 0.5;
+          // (the two triangles of the index above)
+          const own = u + v <= 1
+            ? y[0] + (y[1] - y[0]) * u + (y[2] - y[0]) * v
+            : y[3] + (y[2] - y[3]) * (1 - u) + (y[1] - y[3]) * (1 - v);
+          d = Math.max(d, this.ground.surfaceY(px + u * step, pz + v * step) + 0.008 - own);
+        }
+        for (const n of at) up[n] = Math.max(up[n], d);
+      }
+    }
+    for (let n = 0; n < per; n++) this.pos[(s * per + n) * 3 + 1] += up[n];
     markRange(this.mesh.geometry.attributes.position, s * per * 3, per * 3);
     this.mesh.geometry.computeBoundingSphere();
     if (s + 1 > this.used) this.used = s + 1;

@@ -345,7 +345,9 @@ export function stationApertures(tank, def) {
       // or the head a station names (device.headAt [x, z] in its frame)
       const { w, len } = spec.hull;
       const t = spec.turret;
-      const dz = headAt ? headAt[1] : Math.min(len * 0.5 - 0.55, t.offZ + t.len * 0.5 + 0.42);
+      const hd = spec.hullDraw; // the box is drawn with the hull (tanks.js)
+      let dz = headAt ? headAt[1] : Math.min(len * 0.5 - 0.55, t.offZ + t.len * 0.5 + 0.42);
+      if (hd && !headAt) dz = dz * hd.len + hd.z;
       const dx = headAt ? headAt[0] : spec.shape && spec.shape.driverRight ? -w * 0.2 : w * 0.2;
       // its expected top: 8 cm over the deck / turret roof it stands on
       const base = headAt ? st.eye[1] + (dv.rise || 0.25) + 0.04 : roof + 0.08;
@@ -570,9 +572,10 @@ export class TankStations {
       guard(() => d.setLid(role, open ? 1 : 0));
     }
     const world = !!viewing && this.hatch && !!this.layer && !!this.layer.detailed;
-    if (world !== !!this._lids.inside && typeof d.setInside === 'function') {
-      this._lids.inside = world;
-      guard(() => d.setInside(world));
+    const key = viewing ? 1 + world : 0;
+    if (key !== (this._lids.inside || 0) && typeof d.setInside === 'function') {
+      this._lids.inside = key;
+      guard(() => d.setInside(world, !!viewing));
     }
   }
 
