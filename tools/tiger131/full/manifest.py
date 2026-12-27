@@ -18,4 +18,9 @@ for i,(k,name,sun,crop,lids,cr) in enumerate(PH):
     out.append(dict(name=name,file=f,size=[Wd,H],crop=crop or [0,0,Wd,H],f=q['f'],pos=q['pos'],r=q['r'],u=q['u'],b=q['b'],yaw=q['turretYawDeg'] or 0,elev=q['gunElevDeg'] or 0,sun=sun,lids=1 if sun else 0,credit=cr))
 probes={k:f'probe_{k}.json' for k in('turret','front','engine') if os.path.exists(f'{pub}/probe_{k}.json')}
 cfg=json.load(open('full/view_cfg.json')) if os.path.exists('full/view_cfg.json') else {}
+lids=dict(lid_driver=[0,100],lid_radio=[0,100],deck_hatch=[0,-72])       # [angle shut, angle open]; the two turret lids are modelled open
+f=[p for p in(f'{pub}/turret.json',) if os.path.exists(p)]
+if f:
+    g={x['name']:x for x in json.load(open(f[0]))['groups']};V=lambda q:np.array([q[0],-q[1],q[2]],float);ph,t=map(V,g['cupola_lid']['pivot']);n=ph-V((.545,.282-.422,ph[2]));sg=np.sign(np.cross(t,-n)[2]);lids.update(cupola_lid=[-106.*sg,0],loader_lid=[-90.,0])
+cfg.setdefault('lids',lids)
 json.dump(dict(sets=sets,photos=out,probes=probes,ground=.010,**cfg),open(f'{pub}/tank.json','w'),ensure_ascii=False);print(list(sets),list(probes),{f:round(os.path.getsize(f'{pub}/{f}')/1e6,2) for f in sorted(os.listdir(pub))},'TOTAL MB',round(sum(os.path.getsize(f'{pub}/{f}') for f in os.listdir(pub))/1e6,1))

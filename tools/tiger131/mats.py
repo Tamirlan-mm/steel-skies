@@ -31,6 +31,8 @@ def decal():
     im=im.resize((550,380),Image.LANCZOS);im.save('tex/num.png')
 # tunables: number rectangle on the turret sides (F0,F1,z0,z1), green fields (scale, strength), chipped spots (lower = more)
 NUM=(-.135,.27,2.10,2.38);CAMO=(.95,.62);SPOTS=.662
+# paints: sand, green, sun-bleached sand, dirty sand.  FIELD(s,co) -> (green, edge line) replaces the random green fields
+PAINT=('9a7f50','716846','aa8d5e','836a41');FIELD=None
 SCARS=[(.093,2.22,2.067,.026,.064,.022),(.043,2.47,2.059,.026,.064,.022),(-.004,1.952,2.002,.036,.040,.030)]
 def paint(name,cast=0.0,rubber=False,steel=False,gloss=0.0):
     m=bpy.data.materials.new(name);s=N(m);out=s.n('OutputMaterial');b=s.n('BsdfPrincipled');s.t.links.new(b.outputs[0],out.inputs[0])
@@ -48,8 +50,9 @@ def paint(name,cast=0.0,rubber=False,steel=False,gloss=0.0):
         h=s.m('ADD',s.m('MULTIPLY',fin,.0010),s.m('ADD',s.m('MULTIPLY',s.mr(cut,.60,.72),-.0022),s.m('MULTIPLY',gr,.0002)));rough=s.mr(dust,0,.8,.72,.93)
         bump=s.n('Bump',i={'Height':h,'Distance':1.0,'Strength':1});s.t.links.new(col,b.inputs['Base Color']);s.t.links.new(rough,b.inputs['Roughness']);s.t.links.new(bump.outputs[0],b.inputs['Normal']);SOCK[name]=(s,col,rough,0.0,out);return m
     # ---- coat: RAL 8000 Gelbbraun with RAL 7008 Graugruen fields, sun-faded
-    camo=s.noise(co,CAMO[0],2,.4,.35);cm=s.mr(camo,.535,.56);coat=s.mix(s.m('MULTIPLY',cm,0.0 if steel else CAMO[1]),srgb('9a7f50'),srgb('716846'))
-    coat=s.mix(s.m('MULTIPLY',s.mr(big,.35,.72),.35),coat,srgb('aa8d5e'));coat=s.mix(s.m('MULTIPLY',s.mr(mid,.42,.75),.22),coat,srgb('836a41'))
+    camo=s.noise(co,CAMO[0],2,.4,.35);cm,ln=FIELD(s,co) if FIELD else (s.mr(camo,.535,.56),0.0);coat=s.mix(s.m('MULTIPLY',cm,0.0 if steel else CAMO[1]),srgb(PAINT[0]),srgb(PAINT[1]))
+    coat=s.mix(s.m('MULTIPLY',s.m('MULTIPLY',s.mr(big,.35,.72),.35),s.m('SUBTRACT',1,s.m('MULTIPLY',cm,.6))),coat,srgb(PAINT[2]));coat=s.mix(s.m('MULTIPLY',s.mr(mid,.42,.75),.22),coat,srgb(PAINT[3]))
+    if FIELD and not steel: coat=s.mix(s.m('MULTIPLY',ln,.22),coat,srgb('5d5338'))
     if not steel:
         # number, both sides (planar from the side; F = -y)
         u=s.mr(s.m('MULTIPLY',xyz.outputs[1],-1),NUM[0],NUM[1],0,1,False);v=s.mr(xyz.outputs[2],NUM[2],NUM[3],0,1,False)

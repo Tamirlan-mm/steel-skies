@@ -82,6 +82,11 @@ def cushion(F_,poly,h,mat='leather',puff=.35,n='cushion',crease=0,seed=0):
     for j in range(N_): bm.faces.new((R[-1][j],R[-1][(j+1)%N_],c))
     bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o=obj(n,bm,M[mat]);_sm(o,60)
     w=tube('welt',[F_@Vector((cx+(a-cx)*1.004,h*.72,cy+(b-cy)*1.004)) for a,b in poly],.0023,M[mat],6,.02,True);return [o,w]
+def wob(o,amp,scale,seed,d):
+    """like lib.wobble, but every vertex moves along the same direction d: both skins of a thin sheet stay parallel"""
+    d=Vector(d).normalized();k=Vector((seed,seed*.7,0))
+    for v in o.data.vertices: v.co+=d*amp*noise.noise((v.co-d*v.co.dot(d))*scale+k)
+    o.data.update();return o
 def hb(p,ax,mat='bare',d=.012,washer=True,h=None,rot=0): return hexbolt('bolt',p,ax,M[mat],d,washer,h,rot)
 def ss(p,ax,mat='bare',r=.006,h=.003,rot=.4): return slotscrew('screw',p,ax,M[mat],r,h,rot)
 def rv(p,ax,mat='grey',r=.004): return rivet('rivet',p,ax,M[mat],r)
@@ -394,7 +399,7 @@ def legs():
     f=frame(pol(a,1.012,.1305),UP,inw(a)*-1);PF(pr(f,[(-.055,-.052),(.055,-.052),(.062,-.03),(.062,.040),(.045,.056),(-.045,.056),(-.062,.040),(-.062,-.03)],0,.012,'ivory',.002));PF([hb(f@Vector((x,.012,z)),UP,'ivory',.014,True,None,x) for x in(-.044,.044) for z in(-.034,.036)])
     # "Ersatzlauf" along the tube, wrapped round it, seen from the loader's side
     Q=smooth_path(radial(a,low),.004);n0=min(range(len(Q)),key=lambda i:abs(Q[i].z-S.TURRET_Z0+.25));side=D(-cos(rad(a)),-sin(rad(a)),0);side=side if side.x<0 else -side
-    o=text('txt','Ersatzlauf',Matrix(),.032,M['ink'],.0005,FONTB,width=.112);xs=[v.co.x for v in o.data.vertices];ys=[v.co.z for v in o.data.vertices];x1=max(xs);zc=(max(ys)+min(ys))/2
+    o=text('txt','Ersatzlauf',Matrix(),.032,M['ink'],.0005,FONTB,width=.112);bm=bmesh.new();bm.from_mesh(o.data);[bmesh.ops.bisect_plane(bm,geom=bm.verts[:]+bm.edges[:]+bm.faces[:],plane_co=(0,0,z),plane_no=(0,0,1)) for z in np.arange(-.03,.04,.004)];bm.to_mesh(o.data);bm.free();xs=[v.co.x for v in o.data.vertices];ys=[v.co.z for v in o.data.vertices];x1=max(xs);zc=(max(ys)+min(ys))/2
     for v in o.data.vertices:
         t=max(0,min(len(Q)-2.001,n0-(x1-v.co.x)/.004));k=int(t);c=Q[k].lerp(Q[k+1],t-k);d=(Q[max(0,k-3)]-Q[min(len(Q)-1,k+3)]).normalized();u=(side*.60+inw(a)*.80);u=(u-d*u.dot(d)).normalized();w_=u.cross(d);q=-(v.co.z-zc)/.0262;r=.0262+abs(v.co.y)*.6;v.co=c+(u*cos(q)-w_*sin(q)*1.0)*r
     if (Q[0]-Q[-1]).z>0: pass
@@ -576,7 +581,7 @@ def pedals():
         t=k/nn;c=[P(*a).lerp(P(*b),t)-nq*.010*sin(pi*t) for a,b in zip(Lf,Rt)];R.append([bm.verts.new(p) for p in c]+[bm.verts.new(p-nq*.0030) for p in c[::-1]])
     for A_,B_ in zip(R,R[1:]):
         for j in range(10): bm.faces.new((A_[j],A_[(j+1)%10],B_[(j+1)%10],B_[j]))
-    bm.faces.new(R[0]);bm.faces.new(R[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o=obj('legshield',bm,M['grey']);grid(o,.05);wobble(o,.0030,6,2);dent(o,P(.42,.71,-.42),.09,.006,nq);_sm(o,35);PF(o)
+    bm.faces.new(R[0]);bm.faces.new(R[-1]);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);o=obj('legshield',bm,M['grey']);grid(o,.05);wob(o,.0030,6,2,nq);dent(o,P(.42,.71,-.42),.09,.006,nq);_sm(o,35);PF(o)
     on=lambda t,s,h=0: P(*Lf[s]).lerp(P(*Rt[s]),t)-nq*(.010*sin(pi*t)-h)
     PF(ribbon([on(.10,1,.001),on(.10,1,.012)+UP*.004,q(.135,.120,.283),q(.105,.075,.280)],q(1,0,0)-q(0,0,0),.058,.0035,'grey',False,n='shieldtie'),bx(frame(on(.10,1,.002),nq),(0,.001,.004),(.058,.004,.036),'grey',.001),hb(on(.05,1,.005),nq,'grey',.008),hb(q(.112,.085,.283),UP,'grey',.008))
     for t,a in((.22,.095),(.72,-.095)): p=on(t,0,.0)+UP*.045;PF(cyl(p,(q(a,.140,.055)-p).normalized(),.0105,(q(a,.140,.055)-p).length+.004,'grey',.0005,16),lat(p-nq*.002,nq,[(0,0),(0,.019),(.004,.019),(.005,.016),(.005,0)],'grey',20),hb(p-nq*.0032,-nq,'grey',.009))
@@ -1096,7 +1101,7 @@ def fan():
     T(lat(c(0),UP,[(.7000,0),(.7000,.0470),(.6950,.0480),(.6900,.0452),(.6600,.0452),(.6545,.0440),(.6515,.0405),(.6500,.0350),(.6500,0)],K,56,'fanmotor',35),lat(c(0),UP,[(.700,0),(.700,.036),(.775,.042),(.7785,.042),(.7785,0)],'black',36,'fancore'),lat(c(.6502),-UP,[(-.002,.005),(.003,.0045),(.004,0),(-.002,0)],'bare',12))
     for k in range(5): q=2*pi*k/5+.3;u=D(sin(q),cos(q),0);T(slab('blade',[c(.735)+u*.044,c(.750)+u*.044+UP.cross(u)*.045,c(.752)+u*.086+UP.cross(u)*.040,c(.738)+u*.092],.0015,M['black'],.0004))
     d=D(.342,.940,0).normalized();f=frame(c(.6740)+d*.0450,d);T(bx(f,(0,.0004,0),(.036,.0030,.019),'alu',.0004),[ss(f@Vector((s*.0155,.0018,.006)),d,'bare',.0020,.0008,s) for s in(-1,1)],[(lambda o:(o.__setitem__('lo',0),o)[1])(bx(f,(.002*(i%2),.0019,.006-.0040*i),(.024-.006*(i%2),.0003,.0014),'ink',0)) for i in range(4)])
-    J=P(-.374,-.824,.7625);g=frame(J,D(.3,.9,0));T(bx(g,(0,0,.004),(.040,.028,.034),K,.004,3),bx(frame(P(-.392,-.815,.7885),-UP,D(.3,.9,0)),(0,.001,0),(.060,.004,.046),'ivory',.001),cyl(J+D(.022,0,0),D(1,0,0),.0085,.010,K),hosep([c(.664)+D(.0460,-.008,0),c(.660)+D(.066,-.012,0),c(.662)+D(.100,-.026,0),c(.682)+D(.128,-.042,0),c(.722)+D(.140,-.056,0),J+D(-.020,-.002,-.004)],.0052,'hose',.006),cyl(c(.664)+D(.040,-.007,0),D(.98,-.16,0),.0075,.013,K))
+    J=P(-.374,-.824,.7625);g=frame(J,D(.3,.9,0));T(bx(g,(0,0,.004),(.040,.028,.034),K,.004,3),bx(frame(P(-.392,-.815,.7885),-UP,D(.3,.9,0)),(0,.001,0),(.060,.004,.046),'ivory',.001),cyl(J+D(.022,0,0),D(1,0,0),.0085,.010,K),hosep([c(.664)+D(.0460,-.008,0),c(.660)+D(.066,-.012,0),c(.662)+D(.100,-.026,0),c(.682)+D(.128,-.042,0),c(.722)+D(.140,-.056,0),J+D(-.020,-.002,-.004)],.0052,'grey',.006),cyl(c(.664)+D(.040,-.007,0),D(.98,-.16,0),.0075,.013,K))
     T(tube('wireloop',[J+D(-.012,.012,.012),J+D(-.026,.024,.018),J+D(-.044,.020,.020),J+D(-.040,.002,.015),J+D(-.020,-.004,.010)],.0028,M['yellowcable'],8,.006),tube('wireloop',[J+D(-.016,.010,.004),J+D(-.034,.020,.004),J+D(-.050,.014,.008),J+D(-.044,-.002,.006),J+D(-.020,-.006,.002)],.0028,M['yellowcable'],8,.006))
 def plugring():
     """split ring with a thumb lever under the roof by the MP rail: holds the plug of the pistol port"""
@@ -1146,7 +1151,7 @@ def mpport():
     T(bx(f,(-.128,.020,.106),(.046,.044,.052),'black',.004,3),[bx(f,(-.128,.044,.106+s_*.017),(.040,.022,.009),'black',.002) for s_ in(-1,1)],cyl(at(-.128,.046,.080),UP,.0055,.052,'bare'))
     T(pr(f,[(-.036,.080),(-.052,.070),(-.128,.090),(-.136,.106),(-.128,.122),(-.110,.128)],.0345,.0445,'black',.0025,3,'portarm'),tube('ballstem',[at(-.112,.040,.106),at(-.116,.062,.108),at(-.118,.078,.112)],.0070,M['black'],14),lathe('ball',[(0,0)]+[(.0185-.0185*cos(t),.0185*sin(t)) for t in np.linspace(.2,pi-.2,14)]+[(.037,0)],at(-.1175,.070,.1105),Y,M['black'],24,80),hb(at(-.052,.0445,.078),Y,'black',.008))
     # hook strap with plate 9 and the ring for the plug, right of the port; labels round it
-    b=56.8;g=WF(b,1.0735,0);G_=lambda x,y,z:g@Vector((x,y,z));T(ribbon([G_(0,.030,.786),G_(0,.012,.772),G_(0,.0035,.755),G_(0,.0030,.700),G_(0,.0030,.580),G_(0,.0045,.565)],g.to_3x3()@Vector((1,0,0)),.034,.0032,'ivory',False,n='plugstrap'),ribbon([G_(.036*cos(q),.034+.032*sin(q),.560) for q in np.linspace(0,2*pi,28,endpoint=False)],UP,.022,.0030,'ivory',False,closed=True,n='plugring'),plate_no(g@Matrix.Translation((0,.0046,.665)),'9',.028,.036,False,.032),label(WF(b+.2,1.0755,.475),'Dichtstopfen',.0165,.104,.024,.090))
+    b=56.8;g=WF(b,1.0735,0);G_=lambda x,y,z:g@Vector((x,y,z));T(ribbon([G_(0,.030,.786),G_(0,.012,.772),G_(0,.0035,.755),G_(0,.0030,.700),G_(0,.0030,.580),G_(0,.0045,.565)],g.to_3x3()@Vector((1,0,0)),.034,.0032,'ivory',False,n='plugstrap'),ribbon([G_(.036*cos(q),.034+.032*sin(q),.560) for q in np.linspace(0,2*pi,28,endpoint=False)],UP,.022,.0030,'ivory',False,closed=True,n='plugring'),plate_no(g@Matrix.Translation((0,.0046,.665)),'9',.028,.036,False,.032),label(WF(b+3.1,1.0755,.475),'Dichtstopfen',.0165,.104,.024,.090))
     b=66.0;g=WF(b,1.0745,.560)@Matrix.Rotation(rad(-34),4,'Y');G_=lambda x,y,z:g@Vector((x,y,z));T(bx(g,(-.010,.0012,0),(.150,.0042,.024),'ivory',.001),bx(g,(.053,.0012,-.045),(.024,.0042,.075),'ivory',.001),[ss(G_(x,.0033,z),inw(b),'ivory',.004,.002,x*90) for x,z in((.053,-.002),(.053,-.070),(-.075,0))],ink(g@Matrix.Translation((-.014,.0036,0)),'Leuchtpistole',.0165,width=.100),ribbon([G_(-.078,0,.0),G_(-.082,.030,-.004),G_(-.074,.052,-.006),G_(-.060,.056,-.006)],g.to_3x3()@Vector((0,0,1)),.020,.0022,'ivory',True,.006,'pistolclip'))
     T(label(WF(34.5,1.0755,.690),'Gasmaske',.0240,.124,.034,.108),label(WF(29.4,1.0755,.330)@Matrix.Rotation(rad(90),4,'Y'),'Feldflasche',.0240,.136,.032,.120));a=29.4;g=WF(a,1.0745,.425);at2=lambda x,y,z:g@Vector((x,y,z));T(bx(g,(0,.0008,0),(.050,.0040,.025),'ivory',.001),tube('bottleloop',[at2(-.018,0,.0),at2(-.018,.018,-.002),at2(-.012,.034,-.004),at2(0,.040,-.005),at2(.012,.034,-.004),at2(.018,.018,-.002),at2(.018,0,.0)],.0032,M['ivory'],10))
     hstrip(29.8,41.0,.640,.024);T([ribbon([pol(q,1.0615,.640+.045),pol(q+.1,1.0520,.640+.022),pol(q,1.0590,.640),pol(q-.15,1.0500,.640-.026),pol(q+.1,1.0580,.640-.045)],inw(q).cross(UP),.022,.0028,'leather',True,.008,'maskstrap') for q in(32.0,38.6)])

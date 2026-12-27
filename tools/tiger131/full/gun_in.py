@@ -135,12 +135,10 @@ def breech():
     def fld(v):
         x,s,h=v.T;ax=np.abs(x);nn=np.array([noise.noise(Vector((a*60,b*60,c*60))) for a,b,c in v[::1]]) if 0 else np.sin(x*210+h*170)*np.sin(h*230+s*190)
         cc=np.hypot(x,h+.0035)-.0820;ch=np.maximum(ax-.0625,-.0035-h);ope=np.minimum(cc,ch)-.0098*np.exp(-np.maximum(s,0)/.0085)-.0008;sl=np.minimum(np.maximum(ax-.0735,np.abs(s-.168)-.0772),np.maximum(ax-.0812,np.abs(s-.148)-.0575))
-        cav=-np.minimum(np.maximum(ope,s-.246),sl)+.0012;bore=np.minimum(np.minimum(.0625-np.hypot(x,h),s-.2),.45-s);return np.maximum(cav,bore)+nn*.0003
+        cav=-np.minimum(np.maximum(ope,s-.246)-.0012,sl-np.where(h<.115,.0024,.0012));bore=np.minimum(np.minimum(.0625-np.hypot(x,h),s-.2),.45-s);return np.maximum(np.maximum(cav,bore),np.minimum(.0800-np.hypot(x,h),.0165-np.abs(s-.2585)))+nn*.0003
     def pan0(v):
         x,s,h=v.T;return np.minimum(np.minimum(-.1335-x+np.sin(h*47)*.0006,.3035-s+np.sin(h*61+1)*.0008),np.minimum(h+.1572,x+.1600))
-    top=lambda s:.159-np.clip(.254-s,0,.3)*.085
-    edge=lambda v:np.minimum(pan0(v),np.maximum(np.maximum(v[:,1]*-1+.012+.004*np.sin(v[:,2]*39)+.003*np.sin(v[:,2]*113),v[:,2]-top(v[:,1])+.012+.003*np.sin(v[:,1]*52)),v[:,0]+.1490))
-    B(casting('breech',('ivory','bare','patina','bare'),(fld,pan0,edge)))
+    B(casting('breech',('ivory','bare','patina'),(fld,pan0)))
     # pins for the travel lock, both sides
     for q in(-1,1): B(lat((q*.150,.368,.113),D(q,0,0),[(0,0),(0,.0165),(.012,.0165),(.0125,.0135),(.018,.0135),(.0185,.0172),(.0315,.0172),(.033,.0157),(.033,.0085),(.0305,.0075),(.0305,0)],'bare',32))
     # right side: cocking pin with its chain, boss, hole
@@ -178,7 +176,7 @@ def breech():
     B(lat((.224,.334,-.026),BACK,[(0,0),(0,.029),(.013,.029),(.015,.027),(.015,.0145),(.022,.0145),(.0235,.013),(.0235,0)],'bare',6))
     for s_ in(.350,.394): B(sc((.2585,s_,-.084),LEFT,'bare',.0045))
     # buffer rod through the slotted lug: collar, big nut facing the crew, bolt in its middle
-    ny,nh,ns=-.232,-.003,.3030;B(lat((ny,ns+.020,nh),FWD,[(0,0),(0,.0365),(.004,.0375),(.034,.0375),(.036,.0268),(.070,.0268),(.070,0)],'ivory',48))
+    ny,nh,ns=-.232,-.003,.3030;B(lat((ny,ns+.020,nh),FWD,[(0,0),(0,.0365),(.004,.0375),(.034,.0345),(.036,.0268),(.070,.0268),(.070,0)],'ivory',48))
     B(lat((ny,ns+.0850,nh),FWD,[(0,0),(0,.0262),(.002,.0272),(.066,.0272),(.068,.0262),(.068,.0215),(.200,.0215),(.200,0)],'toolsteel',40))
     B(prism('nut',[(ny+.0425*cos(k*pi/3),nh+.0425*sin(k*pi/3)) for k in range(6)],-(ns+.0260),-ns,FS(),M['ivory'],.0022,2));B(tube('groove',[P(ny+.0178*cos(t),ns-.0002,nh+.0178*sin(t)) for t in [2*pi*k/28 for k in range(28)]],.0009,M['toolsteel'],6,.02,True))
     B(hx((ny,ns+.0004,nh),BACK,'ivory',.0185,h=.013,rot=.22))
@@ -507,16 +505,17 @@ def frame2():
     for q in(1,-1): C(bx((q*.268,s0+.030,-.02),(.100,.012,.330),'ivory',.004),hx((q*.292,s0+.0235,.075),BACK,'ivory',.015),hx((q*.292,s0+.0235,-.115),BACK,'ivory',.015))
 def balance():
     """counterbalance on the right wall: roof blocks, yoke plate, double lever, rod and spring cylinder, black arm from the trunnion side; all turret-fixed"""
+    n0=len(G.get('turret_in',[]))      # drawn .061 too high first, set down at the end (01/18 has the gun raised, these parts stay with the turret)
     # yoke plate with two edge flanges, hanging on a pin between two blocks on the roof
     R_(face([(-.655,.040),(-.735,.040),(-.735,.080),(-.722,.120),(-.722,.262),(-.730,.292),(-.614,.292),(-.622,.262),(-.640,.150),(-.655,.090)],.940,.952,'black',.003,3))
     R_(side([(.938,.036),(.975,.036),(.980,.10),(.968,.240),(.938,.290)],-.729,-.721,'black',.002),side([(.938,.036),(.975,.036),(.980,.09),(.976,.12),(.938,.125)],-.664,-.656,'black',.002))
-    R_(cyl((-.585,.963,.276),RIGHT,.0135,.175,'black'),*[bx((x,.963,.280),(.036,.050,.056),'black',.006,3) for x in(-.592,-.746)],*[bx((x,.966,.313),(.052,.066,.016),'ivory',.003) for x in(-.592,-.746)],*[hx((x,.9385,.274),BACK,'black',.017,rot=20*x) for x in(-.592,-.746)],hx((-.7630,.963,.276),RIGHT,'black',.016),hx((-.5752,.963,.276),LEFT,'black',.016))
+    R_(cyl((-.585,.963,.276),RIGHT,.0135,.175,'black'),*[bx((x,.963,.280),(.036,.050,.056),'black',.006,3) for x in(-.592,-.746)],*[bx((x,.966,.341),(.034,.046,.074),'ivory',.003) for x in(-.592,-.746)],*[hx((x,.9385,.274),BACK,'black',.017,rot=20*x) for x in(-.592,-.746)],hx((-.7630,.963,.276),RIGHT,'black',.016),hx((-.5752,.963,.276),LEFT,'black',.016))
     # pivot with its nuts, double lever, pin of the rod
     R_(cyl((-.645,.958,.056),RIGHT,.0115,.115,'bare'),hx((-.752,.958,.056),RIGHT,'black',.020),hx((-.650,.958,.056),LEFT,'black',.020),cyl((-.6655,.958,.056),RIGHT,.0215,.0545,'black',.002))
     for x0 in(-.6835,-.7475): R_(side([(.934,.066),(.945,.080),(.971,.080),(.986,.066),(.997,-.040),(.997,-.150),(.982,-.172),(.944,-.172),(.934,-.160),(.930,-.070)],x0-.0045,x0+.0045,'black',.0025,3))
     R_(cyl((-.676,.960,-.095),RIGHT,.0100,.080,'bare'),hx((-.7520,.960,-.095),RIGHT,'black',.017),hx((-.679,.960,-.095),LEFT,'black',.017),cyl((-.687,.958,-.153),RIGHT,.0080,.057,'black',.001))
     R_(face([(-.745,.035),(-.686,.035),(-.686,-.158),(-.745,-.158)],.9915,.9970,'black',.001))
-    a,b=P(-.7170,.962,-.095),P(-.838,.548,.012);d=(b-a).normalized();L=(b-a).length;c0=a+d*.125
+    a,b=P(-.7170,.962,-.095),P(-.820,.552,-.057);d=(b-a).normalized();L=(b-a).length;c0=a+d*.125
     R_(lat_p('eye',a+LEFT*.0225,RIGHT,[(0,0),(0,.026),(.002,.028),(.043,.028),(.045,.026),(.045,0)]),tube('rod',[a+d*.004,c0+d*.03],.0215,M['toolsteel'],32,smooth=False),lat_p('neck',a+d*.030,d,[(0,0),(0,.026),(.002,.028),(.022,.028),(.024,.026),(.024,0)]))
     R_(lat_p('cyl',c0,d,[(0,0),(0,.030),(.003,.040),(.012,.049),(.016,.0530),(.030,.0530),(.034,.0500),(L-.185,.0500),(L-.181,.0530),(L-.149,.0530),(L-.143,.046),(L-.135,.036),(L-.127,.034),(L-.125,0)],64))
     e=c0+d*(L-.145);R_(bx3(e+RIGHT*.020,(.050,.030,.060)));k0=c0+d*.10
@@ -529,17 +528,19 @@ def balance():
     R_(lat_p('can',t,ax,[(0,0),(0,.016),(.004,.022),(.020,.030),(.030,.034),(.034,.0355),(.092,.0365),(.095,.040),(.112,.040),(.116,.034),(.150,.031),(.156,.024),(.156,0)],48),lathe('cap',[(0,0),(0,.0165),(.0015,.0175),(.012,.0175),(.016,.013),(.017,0)],t+ax*.002,-ax,M['red'],24))
     e1=ax.cross(D(0,1,0)).normalized();e2=ax.cross(e1)
     for k in range(5): R_(hexbolt('bolt',t+ax*.0956+e1*.0385*cos(k*2*pi/5+.3)+e2*.0385*sin(k*2*pi/5+.3),-ax,M['black'],.0045))
+    for o in G['turret_in'][n0:]: o.data.transform(Matrix.Translation((0,0,-.061)))
 def lat_p(n,p,ax,prof,seg=36,closed=False): return lathe(n,prof,p,ax,M['black'],seg,32,closed)
 def bx3(p,d): return boxo('box',Matrix.Translation(p),d,M['black'],.004,2)
 PARTS=('breech','wedge','cradle','cylinders','guard','bag','lock','sight','mg','trunnions','frame2','balance')
 def build(M_):
     global M;M=M_
     if 'patina' not in M:
-        import mats2;M['ivoryworn']=mats2.coat('ivoryworn','d3cba0','b59a62',cast=.06,wear=1.5,primer='8a5526',bare='4a4540',dust=.05,dirt=.75,dirtc='6b4a22',rough=(.36,.55),spot=1.05,streak=.5);M['lensred']=mats2.coat('lensred','4a1212','5a1616',cast=0,wear=0,dust=.1,dirt=.3,dirtc='1c0808',rough=(.10,.18));M['patina']=mats2.coat('patina','b3ada2','8e6a3c',cast=.06,wear=1.4,primer='a0672c',bare='c9c5bd',dust=.02,dirt=.45,dirtc='42301f',rough=(.24,.46),spot=1.5,streak=.9,metal=.60)
+        import mats2;M['ivoryworn']=mats2.coat('ivoryworn','d3cba0','b59a62',cast=.06,wear=1.5,primer='8a5526',bare='4a4540',dust=.05,dirt=.75,dirtc='6b4a22',rough=(.36,.55),spot=1.05,streak=.5);M['lensred']=mats2.coat('lensred','4a1212','5a1616',cast=0,wear=0,dust=.1,dirt=.3,dirtc='1c0808',rough=(.10,.18));M['patina']=mats2.coat('patina','97938a','8e6a3c',cast=.06,wear=1.4,primer='a0672c',bare='c9c5bd',dust=.02,dirt=.45,dirtc='42301f',rough=(.24,.46),spot=1.5,streak=.9,metal=.60)
         for n_ in M['patina'].node_tree.nodes:
             if n_.type=='TEX_NOISE' and abs(n_.inputs['Scale'].default_value-2.3)<.01: n_.inputs['Scale'].default_value=11.0
         s_,c_,r_,m_e,o_=mats2.SOCK['patina'];co=s_.n('TexCoord').outputs['Object'];sr=mats2.srgb;bs=o_.inputs[0].links[0].from_node;m1=s_.mr(s_.noise(co,7.5,7,.66),.42,.64);m2=s_.mr(s_.noise(s_.n('Mapping',i={0:co,'Location':(3,1,7)}).outputs[0],9,6,.60),.53,.64);m3=s_.mr(s_.noise(s_.n('Mapping',i={0:co,'Location':(9,4,2)}).outputs[0],17,7,.72),.50,.68)
-        c_=s_.mix(s_.m('MULTIPLY',m2,.60),c_,sr('55565a'));c_=s_.mix(s_.m('MULTIPLY',m1,.62),c_,sr('8c6838'));c_=s_.mix(s_.m('MULTIPLY',m3,.45),c_,sr('8e5423'));k_=s_.m('SUBTRACT',1,s_.m('MULTIPLY',s_.m('MAXIMUM',m1,m3),.60));m_e=s_.m('MULTIPLY',m_e,k_);s_.t.links.new(c_,bs.inputs['Base Color']);s_.t.links.new(m_e,bs.inputs['Metallic']);mats2.SOCK['patina']=(s_,c_,r_,m_e,o_)
+        c_=s_.mix(s_.m('MULTIPLY',m2,.60),c_,sr('4f5054'));c_=s_.mix(s_.m('MULTIPLY',m1,.80),c_,sr('7a5c2e'));c_=s_.mix(s_.m('MULTIPLY',m3,.45),c_,sr('7c4c22'));k_=s_.m('SUBTRACT',1,s_.m('MULTIPLY',s_.m('MAXIMUM',m1,m3),.60));m_e=s_.m('MULTIPLY',m_e,k_);xy=s_.n('SeparateXYZ',i={0:co});s0=s_.m('SUBTRACT',s_.m('MULTIPLY',xy.outputs[1],-1),F0);h0=s_.m('SUBTRACT',xy.outputs[2],S.GUN_Z);jit=s_.m('MULTIPLY',s_.m('SUBTRACT',s_.noise(co,16,6,.7),.5),.09)
+        ed=s_.m('MAXIMUM',s_.mr(s_.m('ADD',s0,jit),.006,.036,1,0),s_.mr(s_.m('ADD',s_.m('SUBTRACT',h0,s_.m('MULTIPLY',s0,.085)),jit),.104,.134));c_=s_.mix(s_.m('MULTIPLY',ed,.92),c_,sr('a9a7a3'));r_=s_.m('SUBTRACT',r_,s_.m('MULTIPLY',ed,.08));m_e=s_.m('MAXIMUM',m_e,s_.m('MULTIPLY',ed,.92));s_.t.links.new(r_,bs.inputs['Roughness']);s_.t.links.new(c_,bs.inputs['Base Color']);s_.t.links.new(m_e,bs.inputs['Metallic']);mats2.SOCK['patina']=(s_,c_,r_,m_e,o_)
         M['rusty']=mats2.coat('rusty','7a4c24','a8803f',cast=.3,wear=1.6,primer='5a3318',bare='4a4540',dust=.02,dirt=.6,dirtc='2e1a10',rough=(.55,.8),spot=1.4,streak=.6);M['bakebrown']=mats2.coat('bakebrown','2c1a13','38221a',cast=0,wear=.4,primer='5a3a2a',bare='6a5444',dust=.1,dirt=.35,dirtc='120a08',rough=(.22,.36),grain=.5)
         M['greycable']=mats2.coat('greycable','8d8e88','7d7e78',cast=0,wear=.2,primer='6a6a66',bare='6a6a66',dust=.1,dirt=.4,rough=(.5,.65));M['blackworn']=mats2.coat('blackworn','232427','2e2826',cast=.08,wear=2.3,primer='7a4a34',bare='9a5e40',dust=.12,dirt=.3,rough=(.36,.5),spot=.8);M['leatherred']=mats2.coat('leatherred','452723','56322b',cast=.3,wear=.5,primer='5a4136',bare='6c5142',dust=.12,dirt=.4,dirtc='1a0f0c',rough=(.36,.5));M['lens']=mats2.flat('lens','4c5a60',.06)
     G.clear();sv=(lib.sm,_B.sm,lib.bevel,_B.bevel,globals().get('bevel'));lib.sm=_B.sm=_sm;lib.bevel=_B.bevel=_bevel;globals()['bevel']=_bevel

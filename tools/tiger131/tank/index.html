@@ -15,7 +15,7 @@ canvas{touch-action:none;outline-offset:-3px}
 #frame{position:absolute;overflow:hidden}
 header{position:absolute;left:20px;top:16px;pointer-events:none;text-shadow:0 1px 8px #000a}
 h1{font:500 34px/1.05 Oswald,Impact,sans-serif;margin:0}
-header p{margin:6px 0 0;max-width:36ch}
+header p{margin:6px 0 0;max-width:36ch}#note{color:#f6dca6}
 #fps{position:absolute;right:20px;top:16px;text-align:right;text-shadow:0 1px 8px #000a;font-variant-numeric:tabular-nums;pointer-events:none}
 #fps b{display:block;font:500 34px/1.05 Oswald,Impact,sans-serif}
 #fps span{font-size:14px}
@@ -34,13 +34,13 @@ input[type=range]{flex:1;height:44px;accent-color:var(--sand)}
 small{font-size:13px;color:var(--dim)}
 a{color:var(--sand)}
 [hidden]{display:none!important}
-@media(max-width:760px){h1{font-size:24px}#fps b{font-size:22px}header p{display:none}nav{padding:8px 12px}.set{overflow-x:auto;scrollbar-width:none}button{padding:0 12px;white-space:nowrap}}
+@media(max-width:760px){#gpu{display:none}h1{font-size:24px}#fps b{font-size:22px}header p:not(#note){display:none}nav{padding:8px 12px}.set{overflow-x:auto;scrollbar-width:none}button{padding:0 12px;white-space:nowrap}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head><body>
 <main id="stage">
   <div id="frame"><div class="ph" id="photo" role="img" aria-label="Фотография Tiger 131" hidden></div><canvas id="view" tabindex="0" aria-label="3D-модель, вращай мышью"></canvas><div class="ph" id="photoTop" hidden></div><i id="line" hidden></i><span class="tag" id="tagA" style="left:10px" hidden>Фото</span><span class="tag" id="tagB" style="right:10px" hidden>Модель</span></div>
-  <header id="head"><h1 id="ttl">Tiger 131</h1><p id="tip"></p></header>
+  <header id="head"><h1 id="ttl">Tiger 131</h1><p id="tip"></p><p id="note"></p></header>
   <div id="fps"><b id="num">…</b><span id="ms"></span><br><span id="gpu"></span></div>
   <div id="wait"><div><p id="msg">Загружаю танк…</p><progress id="bar" max="1" value="0"></progress></div></div>
 </main>
@@ -91,6 +91,7 @@ function grain(s){s.uniforms.gT=U.gT;s.uniforms.gK=U.gK;
  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vGp,vGn;').replace('#include <begin_vertex>','#include <begin_vertex>\n'+GV);
  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+GF)
  .replace('#include <map_fragment>','#include <map_fragment>\n float gA=gK*(1.-smoothstep(1.2,5.,length(vViewPosition)));vec4 gS=grain(vec3(0.));diffuseColor.rgb*=1.+(gS.g-.5)*.34*gA;')
+ .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n material.specularF90=mix(1.,.04,smoothstep(.42,.66,roughnessFactor));')   // dusty matt paint has no sheen at a glancing angle
  .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=clamp(roughnessFactor*(1.+(gS.b-.5)*.7*gA),.04,1.);')
  .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
  if(gA>.01){vec3 sx=dFdx(vViewPosition),sy=dFdy(vViewPosition);float h0=gS.r,hx=(grain(dFdx(vGp)).r-h0)*.0008*gA,hy=(grain(dFdy(vGp)).r-h0)*.0008*gA;vec3 r1=cross(-sy,normal),r2=cross(normal,-sx);float dt=dot(-sx,r1);if(abs(dt)>1e-14)normal=normalize(abs(dt)*normal-sign(dt)*(hx*r1+hy*r2));}`)}
@@ -133,12 +134,13 @@ function look(v){mode=v;const P=v==='photo',I=EYE[v],near=I&&v!=='engine';shot=P
  for(const b of document.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',b.dataset.v===v);for(const i of['photo','photoTop','line','tagA','tagB','cmp'])$(i).hidden=!P;$('move').hidden=P;$('head').hidden=P;
  $('ttl').textContent=I?I.t:'Tiger 131';$('tip').textContent=I?I.p+' Тяни мышью, чтобы осмотреться, колесом приближай.':'Тяни мышью, чтобы обойти танк, колесом приближай.';
  room.visible=!P;const S=P&&shot.sun;sun.visible=sky.visible=!!S;key.visible=rim.visible=!S;scene.background=P?null:hang;scene.environmentIntensity=S?.2:P?.75:.5;scene.backgroundIntensity=.42;scene.backgroundBlurriness=.06;r.toneMappingExposure=near?1:S?1:.85;U.inK.value=near?man.indoor||1:(man.indoor||1)*.5;ctl.enabled=v==='out';
- if(P){yaw=shot.yaw;elev=shot.elev;setLids(shot.lids);$('credit').innerHTML=shot.credit}else{yaw=+$('yaw').value;elev=+$('elev').value;setLids($('lids').getAttribute('aria-pressed')==='true'?1:0,v==='engine')}
+ if(P){yaw=shot.yaw;elev=shot.elev;setLids(shot.lids);$('credit').innerHTML=shot.credit}else{yaw=+$('yaw').value;elev=+$('elev').value;setLids($('lids').getAttribute('aria-pressed')==='true'?2:0,v==='engine')}
  if(v==='out'){const n=stage.clientWidth<stage.clientHeight;cam.position.set(...(n?[-9.5,3.4,12.5]:[-6.3,2.7,8.3]));ctl.target.set(0,1.15,.7);ctl.update()}
  if(I){const d=P3(...I.to).sub(P3(...I.at));vy=Math.atan2(d.x,d.z);vp=Math.asin(d.y/d.length());fov=v==='engine'?46:64}
  pose();pix='';mix()}
-const OPEN=()=>man.open||{};
-function setLids(k,deck){for(const n in lids){const L=lids[n],a=(OPEN()[n]||0)*(n==='deck_hatch'?(deck?1:0):k);L.o.matrix.copy(about(L.p,L.a,a));L.o.matrixWorldNeedsUpdate=true}dirty=true}
+// some lids are modelled shut and some open: tank.json gives both angles
+function setLids(k,deck){      // 0 all shut, 1 turret open, 2 all open
+ for(const n in lids){const L=lids[n],q=n==='deck_hatch'?(deck?1:0):L.o.parent===G.hull?Math.max(k-1,0):Math.min(k,1),[shut,op]=(man.lids||{})[n]||[0,0],a=shut+(op-shut)*q;L.o.matrix.copy(about(L.p,L.a,a));L.o.matrixWorldNeedsUpdate=true}for(const o of sets.rear||[])if(o.name==='hoses')o.visible=!deck;dirty=true}
 function mix(){const x=+$('mix').value;$('photoTop').style.clipPath=`inset(0 ${100-x}% 0 0)`;$('line').style.left=x+'%'}
 function size(){const W=stage.clientWidth,H=stage.clientHeight,c=shot&&shot.crop;let w=W,h=H;if(c){const a=c[2]/c[3];if(W/H>a)w=H*a;else h=W/a}
  const k=[W,H,mode,shot&&shot.file,devicePixelRatio].join();if(k===pix)return;pix=k;Object.assign(frame.style,{width:w+'px',height:h+'px',left:(W-w)/2+'px',top:(H-h)/2+'px'});
@@ -153,7 +155,7 @@ const eye=new THREE.Vector3,dir=new THREE.Vector3;
 function seat(){const I=EYE[mode],t=['commander','gunner','loader'].includes(mode);eye.copy(P3(...I.at));dir.set(Math.sin(vy)*Math.cos(vp),Math.sin(vp),Math.cos(vy)*Math.cos(vp));if(t){eye.applyMatrix4(G.turret.matrix);dir.transformDirection(G.turret.matrix)}eye.y-=.01;cam.position.copy(eye);cam.up.set(0,1,0);cam.lookAt(eye.x+dir.x,eye.y+dir.y,eye.z+dir.z);cam.fov=stage.clientWidth<stage.clientHeight?Math.min(92,fov*1.3):fov}
 for(const b of document.querySelectorAll('[data-v]'))b.addEventListener('click',()=>look(b.dataset.v));$('mix').addEventListener('input',mix);$('which').addEventListener('change',()=>look('photo'));
 $('yaw').addEventListener('input',e=>{yaw=+e.target.value;pose()});$('elev').addEventListener('input',e=>{elev=+e.target.value;pose()});
-$('lids').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);e.currentTarget.textContent=on?'Люки открыты':'Люки закрыты';if(mode!=='photo')setLids(on?1:0,mode==='engine')});
+$('lids').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);e.currentTarget.textContent=on?'Люки открыты':'Люки закрыты';if(mode!=='photo')setLids(on?2:0,mode==='engine')});
 let shotAt=-1;$('fire').addEventListener('click',()=>{shotAt=performance.now()});
 {const g=r.getContext(),e=g.getExtension('WEBGL_debug_renderer_info');$('gpu').textContent=(e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):'').replace(/^ANGLE \([^,]+, /,'').replace(/ \(0x.*| Direct3D.*|, .*/,'')}
 // GPU time per frame: shows the headroom that the monitor's refresh rate hides
@@ -165,6 +167,7 @@ function tick(t){requestAnimationFrame(tick);if(!ready||document.hidden)return;
  size();if(EYE[mode])seat();else if(mode==='out'){cam.fov=stage.clientWidth<stage.clientHeight?40:30;ctl.update()}cam.updateProjectionMatrix();
  if(dirty){r.shadowMap.needsUpdate=true;dirty=false}gBegin();r.render(scene,mode==='photo'?pcam:cam);gEnd();n++;if(t-t0>1000){$('num').textContent=Math.round(n*1000/(t-t0))+' fps';$('ms').textContent=(gms?`видеокарта ${gms.toFixed(1)} мс на кадр, `:'')+`${r.domElement.width}×${r.domElement.height}`;n=0;t0=t}}
 (async()=>{try{man=await json('tank.json')}catch(e){return bad('tank.json',e)}
+ const NEED={commander:'turin',gunner:'turin',loader:'turin',driver:'front',radio:'front',engine:'engine'};for(const b of document.querySelectorAll('[data-v]')){const k=NEED[b.dataset.v];b.hidden=!!k&&!man.sets[k]}if(man.note)$('note').textContent=man.note;
  total=Object.keys(man.sets).length+3+Object.keys(man.probes||{}).length;$('which').innerHTML=man.photos.map((p,i)=>`<option value="${i}">${p.name}</option>`).join('');
  await Promise.all([json('hangar.json').then(j=>{hang=equi(bytes(j.b64));scene.environment=env.fromEquirectangular(hang).texture;scene.background=hang;step()}).catch(e=>bad('hangar.json',e)),
   tex('grain.webp').then(t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;U.gT.value=t;step()}).catch(e=>bad('grain.webp',e)),

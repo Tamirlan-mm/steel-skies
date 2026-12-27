@@ -22,7 +22,7 @@ def breech(h):
     # raised plate for the travel lock and its nose
     d=smin(d,box(X,S,H,(0,.352,.160),(.070,.063,.0075),.002),.0015);d=smin(d,box(X,S,H,(0,.415,.165),(.030,.034,.0195),.002),.0015)
     # right lug: fork for the buffer rod
-    lug=box(X,S,H,(-.2100,.3890,-.0015),(.0750,.0430,.0530),.004);rx=np.sqrt((X+.232)**2+(H+.003)**2)
+    lug=box(X,S,H,(-.2130,.3940,-.0030),(.0780,.0480,.0545),.004);rx=np.sqrt((X+.232)**2+(H+.003)**2)
     lug=smax(lug,-np.minimum(rx-.0285,np.maximum(np.abs(H+.003)-.0215,X+.232)),.002);lug=smax(lug,-np.maximum(rx-.0475,S-.3530),.002)      # slot open to the right for the buffer rod, seat of the nut
     d=smin(d,lug,.034)
     d=smin(d,box(X,S,H,(-.166,.368,.092),(.016,.034,.034),.010),.022)            # swelling round the lock pin
@@ -51,5 +51,5 @@ def save_(k,d,ax,h):
     if TT<n0:
         m=o.modifiers.new('d','DECIMATE');m.ratio=TT/n0;bpy.ops.object.modifier_apply(modifier='d')
     me=o.data;me.calc_loop_triangles();V_=np.zeros(len(me.vertices)*3,np.float32);me.vertices.foreach_get('co',V_);F_=np.zeros(len(me.loop_triangles)*3,np.int32);me.loop_triangles.foreach_get('vertices',F_)
-    np.savez_compressed(f'full/gun_in_npz/{k}.npz',v=V_.reshape(-1,3),f=F_.reshape(-1,3));print(k,'tris',n0,'->',len(F_)//3,flush=True)
+    np.savez_compressed(f'full/gun_in_npz/{k}_tmp.npz',v=V_.reshape(-1,3),f=F_.reshape(-1,3));os.replace(f'full/gun_in_npz/{k}_tmp.npz',f'full/gun_in_npz/{k}.npz');print(k,'tris',n0,'->',len(F_)//3,flush=True)
 if __name__=='__main__': TT=int(sys.argv[3]);t=time.time();globals()[sys.argv[1]](float(sys.argv[2]));print(round(time.time()-t,1),'s')

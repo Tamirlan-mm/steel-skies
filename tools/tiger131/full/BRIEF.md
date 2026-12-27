@@ -14,7 +14,7 @@
 2. Real thickness, real gaps. Nothing floats and nothing is flush by accident: a part either sits on its neighbour (embed 1-2 mm) or shows a real gap. No coplanar faces.
 3. Every edge has a bevel (armour flame-cut edges 2-5 mm, irregular; castings 5-15 mm; sheet 1-2 mm). A razor edge is an error.
 4. Visible seams: `weld()`, never `bead()`. Bolts, screws, rivets, hinges, handles, straps, cotter pins, cables: real count and real place from the photo.
-5. It is an 80-year-old used vehicle: sheet metal is dented and buckled (`grid` + `wobble` + `dent`), plates are not perfectly flat, handles bent, chips and scuffs. The materials add paint chips, dust and grime by themselves; you add shape damage where the photo shows it.
+5. (Paint: the real camouflage pattern of 131 and its measured colours are now in full/camo.py and the shared materials; do not rebuild them in a module.) It is an 80-year-old used vehicle: sheet metal is dented and buckled (`grid` + `wobble` + `dent`), plates are not perfectly flat, handles bent, chips and scuffs. The materials add paint chips, dust and grime by themselves; you add shape damage where the photo shows it.
 6. Text plates, dials, stencils: `text()` with ink materials; German wording only if you can read it on a photo or a source; otherwise leave the plate without readable text.
 7. Leave out modern museum things (red fire extinguisher, DANGER tag, barriers, driver's modern radio, hazard tape).
 8. Budget: high-poly up to about 900k triangles per module (castings 200-600k where they need it, small parts 200-3000). The baker makes the light mesh by itself; give `o['lo']=0` to flat marks that should only exist in the texture, `o['lo']=ratio` if you know better. Hidden faces deep inside solids cost nothing, leave them.

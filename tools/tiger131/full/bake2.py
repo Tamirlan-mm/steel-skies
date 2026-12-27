@@ -3,7 +3,7 @@ Writes <out>_normal/_color/_orm.png, <out>.npz (geometry per group) and <out>.js
 A set is a list of (module, group-or-*). Groups stay separate so they can move; groups that a module places by layout() are baked standing apart. Optional object hints set by modules:
 o['lo']=ratio for the light mesh, o['lo']=0 bakes the object into whatever lies under it (default for ink lettering and thin welds)."""
 from lib import *;import mats,mats2,importlib,time,json,parts
-from sets import SETS
+from sets import SETS;from budget import share
 name,res,out=sys.argv[1],int(sys.argv[2]),sys.argv[3];budget=int(sys.argv[4]) if len(sys.argv)>4 else SETS[name].get('tris',150000)
 t0=time.time();log=lambda *a:print('##',name,*a,round(time.time()-t0,1),flush=True)
 reset();M=mats2.make();S=SETS[name];groups={};LAY={};PV={}
@@ -29,24 +29,34 @@ for gi,(g,L) in enumerate(G.items()):
         if lo is None:
             if o.get('front') is not None and mn in flatink: lo=2      # lettering stays real geometry (front faces only): sharp at any distance
             elif mn in flatink or o.name.startswith('decal'): lo=0
-            elif o.name.startswith('weld'): lo=0 if max(o.dimensions)>0 and n>0 and o.get('w',0)<.013 else .05
+            elif o.name.startswith('weld') and o.get('w',0)<.013: lo=0
             else: lo=None
         if lo==0: continue
         rows.append([gi,g,o,n,lo])
-fixed=sum(n*(.4 if lo==2 else lo) for *_,n,lo in rows if lo);free=[r for r in rows if r[4] is None];tot=sum(r[3] for r in free);k=1
-if tot+fixed>budget:   # shave dense objects first: every object keeps at least 500 triangles
-    lo_,hi_=0,1
-    for _ in range(40):
-        k=(lo_+hi_)/2;v=sum(min(r[3],500+(r[3]-500)*k) if r[3]>500 else r[3] for r in free)+fixed
-        if v>budget: hi_=k
-        else: lo_=k
-for gi,g,o,n,lo in rows:
-    c=o.copy();c.data=o.data.copy();bpy.context.scene.collection.objects.link(c);r=1 if lo==2 else lo if lo else (min(1,(500+(n-500)*k)/n) if n>500 else 1)
+want,cc=share([(r[3],max(r[2].dimensions.length,1e-4),r[4],1) for r in rows],budget);log('share',round(cc,1),'objects',len(rows),'sum',round(sum(want)))
+for (gi,g,o,n,lo),wt in zip(rows,want):
+    c=o.copy();c.data=o.data.copy();bpy.context.scene.collection.objects.link(c);r=wt/max(n,1)
     if lo==2:
-        bm=bmesh.new();bm.from_mesh(c.data);f=Vector(o['front']);bm.normal_update();bmesh.ops.delete(bm,geom=[x for x in bm.faces if x.normal.dot(f)<.9],context='FACES');bm.to_mesh(c.data);bm.free()
+        bm=bmesh.new();bm.from_mesh(c.data);f=Vector(o['front']);bm.normal_update();bmesh.ops.delete(bm,geom=[x for x in bm.faces if x.normal.dot(f)<.9],context='FACES');bm.to_mesh(c.data);bm.free();r=min(1,wt/max(ntris([c]),1))
     if r<.995:
-        d=c.modifiers.new('d','DECIMATE');d.ratio=r;d.use_collapse_triangulate=True;apply(c,d)
-    at=c.data.attributes.new('part','INT','FACE');at.data.foreach_set('value',[gi]*len(c.data.polygons));lows.append(c)
+        d=c.modifiers.new('d','DECIMATE');d.ratio=r;d.use_collapse_triangulate=True
+    lows.append(c)
+log('thinning');dg=bpy.context.evaluated_depsgraph_get()      # all modifiers in one evaluation: applying them one by one took ten minutes
+done=[bpy.data.meshes.new_from_object(c.evaluated_get(dg)) if c.modifiers else None for c in lows]
+for c,me_,(gi,*_) in zip(lows,done,rows):
+    if me_: c.modifiers.clear();c.data=me_
+    at=c.data.attributes.new('part','INT','FACE');at.data.foreach_set('value',[gi]*len(c.data.polygons))
+# hatches open in the viewer: while baking they stand aside, else rays from the roof under a shut lid hit the lid and leave its print ('aside' also keeps their paint noise in place)
+LIDS=[g for g in('lid_driver','lid_radio','cupola_lid','loader_lid','escape_lid','deck_hatch') if g in G];names=list(G)
+def aside(o,g):
+    if g in LIDS: a=o.data.attributes.new('aside','FLOAT_VECTOR','POINT');a.data.foreach_set('vector',[0,0,40.+4*LIDS.index(g)]*len(o.data.vertices))
+for g in LIDS:
+    for o in G[g]: aside(o,g)
+for c,(gi,*_) in zip(lows,rows): aside(c,names[gi])
+def shift(sign):
+    for o in(H_,L_):
+        if 'aside' not in o.data.attributes: continue
+        n=len(o.data.vertices)*3;a=np.empty(n,'f4');p=np.empty(n,'f4');o.data.attributes['aside'].data.foreach_get('vector',a);o.data.vertices.foreach_get('co',p);o.data.vertices.foreach_set('co',p+sign*a);o.data.update()
 def join(L,nm):
     bpy.ops.object.select_all(action='DESELECT')
     for o in L:o.select_set(True)
@@ -68,8 +78,18 @@ def bake(key,typ,spp,noncolor):
     im.filepath_raw=os.path.abspath(f'{out}_{key}.png');im.file_format='PNG';im.save();log(key);return n
 def emit(fn):
     for k,(S_,col,ro,me,o) in mats.SOCK.items(): e=S_.n('Emission',i={'Color':fn(S_,col,ro,me)});S_.t.links.new(e.outputs[0],o.inputs[0])
+if LIDS:
+    for S_,*_ in mats.SOCK.values():
+        for n in [n for n in S_.t.nodes if n.bl_idname=='ShaderNodeTexCoord']:
+            to=[l.to_socket for l in n.outputs['Object'].links]
+            if to:
+                q=S_.n('VectorMath',operation='SUBTRACT',i={0:n.outputs['Object'],1:S_.n('Attribute',attribute_name='aside').outputs['Vector']}).outputs[0]
+                for t in to: S_.t.links.new(q,t)
+    shift(1)
 nn=bake('normal','NORMAL',4,True);emit(lambda S_,c,r,m:c);nc=bake('color','EMIT',4,False)
-emit(lambda S_,c,r,m:S_.n('CombineColor',i={0:S_.n('AmbientOcclusion',samples=8,i={'Distance':S.get('ao',.22)}).outputs['AO'],1:r,2:m}).outputs[0]);no=bake('orm','EMIT',8,True)
+emit(lambda S_,c,r,m:S_.n('CombineColor',i={0:S_.n('AmbientOcclusion',samples=8,i={'Distance':S.get('ao',.22)}).outputs['AO'],1:r,2:m}).outputs[0])
+no=bake('orm','EMIT',8,True)
+if LIDS: shift(-1)
 bpy.data.objects.remove(H_,do_unlink=True)
 # ---- geometry per group: unique (position, normal, uv) corners, vertices in order of first use
 me=L_.data;me.calc_loop_triangles();n=len(me.loop_triangles);lt=np.empty(n*3,'i4');me.loop_triangles.foreach_get('loops',lt);pi=np.empty(n,'i4');me.loop_triangles.foreach_get('polygon_index',pi)
