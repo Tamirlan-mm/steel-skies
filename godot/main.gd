@@ -8,6 +8,12 @@ var hangar: Hangar
 var desk: HangarUi
 var menu := Menu.new()
 var glass := CanvasLayer.new()
+var replay := Replay.new()
+var words: Reel
+var wing := Fly.new()       ## the free camera of a pause
+var wing_cam := Camera3D.new()
+var air: AirHint
+var flow := 0               ## how time goes under it: 0 stands, 1 ten times slower, 2 as ever
 var wait: Label
 var sheet: ColorRect
 var rehearsal := true       ## the tests can leave it out
@@ -26,6 +32,7 @@ func _init() -> void:
 	var up := home.get_base_dir()
 	for d: String in DirAccess.get_directories_at(up):
 		if d.begins_with("Tiger131"): dirs.append(up.path_join(d).path_join("data"))
+	Sound.homes = dirs
 	var had := {}
 	for dir: String in dirs:
 		if not DirAccess.dir_exists_absolute(dir): continue
@@ -61,6 +68,22 @@ func _ready() -> void:
 	menu.again.connect(begin)
 	menu.home.connect(enter)
 	menu.changed.connect(settle)
+	menu.free.connect(fly.bind(true))
+	add_child(wing)
+	wing_cam.near = 0.02
+	wing_cam.far = 7000.0
+	wing_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(wing_cam)
+	air = AirHint.new().setup(wing, [["W A S D", "лететь, куда смотришь"], ["мышь", "смотреть"], ["Пробел, Ctrl", "вверх, вниз"], ["Shift", "быстрее"], ["колесо", ""], ["правая кнопка", "приблизить"],
+		["T", "время: стоит, медленно, как обычно"], ["P", "назад на своё место, бой продолжится"], ["Esc", "меню"]])
+	air.visible = false
+	glass.add_child(air)
+	add_child(replay)
+	replay.visible = false
+	replay.done.connect(_reel_ends)
+	words = Reel.new().setup(replay)
+	words.visible = false
+	glass.add_child(words)
 	if measuring or straight: begin()
 	else: enter()
 
@@ -68,6 +91,8 @@ func _ready() -> void:
 ## Clear away what was there and say what is being got ready.
 func _clear(text: String) -> void:
 	_busy = true
+	if wing.on: _land()
+	if replay.on: _reel_ends()
 	get_tree().paused = false
 	menu.visible = false
 	for o: Node in [battle, hud, world, desk, hangar]: if o: o.queue_free()
@@ -94,6 +119,7 @@ func enter() -> void:
 	glass.add_child(desk)
 	desk.fight.connect(begin)
 	desk.menu.connect(pause.bind(true))
+	desk.foes_chosen.connect(func(n: int) -> void: menu.choose_foes(n))
 	glass.move_child(menu, -1)
 	wait.visible = false
 	settle()
@@ -129,16 +155,18 @@ func begin() -> void:
 	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(battle)
 	if measuring: seed(Bench.FIGHT)
-	battle.setup(world, Bench.FIGHT if measuring else 0)
+	battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes)
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
 	battle.ended.connect(func(won: bool) -> void: hud.result = "Победа" if won else "Танк потерян")
+	battle.filmed.connect(_filmed)
+	glass.move_child(words, -1)
 	glass.move_child(menu, -1)
 	settle()
 	if rehearsal and DisplayServer.get_name() != "headless": await _rehearse()
 	wait.visible = false
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	battle.tell("Найди и подбей Т-34-85", "plain", ["begin"])
+	battle.tell("Найди и подбей Т-34-85" if battle.foes.size() == 1 else "Найди и подбей все Т-34-85, их %d" % battle.foes.size(), "plain", ["begin"])
 	_busy = false
 	if measuring and get_node_or_null("bench") == null:
 		var m := Bench.new()
@@ -150,8 +178,12 @@ func begin() -> void:
 func settle() -> void:
 	if battle:
 		battle.player.sens = menu.sens
+		battle.player.jolt = menu.shake
 		battle.voices.lang = ["de", "ru", ""][menu.speech]
+	wing.sens = menu.sens
+	if hangar: hangar.wing.sens = menu.sens
 	if hud: hud.show_fps = menu.show_fps
+	if desk: desk.count(menu.foes)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, menu.sound)))
 	var v := get_viewport()
 	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][menu.quality]
@@ -163,8 +195,79 @@ func settle() -> void:
 	if hangar: hangar.hall.settle(menu.quality)
 
 
+## Leave the seat and look on from anywhere. Time stands still at first.
+func fly(on: bool) -> void:
+	if _busy or battle == null or measuring or on == wing.on: return
+	if not on:
+		_land()
+		get_tree().paused = false
+		return
+	menu.visible = false
+	hud.visible = false
+	air.visible = true
+	wing.floor_ = world.ground.height
+	wing.slow = func(p: Vector3) -> float: return Fly.near_to(p, battle.shells.tanks)
+	wing.start(wing_cam, battle.player.cam.global_transform)
+	battle.watch_from(wing_cam)
+	time_goes(0)
+	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _land() -> void:
+	wing.stop()
+	air.visible = false
+	if hud: hud.visible = true
+	if battle: battle.watch_from(null)
+	Engine.time_scale = 1.0
+	AudioServer.playback_speed_scale = 1.0
+
+
+func _filmed(i: int) -> void:
+	if measuring or menu.films == 2 or menu.films == 1 and not battle.over or wing.on or get_tree().paused: return
+	roll(i, not battle.over)
+
+
+## The kill cam. The fight stands still while it runs.
+func roll(i: int, brief := false) -> void:
+	if battle == null or battle.reel.is_empty(): return
+	i = posmod(i, battle.reel.size())
+	hud.visible = false
+	menu.visible = false
+	get_tree().paused = true
+	Engine.time_scale = 0.0
+	replay.start(battle, battle.reel[i], brief)
+	battle.watch_from(replay.cam)
+	words.which = i
+	words.many = battle.reel.size() if battle.over else 1
+	words.visible = true
+
+
+func _reel_ends() -> void:
+	replay.stop()
+	words.visible = false
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	if hud: hud.visible = true
+	if battle: battle.watch_from(null)
+
+
+## The tree stops the tanks, shells and sounds; the clock of the engine stops the leaves,
+## the smoke and everything else that goes by it.
+func time_goes(how: int) -> void:
+	flow = how
+	air.time = how
+	get_tree().paused = how == 0
+	Engine.time_scale = [0.0, 0.1, 1.0][how]
+	AudioServer.playback_speed_scale = [1.0, 0.1, 1.0][how]
+
+
+func _process(_dt: float) -> void:
+	if wing.on and battle and get_tree().paused: battle.hold_still()
+
+
 func pause(on: bool) -> void:
 	if _busy or (battle == null and hangar == null): return
+	if wing.on: _land()
 	get_tree().paused = on
 	menu.show_for(battle != null)
 	menu.visible = on
@@ -172,14 +275,29 @@ func pause(on: bool) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not measuring and battle and not get_tree().paused: pause(true)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not measuring and battle:
+		if wing.on: time_goes(0)
+		elif not get_tree().paused: pause(true)
 
 
 func _unhandled_input(e: InputEvent) -> void:
 	if _busy or (battle == null and hangar == null): return
-	if e.is_action_pressed("ui_cancel"): pause(not get_tree().paused)
+	if replay.on:
+		if battle.over and e.is_action_pressed("ui_left"): roll(words.which - 1)
+		elif battle.over and e.is_action_pressed("ui_right"): roll(words.which + 1)
+		elif e.is_action_pressed("ui_cancel") or e.is_action_pressed("reel") or e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_SPACE, KEY_ENTER] or e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: replay.finish()
+	elif wing.on:
+		if e.is_action_pressed("ui_cancel"): pause(true)
+		elif e.is_action_pressed("free"): fly(false)
+		elif e.is_action_pressed("show") and e is InputEventKey: time_goes((flow + 1) % 3)
+		else: wing.input(e)
+	elif battle and e.is_action_pressed("free"): fly(true)
+	elif e.is_action_pressed("ui_cancel"):
+		if hangar and desk.free: desk.fly(false)
+		else: pause(not get_tree().paused)
 	elif get_tree().paused: return
 	elif hangar: desk.input(e)
 	elif e.is_action_pressed("help"): hud.help = not hud.help
 	elif e.is_action_pressed("again") and battle.over: begin()
+	elif e.is_action_pressed("reel") and battle.over: roll(battle.reel.size() - 1)
 	else: battle.player.input(e)

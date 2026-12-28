@@ -22,7 +22,8 @@ const GUN := [[0.35, 1.2, 0.20], [1.2, 3.7, 0.115], [3.7, 4.14, 0.142]]
 var k := {}               ## lid -> 0 shut .. 1 open
 var want := {}
 var out := {}             ## role -> his head is out
-var stuck := ""           ## the lid the barrel holds down
+var stuck := ""           ## the lid the barrel is in the way of
+var shutting := false     ## and it was coming down, not up
 var jam := ""             ## what the gun has run up against
 var _turret := Vector3.ZERO
 var _gun := Vector3.ZERO
@@ -110,15 +111,27 @@ func pass_(yaw: float, pitch: float, to_yaw: float, to_pitch: float) -> Array:
 	return got
 
 
-## Swing the lids; one that comes up under the barrel goes no further than that.
+## Swing the lids. One that comes up under the barrel goes no further than that. One that is to
+## come down waits until its whole way is free, and then goes by itself: if it followed the
+## barrel down it would catch behind the step of the sleeve, and neither could move again.
 func step(dt: float, yaw: float, pitch: float) -> void:
 	stuck = ""
 	for l: String in LIDS:
 		var to := move_toward(k[l], want[l], dt / SWING)
-		if to > k[l] and works and PLATES.has(l) and _in_lid(_barrel(yaw, pitch), l, to) > 0.0:
-			stuck = l
-			continue
+		if to != k[l] and works and PLATES.has(l):
+			var g := _barrel(yaw, pitch)
+			var down: bool = to < k[l]
+			if _in_lid(g, l, to) > 0.0 or down and _barred(g, l, to):
+				stuck = l
+				shutting = down
+				continue
 		k[l] = to
+
+
+## Does the barrel lie anywhere on the lid's way down from there?
+func _barred(g: Transform3D, l: String, from: float) -> bool:
+	for i in 8: if _in_lid(g, l, from * i / 8.0) > 0.0: return true
+	return false
 
 
 ## Can he put his head out, and has he?
@@ -137,6 +150,7 @@ func climb(role: String, yaw: float, pitch: float) -> void:
 	if float(k[OF[role]]) < 0.85 or out.get(role, false): return
 	if MEN.has(role) and works and _in_man(_barrel(yaw, pitch), role) > 0.0:
 		stuck = OF[role]
+		shutting = false
 		return
 	out[role] = true
 

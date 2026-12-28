@@ -36,6 +36,9 @@ var parts := {}             ## name -> MeshInstance3D or MultiMeshInstance3D
 var inner: Array = []       ## what is only drawn with the eye inside
 var mats: Array = []
 var inside_mats: Array = []
+var turret_moves: Array[Projection] = [Projection.IDENTITY, Projection.IDENTITY, Projection.IDENTITY, Projection.IDENTITY]    ## his seat, the hand of the clock, the ring of hours, the clock's glass
+var dials: Dials
+var holes: Array = []        ## shot through it: Breach, the newest last
 var chains: Array = []
 var spins: Array = []
 var lids := {}              ## name -> {node, p, a, shut, open, want, k}
@@ -45,6 +48,7 @@ var ran := [0.0, 0.0]
 var rod := 0.0
 var _was := {}
 var _now := {}
+var _idle := 0.0           ## where the turret stood when the engine last turned it
 
 
 func setup(t: Tank) -> TigerView:
@@ -75,6 +79,8 @@ func setup(t: Tank) -> TigerView:
 	if t.loader != null:
 		loading = Loading.new().setup(self, t.loader)
 		add_child(loading)
+		dials = Dials.new().setup(self)
+		add_child(dials)
 	t.fired.connect(func(_r: Dictionary) -> void: shot_age = 0.0)
 	_snap()
 	_was = _now
@@ -126,6 +132,8 @@ func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
 	var scene: Node = (load(DIR + s + ".glb") as PackedScene).instantiate()
 	for c: Node in scene.find_children("*", "MeshInstance3D", true, false):
 		var name_ := String(c.name)
+		# the importer takes a name that ends in "_wheel" for a car's wheel and cuts the end off
+		if not meta.parts.has(name_) and meta.parts.has(name_ + "_wheel"): name_ += "_wheel"
 		if not meta.parts.has(name_): continue
 		var q: Dictionary = meta.parts[name_]
 		var mesh: Mesh = (c as MeshInstance3D).mesh
@@ -321,11 +329,22 @@ func _cut_slits() -> void:
 
 
 ## The eye goes in or comes out: show the inside, and let the lamps burn.
+## Is this place inside the armour, in the fighting compartment or the driver's?
+func holds(p: Vector3) -> bool:
+	var q: Vector3 = (nodes.hull.global_transform as Transform3D).affine_inverse() * p
+	if q.z > -1.02 and q.z < 2.62 and q.y > 0.46 and q.y < 1.80 and absf(q.x) < (0.90 if q.y < 0.98 else 1.70):
+		if q.z < 2.25 or q.y < 1.62: return true
+	q = (frames.turret.global_transform as Transform3D).affine_inverse() * p
+	if q.y > -0.05 and q.y < 0.90 and Vector2(q.x, q.z).length() < 0.98: return true
+	return q.y >= 0.88 and q.y < 1.12 and Vector2(q.x - 0.545, q.z + 0.42).length() < 0.27
+
+
 func set_inside(on: bool) -> void:
 	for s: Array in slits: s[0].visible = on
 	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 1.0 if on else 0.0)
 	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("from_outside", 0.0)
 	within = on
+	if not on: for h: Breach in holes: h.lit(false, Vector3.ZERO, 1.0)
 	for o: Node3D in inner: o.visible = on
 	parts.plug_turret.visible = not on
 	parts.plug_hull.visible = not on
@@ -340,6 +359,7 @@ func open_up(on: bool) -> void:
 
 
 func light_inside(day: float, open: float, haze: float, lamp := 0.9) -> void:
+	for h: Breach in holes: h.lit(true, Vector3(1.0, 0.86, 0.66) * lamp * (1.0 - 0.6 * haze), day)
 	for m: ShaderMaterial in inside_mats:
 		m.set_shader_parameter("lamps", Vector3(1.0, 0.86, 0.66) * lamp)
 		m.set_shader_parameter("shut", Vector3(0.92, 0.97, 1.0) * 2.6 * day)
@@ -347,9 +367,9 @@ func light_inside(day: float, open: float, haze: float, lamp := 0.9) -> void:
 		m.set_shader_parameter("haze", haze)
 
 
-func wreck() -> void:
+func wreck(on := true) -> void:
 	for m: ShaderMaterial in mats:
-		m.set_shader_parameter("burn", 1.0)
+		m.set_shader_parameter("burn", 1.0 if on else 0.0)
 
 
 static func recoil_travel(t: float) -> float:
@@ -374,7 +394,7 @@ static func midway(a: Transform3D, b: Transform3D, f: float) -> Transform3D:
 
 func _snap() -> void:
 	_was = _now
-	_now = {"at": tank.transform, "yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "wl": tank.run_l, "wr": tank.run_r}
+	_now = {"at": tank.transform, "yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "wl": tank.run_l, "wr": tank.run_r, "wheel": tank.wheel}
 
 
 func _physics_process(_dt: float) -> void:
@@ -418,12 +438,28 @@ func _process(dt: float) -> void:
 		var turn := Basis(o.a, lerpf(o.shut, o.open, smoothstep(0.0, 1.0, o.k)))
 		o.node.transform = Transform3D(turn, o.p - turn * o.p)
 	_aerial()
-	if within: _cut_slits()
+	if within:
+		_cut_slits()
+		_hands(f)
+	if not holes.is_empty(): Breach.tell(holes, mats + inside_mats)
 	var th: Transform3D = nodes.hull.global_transform.affine_inverse()
 	var tt: Transform3D = nodes.turret.global_transform.affine_inverse()
 	for m: ShaderMaterial in mats:
 		m.set_shader_parameter("to_hull", th)
 		m.set_shader_parameter("to_turret", tt)
+
+
+## The wheels under the men's hands: a degree of the gun is one turn of its wheel, the turret's
+## goes round some seven hundred times for a circle, and only when the engine does not do the
+## work; the driver's goes a quarter over each way (that by eye).
+func _hands(f: float) -> void:
+	var w := lerpf(_was.get("wheel", 0.0), _now.get("wheel", 0.0), f)
+	if tank.running: _idle = frames.turret.rotation.y
+	for q: Array in [["elev_wheel", -frames.gun.rotation.x * 360.0], ["traverse_wheel", wrapf(frames.turret.rotation.y - _idle, -PI, PI) * 700.0], ["steering_wheel", w * PI * 0.5]]:
+		var h: Array = meta.parts[q[0]].hinge
+		var p := Spec.v3(h[0])
+		var turn := Basis(Spec.v3(h[1]).normalized(), fmod(q[1], TAU))
+		parts[q[0]].transform = Transform3D(turn, p - turn * p)
 
 
 ## The barrel lays the aerial down where it sweeps over the right rear corner.

@@ -25,9 +25,10 @@ const HELP := [
 	["W A S D", "ехать и поворачивать, с любого места"], ["", "мотор тяжёлый: разгон до 20 км/ч занимает 12 с"],
 	["Командир: T", "показать наводчику, куда навести"], ["левая кнопка", "«Огонь!»: он выстрелит, как наведёт"], ["правая кнопка", "бинокль, на шкале тысячные"], ["O", "люк: высунуться или закрыть. Открытый люк держит ствол!"],
 	["Наводчик: мышь", "педаль и маховики: башня идёт за рукой"], ["колесо", "дальность на прицеле, шаг 50 м"], ["левая кнопка", "выстрел, Пробел — пулемёт"], ["правая кнопка", "приблизить: держать или щёлкнуть"], ["Shift", "оторваться от прицела и вернуться"],
-	["Заряжающий", "сам берёт снаряд: точка на крышку, на снаряд, на казённик"], ["левая кнопка", "открыть, взять, дослать; ещё раз на казённик — вынуть"], ["Ещё снаряды", "слева — разверни башню, люк в полу, у мехвода"],
-	["Мехвод: E, Q", "передача выше, ниже; R — переключать сам"], ["Z X V", "снаряд: бронебойный, осколочный, подкалиберный"],
-	["F  H  G", "огнетушитель, аптечка, дым"], ["F1, Esc", "эта подсказка, пауза"],
+	["Заряжающий", "сам берёт снаряд: точка на крышку, на снаряд, на казённик"], ["левая кнопка", "открыть укладку, взять снаряд, дослать в ствол"], ["Ещё снаряды", "слева — разверни башню, люк в полу, у мехвода"],
+	["Мехвод: E, Q", "передача выше, ниже; R — переключать сам"], ["Z X V", "следующий снаряд: бронебойный, осколочный, подкалиберный"],
+	["Приборы", "мехвод: щиток справа, курс слева; наводчик: часы башни"], ["", "командир: взгляд круто вверх — кольцо с часами башни"],
+	["F  H  G", "огнетушитель, аптечка, дым"], ["P", "пауза и свободная камера: летай и смотри; T — время"], ["F1, Esc", "эта подсказка, меню"],
 ]
 const RANGING := [
 	"Дальность меряют по треугольникам: от вершины до вершины 4 тысячных.",
@@ -71,7 +72,7 @@ func _process(dt: float) -> void:
 	for i in range(feed.size() - 1, -1, -1):
 		feed[i][2] += dt
 		if feed[i][2] > 7.0: feed.remove_at(i)
-	fps = lerpf(fps, 1.0 / maxf(dt, 1e-4), 0.05)
+	if dt > 0.0: fps = lerpf(fps, Engine.time_scale / dt, 0.05)
 	queue_redraw()
 
 
@@ -201,9 +202,9 @@ func _state(t: Tank) -> void:
 		var mend := b.any(func(k: String) -> bool: return Vitals.REPAIR[k] < INF)
 		_text(Vector2(x, line), "Чиним, ещё около %d с" % int(snappedf(v.repair_seconds() + 4.0, 10.0)) if v.repairing != "" else "Встань: устраним сами" if mend else "В бою это не починить", 20, WARM)
 	elif t.fumes.toll(0.0).warn and t.alive():
-		_text(Vector2(x, line), "Угарный газ %d ppm: экипаж слабеет" % int(t.fumes.co), 20, BAD)
+		_text(Vector2(x, line), "Дым и газы: экипаж работает на %d %% медленнее" % roundi((1.0 - t.fumes.toll(0.0).hands) * 100.0), 20, BAD)
 	elif t.fumes.co > 300.0 and t.alive():
-		_text(Vector2(x, line), "Пороховые газы: %d ppm" % int(t.fumes.co), 20, WARM)
+		_text(Vector2(x, line), "Пороховые газы: %d ppm" % int(t.fumes.co) + ("" if t.hatches.count() > 0 else ". Открой люк (O)"), 20, WARM)
 	elif not v.burning: _text(Vector2(x, line), "Танк исправен", 20, DIM)
 	_text(Vector2(x, y + 160 * _u), "F огнетушитель %d · H аптечка %d · G дым %d" % [v.kit.fpe, v.kit.firstAid, v.kit.smoke], 17, DIM)
 
@@ -215,13 +216,16 @@ func _ammo(t: Tank) -> void:
 	draw_rect(Rect2(x - 10 * _u, y - 34 * _u, w + 20 * _u, 208 * _u), PLATE)
 	var i := 0
 	for k: String in ["AP", "HE", "APCR"]:
-		var on := t.orders.shell == k
+		var on := t.shell == k                       # in the gun, or on its way there
+		var then_ := t.orders.shell == k and not on
 		var at := Vector2(x, y + i * 40 * _u)
 		var n: int = t.ammo.get(k, 0)
 		var col := INK if on else DIM
 		if on: draw_rect(Rect2(at + Vector2(-4, -26) * _u, Vector2(w + 8 * _u, 36 * _u)), Color(1, 1, 1, 0.13))
-		_text(at, SHELLS[k][0], 22, WARM if on else DIM, true)
+		if then_: draw_rect(Rect2(at + Vector2(-4, -26) * _u, Vector2(w + 8 * _u, 36 * _u)), WARM, false, 1.5 * _u)
+		_text(at, SHELLS[k][0], 22, WARM if on or then_ else DIM, true)
 		_text(at + Vector2(24, -3) * _u, SHELLS[k][2], 20, col, on)
+		if then_ or on and t.chambered(): _text(at + Vector2(w - 40 * _u, -4 * _u), "следующий" if then_ else "в стволе", 16, WARM if then_ else GOOD, false, 2)
 		_text(at + Vector2(w, 0), str(n), 24, col if n > 0 else BAD, true, 2)
 		i += 1
 	var by := y + 100 * _u
@@ -283,6 +287,6 @@ func _end() -> void:
 	draw_rect(Rect2(0, c.y - 150 * _u, size.x, 270 * _u), Color(0.03, 0.035, 0.03, 0.8))
 	_text(c + Vector2(0, -62) * _u, result, 64, GOOD if battle.won else BAD, true, 1)
 	var n := battle.tally
-	_text(c + Vector2(0, -6) * _u, "Выстрелов %d · попаданий %d · пробитий %d · попали в нас %d" % [n.shots, n.hits, n.pens, n.taken], 25, INK, false, 1)
+	_text(c + Vector2(0, -6) * _u, "Подбито %d из %d · выстрелов %d · попаданий %d · пробитий %d · попали в нас %d" % [battle.foes.filter(func(t: Tank) -> bool: return not t.alive()).size(), battle.foes.size(), n.shots, n.hits, n.pens, n.taken], 25, INK, false, 1)
 	_text(c + Vector2(0, 28) * _u, "Бой длился %d:%02d" % [int(battle.clock) / 60, int(battle.clock) % 60], 21, DIM, false, 1)
-	_text(c + Vector2(0, 84) * _u, "Enter — новый бой   ·   Esc — в ангар и настройки", 28, WARM, true, 1)
+	_text(c + Vector2(0, 84) * _u, "Enter — новый бой   ·   " + ("K — повтор   ·   " if not battle.reel.is_empty() else "") + "Esc — в ангар и настройки", 28, WARM, true, 1)

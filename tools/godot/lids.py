@@ -86,5 +86,30 @@ print('seat', sum(map(len, seat)), 'corners in', len(seat), 'pieces')
 for w in sorted(out): print(w, sum(map(len, out[w])), 'corners in', len(out[w]), 'pieces')
 if '-v' in sys.argv:
     for r in sorted(seen, key=lambda r: (r[0], -r[1])): print(*r)
+# what the instruments move: the hand of the turret clock, its glass (drawn as a lid over the dial, so the game leaves it out),
+# the ring of hours in the cupola with its marks, the recoil slide, the lens of the driver's lamp, and the belt that never moved
+near = lambda q, c, d: np.abs((q.min(0) + q.max(0)) / 2 - c).max() < d
+inside = sys.argv[1] + '/turin.glb'
+some = pieces(inside, 'turret_in', lambda P: (np.abs(P - (.772, 2.05, .867)).max(1) < .07) | ((np.hypot(P[:, 0] - .545, P[:, 2] + .14) < .345) & (np.abs(P[:, 1] - 2.594) < .012)))
+hand = [q for q in some if len(q) == 48 and near(q, (.7732, 2.0545, .8686), .002)]
+pane = [q for q in some if len(q) == 143 and near(q, (.7717, 2.0468, .8636), .002)]
+ring = [q for q in some if len(q) == 1867 or (len(q) < 60 and abs(q[:, 1].mean() - 2.5897) < .0015 and np.ptp(q[:, 1]) < .003 and np.hypot(q[:, 0] - .545, q[:, 2] + .14).max() < .3385)]
+tape = pieces(inside, 'gun_in', lambda P: (np.abs(P - (.265, 2.1605, -.251)).max(1) < .02) | (np.abs(P - (-.386, 2.246, 1.0)).max(1) < .075))
+slide = [q for q in tape if near(q, (.2645, 2.1605, -.251), .0015) and np.ptp(q[:, 1]) > .004]
+belt = [q for q in tape if len(q) in (127, 120) and q[:, 0].max() < -.33]
+lens = [q for q in pieces(sys.argv[1] + '/front.glb', 'front_in', lambda P: np.abs(P - (.2406, 1.4305, 2.0732)).max(1) < .02) if len(q) == 154]
+# the four pointers of the panel as they were built, standing still for ever: the game has its own
+OLD = ((.2193, 1.4513, 2.2428), (.2156, 1.4794, 2.1266), (.2296, 1.4800, 2.0631), (.2342, 1.3779, 2.1527))
+still = [q for q in pieces(sys.argv[1] + '/front.glb', 'front_in', lambda P: (np.abs(P - (.222, 1.44, 2.16)) < (.03, .09, .15)).all(1)) if len(q) == 8 and any(near(q, c, .0012) for c in OLD) and np.linalg.norm(np.ptp(q, axis=0)) > .02]
+# and the figures the two counters of the speedometer stood on
+def on_panel(q):
+    n = np.array([.980, .198, .009]); n /= np.linalg.norm(n); y = np.array([-.195, .969, -.150]); y -= n * y.dot(n); y /= np.linalg.norm(y); d = q - (.196, 1.537, 2.364)
+    return d @ np.cross(y, n) * 1000, -(d @ y) * 1000, d @ n * 1000
+def printed(q):
+    u, v, h = on_panel(q); return h.min() > 5.15 and h.max() < 5.35 and (228 < u.min() and u.max() < 248.5 and 17 < v.min() and v.max() < 22 or 233 < u.min() and u.max() < 252 and 42 < v.min() and v.max() < 47)
+old = [q for q in pieces(sys.argv[1] + '/front.glb', 'front_in', lambda P: (np.abs(P - (.217, 1.472, 2.131)) < (.02, .03, .03)).all(1)) if printed(q)]
+still += old
+for k, v, n in (('hand', hand, 1), ('still', still, 12), ('pane', pane, 1), ('ring', ring, 13), ('slide', slide, 2), ('belt', belt, 26), ('lens', lens, 1)):
+    print(k, len(v), 'pieces'); assert len(v) == n, (k, len(v), [(len(q), q.mean(0).round(4).tolist()) for q in v][:40])
 flat = lambda v: np.vstack(v).round(5).ravel().tolist()
-json.dump({'bay bay_in lids': {str(k): flat(v) for k, v in out.items()}, 'turin turret_in seat': {'1': flat(seat)}, 'turin platform hatch': {'1': flat(hatch)}, 'front front_in given': {'1': flat(given)}}, open(sys.argv[2], 'w'))
+json.dump({'bay bay_in lids': {str(k): flat(v) for k, v in out.items()}, 'turin turret_in seat': {'1': flat(seat), '2': flat(hand), '3': flat(ring), '4': flat(pane)}, 'turin gun_in slide': {'1': flat(slide), '2': flat(belt)}, 'turin platform hatch': {'1': flat(hatch)}, 'front front_in given': {'1': flat(given), '2': flat(still), '6': flat(lens)}}, open(sys.argv[2], 'w'))

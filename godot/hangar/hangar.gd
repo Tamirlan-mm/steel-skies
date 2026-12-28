@@ -18,6 +18,8 @@ var cam := Camera3D.new()
 var seat := OUTSIDE
 var up := false             ## he means to have his head out of the hatch
 var lids := false           ## all the lids are to stand open
+var free := false           ## the eye flies where it likes, in the tank as well
+var wing := Fly.new()
 var _how := -1
 var probe_eye := Vector3.INF      ## set by tests/hall.gd to try a place for an eye
 var _said := 0.0
@@ -44,6 +46,10 @@ func setup() -> Hangar:
 	cam.far = 1500.0
 	add_child(cam)
 	cam.current = true
+	add_child(wing)
+	wing.speed = 1.6
+	wing.lo = Vector3(-Hall.W + 0.3, 0.06, -Hall.L + 0.3)
+	wing.hi = Vector3(Hall.W - 0.3, 9.6, 30.0)
 	stand("tiger")
 	return self
 
@@ -66,8 +72,23 @@ func stand(k: String) -> void:
 	_how = -1
 
 
+## Take wing from where the eye is now, or come down again beside the tank.
+func fly(on: bool) -> void:
+	if on == free: return
+	touched = true
+	if on:
+		# only what was in his seat's way comes along: the head is in, the lids stay as they are
+		if seat != OUTSIDE: _duck()
+		wing.start(cam, cam.global_transform, cam.fov)
+		seat = OUTSIDE
+	else: wing.stop()
+	free = on
+	if not on: _dir = Vector2(yaw, pitch)
+
+
 ## Sit down in a seat, or step out of the tank.
 func go(s: int) -> void:
+	if free: fly(false)
 	if s != OUTSIDE and kind != "tiger": stand("tiger")
 	_duck()
 	seat = s
@@ -119,9 +140,10 @@ func _show(dt: float) -> void:
 	var h := tank.hatches
 	h.step(dt, tank.turret_yaw, tank.gun_pitch)
 	if up: h.climb(Player.ROLES[seat], tank.turret_yaw, tank.gun_pitch)
-	if h.stuck != "": say("Люк %s не открывается: над ним ствол. Отведи башню" % Battle.OWNER[h.stuck])
+	if h.stuck != "": say("Люк %s не %s: мешает ствол. Отведи башню" % [Battle.OWNER[h.stuck], "закрывается" if h.shutting else "открывается"])
 	var some := h.k.values().any(func(x: float) -> bool: return x > 0.0)
-	var how := 2 if seat != OUTSIDE and not head_out() else 1 if some else 0
+	var in_ := (view as TigerView).holds(cam.global_position) if free else seat != OUTSIDE and not head_out()
+	var how := 2 if in_ else 1 if some else 0
 	if how != _how:
 		_how = how
 		var v := view as TigerView
@@ -142,6 +164,9 @@ func _frame_yaw() -> float:
 
 
 func input(e: InputEvent) -> void:
+	if free:
+		wing.input(e)
+		return
 	if e is InputEventMouseMotion:
 		var m := e as InputEventMouseMotion
 		if m.button_mask & MOUSE_BUTTON_MASK_LEFT:
@@ -187,6 +212,7 @@ func _process(dt: float) -> void:
 		var t := float(Input.is_physical_key_pressed(KEY_Q)) - float(Input.is_physical_key_pressed(KEY_E))
 		var u := float(Input.is_physical_key_pressed(KEY_R)) - float(Input.is_physical_key_pressed(KEY_F))
 		if t != 0.0 or u != 0.0: turn_gun(t * dt, u * dt)
+	if free: return
 	if seat == OUTSIDE:
 		if not touched: yaw += dt * 0.07
 		var k := 1.0 - exp(-dt * 12.0)

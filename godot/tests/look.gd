@@ -21,11 +21,12 @@ func _run() -> void:
 	print("loaded ", Time.get_ticks_msec() - z)
 	var b: Battle = m.battle
 	var p: Player = b.player
-	b.bot = null
+	b.bots.clear()
 	b.manned = false
+	physics_frame.connect(func() -> void: p._nod(1.0 / 120.0))     # the head still hangs on its neck
 	m.hud.help = what == "help"
 	var t := b.tiger
-	var far := {"marks": 16.0, "burst": 60.0, "end": 60.0, "sight": 300.0, "lean": 300.0, "glass": 300.0, "ride": 300.0, "near": 300.0}
+	var far := {"marks": 16.0, "burst": 60.0, "end": 60.0, "sight": 300.0, "kick": 300.0, "still": 300.0, "glare": 300.0, "edge": 300.0, "lean": 300.0, "glass": 300.0, "ride": 300.0, "near": 300.0}
 	# somewhere at that range that can be seen from the turret
 	var face := 2.4
 	var q := Vector3.ZERO
@@ -48,7 +49,7 @@ func _run() -> void:
 	for i in 100:
 		await process_frame
 		if i % 20 == 0: print("settle ", i, " ", Time.get_ticks_msec() - z, " proc ", Performance.get_monitor(Performance.TIME_PROCESS), " phys ", Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
-	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1, "ride": 1, "near": 1, "fumes": 0, "candle": 0, "bush": 2, "hedge": 0, "inwards": 2, "blast": 0, "help": 2}
+	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "kick": 1, "still": 1, "glare": 1, "edge": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1, "ride": 1, "near": 1, "fumes": 0, "candle": 0, "bush": 2, "hedge": 0, "inwards": 2, "blast": 0, "help": 2}
 	p.take(int(seats.get(what, 0)) as Player.Seat)
 	if what in ["gunner", "radio"]: p.sight = false
 	if what == "closed": b.tiger.hatches.open("commander", false)
@@ -156,6 +157,42 @@ func _run() -> void:
 			t.reload = 0.0
 			t.try_fire()
 			for i in 6: await physics_frame
+		"glare", "edge":
+			# the sun brought down into the field, or just over its rim
+			var f := p.cam.global_basis
+			var by := deg_to_rad(12.0) * (Vector2(-0.42, 0.55) if what == "glare" else Vector2(-0.5, 1.12))
+			var to_sun := (-f.z + f.x * tan(by.x) + f.y * tan(by.y)).normalized()
+			b.world.sun.global_basis = Basis.looking_at(-to_sun, Vector3.UP)
+			for i in 30: await process_frame
+		"still":
+			# time stopped with a round on its way, seen from the free camera beside it
+			t.reload = 0.0
+			t.try_fire()
+			while b.shells.live.is_empty() or float(b.shells.live[0].travel) < 90.0: await physics_frame
+			m.fly(true)
+			var s0: Dictionary = b.shells.live[0]
+			var n0: Vector3 = s0.vel.normalized()
+			var side := n0.cross(Vector3.UP).normalized()
+			var drawn: Vector3 = s0.pos + s0.vel * b._ahead        # it is drawn between two steps of the reckoning
+			m.wing.look_from(drawn + n0 * 1.1 + side * 1.2 + Vector3.UP * 0.35, drawn - n0 * 0.6)
+			for i in 3: await process_frame
+		"kick":
+			# his own shot in the glass, frame by frame
+			RenderingServer.render_loop_enabled = true
+			root.disable_3d = false
+			await process_frame
+			t.reload = 0.0
+			t.try_fire()
+			# smoke lives only on drawn frames: between the pictures they are drawn small, without the land
+			var land: Array = b.world.get_children().filter(func(o: Node) -> bool: return o is Node3D and o.visible and not o is Light3D)
+			for i in 22:
+				var keep := i in [1, 3, 6, 11, 21]
+				for o: Node3D in land: o.visible = keep
+				root.scaling_3d_scale = 0.35 if keep else 0.06
+				await process_frame
+				if keep: root.get_texture().get_image().save_png("%s/kick_%02d.png" % [a[0], i])
+			print("kicked ", Time.get_ticks_msec() - z)
+		"menu": m.pause(true)
 		"end":
 			b.over = true
 			b.won = true

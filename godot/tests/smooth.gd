@@ -16,7 +16,7 @@ func _run() -> void:
 	while m._busy or m.battle == null or m.hud == null: await process_frame
 	var b: Battle = m.battle
 	var p: Player = b.player
-	b.bot = null
+	b.bots.clear()
 	b.manned = false
 	var t := b.tiger
 	var s := int(a[0])

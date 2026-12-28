@@ -57,12 +57,21 @@ func _run() -> void:
 		"driver": page.go(3)
 		"radio": page.go(4)
 		"out": page.go(0); h.look_out(true)
+		"ui": pass
 		"driver_out": page.go(3); h.look_out(true)
 	if a.size() > 2: h.hall.env.volumetric_fog_enabled = a[2] != "nofog"
 	if a.size() > 4:          # another place for the eye, to try it: x,y,z,turn
 		var q := a[4].split_floats(",")
 		h.probe_eye = Vector3(q[0], q[1], q[2])
 		h._look.x += q[3]
+	if what.begins_with("fly"):      # fly:x,y,z,turn,nod in the hull's frame
+		var q := what.trim_prefix("fly:").split_floats(",")
+		page.fly(true)
+		h.wing.at = Vector3(q[0], q[1], q[2])
+		h.wing.yaw = q[3]
+		h.wing.pitch = q[4]
+		if what.ends_with(",open"): h.open_lids(true)
+		what = "fly_" + what.trim_prefix("fly:").replace(",", "_")
 	for i in 120:
 		if what == "jam" and i > 50: h.turn_gun(1.0 / 60.0, 0.0)
 		await process_frame

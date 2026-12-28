@@ -56,9 +56,10 @@ static func face(spec: Dictionary, turret: bool, zone: String, p: Vector3, dir: 
 
 
 ## The whole meeting of one round with one plate. `roll` is -1..1, the round-to-round scatter.
-static func solve(spec: Dictionary, turret: bool, zone: String, p: Vector3, dir: Vector3, shell: Dictionary, dist: float, roll := 0.0) -> Dictionary:
+static func solve(spec: Dictionary, turret: bool, zone: String, p: Vector3, dir: Vector3, shell: Dictionary, dist: float, roll := 0.0, facing := Vector3.ZERO) -> Dictionary:
 	var kind: String = shell.kind
 	var plate := face(spec, turret, zone, p, dir)
+	if facing != Vector3.ZERO: plate.normal = facing      # as the plate really stands where it was struck
 	var armor: float = plate.thickness
 	var impact := acos(clampf(absf(dir.dot(plate.normal)), 0.0, 1.0))
 	var overmatch: bool = shell.caliber >= armor * 3.0

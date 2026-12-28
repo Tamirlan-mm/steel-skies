@@ -35,6 +35,8 @@ bool in_slit(vec3 w) {
 	return false;
 }
 
+#include "res://shaders/breach.gdshaderinc"
+
 varying vec3 in_world;
 varying vec3 at_hull;
 varying vec3 at_turret;
@@ -85,6 +87,10 @@ vec4 grain_at(vec3 o, vec3 dx, vec3 dy) {
 
 void fragment() {
 	if (in_slit(in_world)) discard;
+	if (holes > 0 && breached(in_world, false)) discard;
+	float edge = bare.w > 0.0 ? bared(in_world) : 0.0;
+	if (edge > 0.98) discard;
+	EMISSION = vec3(0.35, 0.75, 1.0) * edge * edge * 5.0;
 	vec3 c = texture(colour, UV).rgb;
 	vec3 m = texture(orm, UV).rgb;
 	vec3 gx = dFdx(own), gy = dFdy(own);

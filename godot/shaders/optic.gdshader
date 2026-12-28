@@ -12,6 +12,8 @@ uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap, repeat_dis
 uniform sampler2D plate_ring : filter_linear, repeat_disable;
 uniform int kind = 1;               // 1 TZF 9b, 2 KZF 2, 3 field glasses
 uniform float aspect = 1.7778;
+uniform float more = 1.0;           // the picture drawn is that much wider than the one shown
+uniform vec2 slip = vec2(0.0);      // the eyepiece has jumped before the eye
 uniform float lines = 1080.0;       // height of the picture, px
 uniform float field = 0.74;         // radius of the field stop
 uniform float apart = 0.0;          // half the distance of two fields run into one
@@ -22,9 +24,9 @@ uniform vec2 line = vec2(1.0, 1.0); // half widths, px: marks, ring
 uniform vec3 eye = vec3(0.0);       // mm: x right, y up, z back
 uniform vec2 pupil = vec2(3.0, 1.5);// mm: the beam, the eye
 uniform float tan_a = 0.554;        // tangent of the half field the eye sees
-uniform float flash = 0.0;
-uniform float dazzle = 0.0;
-uniform vec3 sun = vec3(0.0, 9.0, 0.0);     // xy in field radii, z strength
+uniform vec3 blaze = vec3(0.0);     // his own muzzle flash: xy in field radii, z strength
+uniform float tired = 0.0;          // the eye just after it
+uniform vec3 sun = vec3(0.0, 9.0, 0.0);     // xy in field radii, z how much of it reaches the outer glass
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
@@ -43,7 +45,7 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), g.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), g.x), g.y);
 }
 
-vec3 pic(vec2 q, float lod) { return clamp(textureLod(screen, vec2(0.5 + q.x / aspect, 0.5 - q.y), lod).rgb, 0.0, 1.0); }
+vec3 pic(vec2 q, float lod) { return clamp(textureLod(screen, vec2(0.5 + q.x / (aspect * more), 0.5 - q.y / more), lod).rgb, 0.0, 1.0); }
 
 float seg(vec2 p, vec2 a, vec2 b) {
 	vec2 q = p - a, d = b - a;
@@ -53,6 +55,37 @@ float seg(vec2 p, vec2 a, vec2 b) {
 // a line of half width w at the distance d, px; y: the same with the shoulders of the groove
 vec2 ink_of(float d, float w, float soft) {
 	return 1.0 - smoothstep(vec2(w - soft, w + 1.0 - soft), vec2(w + soft, w + 1.0 + soft), vec2(d));
+}
+
+// Glass of 1943 has no coating: each of its 16 surfaces throws back 4.3 % of the light, and
+// what two of them have thrown reaches the eye again, out of focus. Each such path gives the
+// overlap of two round openings, the front glass and the eye's pupil, whose middles move in
+// step with the sun. Middle and radius of both, in field radii, and how many times brighter
+// than the sky it is: tools/godot/ghosts.py. Only the last gets past the field stop when
+// the sun itself is outside.
+const vec4 GHOST[8] = vec4[8](vec4(-1.32, 0.53, -0.68, 0.18), vec4(-1.32, 0.53, -0.76, 0.20), vec4(1.32, 0.67, 0.76, 0.25), vec4(1.32, 0.67, 0.89, 0.30),
+	vec4(-2.70, 1.59, -0.43, 0.34), vec4(0.62, 0.92, -0.92, 0.42), vec4(0.48, 0.89, 1.36, 0.60), vec4(0.05, 1.50, 0.61, 0.46));
+const float TIMES[8] = float[8](72.5, 63.8, 40.1, 27.7, 13.3, 11.8, 5.5, 8.3);
+const float USED = 1.0 / 60.0;      // the eye narrows with the sun in the glass: set by eye
+
+float disc(vec2 p, float r) { return 1.0 - smoothstep(r - 0.035, r + 0.035, length(p)); }
+
+// x: sharp light, the sun and its ghosts; y: the haze over everything
+vec2 sunlight(vec2 fr, float dirt) {
+	if (sun.z <= 0.0) return vec2(0.0);
+	float off = length(sun.xy);
+	float inside = 1.0 - smoothstep(0.98, 1.03, off);
+	float g = 0.0;
+	for (int i = 0; i < 8; i++) {
+		float open = i == 7 ? max(0.0, 1.0 - off / 1.85) : inside * (1.0 - 0.6 * off);
+		g += open * TIMES[i] * disc(fr - GHOST[i].x * sun.xy, GHOST[i].y) * disc(fr - GHOST[i].z * sun.xy, GHOST[i].w);
+	}
+	float ds = length(fr - sun.xy);
+	float disk = inside * (1.0 - smoothstep(0.020, 0.030, ds)) * 6.0;
+	// what the eye itself and the lenses scatter round a light too strong for them, and the
+	// dust on the outer glass, lit up as long as the sun still reaches it
+	float round_ = inside * 0.95 / (1.0 + pow(ds / 0.15, 2.0)) + 0.10 * inside;
+	return vec2(g * USED + disk, round_ + (0.035 + 0.16 * dirt) * exp(-0.55 * off)) * sun.z;
 }
 
 vec2 marks(vec2 p, float ps, float soft) {
@@ -90,7 +123,7 @@ vec2 marks(vec2 p, float ps, float soft) {
 
 void fragment() {
 	float px = 1.0 / lines;
-	vec2 q = vec2((SCREEN_UV.x - 0.5) * aspect, 0.5 - SCREEN_UV.y);
+	vec2 q = vec2((SCREEN_UV.x - 0.5) * aspect, 0.5 - SCREEN_UV.y) - slip;
 	vec2 at = vec2(sign(q.x) * max(abs(q.x) - apart, 0.0), q.y) / field;
 	float rho2 = dot(at, at);
 	// where in the straight picture this pixel looks; the edge of the field stays in place
@@ -120,14 +153,14 @@ void fragment() {
 		float dirt = 0.35 * (0.65 * noise(fr * 1.3 + 3.7) + 0.35 * noise(fr * 2.9 + 11.0));
 		c *= 1.0 - 0.16 * dirt;
 		c *= pow(max(dot(c, LUMA), 1e-4) / clamp(mean_y, 0.004, 0.3), 0.20);
-		// stray light in the tube, and the sun near the axis
-		float seen = sun.z > 0.0 ? sun.z * smoothstep(0.55, 0.9, dot(pic(clamp(sun.xy * field, vec2(-0.49 * aspect, -0.49), vec2(0.49 * aspect, 0.49)), 4.0), LUMA)) : 0.0;
-		float veil = 0.05 + 0.04 * dirt + 0.143 * seen;
-		float ds = length(fr - sun.xy);
-		vec3 glare = mean * veil + vec3(1.0, 0.94, 0.83) * seen * (0.10 * exp(-1.1 * ds) + 0.42 * exp(-4.5 * ds));
-		glare += vec3(1.0, 0.80, 0.52) * flash * (1.0 - 0.45 * smoothstep(0.0, 1.2, length(fr - vec2(0.55, -0.12))));
+		// stray light in the tube, the sun, and the flash of his own gun
+		float veil = 0.05 + 0.04 * dirt;
+		vec2 shine = sunlight(fr, dirt);
+		float sky = max(dot(top, LUMA), 0.15);
+		vec3 glare = mean * veil + vec3(1.0, 0.95, 0.86) * (shine.x * sky + shine.y * 0.75);
+		glare += vec3(1.0, 0.90, 0.74) * blaze.z * (0.16 + 0.95 / (1.0 + pow(length(fr - blaze.xy) / 0.30, 2.0)));
 		c = (c + glare * 0.8) / (1.0 + 0.6 * veil);
-		c = mix(c, vec3(0.80, 0.66, 0.47) * (1.0 - exp(-1.35 * c)), dazzle);
+		c = c / (1.0 + 0.35 * max(dot(glare, LUMA) - 0.1, 0.0)) * (1.0 - 0.38 * tired);
 		// the plates: a groove cut in glass is black, its two shoulders catch a little light
 		vec2 ink = marks(s / strich, px / strich, 0.55 + 0.8 * e2);
 		float dark = 1.0 - smoothstep(0.004, 0.030, mean_y);        // the little lamp at the plates: only at dusk
@@ -138,7 +171,7 @@ void fragment() {
 		c *= vec3(0.99, 1.0, 0.965) * (1.0 - 0.24 * rs * rs * rs * rs);
 		c *= 1.0 - smoothstep(pupil.x - pupil.y, pupil.x + pupil.y, length(eye.xy + eye.z * tan_a * at));
 		float w = max(0.0035, px / field);
-		c *= 1.0 - smoothstep(vec3(1.0 - w), vec3(1.0 + w), vec3(rs) + vec3(-0.0016, 0.0, 0.0016));
+		c *= 1.0 - smoothstep(vec3(1.0 - w), vec3(1.0 + w), vec3(rs) + vec3(-0.0006, 0.0, 0.0006));
 	}
 	// the blackened tube: one soft arc, lit by the far side of the field
 	float x = rs - 1.0;
@@ -146,7 +179,11 @@ void fragment() {
 		vec2 n = at / sqrt(max(rho2, 1e-6));
 		float side = pow(clamp(0.5 + 0.5 * (0.28 * n.x - 0.96 * n.y), 0.0, 1.0), 1.6);
 		float arc = exp(-pow((x - 0.030) / 0.017, 2.0)) + 0.35 * exp(-max(x, 0.0) / 0.03);
-		c += mix(top, low, 0.5 + 0.5 * n.y) * 0.022 * arc * (0.18 + 0.82 * side) * (1.0 - smoothstep(4.0, 16.0, eye.z)) * smoothstep(-0.002, 0.012, x) * (1.0 - smoothstep(0.05, 0.10, x));
+		// the sun just out of sight is pictured on the metal of the stop: that side of the rim shines
+		float off = length(sun.xy);
+		float rim = sun.z * smoothstep(0.96, 1.08, off) * (1.0 - smoothstep(1.25, 1.95, off)) * pow(max(dot(n, sun.xy / max(off, 1e-4)), 0.0), 7.0);
+		c += vec3(1.0, 0.90, 0.72) * rim * 0.30 * exp(-max(x, 0.0) / 0.022) * smoothstep(-0.002, 0.004, x) * (1.0 - smoothstep(0.05, 0.10, x));
+		c += mix(top, low, 0.5 + 0.5 * n.y) * 0.010 * arc * (0.18 + 0.82 * side) * (1.0 - smoothstep(4.0, 16.0, eye.z)) * smoothstep(-0.002, 0.012, x) * (1.0 - smoothstep(0.05, 0.10, x));
 	}
 	COLOR = vec4(srgb_of(clamp(c, 0.0, 1.0)) + (hash(FRAGCOORD.xy) - 0.5) / 255.0, 1.0);
 }

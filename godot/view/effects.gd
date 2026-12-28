@@ -4,7 +4,7 @@ class_name Effects extends Node3D
 const DUST := Color(0.46, 0.38, 0.27)
 const EARTH := Color(0.17, 0.125, 0.085)
 const POWDER := Color(0.475, 0.46, 0.435)
-const SPAN := {"pen": Vector2(4.4, 4.4), "nonpen": Vector2(3.6, 3.6), "ricochet": Vector2(6.0, 2.4), "mg": Vector2(4.0, 4.0), "blast": Vector2(16.0, 16.0)}
+const SPAN := {"pen": Vector2(4.4, 4.4), "hole": Vector2(4.4, 4.4), "nonpen": Vector2(3.6, 3.6), "ricochet": Vector2(6.0, 2.4), "mg": Vector2(4.0, 4.0), "blast": Vector2(16.0, 16.0)}
 
 var world: World
 var _smoke_mat: ShaderMaterial
@@ -15,6 +15,7 @@ var _tracer_mat: StandardMaterial3D
 var _indoor_mat: ShaderMaterial
 var _curves := {}
 var _tracers := {}          ## shell id -> MeshInstance3D
+var _rounds := {}           ## calibre -> its body in the air
 var _streaks: Array = []
 var _lights: Array = []
 var _marks := {}
@@ -435,29 +436,73 @@ func smoke_screen(from: Transform3D, land: Vector3) -> void:
 
 # ---- tracers
 
+## The burning base of a round leaves a streak as long as the eye holds on to it, some twelve
+## thousandths of a second; slowed down or stopped, one sees the round itself.
 func tracers(live: Array, ahead: float) -> void:
 	var seen := {}
+	var eye := get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() else Vector3.ZERO
 	for s: Dictionary in live:
 		seen[s.id] = true
 		var o: MeshInstance3D = _tracers.get(s.id)
 		if o == null:
 			o = MeshInstance3D.new()
 			var b := BoxMesh.new()
-			b.size = Vector3(0.09, 0.09, 1.0)
+			b.size = Vector3.ONE
 			b.material = _tracer_mat
 			o.mesh = b
+			var body := MeshInstance3D.new()
+			body.mesh = _round(s.shell.caliber / 1000.0)
+			body.top_level = true
+			body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			o.add_child(body)
 			o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			o.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 			add_child(o)
 			_tracers[s.id] = o
 		var v: Vector3 = s.vel
 		var p: Vector3 = s.pos + v * ahead
-		var long: float = minf(v.length() * 0.012, maxf(0.5, s.travel))
-		o.global_transform = Transform3D(Basis.looking_at(v.normalized(), Vector3.UP).scaled_local(Vector3(1, 1, long)), p - v.normalized() * long * 0.5)
+		var n := v.normalized()
+		var q := Basis.looking_at(n, Vector3.UP)
+		# close behind the muzzle the flash hides it, and a streak begun at one's very eye would be a wedge of light
+		var long: float = minf(v.length() * 0.012 * minf(1.0, Engine.time_scale) + 0.35, s.travel - 15.0 * minf(1.0, Engine.time_scale))
+		var body: MeshInstance3D = o.get_child(0)
+		body.visible = Engine.time_scale < 0.5
+		body.global_transform = Transform3D(q, p)
+		o.visible = long > 0.1
+		if not o.visible: continue
+		var wide := clampf(p.distance_to(eye) * 0.0012, 0.028, 0.09)
+		var tail: float = s.shell.caliber / 1000.0 * 1.6
+		o.global_transform = Transform3D(q.scaled_local(Vector3(wide, wide, long)), p - n * (long * 0.5 + tail))
 	for id: int in _tracers.keys():
 		if not seen.has(id):
 			_tracers[id].queue_free()
 			_tracers.erase(id)
+
+
+## A round as it flies: a plain body with its pointed cap, nose to -z, the middle at zero.
+func _round(cal: float) -> Mesh:
+	if _rounds.has(cal): return _rounds[cal]
+	var s := SurfaceTool.new()
+	s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var line := [Vector2(0.0, 1.6), Vector2(0.40, 1.6), Vector2(0.47, 1.35), Vector2(0.5, 1.3), Vector2(0.5, -0.1), Vector2(0.47, -0.6), Vector2(0.38, -1.2), Vector2(0.23, -1.8), Vector2(0.04, -2.3), Vector2(0.0, -2.32)]
+	for i in line.size():
+		for k in 25:
+			var a := k * TAU / 24.0
+			s.set_smooth_group(0 if i > 4 else i)
+			s.add_vertex(Vector3(cos(a) * line[i].x, sin(a) * line[i].x, line[i].y) * cal)
+	for i in line.size() - 1:
+		for k in 24:
+			var a := i * 25 + k
+			for j: int in [a, a + 25, a + 1, a + 1, a + 25, a + 26]: s.add_index(j)
+	s.generate_normals()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.07, 0.07, 0.068)
+	m.roughness = 0.5
+	m.metallic = 0.3
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	s.set_material(m)
+	_rounds[cal] = s.commit()
+	return _rounds[cal]
 
 
 func streak(a: Vector3, b: Vector3, speed: float) -> void:
@@ -503,7 +548,7 @@ func _process(dt: float) -> void:
 
 # ---- marks on armour
 
-func _solid(m: Mesh) -> TriangleMesh:
+static func _solid(m: Mesh) -> TriangleMesh:
 	if not _faces.has(m): _faces[m] = m.generate_triangle_mesh()
 	return _faces[m]
 
@@ -538,14 +583,20 @@ func rehearse(cam: Camera3D) -> void:
 func warm(view: Node3D) -> void:
 	for f: String in ["hull", "turret", "gun", "recoil"]:
 		for o: Node in view.nodes[f].get_children():
-			if o is MeshInstance3D and o.visible and not (view is TigerView and o in view.inner): _solid((o as MeshInstance3D).mesh).intersect_ray(Vector3.UP * 9.0, Vector3.DOWN)
+			if o is MeshInstance3D and (o.visible and not (view is TigerView and o in view.inner) or String(o.name) in ["hull_inner", "turret_inner"]): _solid((o as MeshInstance3D).mesh).intersect_ray(Vector3.UP * 9.0, Vector3.DOWN)
+
+
+## What hangs on the armour or turns beside it: the round goes on through that to the plate.
+const LOOSE := ["_fit", "running", "hoses", "antenna", "belt", "tyre", "spin", "wood", "track", "rust"]
 
 
 ## The sim strikes plain boxes; the picture has every plate. Follow the round on to the
 ## real plate and lay the mark there, square to it.
-func mark(view: Node3D, m: Dictionary) -> void:
+## `through`: the round went clean through, so the plate has a hole and not a picture of one.
+func mark(view: Node3D, m: Dictionary, through := false) -> Breach:
 	var frame: Node3D = view.frames.turret if m.turret else view.frames.hull
-	var from: Vector3 = (m.p as Vector3) - (m.lie as Vector3) * 3.0
+	# a hole goes where the reckoning has struck the plate; what hangs before it is passed by
+	var from: Vector3 = (m.p as Vector3) - (m.lie as Vector3) * (0.04 if through and m.kind in ["pen", "kill"] else 3.0)
 	var best := INF
 	var at: Vector3 = m.p
 	var n: Vector3 = m.n
@@ -554,6 +605,7 @@ func mark(view: Node3D, m: Dictionary) -> void:
 	for f: String in names:
 		for o: Node in view.nodes[f].get_children():
 			if not o is MeshInstance3D or not o.visible or String(o.name).begins_with("plug") or view is TigerView and o in view.inner: continue
+			if through and m.kind in ["pen", "kill"] and LOOSE.any(func(s: String) -> bool: return s in String(o.name)): continue
 			var inv: Transform3D = (o as Node3D).global_transform.affine_inverse() * frame.global_transform
 			var a := inv * from
 			var d: Vector3 = (inv.basis * (m.lie as Vector3)).normalized()
@@ -577,6 +629,10 @@ func mark(view: Node3D, m: Dictionary) -> void:
 	var along := lie - n * lie.dot(n)
 	if along.length() < 0.05: along = n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT)
 	along = along.normalized()
+	var hole: Breach
+	if through and kind == "pen" and best < INF:
+		hole = _pierce(view, host, at, n, lie, m.caliber * 0.001)
+		kind = "hole"
 	var pic: Array = _marks[kind][randi() % 3]
 	var d := Decal.new()
 	d.texture_albedo = pic[0]
@@ -588,5 +644,26 @@ func mark(view: Node3D, m: Dictionary) -> void:
 	d.upper_fade = 0.02
 	d.lower_fade = 0.02
 	host.add_child(d)
+	if hole: hole.scar = d
 	d.transform = Transform3D(Basis(along, n, along.cross(n)), at)
 	if kind != "ricochet": d.rotate_object_local(Vector3.UP, randf() * TAU)
+	return hole
+
+
+## Where the round comes out of the lining, the hole has its other end; without a lining
+## behind the plate (the engine bay, the gun, the T-34 so far) it ends in the dark.
+func _pierce(view: Node3D, host: Node3D, at: Vector3, n: Vector3, lie: Vector3, cal: float) -> Breach:
+	var far := 0.0
+	var nb := n
+	if view is TigerView and (host == view.frames.hull or host == view.frames.turret):
+		var o: MeshInstance3D = view.parts["hull_inner" if host == view.frames.hull else "turret_inner"]
+		var to: Transform3D = o.global_transform.affine_inverse() * host.global_transform
+		var hit := _solid(o.mesh).intersect_ray(to * (at + lie * 0.012), (to.basis * lie).normalized())
+		if not hit.is_empty():
+			far = (to * at).distance_to(hit.position)
+			nb = (to.basis.inverse() * (hit.normal as Vector3)).normalized()
+			if far > 0.9: far = 0.0
+	var h := Breach.make(host, at, n, lie, cal, far, nb, randf())
+	view.holes.append(h)
+	if view.holes.size() > Breach.MOST: (view.holes.pop_front() as Breach).queue_free()
+	return h

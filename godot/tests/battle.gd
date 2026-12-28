@@ -1,7 +1,7 @@
 extends SceneTree
 ## A whole fight with nobody at the keyboard: a second bot takes the Tiger. Shows that the
 ## two sides find each other, shoot, leave marks and come to an end.
-## godot --headless --path godot --fixed-fps 30 --script res://tests/battle.gd -- [seed] [seconds]
+## godot --headless --path godot --fixed-fps 30 --script res://tests/battle.gd -- [seed] [seconds] [how many of them]
 
 func _initialize() -> void: _run()
 
@@ -17,17 +17,21 @@ func _run() -> void:
 	w.setup(0.35)
 	var b := Battle.new()
 	root.add_child(b)
-	b.setup(w, seed_n)
-	var mine := Bot.new(b.tiger, b.foe, b)
+	b.setup(w, seed_n, int(a[2]) if a.size() > 2 else 1)
+	var mine := Bot.new(b.tiger, b.foes, b)
 	b.manned = false
 	b.said.connect(func(t: String, _tone: String) -> void: print("%6.1f  %s" % [b.clock, t]))
-	b.foe.fired.connect(func(_r: Dictionary) -> void: print("%6.1f  Т-34 стреляет, до цели %d м" % [b.clock, b.foe.position.distance_to(b.tiger.position)]))
+	for f: Tank in b.foes: f.fired.connect(func(_r: Dictionary) -> void: print("%6.1f  Т-34 стреляет, до цели %d м" % [b.clock, f.position.distance_to(b.tiger.position)]))
 	b.tiger.fired.connect(func(_r: Dictionary) -> void: print("%6.1f  Тигр стреляет" % b.clock))
 	b.shells.impact.connect(func(kind: String, i: Dictionary) -> void:
 		if not i.shell.get("shell", i.shell).has("caliber") and kind != "tree": return
-		var who: Tank = b.tiger if i.shell.shooter == b.foe else b.foe
+		var who: Tank = b.tiger if i.shell.shooter != b.tiger else mine.foe
 		print("%6.1f    -> %s, до цели %s" % [b.clock, kind, (who.position - (i.point as Vector3)).snapped(Vector3.ONE * 0.1)]))
 	print("start %.0f m apart" % b.tiger.position.distance_to(b.foe.position))
+	var from := {}
+	for f: Tank in b.foes: from[f] = f.position
+	var rest := {}
+	var worst := [0.0]
 	var next := 0.0
 	var t0 := Time.get_ticks_msec()
 	var stop := secs
@@ -35,8 +39,14 @@ func _run() -> void:
 		await physics_frame
 		if not b.over: mine.step(1.0 / 120.0)
 		else: stop = minf(stop, b.clock + 4.0) if stop == secs else stop
+		for f: Tank in b.foes:
+			# the longest any living one of them sat in one place without seeing us
+			if not f.alive() or b.over or f.position.distance_to(rest.get(f, [Vector3.INF])[0]) > 4.0 or b.bots[b.foes.find(f)].seen or not f.vitals.broken().is_empty(): rest[f] = [f.position, b.clock]
+			elif b.clock - float(rest[f][1]) > float(worst[0]): worst[0] = b.clock - float(rest[f][1])
 		if b.clock >= next:
 			next += 20.0
-			print("%6.1f  Тигр %s %.1f м/с | Т-34 %s %.1f м/с, видит %s, внимание %.2f, наводка %.1f" % [b.clock, Vector2i(b.tiger.position.x, b.tiger.position.z), b.tiger.speed, Vector2i(b.foe.position.x, b.foe.position.z), b.foe.speed, b.bot.seen, b.bot.crew.noticed, b.bot.crew.on_target])
+			print("%6.1f  Тигр %s %.1f м/с | Т-34 %s %.1f м/с, видит %s, внимание %.2f, наводка %.1f" % [b.clock, Vector2i(b.tiger.position.x, b.tiger.position.z), b.tiger.speed, Vector2i(b.foe.position.x, b.foe.position.z), b.foe.speed, b.bots[0].seen, b.bots[0].crew.noticed, b.bots[0].crew.on_target])
+	for f: Tank in b.foes: print("  Т-34 %s, жив %s, прошёл от начала %d м" % [Vector2i(f.position.x, f.position.z), f.alive(), f.position.distance_to(from[f])])
+	print("дольше всего стоял без дела %.0f с" % worst[0])
 	print("over %s, won %s, %.0f s, tally %s, marks %d / %d, real %.0f s" % [b.over, b.won, b.clock, b.tally, b.tiger.marks.size(), b.foe.marks.size(), (Time.get_ticks_msec() - t0) / 1000.0])
 	quit()

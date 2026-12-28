@@ -4,6 +4,7 @@ class_name HangarUi extends Control
 
 signal fight
 signal menu
+signal foes_chosen(n: int)
 
 const INK := Color(0.93, 0.92, 0.87)
 const DIM := Color(0.70, 0.70, 0.64)
@@ -39,6 +40,12 @@ var _note: Label
 var _keys: Label
 var _tell: Label
 var _tell_t := 0.0
+var free := false:
+	get: return hangar.free
+var _plain: Array[Control] = []     ## what makes room while the eye flies
+var _air: AirHint
+var _many: Label
+var _n := 1
 
 
 func setup(h: Hangar) -> HangarUi:
@@ -153,6 +160,20 @@ func _ready() -> void:
 	go_.add_theme_stylebox_override("normal", _plate(Color(0.93, 0.70, 0.30, 0.96)))
 	go_.add_theme_stylebox_override("hover", _plate(Color(1.0, 0.79, 0.40, 1.0)))
 	go_.add_theme_stylebox_override("pressed", _plate(Color(0.80, 0.58, 0.22, 1.0)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	side.add_child(row)
+	_button(row, "−", func() -> void: foes_chosen.emit(_n - 1)).custom_minimum_size.x = 68
+	_many = Label.new()
+	_many.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_many.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_many.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_many.size_flags_vertical = Control.SIZE_FILL
+	_many.add_theme_stylebox_override("normal", _plate(PLATE))
+	row.add_child(_many)
+	_button(row, "+", func() -> void: foes_chosen.emit(_n + 1)).custom_minimum_size.x = 68
+	count(_n)
+	_button(side, "P  Свободный полёт", func() -> void: fly(true))
 	_lids = _button(side, "", func() -> void: hangar.open_lids(not hangar.lids))
 	_out = _button(side, "", func() -> void: hangar.look_out(not hangar.up))
 	_other = _button(side, "", func() -> void:
@@ -172,6 +193,11 @@ func _ready() -> void:
 	_tell.offset_top = -160
 	_tell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_tell)
+	_plain = [card, foot, tip, side]
+	_air = AirHint.new().setup(hangar.wing, [["W A S D", "лететь, куда смотришь, и сквозь броню"], ["мышь", "смотреть"], ["Пробел, Ctrl", "вверх, вниз"], ["Shift", "быстрее"], ["колесо", ""], ["правая кнопка", "приблизить"],
+		["Q E   R F", "башня, ствол"], ["L", "открыть и закрыть люки"], ["T", "другой танк"], ["0–5", "сесть на место"], ["P или Esc", "вернуться"]])
+	_air.visible = false
+	add_child(_air)
 	_card_for()
 
 
@@ -203,7 +229,25 @@ func _button(box: Control, text: String, what: Callable) -> Button:
 	return b
 
 
+## How many of them the next fight has.
+func count(n: int) -> void:
+	_n = n
+	if _many: _many.text = "Врагов: %d" % n
+
+
+func fly(on: bool) -> void:
+	if on == hangar.free: return
+	hangar.fly(on)
+	for c in _plain: c.visible = not on
+	_air.visible = on
+	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+	if not on:
+		_seats[0].button_pressed = true
+		_card_for()
+
+
 func go(s: int) -> void:
+	fly(false)
 	hangar.go(s)
 	_seats[s + 1].button_pressed = true
 	_card_for()
@@ -245,6 +289,7 @@ func _process(dt: float) -> void:
 	_other.text = "T  Показать Т-34-85" if tiger else "T  Вернуть Tiger 131"
 	_tell_t = maxf(0.0, _tell_t - dt)
 	_tell.modulate.a = minf(1.0, _tell_t)
+	if hangar.free: _air.note = "Внутри Т-34-85 пока пусто: его модель ещё впереди" if not tiger and Fly.near_to(hangar.cam.global_position, [hangar.tank]) > 0.97 else ""
 
 
 func input(e: InputEvent) -> void:
@@ -254,6 +299,9 @@ func input(e: InputEvent) -> void:
 	var k := (e as InputEventKey).physical_keycode
 	match k:
 		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: go(k - KEY_1)
+		KEY_P: fly(not hangar.free)
+		KEY_MINUS, KEY_KP_SUBTRACT: foes_chosen.emit(_n - 1)
+		KEY_EQUAL, KEY_KP_ADD: foes_chosen.emit(_n + 1)
 		KEY_L: if not _lids.disabled: _lids.pressed.emit()
 		KEY_O: if _out.visible: _out.pressed.emit()
 		KEY_T: _other.pressed.emit()

@@ -29,6 +29,7 @@ func fire(r: Dictionary) -> Dictionary:
 		"id": _next_id, "pos": r.pos, "vel": r.dir * r.shell.speed, "shell": r.shell, "type": r.type, "shooter": r.shooter,
 		"origin": r.pos, "life": LIFE, "kind": kind, "pen_mul": 1.0, "bounces": 0, "ricochets": 0,
 		"solid": kind != "HE" and kind != "HEAT", "ignore": [], "travel": 0.0, "tree": null, "armed": false, "heard": false,
+		"path": PackedVector3Array([r.pos]),      # where it was at every step
 	}
 	_next_id += 1
 	live.append(s)
@@ -43,6 +44,7 @@ func step(dt: float) -> void:
 		for k in SUBSTEPS:
 			if dead: break
 			dead = _advance(s, dt / SUBSTEPS)
+		s.path.append(s.pos)
 		if dead: live.remove_at(i)
 
 
@@ -129,6 +131,7 @@ func _deflect(s: Dictionary, dir: Vector3, energy: float, at: Vector3, n: Vector
 	s.pen_mul *= clampf(pow(energy, 1.4) * 0.92, 0.05, 0.8)
 	s.bounces += 1
 	if plate: s.ricochets += 1
+	s.path.append(at)
 	s.pos = at + dir * 0.45 + n * 0.18
 	return true
 

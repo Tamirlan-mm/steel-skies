@@ -20,7 +20,7 @@ func _run() -> void:
 	var b: Battle = m.battle
 	var p: Player = b.player
 	var t := b.tiger
-	b.bot = null
+	b.bots.clear()
 	b.manned = false
 	m.hud.visible = false
 	for i in 60: await process_frame

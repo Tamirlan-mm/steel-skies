@@ -89,6 +89,7 @@ func _run() -> void:
 	await key(KEY_2)
 	for i in 40: await process_frame
 	ok("пересел к прицелу: люк мехвода закрыт", b.tiger.hatches.k.lid_driver == 0.0 and not b.tiger.hatches.out.get("driver", false))
+	await _killed(m, b)
 	await key(KEY_ESCAPE)
 	ok("Esc в бою: пауза с «Новым боем» и «В ангар»", m.menu.visible and m.menu._again.visible and m.menu._home.visible and laid_out(m.menu))
 	m.menu._home.pressed.emit()
@@ -96,3 +97,40 @@ func _run() -> void:
 	ok("«В ангар»: ангар, боя больше нет", m.hangar != null and m.battle == null and not is_instance_valid(b) and not paused)
 	printerr("мимо: %d из %d" % [bad, n])
 	quit()
+
+
+## A tank is knocked out: the film comes by itself, ends by itself or by a key, and gives everything back.
+func _killed(m: Node, b: Battle) -> void:
+	var t: Tank = b.foe
+	var who := b.tiger
+	m.menu.films = 0
+	b.bots.clear()
+	b.manned = false
+	var way := (t.position - who.position).slide(Vector3.UP).normalized()
+	var shots := 0
+	while t.alive() and shots < 30:
+		var from := t.position + way * -60.0 + Vector3.UP * 2.0
+		var to: Vector3 = t.position + Vector3.UP * (1.1 + 0.2 * (shots % 3))
+		var shell: Dictionary = who.spec.shells.AP.duplicate()
+		shell.pen = 400.0
+		b.shells.fire({"pos": from, "dir": (to - from).normalized(), "shell": shell, "type": "AP", "shooter": who})
+		shots += 1
+		for i in 30: await physics_frame
+	ok("Т-34 подбит с %d-го попадания" % shots, not t.alive() and b.over and b.won)
+	await until(func() -> bool: return m.replay.on, 200)
+	ok("килкам пошёл сам, бой стоит, приборы убраны", m.replay.on and paused and Engine.time_scale == 0.0 and not m.hud.visible and m.words.visible and root.get_camera_3d() == m.replay.cam)
+	var from_ := Time.get_ticks_msec()
+	while m.replay.on and Time.get_ticks_msec() - from_ < 25000: await process_frame
+	ok("прошёл до конца сам за %.1f с, всё вернулось" % ((Time.get_ticks_msec() - from_) / 1000.0), back(m, b))
+
+	for i in 260: await process_frame
+	await key(KEY_K, 4)
+	ok("K после боя: повтор", m.replay.on and paused)
+	await key(KEY_RIGHT, 4)
+	ok("стрелка вправо: следующий фильм", m.replay.on)
+	await key(KEY_SPACE, 4)
+	ok("пробел: дальше", back(m, b))
+
+
+func back(m: Node, b: Battle) -> bool:
+	return not m.replay.on and not paused and Engine.time_scale == 1.0 and m.hud.visible and not m.words.visible and root.get_camera_3d() == b.player.cam

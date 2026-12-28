@@ -114,6 +114,8 @@ From the list above the game also uses withered_grass, farm_soil, forest_leaves_
 rock_face_03, stone_wall, roof_slates_02 and clay_roof_tiles.
 
 - Font PT Sans Narrow, © 2010 ParaType Ltd., SIL Open Font License 1.1, text in `godot/ui/OFL.txt`.
+- The figures on the drawn instrument faces (`godot/assets/extra/dials.bin`) are set in Barlow Semi Condensed, © 2017 The Barlow Project
+  Authors (https://github.com/jpt/barlow), SIL Open Font License 1.1; the font itself is not in the game.
 - Godot Engine 4.8, MIT, https://godotengine.org/license
 
 ### Sounds and voices cut for the Godot game (`tools/godot/sounds.py`, `tools/godot/engine.py`, `tools/godot/voices.py`)
@@ -145,7 +147,8 @@ All of these recordings are CC0 1.0 on their own Freesound pages (`https://frees
 | 853612 | Vegetation rustling, Oldome | hedges |
 
 The engine loops are the firing of twelve cylinders over those recordings, coloured by levels read off films of
-Tiger 131 running; no sound of the films themselves is in the game.
+Tiger 131 running; no sound of the films themselves is distributed here. Loops that a player has cut from his own
+films (`tools/godot/engine_films.cjs`) can be laid beside the game in `data/motor` and are used instead when found.
 
 The crew's lines are synthetic speech made with Piper (https://github.com/OHF-Voice/piper1-gpl; only its
 output is used) from the voices `de_DE-thorsten_emotional-medium` (Thorsten Müller, dataset CC0),

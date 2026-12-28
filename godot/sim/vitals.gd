@@ -33,6 +33,9 @@ var smother := 0.0
 var repairing := ""
 var repair_t := 0.0
 var speed := 0.0        ## the tank tells: a crew mends only what stands still
+## What the last round did in here, step by step, for whoever wants to see it again. Written
+## down on the way; it throws no dice and changes nothing.
+var film := {}
 var hands := 1.0        ## how well the men can work: fouled air takes it down
 
 # what the crew and the machinery leave of the tank's abilities
@@ -277,10 +280,17 @@ func _step_fire(dt: float) -> void:
 ## yaw (turret), dist, pen_mul}. Returns {result, events, modules, impact, deflect?}.
 func apply_hit(hit: Dictionary, shell: Dictionary) -> Dictionary:
 	if not alive: return {"result": "dead", "events": [], "modules": [], "impact": 0.0}
-	var s := Armour.solve(spec, hit.turret, hit.zone, hit.p, hit.dir, shell, hit.dist, rng.randf() * 2.0 - 1.0)
+	_open_film(shell.kind, shell.caliber)
 	var ev: Array = []
-	var kind: String = s.kind
 	var fresh: bool = hit.pen_mul >= 1.0
+	if hit.zone == "gear":        # through the track and the wheels, and past the hull
+		ev.append("nonpen")
+		_track_hit(hit, ev)
+		if ev.has("tracks"): repairing = ""
+		if shell.kind == "HE" and fresh: return _overpressure(hit, shell, spec.armor.hull.side, ev)
+		return {"result": "nonpen", "events": ev, "modules": [], "impact": 0.0}
+	var s := Armour.solve(spec, hit.turret, hit.zone, hit.p, hit.dir, shell, hit.dist, rng.randf() * 2.0 - 1.0, hit.get("nl", Vector3.ZERO))
+	var kind: String = s.kind
 	if s.ricochet > 0.0 and rng.randf() < s.ricochet:
 		ev.append("ricochet")
 		_track_hit(hit, ev)
@@ -311,8 +321,12 @@ func apply_hit(hit: Dictionary, shell: Dictionary) -> Dictionary:
 	return r
 
 
+func _open_film(kind: String, caliber: float) -> void:
+	film = {"kind": kind, "caliber": caliber, "rays": [], "hits": [], "near": [], "burst": false, "reach": 0.0, "before": {"crew": crew.duplicate(), "ok": ok.duplicate(), "burning": burning}}
+
+
 func _track_hit(hit: Dictionary, ev: Array) -> void:
-	if hit.turret or not ok.tracks or hit.hp.y > spec.hull.trackH + 0.2 or rng.randf() > 0.6: return
+	if not hit.get("gear", false) or not ok.tracks or rng.randf() > 0.6: return
 	break_module("tracks")
 	ev.append("tracks")
 
@@ -338,10 +352,11 @@ func _overpressure(hit: Dictionary, shell: Dictionary, armor: float, ev: Array) 
 	return {"result": "nonpen", "events": ev, "modules": []}
 
 
-func _behind_armour(p: Vector3, yaw: float) -> bool:
-	if AABB(Spec.v3(spec.hullBox[0]), Spec.v3(spec.hullBox[1]) - Spec.v3(spec.hullBox[0])).has_point(p): return true
-	var q := Internals.to_turret(p - Internals.pivot(spec), yaw)
-	return AABB(Spec.v3(spec.turretBox[0]), Spec.v3(spec.turretBox[1]) - Spec.v3(spec.turretBox[0])).has_point(q)
+## Is this place, in the hull's frame, still inside? (Set by the tank, which has the plates.)
+var within: Callable
+
+func _behind_armour(p: Vector3, _yaw: float) -> bool:
+	return within.is_valid() and within.call(p)
 
 
 func _inside(hit: Dictionary, budget: float, kind: String, ev: Array, caliber: float) -> Dictionary:
@@ -355,15 +370,25 @@ func _inside(hit: Dictionary, budget: float, kind: String, ev: Array, caliber: f
 	var collect := func(list: Array) -> void:
 		for h: Dictionary in list:
 			if not seen.has(h.key) or h.energy > seen[h.key].energy: seen[h.key] = h
-	collect.call(Internals.trace(spec, o, dir, yaw, budget, far))
+	var ray := func(a: Vector3, d: Vector3, power: float, reach: float) -> void:
+		var list := Internals.trace(spec, a, d, yaw, power, reach)
+		for h: Dictionary in list: h.ray = film.rays.size()
+		film.rays.append({"o": a, "d": d, "power": power, "far": reach, "met": list})
+		collect.call(list)
+	ray.call(o, dir, budget, far)
 	var at := o
+	film.merge({"o": o, "dir": dir, "yaw": yaw, "at": o}, true)
 	if armed:
 		at = o + dir * far
-		if not _behind_armour(at, yaw): return _wreck(seen.values(), ev, kind)
+		film.at = at
+		film.burst = true
+		if not _behind_armour(at, yaw):
+			film.hits = seen.values()
+			return _wreck(seen.values(), ev, kind)
 		if kind == "APHE": ev.append("burst")
 	var sp: Array = Internals.SPALL.get(kind, Internals.SPALL.AP)
 	for d: Vector3 in Internals.cone(rng, dir, sp[0], sp[1]):
-		collect.call(Internals.trace(spec, at, d, yaw, budget * sp[2], sp[3]))
+		ray.call(at, d, budget * sp[2], sp[3])
 	if armed and Internals.FILLER.has(kind):
 		var f: Array = Internals.FILLER[kind]
 		var reach: float = f[0] + caliber * f[1]
@@ -372,6 +397,9 @@ func _inside(hit: Dictionary, budget: float, kind: String, ev: Array, caliber: f
 			c.energy = caliber * f[2] * (1.0 - c.d / reach)
 			if c.energy >= f[3]: near.append(c)
 		collect.call(near)
+		film.reach = reach
+		film.near = near
+	film.hits = seen.values()
 	return _wreck(seen.values(), ev, kind)
 
 
@@ -443,6 +471,7 @@ func _rack(ev: Array, kind: String, energy: float) -> bool:
 ## A charge that went off beside the tank. `p` in the hull frame, `radius` in metres.
 func apply_blast(p: Vector3, radius: float) -> Dictionary:
 	if not alive: return {"result": "dead", "events": [], "modules": []}
+	_open_film("HE", radius * 14.0)
 	var hull: Dictionary = spec.hull
 	var c := Vector3(0, hull.trackH + hull.h * 0.5, 0)
 	var travel := (c - p).normalized()

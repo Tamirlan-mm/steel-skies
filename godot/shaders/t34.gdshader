@@ -17,6 +17,8 @@ uniform float worn = 1.0;
 uniform bool vertex_paint = false;
 varying vec3 own;
 varying vec3 at;
+#include "res://shaders/breach.gdshaderinc"
+varying vec3 in_world;
 varying vec3 n_own;
 
 void vertex() {
@@ -38,7 +40,8 @@ void vertex() {
 		VERTEX.yz = UV + vec2(d.x * c - d.y * s, d.x * s + d.y * c);
 		NORMAL.yz = vec2(NORMAL.y * c - NORMAL.z * s, NORMAL.y * s + NORMAL.z * c);
 	}
-	at = (to_hull * MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	in_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	at = (to_hull * vec4(in_world, 1.0)).xyz;
 }
 
 float hash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -50,6 +53,10 @@ float noise(vec3 x) {
 }
 
 void fragment() {
+	if (holes > 0 && breached(in_world, false)) discard;
+	float edge = bare.w > 0.0 ? bared(in_world) : 0.0;
+	if (edge > 0.98) discard;
+	EMISSION = vec3(0.35, 0.75, 1.0) * edge * edge * 5.0;
 	vec3 c = vertex_paint ? COLOR.rgb : paint;
 	float n = noise(own * 2.1) * 0.5 + noise(own * 9.0) * 0.3 + noise(own * 37.0) * 0.2;
 	float fine = noise(own * 120.0);

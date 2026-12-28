@@ -11,7 +11,14 @@ const STRICH := TAU / 6400.0
 const GLASS := {1: [12.0, 0.554, 3.0], 2: [9.0, 0.285, 2.5], 3: [4.25, 0.446, 2.5]}
 
 var player: Player
+const FRONT := {1: 7.5, 2: 5.0, 3: 15.0}      ## half opening of the front glass, mm
+
 var _m := ShaderMaterial.new()
+var _sun := 0.0             ## how much of the sun gets to the outer glass past trees and hills
+var _free := 0.0
+var _look_t := 0.0
+var _burn := 0.0            ## the flash of his gun still in the glass
+var _tired := 0.0           ## and in his eye
 
 
 func setup(p: Player) -> Optic:
@@ -33,14 +40,23 @@ static func turn(metres: float) -> float:
 	return lerpf(KWK[int(i)], KWK[int(i) + 1], fposmod(i, 1.0))
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_burn *= exp(-dt / 0.045)
+	_tired *= exp(-dt / 0.45)
+	if player.flash > 0.0:
+		_burn = maxf(_burn, player.flash)
+		_tired = maxf(_tired, player.flash)
+		player.flash = 0.0
 	var kind := player.glass()
 	visible = kind > 0
 	if kind == 0: return
 	var cam := player.cam
 	var g: Array = GLASS[kind]
 	var h := get_viewport_rect().size
-	var per := 0.5 / tan(deg_to_rad(cam.fov * 0.5))        # parts of the height for a tangent of 1
+	var more := Player.MARGIN if player.sight else 1.0
+	var per := 0.5 * more / tan(deg_to_rad(cam.fov * 0.5))        # parts of the height for a tangent of 1
+	_m.set_shader_parameter("more", more)
+	_m.set_shader_parameter("slip", player.slip)
 	var field := per * tan(deg_to_rad(g[0]))
 	var strich := per * tan(STRICH)
 	var lines := float(get_viewport().size.y)
@@ -61,8 +77,26 @@ func _process(_dt: float) -> void:
 	_m.set_shader_parameter("eye", e + Vector3(0, 0, 2.4 + 0.6 * Vector2(e.x, e.y).length()))
 	_m.set_shader_parameter("pupil", Vector2(g[2], 1.5))
 	_m.set_shader_parameter("tan_a", g[1])
-	_m.set_shader_parameter("flash", player.flash * 0.9)
-	_m.set_shader_parameter("dazzle", minf(1.0, player.flash * 1.4))
-	var s := cam.global_basis.inverse() * player.battle.world.sun.global_basis.z
-	var near := 1.0 - smoothstep(4.0, 24.0, rad_to_deg(acos(clampf(-s.z, -1.0, 1.0))))
-	_m.set_shader_parameter("sun", Vector3(-s.x / s.z, -s.y / s.z, 0.0) / tan(deg_to_rad(g[0])) + Vector3(0, 0, 0.7 * near) if near > 0.0 else Vector3(0, 9, 0))
+	var half := tan(deg_to_rad(g[0]))
+	var q := cam.global_basis.inverse() * (player.tank.muzzle() - cam.global_position)
+	var at := Vector2(q.x, q.y) / maxf(-q.z, 0.5) / half
+	at = at.limit_length(2.2)
+	_m.set_shader_parameter("blaze", Vector3(at.x, at.y, _burn if _burn > 0.004 else 0.0))
+	_m.set_shader_parameter("tired", _tired if _tired > 0.004 else 0.0)
+	# the sights look out through a deep hole in the armour, which keeps a sun from their glass
+	# that stands more than some 24 degrees off; the field glasses have only their own tubes
+	var to := player.battle.world.sun.global_basis.z
+	var s := cam.global_basis.inverse() * to
+	var deg := rad_to_deg(acos(clampf(-s.z, -1.0, 1.0)))
+	var near := 1.0 - (smoothstep(26.0, 48.0, deg) if kind == 3 else smoothstep(18.0, 25.0, deg))
+	_look_t -= dt
+	if near > 0.0 and _look_t <= 0.0:
+		_look_t = 0.08
+		_free = 1.0 if player.battle.sees(cam.global_position + to * 0.6, cam.global_position + to * 400.0) else 0.0
+	_sun = move_toward(_sun, _free, dt * 7.0)
+	_m.set_shader_parameter("sun", Vector3(-s.x / s.z / half, -s.y / s.z / half, near * _sun) if near > 0.0 else Vector3(0, 9, 0))
+	# the muzzle of his own gun, five metres off, in a glass focused far away: every point of it
+	# spreads as wide as the front glass is
+	if player.sight:
+		var px := lines * 0.5 / tan(deg_to_rad(cam.fov * 0.5))
+		player.focus(float(FRONT[kind]) / 1000.0 / 5.0 * px)

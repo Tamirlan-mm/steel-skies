@@ -15,6 +15,7 @@ var tank: Tank
 var frames := {}
 var nodes := {}
 var mats: Array = []
+var holes: Array = []        ## shot through it: Breach, the newest last
 var _was := {}
 var _now := {}
 
@@ -78,8 +79,8 @@ func setup(t: Tank) -> T34View:
 	return self
 
 
-func wreck() -> void:
-	for m: ShaderMaterial in mats: m.set_shader_parameter("burn", 1.0)
+func wreck(on := true) -> void:
+	for m: ShaderMaterial in mats: m.set_shader_parameter("burn", 1.0 if on else 0.0)
 
 
 func _snap() -> void:
@@ -98,6 +99,7 @@ func _process(_dt: float) -> void:
 	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
 	frames.recoil.position.z = lerpf(_was.z, _now.z, f)
 	var th := global_transform.affine_inverse()
+	if not holes.is_empty(): Breach.tell(holes, mats)
 	for m: ShaderMaterial in mats:
 		m.set_shader_parameter("to_hull", th)
 		m.set_shader_parameter("run_l", TigerView._between(_was.l, _now.l, f))

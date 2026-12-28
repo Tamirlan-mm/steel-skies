@@ -11,6 +11,8 @@ uniform vec3 lamps = vec3(1.0, 0.86, 0.66);
 uniform vec3 shut = vec3(0.8, 0.9, 1.0);
 uniform vec3 open = vec3(0.0);
 uniform float haze = 0.0;
+uniform float study = 0.0;             // the kill cam: seen from where nobody ever stands, by a lamp at the eye
+uniform float open_sky = 3.0;          // how bright the sky stands before a shot hole
 
 // the slits: while the eye is inside, whatever stands in one of these boxes is cut away
 uniform mat4 slit[8];
@@ -23,6 +25,7 @@ bool in_slit(vec3 w) {
 	}
 	return false;
 }
+#include "res://shaders/breach.gdshaderinc"
 // seen from outside through the hatches: by the gun's mask, where the turret has a gap over
 // it and round the trunnions, the lamps hung inside must not shine through
 uniform mat4 ring;
@@ -40,16 +43,20 @@ uniform int loose = 0;
 uniform float lift = 0.0;              // how much of the lamps reaches it now
 varying float fill;
 varying float turned;                  // a cover on its way down: its dark side sees the light
+varying float burns;                   // the lens of the driver's lamp when it is lit
+uniform float shine = 0.0;
 varying vec3 own;
 varying vec3 in_world;
 void vertex() {
 	own = VERTEX;
 	turned = 0.0;
+	burns = 0.0;
 	if (lids > 0) {
 		int id = int(texelFetch(lid_ids, ivec2(VERTEX_ID & 1023, VERTEX_ID >> 10), 0).r * 255.0 + 0.5);
 		if (id > 0 && lids == 2) {
-			VERTEX = (lid_move[0] * vec4(VERTEX, 1.0)).xyz;
-			turned = bin_open.x;
+			VERTEX = (lid_move[id - 1] * vec4(VERTEX, 1.0)).xyz;
+			if (id == 1) turned = bin_open.x;
+			if (id == 6) burns = shine;
 		}
 		else if (id > 0) {
 			VERTEX = (lid_move[id - 1] * vec4(VERTEX, 1.0)).xyz;
@@ -72,6 +79,7 @@ void vertex() {
 }
 void fragment() {
 	if (in_slit(in_world)) discard;
+	if (holes > 0 && breached(in_world, true)) discard;
 	vec3 c = texture(colour, UV).rgb;
 	vec3 m = texture(orm, UV).rgb;
 	vec3 l = texture(light, UV).rgb;
@@ -109,11 +117,32 @@ void fragment() {
 		vec3 h = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz + VIEW);
 		lit += lamps * l.x * pow(max(dot(normalize(NORMAL), h), 0.0), 26.0) * (1.0 - m.g) * 0.55;
 	}
+	if (holes > 0) {
+		// the daylight a shot hole lets in, and the paint that came off round it
+		vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		for (int i = 0; i < holes; i++) {
+			if (hole_back[i].w < 0.5) continue;
+			vec3 q = (hole[i] * vec4(in_world, 1.0)).xyz - vec3(0.0, 0.0, hole_size[i].w);
+			float d = length(q), on = 1.0 - smoothstep(0.02, 0.05, abs(dot(q, hole_back[i].xyz)));
+			if (on > 0.0 && d < hole_size[i].z * 2.6) {
+				float k = hole_far(q, hole_back[i].xyz, hole_face[i].w + 0.61) / hole_size[i].z;
+				vec3 steel = vec3(0.30, 0.285, 0.27) * (0.6 + 0.8 * g) * e * m.r;
+				lit = mix(lit, steel, on * (1.0 - smoothstep(1.06, 1.16 + 0.22 * g, k)));
+				lit *= mix(1.0, 0.55 + 0.45 * smoothstep(1.0, 2.3, k + (g - 0.5) * 0.5), on);
+			}
+			if (q.z > 0.0) {
+				vec3 to = (hole[i] * vec4(n, 0.0)).xyz;
+				lit += c * vec3(0.62, 0.70, 0.80) * open_sky * hole_size[i].x * hole_size[i].x * smoothstep(0.45, 0.95, q.z / d) * max(dot(to, -q / d), 0.0) / (d * d + 0.01);
+			}
+		}
+	}
+	lit += burns * vec3(0.85, 0.045, 0.02) * (0.35 + 0.65 * pow(max(dot(normalize(NORMAL), normalize(VIEW)), 0.0), 2.0));
 	float far = length(VERTEX);
 	lit = mix(lit, vec3(0.32, 0.31, 0.29) * (e * 0.25 + 0.03), clamp(haze * (1.0 - exp(-far * 1.6)), 0.0, 0.85));
 	if (from_outside > 0.5) {
 		vec3 t = (ring * vec4(in_world, 1.0)).xyz;
 		lit *= mix(1.0, 0.03, smoothstep(0.20, 0.70, t.z) * smoothstep(0.02, 0.10, t.y));
 	}
+	if (study > 0.0) lit = max(lit, study * c * mix(1.0, m.r, 0.6) * (0.10 + 0.42 * abs(dot(normalize(NORMAL), normalize(VIEW)))));
 	ALBEDO = lit;
 }

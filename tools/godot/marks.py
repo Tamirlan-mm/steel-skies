@@ -72,6 +72,19 @@ def pen(i):
     metal = chip * (1 - inside) * .92; save(f'pen_{i}', col, np.maximum.reduce([inside, chip, ring * .93, soot, crack]), h, 1 - .95 * inside - .2 * chip * (1 - inside), .85 - .45 * chip * (1 - inside), metal, 4.4)
 
 
+def scorch(i):
+    """Round a hole that is a hole (view/breach.gd): burnt paint, flakes knocked off down to
+    the steel, soot. The crater itself, 0.9-1.2 calibres from the middle, is a mesh."""
+    rng = np.random.default_rng(150 + i); x, y, r, a = field(4.4); n = noise(rng, 9); f = noise(rng, 34); g = noise(rng, 70)
+    ray = noise(rng, 30, 1)[0][((a / 6.2832 + .5) * (N - 1)).astype(int)]
+    burn = 1.30 * ragged(rng, a, 13, .16); flake = 1.22 * ragged(rng, a, 16, .20)
+    ring = st(burn + .2, burn - .12, r + (n - .5) * .6); off = st(flake + .03, flake - .03, r + (f - .5) * .34); far = st(.66, .70, f * .6 + g * .4) * st(1.9, 1.2, r + (n - .5) * .5)
+    soot = st(2.05, .9, r * (1 + .35 * (ray - .5)) + (n - .5) * .7) * .55; crack = cracks(rng, x, y, 1.05, 1 + i, rng.uniform(.3, .6))
+    col = mix(np.broadcast_to(SOOT, (N, N, 3)), PRIMER * .5, ring * st(.45, .62, f)); bare = np.maximum(off, far)
+    col = mix(col, BARE * (.55 + .6 * g)[..., None], bare); col = mix(col, RUST * .8, off * st(.55, .7, n)); col = mix(col, SOOT * .3, crack)
+    save(f'hole_{i}', col, np.maximum.reduce([bare * .96, ring * .9, soot, crack]), -bare * .012 - crack * .03 + ring * (f - .5) * .008, 1 - .1 * bare, .85 - .32 * bare, bare * .8, 4.4)
+
+
 def dent(i):
     rng = np.random.default_rng(200 + i); x, y, r, a = field(3.6); n = noise(rng, 8); f = noise(rng, 30)
     rim = .65 * ragged(rng, a, 10, .07); flake = .92 * ragged(rng, a, 13, .17); d = r / rim; bowl = st(1.04, .96, d)
@@ -108,7 +121,7 @@ def blast(i):
 
 
 os.makedirs(OUT, exist_ok=True)
-for i in range(3): pen(i); dent(i); gouge(i); chip(i); blast(i)
+for i in range(3): pen(i); scorch(i); dent(i); gouge(i); chip(i); blast(i)
 
 
 def smoke():

@@ -8,26 +8,44 @@ const JUDGE := 0.13        ## share of the distance he is out by, one sigma: the
 const HAND := 0.00035      ## rad, how still the cross lies on the target once he has settled
 const FIRST := 2.6         ## s from seeing the target in the sight to the first shot
 
+## What he knows of one of them.
+class Sight:
+	var seen := false          ## there is a clear line to him now
+	var hull := true           ## the hull can be laid on, not the turret alone
+	var noticed := 0.0         ## 0..1: he has been picked out
+	var last := Vector3.INF
+
+	func known() -> bool: return seen and noticed >= 1.0
+
+
 var me: Tank
-var foe: Tank
+var foes: Array            ## all he may meet
+var foe: Tank              ## the one the gunner works on
+var sights := {}           ## each of them -> Sight
 var battle: Battle
 var rng := RandomNumberGenerator.new()
-var seen := false          ## there is a clear line to him now
-var noticed := 0.0         ## 0..1: he has been picked out
-var last_seen := Vector3.INF
+var seen: bool:
+	get: return sights[foe].seen
+var noticed: float:
+	get: return sights[foe].noticed
+	set(x): sights[foe].noticed = x
+var last_seen: Vector3:
+	get: return sights[foe].last
+	set(x): sights[foe].last = x
 var on_target := 0.0       ## s the gunner has had him in the sight
 var wrong := 0.0           ## the share by which he misjudges the range
 var guess := 0.0           ## m he believes it is
 var masked := 0.0          ## s the gun has pointed at him with a bank, a wall or a house in its way
 var _look := 0.0
-var _hull := true          ## the hull can be laid on, not the turret alone
 var _hand := Vector2.ZERO
 var _hand_t := 0.0
 
 
-func _init(tank: Tank, enemy: Tank, b: Battle) -> void:
+func _init(tank: Tank, enemies: Array, b: Battle) -> void:
 	me = tank
-	foe = enemy
+	foes = enemies
+	foe = enemies[0]
+	for f: Tank in foes: sights[f] = Sight.new()
 	battle = b
 	b.crews.append(self)
 	rng.seed = randi()      # so that a fight started from a known seed can be run again
@@ -47,32 +65,75 @@ static func middle(t: Tank) -> Vector3:
 
 
 func knows() -> bool:
-	return seen and noticed >= 1.0
+	return sights[foe].known()
+
+
+func turn_to(f: Tank) -> void:
+	if f == foe: return
+	foe = f
+	on_target = 0.0
+	masked = 0.0
+	wrong = _misjudge()
+
+
+## Whom to lay on: he stays with the one he has while that one lives and can be reached;
+## else the nearest of those he has picked out, else the nearest he remembers. `shown` is
+## the place his commander points at: then the one who stands there.
+func choose(shown := Vector3.INF) -> void:
+	if foes.size() == 1: return
+	if shown != Vector3.INF:
+		var near: Tank
+		var least := 0.2
+		for f: Tank in foes:
+			var a := battle._off(shown, f.position)
+			if f.alive() and sights[f].known() and a < least:
+				least = a
+				near = f
+		if near != null: turn_to(near)
+		return
+	if foe.alive() and knows() and masked < 2.0: return
+	var best: Tank
+	var cost := INF
+	for f: Tank in foes:
+		if not f.alive() or f == foe and masked >= 2.0: continue
+		var s: Sight = sights[f]
+		if not s.known() and s.last == Vector3.INF: continue
+		var c := me.position.distance_to(s.last) + (0.0 if s.known() else 5000.0)
+		if c < cost:
+			cost = c
+			best = f
+	if best == null: return
+	if sights[best].known() or not foe.alive(): turn_to(best)
 
 
 func watch(dt: float, sharp := 1.0) -> void:
 	_look -= dt
-	if _look <= 0.0:
-		_look = 0.22
-		_hull = foe.alive() and battle.sees(eye(), middle(foe))
-		seen = _hull or foe.alive() and battle.sees(eye(), foe.turret_transform() * Vector3(0, 0.5, 0))
+	var again := _look <= 0.0
+	if again: _look = 0.22
+	for f: Tank in foes:
+		var s: Sight = sights[f]
+		if again:
+			s.hull = f.alive() and battle.sees(eye(), middle(f))
+			s.seen = s.hull or f.alive() and battle.sees(eye(), f.turret_transform() * Vector3(0, 0.5, 0))
+		if not s.seen:
+			if f == foe and s.noticed > 0.0 and s.noticed - dt * 0.05 <= 0.0: wrong = _misjudge()    # a new target, a new guess
+			s.noticed = maxf(0.0, s.noticed - dt * 0.05)
+			continue
+		# a big thing that moves or fires is picked out sooner than one that sits still
+		var d := me.position.distance_to(f.position)
+		var rate := clampf(420.0 / maxf(60.0, d), 0.25, 3.0) * (1.6 if absf(f.speed) > 2.0 else 0.8) * sharp
+		s.noticed = minf(1.0, s.noticed + rate * dt * 0.7)
+		if s.noticed >= 1.0: s.last = f.position
 	if not seen:
-		if noticed > 0.0 and noticed - dt * 0.05 <= 0.0: wrong = _misjudge()    # a new target, a new guess
-		noticed = maxf(0.0, noticed - dt * 0.05)
 		on_target = maxf(0.0, on_target - dt * 2.0)
 		masked = 0.0
-		return
-	# a big thing that moves or fires is picked out sooner than one that sits still
-	var d := me.position.distance_to(foe.position)
-	var rate := clampf(420.0 / maxf(60.0, d), 0.25, 3.0) * (1.6 if absf(foe.speed) > 2.0 else 0.8) * sharp
-	noticed = minf(1.0, noticed + rate * dt * 0.7)
-	if noticed >= 1.0: last_seen = foe.position
 
 
 ## The distance as he would call it out.
-func called() -> int:
-	guess = me.position.distance_to(foe.position) * (1.0 + wrong)
-	return int(snappedf(guess, 50.0 if guess < 1000.0 else 100.0))
+func called(f: Tank = foe) -> int:
+	var far := me.position.distance_to(f.position) * (1.0 + wrong)
+	if f == foe: guess = far
+	return int(snappedf(far, 50.0 if far < 1000.0 else 100.0))
 
 
 ## Lay on the enemy. True when the round may go.
@@ -81,7 +142,7 @@ func lay(dt: float) -> bool:
 	var shell: Dictionary = me.spec.shells[me.shell]
 	var from := me.gun_transform().origin
 	var at := middle(foe)
-	if not _hull: at = foe.turret_transform() * Vector3(0, 0.45, 0)      # the turret alone shows
+	if not sights[foe].hull: at = foe.turret_transform() * Vector3(0, 0.45, 0)      # the turret alone shows
 	var far := from.distance_to(at)
 	guess = far * (1.0 + wrong)
 	_hand_t -= dt

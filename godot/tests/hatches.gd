@@ -70,6 +70,16 @@ func _run() -> void:
 			gap += 0.002 * 2.2
 		t.turret_yaw = yaw
 		ok("зазор до люка %.0f мм" % (gap * 1000.0), gap < 0.08)
+		# the same lid now asked to shut: the barrel lies where it has to come down
+		h.open(side[0], false)
+		sweep(t, t.turret_yaw, 2.0)
+		deep = touch(v, t, side[1])
+		ok("люк %s под стволом не закрылся (открыт на %.0f %%), в ствол вошёл на %.0f мм" % [side[3], h.k[side[1]] * 100.0, deep * 1000.0], h.k[side[1]] > 0.2 and h.stuck == side[1] and h.shutting and deep < 0.02)
+		sweep(t, 0.0, 6.0)
+		ok("ствол ушёл, и люк %s закрылся сам (%.2f)" % [side[3], h.k[side[1]]], h.k[side[1]] == 0.0 and h.stuck == "")
+		h.open(side[0], true)
+		sweep(t, 0.0, 1.5)
+		sweep(t, side[2] * 1.5, 6.0)
 		sweep(t, 0.0, 3.0)
 		ok("назад ствол уходит свободно (%.1f°)" % rad_to_deg(t.turret_yaw), absf(t.turret_yaw) < 0.01)
 		# a man's head

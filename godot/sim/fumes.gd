@@ -18,6 +18,11 @@ class_name Fumes extends RefCounted
 ## hatches shut and the fan out is a casualty. The air clears in seconds; the blood
 ## takes hours.
 ##
+## The blood is slow; the eyes and the throat are not. Ammonia and the oxides of nitrogen in
+## the same gas sting at once: the men cough, blink and work slower while they are in it, and
+## it passes within a minute in clean air. `sting` holds that, 0..1, and goes by how thick the
+## gas stands, for which `co` is the measure.
+##
 ## `co` is parts per million by volume; `haze` and `plume` are only for the eye: what hangs
 ## in the whole room, 0..1, and what of the last round still rolls about as one cloud.
 
@@ -26,7 +31,7 @@ const BORE_CO := 0.004       ## m³ of CO back through the breech, one round of 
 const CASE_CO := 0.0008      ## m³ a minute the hot case goes on giving
 const MG_CO := 0.000006      ## m³ a round from a gun inside the tank (3 g of powder)
 const FAN := 0.42            ## m³/s the roof ventilator moves (about 25 m³ a minute)
-const HATCH := 0.22          ## m³/s one open hatch, standing still
+const HATCH := 0.45          ## m³/s one open hatch, standing still: warm gas goes up and out of it
 const LEAK := 0.02           ## m³/s through the joints of a shut-up tank
 const DRAW := 0.035          ## m³/s a metre a second of travel adds, hatches open
 const OUTSIDE := 2.0         ## ppm in clean air
@@ -36,9 +41,12 @@ const CLEAR := 240.0         ## minutes for the blood to shed half of what it ho
 const SLOW := 10.0
 const HURT := 20.0
 const DOWN := 40.0
+const BITES := Vector2(500.0, 4500.0)     ## ppm: where the gas begins to sting and where it is past bearing
+const WORST := 0.45                       ## of their work the men lose in the thickest of it
 
 var co := OUTSIDE            ## ppm
 var load := 0.0              ## per cent of the blood carrying carbon monoxide
+var sting := 0.0             ## 0..1, coughing and streaming eyes
 var haze := 0.0              ## 0..1, what hangs between the eye and the far wall
 var plume := 0.0
 var since := 99.0            ## s since the breech last let it in
@@ -82,17 +90,19 @@ func step(dt: float) -> void:
 	var minutes := dt / 60.0
 	load += maxf(0.0, co - OUTSIDE) * UPTAKE * minutes
 	load *= pow(0.5, minutes / CLEAR)
+	sting += (smoothstep(BITES.x, BITES.y, co) - sting) * (1.0 - exp(-dt / (7.0 if smoothstep(BITES.x, BITES.y, co) > sting else 22.0)))
 	since += dt
 	plume *= 1.0 - swap
 	var mixed := plume * minf(1.0, dt / 4.5)
 	plume -= mixed
 	haze = minf(1.0, haze + mixed)
-	haze = lerpf(haze, clampf((co - OUTSIDE) / 2500.0, 0.0, 0.35) + (0.25 if burning else 0.0), minf(1.0, swap * 1.6 + dt * 0.12))
+	# what hangs in the air goes the way the air goes; only a little of it settles by itself
+	haze = lerpf(haze, minf(1.0, clampf((co - OUTSIDE) / 5000.0, 0.0, 0.75) + (0.25 if burning else 0.0)), minf(1.0, swap * 1.6 + dt * 0.02))
 
 
 ## What the air has done to the crew: how much slower they work (1 = as well as ever),
 ## health lost by every man over `dt`, and whether to warn the player.
 func toll(dt: float) -> Dictionary:
-	var hands := 1.0 - clampf((load - SLOW) / (DOWN - SLOW), 0.0, 1.0) * 0.5
+	var hands := (1.0 - clampf((load - SLOW) / (DOWN - SLOW), 0.0, 1.0) * 0.5) * (1.0 - WORST * sting)
 	var harm := clampf((load - HURT) / (DOWN - HURT), 0.0, 1.5) * 0.05 * dt
-	return {"hands": hands, "harm": harm, "warn": load > SLOW or co > 1500.0}
+	return {"hands": hands, "harm": harm, "warn": load > SLOW or sting > 0.12}

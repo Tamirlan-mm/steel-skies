@@ -12,6 +12,8 @@ signal event(kind: String, data: Dictionary)
 signal breech_open()
 
 const G := 9.8
+## the running gear, measured on the models: inner and outer edge of the track, its top, its two ends
+const GEAR := {"tiger": [1.05, 1.78, 1.10, -2.50, 3.10], "t34": [1.00, 1.50, 0.98, -3.10, 3.00]}
 const SAG := 0.11           ## m the springs give under the tank's own weight (about 1.5 Hz)
 const DAMPING := 0.4        ## of critical: torsion bars with dampers at the ends only
 const TRAVEL := 0.22        ## m of wheel travel before the stops
@@ -42,9 +44,11 @@ var floor_ := Vector3.UP    ## which way the ground under it faces
 var gear := 0               ## -2 .. 8, 0 = neutral
 var revs := 0.0             ## of the engine, a minute
 var rpm := 0.0              ## the same, 0..1
+var effort := 0.0           ## 0..1: how hard the engine pulls, of all it can: what one hears
 var running := true         ## the engine turns
 var wheel := 0.0            ## -1 .. 1, how far the driver has the wheel over
 var gauge := 2.8            ## m between the middles of the tracks
+var _most := 0.0
 var call_revs := 0.0        ## 0..1: the turret needs oil, the driver gives revolutions
 var engine_heat := 0.0
 var stalled := false
@@ -63,6 +67,8 @@ var _cough := 0.0
 var _k := 0.0
 var _c := 0.0
 var _k_pitch := 0.0    ## N·m a radian of pitch costs: how far it squats and dives
+static var _skins := {}
+var _gear: AABB            ## where the track and its wheels run, on the left; the right is its mirror
 var _bumpers: Array = []    ## sprocket and idler, which strike before the wheels do
 
 # gun
@@ -78,6 +84,8 @@ var recoil_vel := 0.0
 var shell := "AP"
 var ammo := {}
 var mg_ammo := 0
+var mg_shots := {"coax": 0, "bow": 0}      ## how many each gun has fired: its belt goes by that
+var gauges := Gauges.new()  ## water, oil, the way driven, the course: what the instruments show
 var reload := 1.5
 var reload_total := 1.5
 var _breech := 0.0          ## seconds until the breech opens on the last round
@@ -99,6 +107,7 @@ func setup(tank_id: String, land: Ground, seed_n := 0) -> Tank:
 	if seed_n: rng.seed = seed_n
 	else: rng.randomize()
 	vitals = Vitals.new(spec, rng)
+	vitals.within = encloses
 	hatches = Hatches.new(spec, id)
 	vitals.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	for s: String in spec.shells: ammo[s] = int(spec.shells[s].count)
@@ -138,6 +147,8 @@ func _build_body() -> void:
 	physics_material_override = PhysicsMaterial.new()
 	physics_material_override.friction = 0.15
 	_add_box(Vector3(lo.x, spec.hull.clear + 0.12, lo.z), hi)
+	skin(spec.id)
+	_gear = AABB(Vector3(GEAR[spec.id][0], 0.0, GEAR[spec.id][3]), Vector3(GEAR[spec.id][1] - GEAR[spec.id][0], GEAR[spec.id][2], GEAR[spec.id][4] - GEAR[spec.id][3]))
 	var at := Spec.v3(spec.at.turret)
 	var tlo := Spec.v3(spec.turretBox[0])
 	var thi := Spec.v3(spec.turretBox[1])
@@ -215,6 +226,7 @@ func _physics_process(dt: float) -> void:
 	var surf := ground.surface(position.x, position.z)
 	_springs()
 	_drive(dt, surf)
+	gauges.step(self, dt)
 	if not alive():
 		_leave(dt)
 		return
@@ -227,11 +239,12 @@ func _physics_process(dt: float) -> void:
 	elif reload > 0.0:
 		reload = maxf(0.0, reload - dt)
 		if reload == 0.0 and ammo.get(shell, 0) > 0: event.emit("loaded", {"shell": shell})
-	if orders.shell != shell and ammo.get(orders.shell, 0) > 0 and not (loader != null and loader.by_hand):
-		# the round in the breech has to come out first
+	if orders.shell != shell and ammo.get(orders.shell, 0) > 0 and not (loader != null and loader.by_hand) and not chambered():
+		# nothing is in the gun yet: he turns back to the racks for the other kind
 		shell = orders.shell
-		reload = vitals.reload_time + (2.0 if reload <= 0.0 else 0.0)
+		reload = vitals.reload_time + (Loader.TAKE if loader != null and loader.hands != "" else 0.0)
 		reload_total = reload
+		if loader != null: loader.other()
 	if orders.fire: try_fire()
 	_machine_guns(dt)
 
@@ -330,7 +343,7 @@ func _drive(dt: float, surf: Array) -> void:
 
 	# the wheel goes over in the driver's hands, so a turn begins wide and then tightens
 	var ask := clampf(orders.steer, -1, 1) if on else 0.0
-	wheel = move_toward(wheel, ask, dt * (1.5 if absf(ask) > absf(wheel) and ask * wheel >= 0.0 else 4.0))
+	wheel = move_toward(wheel, ask, dt * vitals.hands * (1.5 if absf(ask) > absf(wheel) and ask * wheel >= 0.0 else 4.0))
 	var regen: bool = spec.steer.kind == "regenerative"
 	var pivot := absf(wheel) > 0.05 and absf(throttle) < 0.05 and v < (0.5 if regen else 3.0) and health > 0.0
 	if pivot and not regen: throttle = 0.8      # one track held, the other pulls it round
@@ -368,8 +381,12 @@ func _drive(dt: float, surf: Array) -> void:
 		drag += 0.16 * torque(e.launch) * (turned / float(e.max)) * k / _eff(v)
 	elif gear != 0 and _shift > 0.0: goal = maxf(idle, turned)
 	elif regen and pivot: goal = lerpf(idle, e.calm, absf(wheel))
+	var work := steer_load / _peak()
+	if clutch and want != 0 and not braking: work += absf(throttle) * torque(maxf(goal, e.launch)) / _peak()
 	if gear == 0 or not clutch: goal = maxf(goal, lerpf(idle, e.calm, call_revs))    # the gunner asks for revolutions
 	if not running: goal = 0.0
+	if goal > revs + 40.0: work = maxf(work, 0.35)     # it takes some to spin itself up
+	effort = lerpf(effort, clampf(work, 0.0, 1.0) if running else 0.0, 1.0 - exp(-dt / 0.09))
 	revs = move_toward(revs, goal, dt * (4000.0 if goal > revs else 2600.0))
 	rpm = revs / float(e.max)
 	# brakes locked on while he stands, and on a hill until the clutch has bitten
@@ -424,6 +441,12 @@ func _arc(regen: bool, pivot: bool, v: float) -> Dictionary:
 	var r := lerpf(near * 3.0 + 5.0, near, smoothstep(0.35, 0.85, a))
 	if pivot: r = gauge * 0.5
 	return {"w": v / r * smoothstep(0.05, 0.2, a), "r": r}
+
+
+## The most it ever gives.
+func _peak() -> float:
+	if _most == 0.0: for n in range(600, int(spec.engine.max), 50): _most = maxf(_most, torque(n))
+	return maxf(_most, 1.0)
 
 
 ## Torque in N·m the engine gives at these revolutions with the pedal down; nothing past the governor.
@@ -619,7 +642,7 @@ func _lay_gun(dt: float) -> void:
 	_said += dt
 	if _said > 5.0 and (hatches.jam != "" or hatches.stuck != ""):
 		_said = 0.0
-		vitals.event.emit("in_the_way", {"gun": hatches.jam, "lid": hatches.stuck})
+		vitals.event.emit("in_the_way", {"gun": hatches.jam, "lid": hatches.stuck, "shut": hatches.shutting})
 
 
 ## The gun lies still enough to fire: turret, hull and springs have come to rest.
@@ -659,6 +682,14 @@ func kick() -> void:
 	apply_impulse(-g.basis.z * kilos * s.speed * 1.35, g.origin - position)
 
 
+## A round lies in the gun, or is on its way in: it stays there until it is fired. Whatever
+## is called for then is the next one.
+func chambered() -> bool:
+	if ammo.get(shell, 0) <= 0: return false
+	if loader != null: return loader.chamber != "" or loader.ram >= 0.0
+	return reload <= Loader.RAM
+
+
 func can_fire() -> bool:
 	return alive() and reload <= 0.0 and vitals.ok.breech and ammo.get(shell, 0) > 0 and vitals.staffed("gunner")
 
@@ -679,6 +710,7 @@ func try_fire() -> bool:
 	kick()
 	_breech = 0.5 + 0.08 * rng.randf()
 	if loader != null: loader.fired()
+	if ammo.get(orders.shell, 0) > 0: shell = orders.shell
 	fired.emit(round)
 	return true
 
@@ -718,6 +750,7 @@ func _machine_guns(dt: float) -> void:
 
 func _bullet(at: Vector3, dir: Vector3, type: Dictionary, heat: float, extra: float, gun: String) -> void:
 	mg_ammo -= 1
+	mg_shots[gun] += 1
 	fumes.mg_round()
 	var sigma: float = (type.cone + extra) / 5.0 * MIL * (1.0 + minf(0.4, heat * 0.025))
 	var a := dir.cross(Vector3.UP).normalized()
@@ -740,30 +773,109 @@ func bow_dir(point: Vector3) -> Vector3:
 
 # ---- being hit
 
-## The nearest plate a segment meets: {t, point, turret, zone, p, dir, hp, hdir, yaw, normal}, or empty.
+## The skin of the armour (data/shape_*.bin, made by tools/godot/shape.py out of the very model
+## one sees): part -> TriangleMesh, each in the frame it moves with.
+static func skin(id: String) -> Dictionary:
+	if _skins.has(id): return _skins[id]
+	var out := {}
+	var f := FileAccess.open("res://data/shape_%s.bin" % id, FileAccess.READ)
+	for part: String in ["hull", "turret", "gun"]:
+		var m := TriangleMesh.new()
+		var raw := f.get_buffer(f.get_32() * 36).to_float32_array()
+		var pts := PackedVector3Array()
+		pts.resize(raw.size() / 3)
+		for i in pts.size(): pts[i] = Vector3(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2])
+		m.create_from_faces(pts)
+		out[part] = m
+	_skins[id] = out
+	return out
+
+
+## Which plate it is by the way it faces. A plate that is let down towards the front, however
+## flat, is still the front; only what lies level is roof or floor.
+static func _zone(n: Vector3, turret: bool) -> String:
+	if absf(n.y) > (0.93 if turret else 0.993): return "top" if n.y > 0.0 else "bottom"
+	if absf(n.z) >= absf(n.x): return "front" if n.z > 0.0 else "rear"
+	return "side"
+
+
+## The plate a segment meets first: {t, point, turret, gun, zone, p, dir, hp, hdir, yaw, normal,
+## nl, gear}, or empty. The tracks and wheels stop nothing by themselves, but a round that has
+## been through them says so (`gear`); one that meets nothing behind them ends there (zone "gear").
 func struck(a: Vector3, b: Vector3) -> Dictionary:
-	var best := {}
+	var hull := transform.affine_inverse()
+	var la := hull * a
+	var lb := hull * b
 	var n := [Vector3.ZERO]
-	for part in 2:
-		var t := turret_transform() if part == 1 else transform
+	if Armour.segment_box(la, lb, Vector3(-2.3, -0.2, -3.6), Vector3(2.3, 3.3, 3.8), n) < 0.0 and not AABB(Vector3(-2.3, -0.2, -3.6), Vector3(4.6, 3.5, 7.4)).has_point(la): return {}
+	var hit := _plate(a, b)
+	var way := (lb - la).normalized()
+	if hit.is_empty():
+		for side: float in [1.0, -1.0]:
+			var lo := _gear_from(side)
+			var g := Armour.segment_box(la, lb, lo, lo + _gear.size, n)
+			if g < 0.0 or not hit.is_empty() and g >= hit.t: continue
+			# what is behind the wheels may lie beyond this step of the flight
+			var at := a.lerp(b, g)
+			hit = _plate(at, at + (b - a).normalized() * 7.5)
+			if hit.is_empty():
+				hit = {"point": at, "turret": false, "gun": false, "zone": "gear", "p": hull * at, "dir": way, "normal": transform.basis * (n[0] as Vector3), "nl": n[0]}
+			hit.t = g
+	if hit.is_empty(): return {}
+	hit.hp = hull * (hit.point as Vector3)
+	hit.hdir = way
+	hit.yaw = turret_yaw
+	hit.gear = hit.zone == "gear" or not hit.turret and _through_gear(hit.hp, way)
+	return hit
+
+
+func _gear_from(side: float) -> Vector3:
+	return _gear.position if side > 0.0 else Vector3(-_gear.end.x, _gear.position.y, _gear.position.z)
+
+
+func _through_gear(p: Vector3, way: Vector3) -> bool:
+	for side: float in [1.0, -1.0]:
+		var lo := _gear_from(side)
+		if Armour.segment_box(p - way * 9.0, p, lo, lo + _gear.size, [Vector3.ZERO]) >= 0.0: return true
+	return false
+
+
+func _plate(a: Vector3, b: Vector3) -> Dictionary:
+	var best := {}
+	var far := INF
+	var parts := skin(spec.id)
+	var frames := {"hull": transform, "turret": turret_transform(), "gun": gun_transform()}
+	for part: String in parts:
+		var t: Transform3D = frames[part]
 		var inv := t.affine_inverse()
-		var box: Array = spec.turretBox if part == 1 else spec.hullBox
-		var la := inv * a
-		var lb := inv * b
-		var s := Armour.segment_box(la, lb, Spec.v3(box[0]), Spec.v3(box[1]), n)
-		if s < 0.0 or not best.is_empty() and s >= best.t: continue
-		var hull := transform.affine_inverse()
-		best = {
-			"t": s, "point": a.lerp(b, s), "turret": part == 1, "zone": Armour.zone_of(n[0]), "p": la.lerp(lb, s),
-			"dir": (lb - la).normalized(), "hp": hull * a.lerp(b, s), "hdir": (hull.basis * (b - a)).normalized(),
-			"yaw": turret_yaw, "normal": t.basis * n[0], "nl": n[0],
-		}
+		var h: Dictionary = (parts[part] as TriangleMesh).intersect_segment(inv * a, inv * b)
+		if h.is_empty(): continue
+		var at: Vector3 = t * (h.position as Vector3)
+		if a.distance_to(at) >= far: continue
+		far = a.distance_to(at)
+		var own: Transform3D = frames["hull" if part == "hull" else "turret"]
+		var home := own.affine_inverse()
+		var dir := (home.basis * (b - a)).normalized()
+		var nl := (home.basis * (t.basis * (h.normal as Vector3))).normalized()
+		if nl.dot(dir) > 0.0: nl = -nl
+		best = {"t": far / a.distance_to(b), "point": at, "turret": part != "hull", "gun": part == "gun", "zone": _zone(nl, part != "hull"), "p": home * at, "dir": dir, "normal": own.basis * nl, "nl": nl}
 	return best
+
+
+## Has this place, in the hull's frame, armour about it? One side may be open: there are gaps
+## at the ring and about the mantlet that a single look can slip through.
+func encloses(p: Vector3) -> bool:
+	var at := transform * p
+	var open_ := 0
+	for d: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.BACK, Vector3.FORWARD]:
+		if _plate(at, at + transform.basis * d * 8.0).is_empty(): open_ += 1
+	return open_ < 2
 
 
 ## A round has come: what it does, and the shove it gives.
 func take(hit: Dictionary, with: Dictionary, dir: Vector3) -> Dictionary:
 	var res := vitals.apply_hit(hit, with)
+	_close_film(res)
 	add_shake({"ricochet": 0.7, "nonpen": 1.0}.get(res.result, 1.4))
 	apply_impulse(dir * 9.0 * with.speed * 0.6, hit.point - position)
 	_mark(hit, res.result, with.caliber, hit.dir)
@@ -779,6 +891,7 @@ func take(hit: Dictionary, with: Dictionary, dir: Vector3) -> Dictionary:
 ## which decides which way a gouge is drawn and how long it is.
 func _mark(hit: Dictionary, kind: String, caliber: float, lie: Vector3) -> void:
 	var n: Vector3 = hit.get("nl", -lie)
+	if hit.get("zone", "") == "gear": return
 	marks.append({
 		"turret": hit.turret, "p": hit.p, "n": n, "lie": lie, "kind": kind, "caliber": caliber,
 		"bite": acos(clampf(absf(lie.dot(n)), 0, 1)), "at": Time.get_ticks_msec() * 0.001,
@@ -791,8 +904,15 @@ func scuff(hit: Dictionary, caliber: float) -> void:
 	_mark(hit, "mg", caliber, hit.dir)
 
 
+func _close_film(res: Dictionary) -> void:
+	if res.result == "dead" or res.result == "none": return
+	vitals.film.merge({"result": res.result, "events": res.events.duplicate(), "after": {"crew": vitals.crew.duplicate(), "ok": vitals.ok.duplicate(), "burning": vitals.burning, "blown": vitals.exploded, "alive": vitals.alive},
+		"pose": {"at": transform, "yaw": turret_yaw, "pitch": gun_pitch, "l": belt_l, "r": belt_r, "z": recoil_z, "wl": run_l, "wr": run_r}}, true)
+
+
 func blast(at: Vector3, r: float) -> Dictionary:
 	if position.distance_to(at) > r + radius: return {"result": "none", "events": [], "modules": []}
 	var res := vitals.apply_blast(transform.affine_inverse() * at, r)
+	_close_film(res)
 	if res.result != "none" and res.result != "dead": add_shake(1.0 + 2.0 * (1.0 - minf(1.0, position.distance_to(at) / (r + radius))))
 	return res

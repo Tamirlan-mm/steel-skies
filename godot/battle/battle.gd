@@ -1,23 +1,26 @@
 class_name Battle extends Node3D
-## One fight: Tiger 131 against a T-34-85 on the Bocage map. It tells the player only what
+## One fight: Tiger 131 against one T-34-85 or several on the Bocage map. It tells the player only what
 ## a crew could see, hear or feel; what happened inside the enemy he has to guess.
 
 signal said(text: String, tone: String)
 signal ended(won: bool)
+signal filmed(which: int)    ## a tank is done for and there is something to show of it: reel[which]
 
 var world: World
 var effects: Effects
 var sound: Sound
 var shells := Shells.new()
 var tiger: Tank
-var foe: Tank
+var foe: Tank               ## the first of them, for the tests
+var foes: Array[Tank] = []
+var views := {}             ## tank -> how it is drawn
 var tiger_view: TigerView
-var foe_view: T34View
 var player: Player
-var bot: Bot
+var bots: Array[Bot] = []
 var crew: Crew              ## the men of the Tiger whose seats are empty
 var manned := true          ## a person is at the keys; the tests take the chair away
 var over := false
+var reel: Array = []         ## the last telling hit on every tank, for the kill cam (Replay)
 var won := false
 var clock := 0.0
 var tally := {"shots": 0, "hits": 0, "pens": 0, "taken": 0}
@@ -29,11 +32,13 @@ var indoor: Indoor
 var _smokes: Array = []     ## [point, seconds left]
 var _bullets: Array = []
 var _inside_was := 0        ## 2: behind the armour, 1: head out of a hatch
+var _ahead := 0.0           ## s between the last tick and what is drawn
+var watcher: Camera3D       ## a free camera that is looked through instead of a man's eyes
 var crews: Array = []       ## every Crew at work, each correcting by the fall of its own rounds
 var _masked := -100.0
-var _told := -100.0         ## when the commander last called the enemy out
-var _told_hour := 0
-var _had := false
+var _told := {}             ## enemy -> [when the commander last called him out, the hour he gave]
+var _spoke := -100.0
+var _taken: Array[Vector2] = []
 var _fire_order := 0.0      ## s an order to fire stands
 var voices := Voices.new()
 var _lids := {}             ## how each lid stood a frame ago
@@ -50,7 +55,7 @@ const HOURS := ["12 часов", "1 час", "2 часа", "3 часа", "4 ча
 const MEN := {"commander": "командир", "gunner": "наводчик", "loader": "заряжающий", "driver": "мехвод", "radio": "радист"}
 
 
-func setup(w: World, seed_n := 0) -> Battle:
+func setup(w: World, seed_n := 0, many := 1) -> Battle:
 	world = w
 	effects = Effects.new().setup(w)
 	add_child(effects)
@@ -64,22 +69,34 @@ func setup(w: World, seed_n := 0) -> Battle:
 	if rng.randf() < 0.5: pair = [pair[1], pair[0]]
 	var a := _clear_spot(pair[0])
 	var b := _clear_spot(pair[1])
-	tiger = _tank("tiger", a, b)
-	foe = _tank("t34", b, a)
+	tiger = _tank("tiger", a, b, rng.randi())
+	_taken = [a, b]
 	tiger_view = TigerView.new().setup(tiger)
 	tiger.add_child(tiger_view)
-	foe_view = T34View.new().setup(foe)
-	foe.add_child(foe_view)
+	views[tiger] = tiger_view
 	tiger.team = 0
-	foe.team = 1
+	var across := (b - a).normalized().orthogonal()
+	for i in many:
+		# they come on in a line, some sixty metres apart, the first in the middle
+		var spot := b
+		if i > 0:
+			spot = _clear_spot(b + across * 60.0 * ceilf(i * 0.5) * (1.0 if i % 2 else -1.0) + (b - a).normalized() * rng.randf_range(0.0, 35.0))
+			_taken.append(spot)
+		var t := _tank("t34", spot, a, rng.randi())
+		var v := T34View.new().setup(t)
+		t.add_child(v)
+		views[t] = v
+		t.team = 1
+		foes.append(t)
+	foe = foes[0]
 	shells.ground = w.ground
 	shells.scenery = w.scenery
-	shells.tanks = [tiger, foe]
+	shells.tanks = [tiger] + foes
 	shells.ears = tiger
 	shells.impact.connect(_on_impact)
 	shells.passed.connect(func(p: Vector3, miss: float) -> void: sound.play("whiz", p, 4.0 - miss * 0.4, 1.0, 200.0, false))
-	for t: Tank in [tiger, foe]:
-		var v: Node3D = tiger_view if t == tiger else foe_view
+	for t: Tank in shells.tanks:
+		var v: Node3D = views[t]
 		var gauge := 1.4 if t == tiger else 1.25
 		running.append({"tank": t, "motor": sound.motor(v, "tiger" if t == tiger else "t34"), "smoke": effects.engine_smoke(v.frames.hull, TigerView.EXHAUST if t == tiger else T34View.EXHAUST, Vector3(0, 1, -0.25) if t == tiger else Vector3(0, -0.15, -1), t != tiger),
 			"dust": [effects.track_dust(v, Vector3(gauge, 0.25, -2.6)), effects.track_dust(v, Vector3(-gauge, 0.25, -2.6))], "gauge": gauge, "wide": 0.72 if t == tiger else 0.5})
@@ -87,17 +104,20 @@ func setup(w: World, seed_n := 0) -> Battle:
 	tiger.breech_open.connect(func() -> void: effects.breech_smoke(tiger_view.frames.gun, Vector3(0, 0, -1.2)))
 	if tiger.loader != null: tiger.loader.did.connect(_on_loader)
 	effects.warm(tiger_view)
-	effects.warm(foe_view)
+	Replay.warm()
+	effects.warm(views[foe])
 	player = Player.new().setup(tiger, tiger_view, self)
 	indoor = Indoor.new().setup(player.cam)
 	add_child(player)
-	bot = Bot.new(foe, tiger, self)
-	crew = Crew.new(tiger, foe, self)
+	for t: Tank in foes:
+		bots.append(Bot.new(t, [tiger], self))
+		bots[-1].place = bots.size() - 1
+	crew = Crew.new(tiger, foes, self)
 	return self
 
 
-func _tank(id: String, at: Vector2, to: Vector2) -> Tank:
-	var t := Tank.new().setup(id, world.ground, 0)
+func _tank(id: String, at: Vector2, to: Vector2, seed_n: int) -> Tank:
+	var t := Tank.new().setup(id, world.ground, seed_n)
 	add_child(t)
 	t.place(at.x, at.y, atan2(to.x - at.x, to.y - at.y))
 	t.fired.connect(_on_fired.bind(t))
@@ -105,7 +125,7 @@ func _tank(id: String, at: Vector2, to: Vector2) -> Tank:
 	t.smoke_laid.connect(func(p: Vector3, _d: Vector3) -> void:
 		effects.smoke_screen(t.turret_transform(), p)
 		if t == tiger: voices.say(["smoke"])
-		get_tree().create_timer(3.0).timeout.connect(func() -> void: _smokes.append([p, 18.0])))
+		get_tree().create_timer(3.0, false).timeout.connect(func() -> void: _smokes.append([p, 18.0])))
 	t.event.connect(_on_event.bind(t))
 	return t
 
@@ -116,6 +136,7 @@ func _clear_spot(near: Vector2) -> Vector2:
 		var p := near + Vector2(cos(i * 2.4), sin(i * 2.4)) * r
 		if maxf(absf(p.x), absf(p.y)) > 390.0: continue
 		if world.ground.normal(p.x, p.y, 3.0).y < 0.985: continue
+		if _taken.any(func(o: Vector2) -> bool: return o.distance_to(p) < 22.0): continue
 		var y := world.ground.height(p.x, p.y)
 		var free_ := true
 		for k in 6:
@@ -144,6 +165,9 @@ func clear_shot(t: Tank, at: Vector3) -> bool:
 	var d := (at - a).normalized()
 	var far := a.distance_to(at)
 	if world.ground.look(a, d, far) < far - 2.0 or not world.scenery.wall_hit(a, at).is_empty(): return false
+	# nor through one of his own
+	for o: Tank in shells.tanks:
+		if o != t and o.team == t.team and Geometry3D.get_closest_point_to_segment(o.position + Vector3.UP * 1.3, a, at).distance_to(o.position + Vector3.UP * 1.3) < 3.4: return false
 	# and where the bore points now, while the round still flies flat
 	var bore := t.gun_transform().basis.z
 	var flat := minf(far - 4.0, 250.0)
@@ -180,6 +204,11 @@ func free_way(t: Tank, yaw: float, side: float) -> float:
 			var b := a + d * 24.0
 			b.y = world.ground.height(b.x, b.z) + 1.0
 			if not world.scenery.wall_hit(a, b).is_empty() or not world.scenery.tree_hit(a, b).is_empty(): ok = false
+		for o_: Tank in shells.tanks:
+			# round his own, and round what burns
+			if o_ == t or o_.team != t.team and o_.alive(): continue
+			var near := Geometry3D.get_closest_point_to_segment(o_.position, t.position + d * 4.0, t.position + d * 22.0).distance_to(o_.position)
+			if near < 5.5 and near < t.position.distance_to(o_.position) - 1.0: ok = false
 		var p := t.position + d * 13.0
 		if world.ground.normal(p.x, p.z, 2.0).y < 0.88: ok = false
 		if absf(p.x) > 405.0 or absf(p.z) > 405.0: ok = false
@@ -232,18 +261,7 @@ func _mates(dt: float) -> void:
 	crew.watch(dt, 1.0 if v.staffed("commander") else 0.35)
 	var commands := seat == Player.Seat.COMMANDER
 	if not commands and v.staffed("commander"):
-		if crew.knows():
-			var h := hour(foe.position)
-			var turned := mini(posmod(h - _told_hour, 12), posmod(_told_hour - h, 12))
-			if not _had or clock - _told > 14.0 and turned >= 2:
-				var far := crew.called()
-				tell("%s! На %s, метров %d" % ["Танк" if not _had else "Цель", HOURS[h], far], "warn", ["target" if _had else "tank", "h%d" % (h if h > 0 else 12), "d%d" % clampi(roundi(far / 100.0), 1, 10)])
-				_told = clock
-				_told_hour = h
-			_had = true
-		elif _had and crew.noticed <= 0.0:
-			_had = false
-			tell("Потерял его из виду", "plain", ["lost"])
+		for f: Tank in foes: _call_out(f)
 	# the player loads: the commander names the round once the breech is empty
 	if tiger.loader != null and tiger.loader.by_hand and tiger.loader.chamber == "" and tiger.loader.hands == "":
 		if not _called_for and tiger.loader.spent > 0.7:
@@ -251,7 +269,8 @@ func _mates(dt: float) -> void:
 			var kind := "AP" if int(tiger.ammo.AP) > 0 else "APCR" if int(tiger.ammo.APCR) > 0 else "HE"
 			tell("Командир: %s!" % {"AP": "бронебойный", "HE": "осколочный", "APCR": "подкалиберный"}[kind], "warn", ["want_" + kind.to_lower()])
 	else: _called_for = false
-	if seat == Player.Seat.GUNNER: return
+	crew.choose(player.shown if commands and not player.away else Vector3.INF)
+	if seat == Player.Seat.GUNNER and not player.away: return
 	# the gunner lays on what he is shown; he fires on the commander's word
 	var o := tiger.orders
 	o.fire = false
@@ -259,7 +278,7 @@ func _mates(dt: float) -> void:
 	var shown: Vector3 = player.shown
 	var on_him := crew.knows()
 	if commands:
-		on_him = on_him and shown != Vector3.INF and _off(shown, foe.position) < 0.2
+		on_him = on_him and shown != Vector3.INF and _off(shown, crew.foe.position) < 0.2
 	if on_him:
 		var ready := crew.lay(dt)
 		if ready and (not commands or _fire_order > 0.0):
@@ -270,6 +289,26 @@ func _mates(dt: float) -> void:
 			tell("Наводчик: орудием не достаю, смени место", "warn", ["masked"])
 	elif shown != Vector3.INF and commands: crew.point(shown)
 	else: o.hold_gun = true
+
+
+## The commander calls out whom he has picked out, and again when that one has gone round.
+func _call_out(f: Tank) -> void:
+	var s: Crew.Sight = crew.sights[f]
+	if s.known():
+		var h := hour(f.position)
+		var new_ := not _told.has(f)
+		if not new_:
+			var was: int = _told[f][1]
+			if f != crew.foe or clock - float(_told[f][0]) <= 14.0 or mini(posmod(h - was, 12), posmod(was - h, 12)) < 2: return
+		elif clock - _spoke < 2.5: return
+		var far := crew.called(f)
+		var one := "Цель" if not new_ else "Танк" if _told.is_empty() else "Ещё танк"
+		tell("%s! На %s, метров %d" % [one, HOURS[h], far], "warn", ["tank" if new_ else "target", "h%d" % (h if h > 0 else 12), "d%d" % clampi(roundi(far / 100.0), 1, 10)])
+		_told[f] = [clock, h]
+		_spoke = clock
+	elif _told.has(f) and s.noticed <= 0.0:
+		_told.erase(f)
+		if f.alive(): tell("Потерял его из виду", "plain", ["lost"])
 
 
 func _off(a: Vector3, b: Vector3) -> float:
@@ -296,9 +335,9 @@ func _physics_process(dt: float) -> void:
 	if manned:
 		player.command()
 		_mates(dt)
-	if bot and not over: bot.step(dt)
-	for t: Tank in [tiger, foe]: _brush(t, dt)
-	shells.listener = player.cam.global_position
+	if not over: for b: Bot in bots: b.step(dt)
+	for t: Tank in shells.tanks: _brush(t, dt)
+	shells.listener = eye()
 	shells.step(dt)
 	for i in range(_smokes.size() - 1, -1, -1):
 		_smokes[i][1] -= dt
@@ -317,7 +356,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _view(t: Tank) -> Node3D:
-	return tiger_view if t == tiger else foe_view
+	return views[t]
 
 
 ## Hedges, fences and young trees give way; a thick trunk holds a tank up.
@@ -348,28 +387,58 @@ func _brush(t: Tank, dt: float) -> void:
 		sound.play("branch", t.position + t.basis.z * half.y * signf(t.speed), 2.0 + 4.0 * minf(1.0, v / 6.0), 0.95, 250.0, false)
 
 
-func _process(dt: float) -> void:
-	var f := Engine.get_physics_interpolation_fraction() - 1.0
-	effects.tracers(shells.live, f / Engine.physics_ticks_per_second)
-	var eye := player.cam.global_position
-	sound.ears = eye
-	world.follow(eye)
-	var in_ := player.inside()
-	var how := 2 if in_ else 1 if player.head_out() else 0
+func eye() -> Vector3:
+	return (watcher if watcher != null else player.cam).global_position
+
+
+## What has to follow the eye, whether time goes on or not: the grass, and which side of the
+## armour is drawn.
+func look_round() -> void:
+	var at := eye()
+	world.follow(at)
+	var how := 2 if player.inside() else 1 if player.head_out() else 0
+	if watcher != null: how = 2 if tiger_view.holds(at) else 1 if tiger.hatches.count() > 0 else 0
 	if how != _inside_was:
 		_inside_was = how
 		if how == 1: tiger_view.open_up(true)
-		else: tiger_view.set_inside(in_)
-	sound.muffle(in_ or player.sight)
+		else: tiger_view.set_inside(how == 2)
+	if how: tiger_view.light_inside(1.0, minf(1.0, tiger.hatches.count() * 0.7), 0.0 if how == 2 else tiger.fumes.haze)
+	# leaves give way to two tanks at a time: ours, and of the others the one nearest to the eye
+	var near := foe
+	for t: Tank in foes: if t.position.distance_squared_to(at) < near.position.distance_squared_to(at): near = t
+	World.stand([[tiger_view.frames, TigerView.BOX_HULL, TigerView.BOX_TURRET], [views[near].frames, T34View.BOX_HULL, T34View.BOX_TURRET]])
+
+
+## The same while time stands still: nothing moves but the eye.
+func hold_still() -> void:
+	effects.tracers(shells.live, _ahead)
+	look_round()
+
+
+## A free camera takes over, or (null) the man in the seat looks again.
+func watch_from(c: Camera3D) -> void:
+	watcher = c
+	player.away = c != null
+	indoor.reparent(c if c != null else player.cam, false)
+	(c if c != null else player.cam).make_current()
+	_inside_was = -1
+	if c == null: player.back()
+
+
+func _process(dt: float) -> void:
+	_ahead = (Engine.get_physics_interpolation_fraction() - 1.0) * Engine.time_scale / Engine.physics_ticks_per_second
+	effects.tracers(shells.live, _ahead)
+	sound.ears = eye()
+	look_round()
+	var in_ := _inside_was == 2
+	sound.muffle(in_ or watcher == null and player.sight)
 	sound.hum(tiger_view.frames.turret, tiger.turret_vel if tiger.alive() else 0.0)
 	for l: String in tiger.hatches.k:
 		var k: float = tiger.hatches.k[l]
 		if _lids.has(l) and _lids[l] != k and (k <= 0.0 or k >= 1.0):
 			sound.near("hatch", tiger_view.frames.hull, tiger_view.frames.hull.to_local(tiger_view.frames.turret.global_position) if l in ["cupola_lid", "loader_lid"] else Hatches.PLATES[l].mid if Hatches.PLATES.has(l) else Vector3(0, 1.8, 0), -3.0 if k <= 0.0 else -8.0)
 		_lids[l] = k
-	if how: tiger_view.light_inside(1.0, minf(1.0, tiger.hatches.count() * 0.7), 0.0 if in_ else tiger.fumes.haze)
 	indoor.step(dt, in_, tiger, tiger_view)
-	World.stand([[tiger_view.frames, TigerView.BOX_HULL, TigerView.BOX_TURRET], [foe_view.frames, T34View.BOX_HULL, T34View.BOX_TURRET]])
 	var fume := tiger.fumes.haze + tiger.fumes.plume
 	for i in 3:
 		var open_ := 1.0 if i == 0 and tiger.fumes.fan else float(tiger.hatches.k["cupola_lid" if i == 1 else "loader_lid"]) if i > 0 else 0.0
@@ -379,7 +448,7 @@ func _process(dt: float) -> void:
 		var t: Tank = r.tank
 		var alive := t.alive()
 		var v := absf(t.speed)
-		sound.drive(r.motor, t.revs, absf(t.orders.throttle), t.speed, alive and t.vitals.ok.engine)
+		sound.drive(r.motor, t.revs, t.effort, t.speed, alive and t.vitals.ok.engine, dt)
 		r.smoke.breathe(dt, t.rpm, t.orders.throttle, alive and t.vitals.ok.engine)
 		var road: bool = t.ground.surface(t.position.x, t.position.z) == Spec.SURFACES.dirt
 		for d: GPUParticles3D in r.dust: d.amount_ratio = clampf(v / 9.0, 0.0, 1.0) * (1.0 if road else 0.45)
@@ -435,7 +504,9 @@ func _on_bullet(b: Dictionary) -> void:
 
 
 func _on_impact(kind: String, info: Dictionary) -> void:
-	if kind == "blast": return
+	if kind == "blast":
+		if info.result.result in ["pen", "kill"]: _film("blast", info)
+		return
 	effects.impact(kind, info)
 	var at: Vector3 = info.point
 	var s: Dictionary = info.shell
@@ -444,15 +515,19 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 	if s.shooter == tiger and kind in ["ground", "wall"] and s.bounces == 0: _fall(at)
 	if kind == "ground" or kind == "wall":
 		sound.play("explosion" if s.kind == "HE" else "bomb", at, 4.0 if s.kind == "HE" else -8.0, 1.0 if s.kind == "HE" else 1.5, 1800.0)
-		if s.kind == "HE": world.scenery.blast(at, 5.0, 60.0)
+		if s.kind == "HE":
+			world.scenery.blast(at, 5.0, 60.0)
+			var near := 1.0 - tiger.position.distance_to(at) / 16.0
+			if near > 0.0: player.knock(tiger.position + Vector3.UP - at, 0.8 * near)
 		return
 	if kind != "tank": return
 	var t: Tank = info.target
 	var r: String = info.result.result
 	sound.play({"ricochet": "ricochet", "nonpen": "clang"}.get(r, "pen"), at, 8.0, 1.0, 1500.0)
 	if not t.marks.is_empty():
-		effects.mark(_view(t), t.marks[-1])
-		if s.kind == "HE":
+		var hole: Breach = effects.mark(_view(t), t.marks[-1], s.kind != "HE") if info.hit.zone != "gear" else null
+		if r == "pen" or r == "kill": _film("hit", info, hole)
+		if s.kind == "HE" and info.hit.zone != "gear":
 			var soot: Dictionary = t.marks[-1].duplicate()
 			soot.kind = "blast"
 			effects.mark(_view(t), soot)
@@ -462,13 +537,24 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 		var weight := clampf(float(s.shell.caliber) / 88.0, 0.5, 1.2)
 		sound.near("hit_in", hull, hull.to_local(at), 5.0 * weight, 1.0 / weight)
 		if r == "pen" or r == "kill": sound.near("pen_in", hull, hull.to_local(at), 6.0)
-		player.shake = 1.4 if r == "pen" or r == "kill" else 0.9
+		player.knock(info.dir, {"ricochet": 0.65, "nonpen": 1.15}.get(r, 1.6) * weight)
 	else:
 		tally.hits += 1
 		if r == "pen" or r == "kill": tally.pens += 1
-		if bot: bot.struck(r)
+		for b: Bot in bots: if b.me == t: b.struck(r)
 	_tell(t, r, info.result.events, s.type)
 	if r == "pen": t.vitals.pierced()
+
+
+## Put by what a round did. Only the last one that told on a tank is kept.
+func _film(via: String, info: Dictionary, hole: Breach = null) -> void:
+	var t: Tank = info.target
+	var s: Dictionary = info.shell
+	reel = reel.filter(func(f: Dictionary) -> bool: return f.target != t)
+	var path: PackedVector3Array = s.path.duplicate()
+	path.append(info.point)
+	reel.append({"target": t, "film": t.vitals.film, "path": path, "dir": info.get("dir", s.vel.normalized()), "normal": info.get("normal", Vector3.UP), "via": via, "hole": hole,
+		"hit": info.get("hit", {}), "caliber": float(s.shell.caliber), "speed": s.vel.length(), "time": float(s.path.size()) / Engine.physics_ticks_per_second, "why": "", "shooter": s.shooter})
 
 
 ## Why the turret does not go on.
@@ -480,14 +566,21 @@ static func blocked(by: String) -> String:
 
 ## Where our round came down beside the enemy, for whoever is laying.
 func _fall(at: Vector3) -> void:
-	if over or not crew.seen: return
-	var to := foe.position - tiger.position
+	if over: return
+	var foe_: Tank
+	var least := 0.12
+	for f: Tank in foes:
+		var a := _off(at, f.position)
+		if f.alive() and crew.sights[f].seen and a < least:
+			least = a
+			foe_ = f
+	if foe_ == null: return
+	var to := foe_.position - tiger.position
 	var far := Vector2(to.x, to.z).length()
 	var n := Vector3(to.x, 0, to.z) / far
-	var d := at - foe.position
+	var d := at - foe_.position
 	var along := d.dot(n)
 	var aside := d.dot(Vector3(n.z, 0, -n.x))       # to the left, as he looks
-	if _off(at, foe.position) > 0.12: return
 	var words: PackedStringArray = []
 	var keys: Array = []
 	if absf(along) > 6.0:
@@ -506,7 +599,7 @@ func _fall(at: Vector3) -> void:
 func _tell(t: Tank, r: String, ev: Array, _type: String) -> void:
 	if t != tiger:
 		# from here one sees a flash and the round flying off, not what it did inside
-		if not crew.seen: return
+		if not crew.sights[t].seen: return
 		tell("Рикошет!" if r == "ricochet" else "Попадание!", "plain", ["bounced" if r == "ricochet" else "hit"])
 		return
 	var bits: Array = []
@@ -526,7 +619,7 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 		"destroyed": _dies(t, data.exploded)
 		"fire":
 			if not fires.has(t): fires[t] = effects.burn(_view(t).frames.hull, Vector3(0, 1.75, -1.6), false)
-			if t != tiger and crew.seen: tell("Горит!", "good", ["burns"])
+			if t != tiger and crew.sights[t].seen: tell("Горит!", "good", ["burns"])
 		"fire_out":
 			if fires.has(t) and t.alive():
 				fires[t].queue_free()
@@ -535,7 +628,7 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 	match kind:
 		"in_the_way":
 			if data.gun != "": tell(blocked(data.gun), "warn", ["blocked"])
-			else: said.emit("Люк %s не открывается: над ним ствол" % OWNER.get(data.lid, ""), "warn")
+			else: said.emit("Люк %s не %s: мешает ствол. Отведи башню" % [OWNER.get(data.lid, ""), "закрывается" if data.shut else "открывается"], "warn")
 		"loaded":
 			if not over: tell("%s готов!" % {"AP": "Бронебойный", "HE": "Осколочный", "APCR": "Подкалиберный"}.get(data.shell, "Снаряд"), "plain", [String(data.shell).to_lower()])
 		"repaired": tell("Починили: %s" % PARTS.get(data.module, data.module), "good", ["fixed"])
@@ -554,9 +647,20 @@ func _dies(t: Tank, blown: bool) -> void:
 	if blown: effects.blow_up(t.position + Vector3.UP * 1.5)
 	sound.play("explosion", t.position, 10.0, 0.8, 3000.0)
 	if over: return
+	get_tree().create_timer(1.5, false).timeout.connect(func() -> void:
+		for i in reel.size():
+			if reel[i].target != t: continue
+			if reel[i].film.after.alive: reel[i].why = "fire" if t.vitals.holes < 3 else "left"
+			filmed.emit(i))
+	var left := foes.filter(func(f: Tank) -> bool: return f.alive()).size()
+	if t != tiger and left > 0:
+		# the smoke of a burning tank stands over the trees for all to see
+		if crew.sights[t].seen: tell(("Готов! " if not blown else "Взорвался! ") + "Осталось %d" % left, "good", ["dead"])
+		else: said.emit("Над деревьями столб дыма: горит Т-34. Осталось %d" % left, "good")
+		return
 	over = true
-	won = t == foe
+	won = t != tiger
 	if not won and not blown: tell("Экипаж покидает машину", "bad", ["bail"])
 	if not won and blown: voices.hush()
-	if won and crew.seen: tell("Готов! Экипаж бросает машину" if not blown else "Взорвался!", "good", ["dead"])
-	get_tree().create_timer(3.2).timeout.connect(func() -> void: ended.emit(won))
+	if won and crew.sights[t].seen: tell("Готов! Экипаж бросает машину" if not blown else "Взорвался!", "good", ["dead"])
+	get_tree().create_timer(3.2, false).timeout.connect(func() -> void: ended.emit(won))

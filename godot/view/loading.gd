@@ -50,7 +50,9 @@ func setup(v: TigerView, l: Loader) -> Loading:
 	var front := _own(view.parts.front_in)
 	front.set_shader_parameter("lids", 2)
 	front.set_shader_parameter("lid_ids", _table("given"))
-	var none: Array[Projection] = [Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4(0, 0, 0, 1))]
+	var still := Projection.IDENTITY
+	var gone := Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4(0, 0, 0, 1))
+	var none: Array[Projection] = [gone, gone, still, still, still, still]      # and so do the pointers that never moved
 	front.set_shader_parameter("lid_move", none)
 	_wedge = _own(view.parts.breech_wedge)
 	_wedge.set_shader_parameter("loose", 2)
@@ -166,8 +168,8 @@ func _process(dt: float) -> void:
 		_swung = swung
 		var pipe := Vector3(-0.58, 0, 0.625)
 		var turn_ := Basis(Vector3.UP, -PI * 0.5 * smoothstep(0.0, 1.0, swung))
-		var list: Array[Projection] = [Projection(Transform3D(turn_, pipe - turn_ * pipe))]
-		_seat.set_shader_parameter("lid_move", list)
+		view.turret_moves[0] = Projection(Transform3D(turn_, pipe - turn_ * pipe))
+		_seat.set_shader_parameter("lid_move", view.turret_moves)
 	var door: float = man.racks.bins.floor.k
 	if door > 0.0: _bay.set_shader_parameter("hatch", Vector3(door, cos(man.tank.turret_yaw), sin(man.tank.turret_yaw)))
 	_round(dt)

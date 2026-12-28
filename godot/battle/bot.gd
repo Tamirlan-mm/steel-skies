@@ -4,7 +4,9 @@ class_name Bot extends RefCounted
 ## backs off when it is hurt. It only writes `Orders`, as a player does.
 
 var me: Tank
-var foe: Tank
+var foe: Tank:
+	get: return crew.foe
+var place := 0              ## his number among his own: each takes a wider way round
 var battle: Battle
 var crew: Crew
 var rng := RandomNumberGenerator.new()
@@ -13,6 +15,9 @@ var _halt := 0.0
 var _move := 0.0
 var _back := 0.0
 var _stuck := 0.0
+var _stuck_at := Vector3.INF
+var _tries := 0             ## how often he has been stuck in this same place
+var _ahead := 0.0
 var _turn := 1.0
 var _side := 1.0
 var _way := 0.0
@@ -22,14 +27,13 @@ var _smoked := 0.0
 var _blind := 0.0
 
 
-func _init(tank: Tank, enemy: Tank, b: Battle) -> void:
+func _init(tank: Tank, enemies: Array, b: Battle) -> void:
 	me = tank
-	foe = enemy
 	battle = b
-	crew = Crew.new(tank, enemy, b)
+	crew = Crew.new(tank, enemies, b)
 	rng.seed = randi()      # so that a fight started from a known seed can be run again
 	_side = 1.0 if rng.randf() < 0.5 else -1.0
-	crew.last_seen = enemy.position + Vector3(rng.randf_range(-90, 90), 0, rng.randf_range(-90, 90))
+	for f: Tank in enemies: crew.sights[f].last = f.position + Vector3(rng.randf_range(-90, 90), 0, rng.randf_range(-90, 90))
 
 
 static func middle(t: Tank) -> Vector3:
@@ -47,6 +51,7 @@ func step(dt: float) -> void:
 	var o := me.orders
 	o.fire = false
 	o.coax = false
+	crew.choose()
 	if not me.alive() or not foe.alive():
 		o.throttle = 0.0
 		o.steer = 0.0
@@ -86,9 +91,14 @@ func _drive(dt: float, d: float) -> void:
 	var known := crew.knows()
 	var last_seen := crew.last_seen
 	var bear := atan2(foe.position.x - me.position.x, foe.position.z - me.position.z)
+	_ahead = maxf(0.0, _ahead - dt)
 	if _back > 0.0:
 		o.throttle = -1.0
-		o.steer = _turn * 0.7
+		o.steer = _turn * 0.7 if _tries % 3 != 2 else 0.0
+		return
+	if _ahead > 0.0:
+		o.throttle = 1.0
+		o.steer = 0.0
 		return
 	if known and _shaken > 0.0:
 		# back out of it with the bow towards him
@@ -113,7 +123,7 @@ func _drive(dt: float, d: float) -> void:
 	var to := last_seen
 	if d < 520.0 and known:
 		var flank := Vector3(cos(bear), 0, -sin(bear)) * _side
-		to = foe.position + flank * 130.0 - Vector3(sin(bear), 0, cos(bear)) * 40.0
+		to = foe.position + flank * (130.0 + 45.0 * place) - Vector3(sin(bear), 0, cos(bear)) * 40.0
 	if me.position.distance_to(last_seen) < 40.0 and not seen:
 		crew.last_seen = foe.position + Vector3(rng.randf_range(-120, 120), 0, rng.randf_range(-120, 120))
 	to.x = clampf(to.x, -395, 395)
@@ -129,8 +139,13 @@ func _drive(dt: float, d: float) -> void:
 	else: _stuck = maxf(0.0, _stuck - dt * 2.0)
 	if _stuck > 2.6:
 		_stuck = 0.0
-		_back = 2.4
-		_turn = -_turn
+		# a trunk at his tail lets him neither back nor swing round: then straight out ahead
+		_tries = _tries + 1 if me.position.distance_to(_stuck_at) < 3.0 else 0
+		_stuck_at = me.position
+		if _tries % 3 == 1: _ahead = 3.0
+		else:
+			_back = 2.4
+			_turn = -_turn
 
 
 func _steer(yaw: float) -> float:

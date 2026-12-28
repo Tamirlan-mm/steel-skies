@@ -27,7 +27,7 @@ func setup(m: Node) -> Bench:
 	var b: Battle = m.battle
 	b.manned = false
 	m.hud.help = false
-	mine = Bot.new(b.tiger, b.foe, b)
+	mine = Bot.new(b.tiger, b.foes, b)
 	RenderingServer.viewport_set_measure_render_time(m.get_viewport().get_viewport_rid(), true)
 	lines.append("%s, %s, картинка %s, качество %d" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(), m.get_viewport().get_visible_rect().size if DisplayServer.get_name() == "headless" else Vector2(DisplayServer.window_get_size()), m.menu.quality])
 	_next()

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Turns the places found by lids.py into a table by corner number, as the game's own copy
-## of the mesh counts them: assets/extra/lids.bin and seat.bin.
+## of the mesh counts them: assets/extra/{lids,seat,hatch,given,slide}.bin.
 ## godot --headless --path godot --script ../tools/godot/lids.gd -- <lids.json>
 func _initialize() -> void:
 	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))

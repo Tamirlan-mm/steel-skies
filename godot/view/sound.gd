@@ -10,9 +10,18 @@ var _hum: AudioStreamPlayer3D      ## the turret drive
 
 
 class Motor extends Node3D:
-	var steps: Array = []              ## [revolutions the loop was made at, its player], slowest first
+	## its loops, each made at its own revolutions: [revolutions, player], slowest first. Out of
+	## films there are two rows, an engine at ease and one that pulls; a made-up engine has one.
+	var rows := {}
+	var top := 1.0
 	var tracks: AudioStreamPlayer3D
 	var load_ := 0.0
+	var lead: Array = []               ## the loudest loop: the others keep step with it
+
+
+## where the loops cut from films lie: beside the game, never in it (tools/godot/engine_films.cjs)
+static var homes: Array = []
+const CYCLES := 128.0        ## of the engine in every one of those loops
 
 
 func _ready() -> void:
@@ -30,19 +39,22 @@ func _ready() -> void:
 	# what was cut for this game lies as bare mp3 with the other raw files
 	for f in DirAccess.get_files_at(RAW):
 		if f.begins_with("mot_"):          # a loop: bare 16-bit samples, so that nothing is heard where it joins
-			var w := AudioStreamWAV.new()
-			w.format = AudioStreamWAV.FORMAT_16_BITS
-			w.mix_rate = 32000
-			w.data = FileAccess.get_file_as_bytes(RAW + f)
-			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			w.loop_end = w.data.size() / 2
-			_bank[f.trim_suffix(".bin")] = [w]
+			_bank[f.trim_suffix(".bin")] = [_ring(RAW + f)]
 			continue
 		if not f.begins_with("snd_"): continue
 		var k := f.trim_prefix("snd_").trim_suffix(".bin")
 		var g := k.rstrip("0123456789").trim_suffix("_")
 		if not _bank.has(g): _bank[g] = []
 		_bank[g].append(AudioStreamMP3.load_from_buffer(FileAccess.get_file_as_bytes(RAW + f)))
+	for home: String in homes:
+		var dir := home.path_join("motor")
+		if _bank.has("films") or not DirAccess.dir_exists_absolute(dir): continue
+		var got: Array = []
+		for f in DirAccess.get_files_at(dir):
+			if not f.begins_with("mot_film_") or not f.ends_with(".bin"): continue
+			var w := _ring(dir.path_join(f))
+			got.append([f.get_slice("_", 2), CYCLES * 120.0 * w.mix_rate / w.loop_end, w])     # to the sample: the name is rounded
+		if got.size() >= 6: _bank["films"] = got
 	if AudioServer.get_bus_index("Inside") < 0:
 		AudioServer.add_bus()
 		var n := AudioServer.bus_count - 1
@@ -75,6 +87,16 @@ func _ready() -> void:
 		p.bus = "Outside"
 		add_child(p)
 		p.play()
+
+
+static func _ring(path: String) -> AudioStreamWAV:
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = 32000
+	w.data = FileAccess.get_file_as_bytes(path)
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_end = w.data.size() / 2
+	return w
 
 
 ## Behind shut plates the world loses its top.
@@ -150,14 +172,23 @@ func _start(kind: String, at: Vector3, db: float, pitch: float, far: float) -> v
 func motor(on: Node3D, who: String) -> Motor:
 	var m := Motor.new()
 	on.add_child(m)
-	for k: String in _bank:
-		if k.begins_with("mot_%s_" % who): m.steps.append([float(k.get_slice("_", 2)), _turning(m, _bank[k][0], Vector3(0, 1.2, -1.8))])
-	m.steps.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
-	m.tracks = _turning(m, _bank.mot_roll[0], Vector3.ZERO)
+	var at := Vector3(0, 1.2, -1.8)
+	if who == "tiger" and _bank.has("films"):
+		for f: Array in _bank.films:
+			if not m.rows.has(f[0]): m.rows[f[0]] = []
+			m.rows[f[0]].append([f[1], _turning(m, f[2], at, 0.0), 0.0])
+	else:
+		m.rows["all"] = []
+		for k: String in _bank:
+			if k.begins_with("mot_%s_" % who): m.rows.all.append([float(k.get_slice("_", 2)), _turning(m, _bank[k][0], at, randf() * 2.0)])
+	for r: String in m.rows:
+		m.rows[r].sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+		m.top = maxf(m.top, m.rows[r][-1][0])
+	m.tracks = _turning(m, _bank.mot_roll[0], Vector3.ZERO, randf() * 2.0)
 	return m
 
 
-func _turning(m: Motor, what: AudioStream, at: Vector3) -> AudioStreamPlayer3D:
+func _turning(m: Motor, what: AudioStream, at: Vector3, from: float) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
 	p.stream = what
 	p.unit_size = 9.0
@@ -166,29 +197,63 @@ func _turning(m: Motor, what: AudioStream, at: Vector3) -> AudioStreamPlayer3D:
 	p.position = at
 	m.add_child(p)
 	p.volume_db = -80.0
-	p.play(randf() * 2.0)
+	p.play(from)
 	return p
 
 
-## The engine fires revs / 10 times a second, so its note goes with the revolutions; of its
-## loops the two nearest are heard. pull = how much is asked of it, 0..1.
-func drive(m: Motor, revs: float, pull: float, speed: float, running: bool) -> void:
-	m.load_ = lerpf(m.load_, clampf(pull, 0.0, 1.0), 0.12)
-	var last := m.steps.size() - 1
-	for i in m.steps.size():
-		var own: float = m.steps[i][0]
-		var p: AudioStreamPlayer3D = m.steps[i][1]
-		var part := 0.0
-		if running and revs > 60.0:
-			var x := log(revs)
-			if i > 0 and revs < own: part = clampf(inverse_lerp(log(m.steps[i - 1][0]), log(own), x), 0.0, 1.0)
-			elif i < last and revs > own: part = clampf(inverse_lerp(log(m.steps[i + 1][0]), log(own), x), 0.0, 1.0)
-			else: part = 1.0
-		var loud := sin(part * PI * 0.5) * (0.42 + 0.33 * m.load_ + 0.25 * clampf(revs / float(m.steps[last][0]), 0.0, 1.0))
-		p.volume_db = linear_to_db(loud + 0.0001)
-		p.pitch_scale = clampf(revs / own, 0.2, 2.0)
+## The engine fires revs / 10 times a second, so its note goes with the revolutions; of a row of
+## loops the two nearest are heard. pull = how much of its strength it gives, 0..1.
+func drive(m: Motor, revs: float, pull: float, speed: float, running: bool, dt: float) -> void:
+	m.load_ = lerpf(m.load_, clampf(pull, 0.0, 1.0), 1.0 - exp(-dt / 0.07))
+	var strong := smoothstep(0.08, 0.85, m.load_)
+	var base := 0.40 + 0.35 * m.load_ + 0.25 * clampf(revs / m.top, 0.0, 1.0)
+	var films := m.rows.has("soft")
+	AudioServer.lock()             # all of them between the same two mixes, or they fall out of step
+	var beat := 0.0
+	if films and not m.lead.is_empty(): beat = _cycle(m.lead)
+	var loudest := 0.0
+	var lead: Array = m.lead
+	for r: String in m.rows:
+		var row: Array = m.rows[r]
+		var share := 1.0 if not films else sin(strong * PI * 0.5) if r == "hard" else cos(strong * PI * 0.5)
+		var last := row.size() - 1
+		for i in row.size():
+			var own: float = row[i][0]
+			var p: AudioStreamPlayer3D = row[i][1]
+			var part := 0.0
+			if running and revs > 60.0:
+				var x := log(revs)
+				if i > 0 and revs < own: part = clampf(inverse_lerp(log(row[i - 1][0]), log(own), x), 0.0, 1.0)
+				elif i < last and revs > own: part = clampf(inverse_lerp(log(row[i + 1][0]), log(own), x), 0.0, 1.0)
+				else: part = 1.0
+			var loud := sin(part * PI * 0.5) * base * share
+			p.volume_db = linear_to_db(loud + 0.0001)
+			var turn := revs / own
+			if films and not m.lead.is_empty() and row[i] != m.lead:
+				# The same stroke at the same moment: whoever is ahead waits. One reads a place only
+				# to 4 ms, so a loop that is heard goes by the mean of a second, and gently.
+				var off := wrapf(_cycle(row[i]) - beat, -0.5, 0.5)
+				var err: float = row[i][2]
+				if absf(off) > 0.15 and loud < 0.004:
+					err = off
+					turn *= 1.0 - clampf(off * 480.0 / maxf(revs, 120.0), -0.3, 0.3)
+				else:
+					err += wrapf(off - err, -0.5, 0.5) * (1.0 - exp(-dt / 0.7))
+					turn *= 1.0 - clampf(err * 45.0 / maxf(revs, 120.0), -0.006, 0.006)
+				row[i][2] = err
+			p.pitch_scale = clampf(turn, 0.1, 2.2)
+			if loud > loudest:
+				loudest = loud
+				lead = row[i]
+	m.lead = lead
+	AudioServer.unlock()
 	m.tracks.volume_db = linear_to_db(smoothstep(0.15, 8.0, absf(speed)) * 0.75 + 0.0001)
 	m.tracks.pitch_scale = clampf(0.7 + absf(speed) * 0.045, 0.7, 1.4)
+
+
+## How many cycles of the engine a loop has gone through; two turns make one.
+static func _cycle(step: Array) -> float:
+	return ((step[1] as AudioStreamPlayer3D).get_playback_position() + 0.002) * float(step[0]) / 120.0
 
 
 func _process(dt: float) -> void:

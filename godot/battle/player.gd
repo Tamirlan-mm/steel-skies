@@ -11,6 +11,7 @@ const EYES := {
 	Seat.LOADER: [Vector3(-0.62, 0.57, -0.382), "turret", 72.0, 0.8], Seat.DRIVER: [Vector3(0.505, 1.577, 2.28), "hull", 66.0, 0.0],
 	Seat.RADIO: [Vector3(-0.52, 1.62, 1.56), "hull", 70.0, 0.0],
 }
+const NAMES := {"AP": "бронебойный", "HE": "осколочный", "APCR": "подкалиберный"}
 const ROLES := ["commander", "gunner", "loader", "driver", "radio"]
 ## the eye with the head out of the hatch: frame, place
 const OUT := {
@@ -26,6 +27,13 @@ const TZF := [16.4, 9.4]         ## TZF 9b, 2.5 times, 24 degrees: the round fie
 const KZF := [12.2, 7.6]         ## KZF 2, 1.8 times, 18 degrees
 const FIELD_GLASS := 8.5         ## 6 x 30
 const ROUGH := 0.45              ## m/s2 of shaking for every m/s over the field: by feel, no document
+## The knocks. A shot of his own gun throws the head of a seated man by about a degree and
+## a half; how far, how fast it swings back and how long it rings are set by eye, there is
+## no document for a neck.
+const THROW := 0.62              ## rad/s the head is given by the recoil of an 88
+const NECK := 16.0               ## rad/s it swings back with
+const SWAY := [0.010, 0.012, 0.014, 0.012, 0.012]    ## rad, full speed over the field, by seat
+const MARGIN := 1.06             ## in a telescope that much more is drawn than is seen: room for it to jump about
 const LEAD := 0.30               ## rad the hand may run ahead of the turret: the pedal at its stop
 
 var tank: Tank
@@ -47,10 +55,17 @@ var drop := 0.0             ## tangent that far below the axis of the telescope
 var head := Vector3.ZERO    ## how far his head has been thrown from its place, m, as he sees it: right, up, back
 var flash := 0.0            ## his own muzzle flash in the glass
 var sens := 1.0
-var shake := 0.0
+var away := false           ## he looks on through a free camera: the men do his work
+var jolt := 1.0             ## how much of the knocks he wants to see
+var slip := Vector2.ZERO    ## the eyepiece dances before the eye: right and up, parts of the picture's height
 var _fov := 55.0
-var _kick := Vector2.ZERO
-var _kick_v := Vector2.ZERO
+var _jar := Vector3.ZERO    ## the head knocked about: nod, turn, lean, rad
+var _jar_v := Vector3.ZERO
+var _ring := 0.0            ## rad, how strongly everything rattles just now
+var _breath := 2.0         ## until he coughs next, in the worst of the smoke
+var _ring_t := 0.0
+var _sway := Vector3.ZERO   ## the rolling of the way, the same three
+var _sway_was := Vector3.ZERO
 var _facing := 0.0
 var _off := Vector3.ZERO    ## the head against the tank, in the world, m
 var _off_was := Vector3.ZERO
@@ -58,6 +73,7 @@ var _swing := Vector3.ZERO  ## the same before the neck stiffens
 var _off_v := Vector3.ZERO
 var _moved := [Vector3.ZERO, Vector3.ZERO]
 var _way := 0.0             ## m the tracks have gone: the small bumps of the ground go by with it
+var _rolled := 0.0          ## the same with the turning on the spot
 var _bumps := FastNoiseLite.new()
 var _pressed := 0.0         ## s the right button has been down
 var _near := false          ## leant in by a click, till the next one
@@ -80,8 +96,8 @@ func setup(t: Tank, v: Node3D, b: Battle) -> Player:
 	cam.current = true
 	# a telescope is focused far off: what is near, the gun's own muzzle, swims
 	_focus.dof_blur_near_enabled = true
-	_focus.dof_blur_near_distance = 14.0
-	_focus.dof_blur_near_transition = 12.0
+	_focus.dof_blur_near_distance = 13.0
+	_focus.dof_blur_near_transition = 7.5
 	_focus.dof_blur_amount = 0.12
 	yaw = t.heading()
 	_bumps.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -100,7 +116,7 @@ static func bind() -> void:
 		"ahead": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "coax": [KEY_SPACE], "sight": [KEY_SHIFT],
 		"ap": [KEY_Z], "he": [KEY_X], "apcr": [KEY_V], "extinguish": [KEY_F], "aid": [KEY_H], "smoke": [KEY_G], "seat": [KEY_C],
 		"seat_0": [KEY_1], "seat_1": [KEY_2], "seat_2": [KEY_3], "seat_3": [KEY_4], "seat_4": [KEY_5],
-		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "own_gear": [KEY_R], "help": [KEY_F1], "again": [KEY_ENTER, KEY_KP_ENTER],
+		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "own_gear": [KEY_R], "free": [KEY_P], "reel": [KEY_K], "help": [KEY_F1], "again": [KEY_ENTER, KEY_KP_ENTER],
 	}
 	for a: String in keys:
 		if InputMap.has_action(a): continue
@@ -140,6 +156,15 @@ func _stoop(dt: float) -> void:
 		var d := Basis(Vector3.UP, -_frame_yaw()) * look_dir()
 		if _low: to = Vector3(0.16, -0.50, 0.10 + 0.22 * d.z)
 		else: to = Vector3(0.05 * d.x, 0.0, 0.10 * d.z)
+	elif seat == Seat.DRIVER and inside():
+		# he takes his face from the slit to read what hangs beside him
+		var d: Vector3 = (view.frames.hull.global_basis as Basis).inverse() * look_dir()
+		to = Vector3(-0.10 * d.x, 0.05, -0.17) * smoothstep(0.80, 0.35, d.z)
+	elif seat == Seat.COMMANDER and inside():
+		# the ring of hours is under the roof, below his eyes: looking up he sinks beneath it
+		if pitch > 0.45: _low = true
+		elif pitch < 0.20: _low = false
+		if _low: to = Vector3(0.0, -0.36, 0.10)
 	_bend = _bend.lerp(to, 1.0 - exp(-dt * 5.0))
 
 
@@ -211,12 +236,24 @@ func input(e: InputEvent) -> void:
 			battle.show_place(shown)
 		battle.order_fire()
 	elif e.is_action_pressed("fire") and works(): hands.press()
-	elif e.is_action_pressed("ap"): tank.orders.shell = "AP"
-	elif e.is_action_pressed("he"): tank.orders.shell = "HE"
-	elif e.is_action_pressed("apcr"): tank.orders.shell = "APCR"
+	elif e.is_action_pressed("ap"): _call_for("AP")
+	elif e.is_action_pressed("he"): _call_for("HE")
+	elif e.is_action_pressed("apcr"): _call_for("APCR")
 	elif e.is_action_pressed("extinguish"): tank.orders.extinguish = true
 	elif e.is_action_pressed("aid"): tank.orders.first_aid = true
 	elif e.is_action_pressed("smoke"): tank.orders.smoke = true
+
+
+## Which round he wants. What already lies in the gun stays there and has to be fired.
+func _call_for(k: String) -> void:
+	var in_ := tank.shell == k and tank.chambered()
+	if int(tank.ammo.get(k, 0)) <= (1 if in_ else 0):
+		battle.said.emit("%s: больше нет" % NAMES[k].capitalize(), "warn")
+		return
+	if tank.orders.shell == k and tank.shell == k: return
+	tank.orders.shell = k
+	if tank.chambered() and tank.shell != k: battle.said.emit("В стволе %s. Следующий — %s" % [NAMES[tank.shell], NAMES[k]], "plain")
+	elif tank.chambered(): battle.said.emit("Следующий тоже %s" % NAMES[k], "plain")
 
 
 ## The selector of the Olvar gearbox: a step up or down from what is in.
@@ -234,9 +271,32 @@ func _looked_at() -> Vector3:
 
 func _on_fired(r: Dictionary) -> void:
 	var k: float = r.shell.caliber / 88.0
-	shake = 1.0 * k
 	flash = 1.0
-	_kick_v += Vector2(randf_range(-0.05, 0.05), 0.55 * k) * (0.2 if sight else 0.3)
+	knock(-(r.bore as Vector3), k * sqrt(k))
+
+
+## How far what is close spreads in the telescope: radius in pixels.
+func focus(px: float) -> void:
+	_focus.dof_blur_amount = clampf(px / 64.0, 0.0, 1.0)
+
+
+## The tank is shoved along `push`, and his head stays behind: thrown forward by a blow from
+## the front, sideways by one from the side. `hard` 1 is the recoil of his own gun.
+func knock(push: Vector3, hard: float) -> void:
+	var q := cam.global_basis.inverse() * push.normalized()
+	_jar_v += Vector3(-q.z, randf_range(-0.22, 0.22), q.x) * THROW * hard
+	_ring = maxf(_ring, 0.012 * hard)
+	_off_v -= push.normalized() * 0.30 * hard
+
+
+## In the thick of the powder smoke he coughs, and what he is looking at jumps with him. With
+## his head out of the hatch he breathes clean air.
+func _cough(dt: float) -> void:
+	var s := tank.fumes.sting if tank.alive() and not up else 0.0
+	_breath -= dt * smoothstep(0.12, 0.8, s)
+	if _breath > 0.0: return
+	_breath = randf_range(1.2, 3.2)
+	for i in randi_range(1, 3): knock(cam.global_basis * Vector3(randf_range(-0.15, 0.15), -0.35, -1.0), randf_range(0.10, 0.20) + 0.12 * s)
 
 
 ## The neck is a spring: the tank jumps, the head comes after. At an eyepiece the brow pad
@@ -250,6 +310,13 @@ func _nod(dt: float) -> void:
 	var rough := Vector3(_bumps.get_noise_2d(_way, 0.0) * 0.6, _bumps.get_noise_2d(_way, 50.0), _bumps.get_noise_2d(_way, 90.0) * 0.5)
 	a += tank.basis * rough * absf(tank.speed) * ROUGH
 	if a.length() > 60.0: a *= 60.0 / a.length()
+	# long slow rolling, and on it the clods: more of both the faster he goes, less on a road
+	var v := absf(tank.speed) + absf(tank.angular_velocity.y) * 1.4
+	var amount: float = SWAY[seat] * (1.0 - exp(-v / 4.0)) * (0.55 if tank.ground.surface(tank.position.x, tank.position.z) == Spec.SURFACES.dirt else 1.0)
+	_rolled += v * dt
+	_sway_was = _sway
+	_sway = Vector3(_bumps.get_noise_2d(_rolled * 0.30, 210.0), _bumps.get_noise_2d(_rolled * 0.22, 260.0) * 0.45, _bumps.get_noise_2d(_rolled * 0.26, 310.0) * 0.8) * amount
+	_sway += Vector3(_bumps.get_noise_2d(_rolled, 410.0), _bumps.get_noise_2d(_rolled, 460.0) * 0.5, _bumps.get_noise_2d(_rolled, 510.0) * 0.6) * amount * 0.22
 	var stiff := 24.0 if sight else 8.0 if head_out() else 13.0
 	var most := 0.009 if sight else 0.07 if head_out() else 0.010 if seat == Seat.DRIVER else 0.018
 	_off_was = _off
@@ -259,17 +326,38 @@ func _nod(dt: float) -> void:
 	_off = _swing * (most / (most + _swing.length()))
 
 
+## What the knocks and the way make of his head this frame: nod, turn, lean, rad.
+func _shaken(dt: float) -> Vector3:
+	var n := maxi(1, ceili(dt / 0.004))
+	for i in n:
+		_jar_v += (-_jar * NECK * NECK - _jar_v * NECK * 0.42) * dt / n
+		_jar += _jar_v * dt / n
+	_ring *= exp(-dt / 0.17)
+	_ring_t += dt * 15.0
+	var buzz := Vector3(_bumps.get_noise_2d(_ring_t, 610.0), _bumps.get_noise_2d(_ring_t, 660.0), _bumps.get_noise_2d(_ring_t, 710.0) * 0.6) * _ring
+	return _jar + buzz + _sway_was.lerp(_sway, Engine.get_physics_interpolation_fraction())
+
+
+## Back from the free camera: his hands find the gun where his mate has left it.
+func back() -> void:
+	lay = Vector2(tank.turret_yaw, tank.gun_pitch)
+	_facing = _frame_yaw()
+	_moved = [tank.linear_velocity, tank.angular_velocity]
+
+
 ## Before the physics step: what the hands do.
 func command() -> void:
 	_nod(get_physics_process_delta_time())
+	_cough(get_physics_process_delta_time())
 	var o := tank.orders
-	var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not away
 	o.throttle = Input.get_axis("back", "ahead") if live else 0.0
 	o.steer = Input.get_axis("right", "left") if live else 0.0
 	o.fire = false
 	o.coax = false
 	o.bow = false
 	if up and OUT.has(seat): tank.hatches.climb(ROLES[seat], tank.turret_yaw, tank.gun_pitch)
+	if away: return
 	if seat == Seat.GUNNER:
 		# the pedal and the two wheels: the mouse says where the gun should lie against the
 		# hull, and the turret follows as fast as the oil drive goes
@@ -298,15 +386,13 @@ func _frame_yaw() -> float:
 
 func _process(dt: float) -> void:
 	# held: as long as it is held; clicked: till the next click
-	if Input.is_action_pressed("zoom"): _pressed += dt
+	if away: _pressed = 0.0
+	elif Input.is_action_pressed("zoom"): _pressed += dt
 	elif _pressed > 0.0:
 		_near = not _near if _pressed < 0.28 else false
 		_pressed = 0.0
 	zoom = _pressed > 0.0 or _near
-	shake = maxf(0.0, shake - dt * 2.6)
-	flash = maxf(0.0, flash - dt * (3.0 + 6.0 * flash))
-	_kick_v += (-_kick * 520.0 - _kick_v * 22.0) * dt
-	_kick += _kick_v * dt
+	var jar := _shaken(dt) * jolt
 	var hull: Transform3D = view.global_transform
 	var off := _off_was.lerp(_off, Engine.get_physics_interpolation_fraction())
 	var want: float
@@ -337,28 +423,31 @@ func _process(dt: float) -> void:
 			_facing = now
 		else: _facing = _frame_yaw()
 		_stoop(dt)
-		eye = f * (OUT[seat][1] if head_out() else s[0] + (_bend if seat == Seat.LOADER else Vector3.ZERO)) + off
+		eye = f * (OUT[seat][1] if head_out() else s[0] + _bend) + off
 		d = look_dir()
 		want = FIELD_GLASS if glasses() else 38.0 if zoom else s[2]
 	_fov = lerpf(_fov, want, minf(1.0, dt * 14.0)) if absf(_fov - want) > 0.02 else want
-	cam.fov = _fov
+	cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(_fov * 0.5)) * MARGIN)) if sight else _fov
 	cam.attributes = _focus if sight or glasses() else null
-	var j := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * shake * (0.004 if sight else 0.03)
-	var q := Basis.looking_at(d.rotated(top.cross(d).normalized(), -_kick.y * 0.05), top)
+	var q := Basis.looking_at(d, top)
 	# inside he sits as the tank lies, so the slit stays before him on a slope; in the
 	# hatch he keeps his head up and only gives way a little
 	var up_ := hull.basis.y if inside() else Vector3.UP.slerp(hull.basis.y, 0.25)
 	_lean = _lean.slerp(up_, 1.0 - exp(-dt * (16.0 if inside() else 6.0))).normalized()
 	if not sight and _lean.dot(Vector3.UP) < 0.99999: q = Basis(Quaternion(Vector3.UP, _lean)) * q
-	cam.global_transform = Transform3D(q, eye + j)
+	# at a telescope the picture stays true to the bore: it is the eyepiece, marks and all,
+	# that jumps before the eye. Everywhere else the head turns, and the world with it
+	slip = Vector2(jar.y + jar.z * 0.6, -jar.x) * 1.2 if sight else Vector2.ZERO
+	if not sight: q = q * Basis.from_euler(jar * (0.6 if glasses() else 1.0))
+	cam.global_transform = Transform3D(q, eye)
 	head = q.inverse() * off
 	if hands != null:
-		tank.loader.sit(seat == Seat.LOADER and tank.vitals.staffed("loader"))
+		tank.loader.sit(seat == Seat.LOADER and not away and tank.vitals.staffed("loader"))
 		if works():
 			var to_hull: Transform3D = (view.nodes.hull.global_transform as Transform3D).affine_inverse()
 			hands.look(to_hull * cam.global_position, (to_hull.basis * -cam.global_basis.z).normalized())
 		if view.loading != null:
-			view.loading.arms = works()
+			view.loading.arms = works() and not away
 			view.loading.held = _arms()
 
 

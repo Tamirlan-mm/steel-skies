@@ -8,7 +8,7 @@ const KINDS := {"AP": "бронебойный", "HE": "осколочный", "A
 
 var tank: Tank
 var man: Loader
-var what := ""             ## open, shut, take, back, load, unload, ask, or nothing
+var what := ""             ## open, shut, take, back, load, ask, or nothing
 var bin := ""
 var cell: Stowage.Cell
 var hint := ""
@@ -37,8 +37,8 @@ func look(eye: Vector3, d: Vector3) -> void:
 			what = "load"
 			hint = "дослать %s" % KINDS[man.hands]
 		elif man.chamber != "":
-			what = "unload" if man.hands == "" else "none"
-			hint = "Заряжен %s" % KINDS[man.chamber] + (". Кнопка — вынуть" if man.hands == "" else "")
+			what = "none"
+			hint = "В стволе %s. Другой — только после выстрела" % KINDS[man.chamber]
 		else:
 			what = "none"
 			hint = "Казённик пуст. Возьми снаряд из укладки"
@@ -117,7 +117,6 @@ func press() -> void:
 		"take": man.take(cell)
 		"back": man.put_back(cell)
 		"load": man.load_gun()
-		"unload": man.unload()
 		"ask": man.ask()
 
 

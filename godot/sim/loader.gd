@@ -137,16 +137,10 @@ func load_gun() -> bool:
 	return true
 
 
-## Out again: the block down by its lever, the round back into his arms.
-func unload() -> bool:
-	if chamber == "" or hands != "" or busy(): return false
-	shut = false
-	hands = chamber
-	from = null
-	chamber = ""
-	taking = 1.0
-	did.emit("breech_open", mouth())
-	return true
+## Another kind is called for while the gun is still empty: he begins again.
+func other() -> void:
+	_step = 0
+	next = null
 
 
 func _take_over(person: bool) -> void:
@@ -155,6 +149,10 @@ func _take_over(person: bool) -> void:
 	# the man himself goes on where the person left off
 	if chamber == "":
 		_step = 2 if hands != "" else 0
+		if hands != "":
+			tank.shell = hands
+			tank.orders.shell = hands
+		elif int(tank.ammo.get(tank.orders.shell, 0)) > 0: tank.shell = tank.orders.shell
 		tank.reload = 2.0 if hands != "" else tank.vitals.reload_time
 		tank.reload_total = maxf(tank.reload, 0.1)
 
@@ -170,6 +168,7 @@ func step(dt: float) -> void:
 	spent += dt
 	wedge = move_toward(wedge, 1.0 if shut else 0.0, dt / 0.09)
 	if not v.staffed("loader"): dt *= 0.5
+	elif by_hand: dt *= v.hands            # the man's own time has the foul air in it already
 	taking = maxf(0.0, taking - dt / TAKE)
 	if ram >= 0.0:
 		ram += dt / RAM
@@ -188,9 +187,7 @@ func step(dt: float) -> void:
 
 func _person() -> void:
 	var loaded := chamber != "" and _ready <= 0.0
-	if chamber != "":
-		tank.shell = chamber
-		tank.orders.shell = chamber
+	if chamber != "": tank.shell = chamber
 	var was := tank.reload
 	tank.reload = 0.0 if loaded else 1.0
 	tank.reload_total = 1.0
@@ -201,7 +198,7 @@ func _person() -> void:
 func _man() -> void:
 	if tank.reload <= 0.0:
 		# made ready from outside, or the last tenth of a second
-		if chamber == "" or chamber != tank.shell:
+		if chamber == "" and int(tank.ammo.get(tank.shell, 0)) > 0:
 			if hands != "": chamber = hands
 			elif next != null and next.kind == tank.shell: chamber = _out(next)
 			else:
@@ -212,18 +209,12 @@ func _man() -> void:
 			shut = true
 		_step = 0
 		return
-	if chamber != "" and chamber == tank.shell: return
+	if chamber != "": return
 	if hands != "" and hands != tank.shell and ram < 0.0:
 		_away(hands)
 		hands = ""
 		_step = 0
 	var gone := tank.reload_total - tank.reload
-	if chamber != "" and chamber != tank.shell and _step == 0:
-		# another kind was called for: this one goes back first
-		shut = false
-		did.emit("breech_open", mouth())
-		_away(chamber)
-		chamber = ""
 	match _step:
 		0:
 			if gone > maxf(0.8, tank.reload_total * 0.12):

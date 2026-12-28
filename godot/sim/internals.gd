@@ -32,6 +32,11 @@ static func crew_of(spec: Dictionary) -> Array:
 
 static func build(spec: Dictionary) -> Array:
 	if _cache.has(spec.id): return _cache[spec.id]
+	if spec.has("inside"):
+		# measured on the tank itself: tools/tiger131/spec, sections on the engine bay, the racks and the turret
+		var own: Array = spec.inside.map(func(r: Array) -> Box: return Box.new(r[0], r[1], r[2] > 0, Spec.v3(r[3]), Spec.v3(r[4])))
+		_cache[spec.id] = own
+		return own
 	var hull: Dictionary = spec.hull
 	var t: Dictionary = spec.turret
 	var h: float = hull.h
@@ -155,9 +160,9 @@ static func trace(spec: Dictionary, o: Vector3, d: Vector3, yaw: float, budget: 
 
 static func in_engine_bay(spec: Dictionary, p: Vector3) -> bool:
 	if p.y >= spec.hull.trackH + spec.hull.h: return false
-	for b: Box in build(spec):
-		if b.key == "engine": return p.z < b.pos.z + b.half.z
-	return false
+	var front := -INF
+	for b: Box in build(spec): if b.key == "engine" or spec.has("inside") and b.kind == "fuel": front = maxf(front, b.pos.z + b.half.z)
+	return p.z < front
 
 
 static func _gap(p: Vector3, b: Box) -> float:
