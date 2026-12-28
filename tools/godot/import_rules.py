@@ -25,12 +25,12 @@ def rule(f):
 
 for p in sorted(glob.glob(A + '/**/*.*', recursive=True)):
     if p.endswith('.import'): continue
-    kind, want = rule(os.path.relpath(p, A))
+    kind, want = rule(os.path.relpath(p, A).replace(os.sep, "/"))
     if not kind: continue
-    q = p + '.import'; lines = open(q).read().split('\n') if os.path.exists(q) else ['[remap]', '', f'importer="{kind}"', 'type="CompressedTexture2D"' if kind == 'texture' else 'type="PackedScene"', '', '[deps]', '', f'source_file="res://assets/{os.path.relpath(p, A)}"', '', '[params]', '']
+    q = p + '.import'; lines = open(q).read().split('\n') if os.path.exists(q) else ['[remap]', '', f'importer="{kind}"', 'type="CompressedTexture2D"' if kind == 'texture' else 'type="PackedScene"', '', '[deps]', '', f'source_file="res://assets/{os.path.relpath(p, A).replace(os.sep, "/")}"', '', '[params]', '']
     have = {l.split('=')[0]: i for i, l in enumerate(lines) if '=' in l and l.index('=') > 0}
     for k, v in want.items():
         if k in have: lines[have[k]] = f'{k}={v}'
         else: lines.append(f'{k}={v}')
     t = '\n'.join(lines)
-    if not os.path.exists(q) or open(q).read() != t: open(q, 'w').write(t); print('set', os.path.relpath(p, A))
+    if not os.path.exists(q) or open(q).read() != t: open(q, 'w').write(t); print('set', os.path.relpath(p, A).replace(os.sep, "/"))
