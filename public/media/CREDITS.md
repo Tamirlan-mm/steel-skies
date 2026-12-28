@@ -95,3 +95,24 @@ All recorded sound effects in `media/sfx/` are CC0 1.0 or public-domain US Gover
 recordings (Freesound uploads and Kenney's Impact Sounds pack). Every file, its source,
 author, licence and processing is listed in [`sfx/CREDITS.md`](sfx/CREDITS.md).
 <!-- sfx:end -->
+
+<!-- godot:begin (the Godot game; its assets are made by tools/godot and are not in git) -->
+## The Godot game (`godot/`)
+
+Everything below is CC0 1.0 unless said otherwise.
+
+| Asset | Author(s) | Page | Used as |
+|---|---|---|---|
+| leafy_grass | Charlotte Baglioni | https://polyhaven.com/a/leafy_grass | pasture |
+| aerial_grass_rock | Rob Tuytel | https://polyhaven.com/a/aerial_grass_rock | meadow |
+| weathered_planks | Dario Barresi, Dimitrios Savva | https://polyhaven.com/a/weathered_planks | shutters, doors, fences, poles |
+| plastered_stone_wall | Rob Tuytel | https://polyhaven.com/a/plastered_stone_wall | rendered house walls |
+| HDRI kloofendal_48d_partly_cloudy_puresky | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | sky and daylight |
+| Leaf scans LeafSet001, 002, 009, 013, 014, 016, 024 and Bark001 | ambientCG.com | https://ambientcg.com | twigs of the trees and hedges, bark |
+
+From the list above the game also uses withered_grass, farm_soil, forest_leaves_02, gravel_road, brown_mud_03,
+rock_face_03, stone_wall, roof_slates_02 and clay_roof_tiles.
+
+- Font PT Sans Narrow, © 2010 ParaType Ltd., SIL Open Font License 1.1, text in `godot/ui/OFL.txt`.
+- Godot Engine 4.8, MIT, https://godotengine.org/license
+<!-- godot:end -->

@@ -7,9 +7,24 @@ var hud: Hud
 var menu := Menu.new()
 var glass := CanvasLayer.new()
 var wait: Label
+var measuring := OS.get_cmdline_user_args().has("--bench")
+
+
+## The models, land and sounds come in packs of their own beside the program, so that a new
+## version of the game is a small file.
+func _init() -> void:
+	var dir := OS.get_executable_path().get_base_dir().path_join("data")
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--data="): dir = a.trim_prefix("--data=")
+	if not DirAccess.dir_exists_absolute(dir): return
+	for f: String in DirAccess.get_files_at(dir):
+		if f.ends_with(".pck"): ProjectSettings.load_resource_pack(dir.path_join(f), false)
 
 
 func _ready() -> void:
+	if not ResourceLoader.exists("res://assets/tiger/hull.glb"):
+		OS.alert("Рядом с программой нет папки data с моделями и картой.\nРаспакуй архив целиком и запусти игру из распакованной папки.", "Tiger 131")
+		get_tree().quit()
+		return
 	Player.bind()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(glass)
@@ -56,6 +71,11 @@ func begin() -> void:
 	settle()
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.say("Найди и подбей Т-34-85", "plain")
+	if measuring and get_node_or_null("bench") == null:
+		var m := Bench.new()
+		m.name = "bench"
+		add_child(m)
+		m.setup(self)
 
 
 func settle() -> void:
@@ -79,7 +99,7 @@ func pause(on: bool) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and battle and not get_tree().paused: pause(true)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not measuring and battle and not get_tree().paused: pause(true)
 
 
 func _unhandled_input(e: InputEvent) -> void:

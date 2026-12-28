@@ -18,7 +18,7 @@ var _tracers := {}          ## shell id -> MeshInstance3D
 var _streaks: Array = []
 var _lights: Array = []
 var _marks := {}
-var _faces := {}            ## Mesh -> TriangleMesh
+static var _faces := {}     ## Mesh -> TriangleMesh; kept from one fight to the next
 
 
 func setup(w: World) -> Effects:
@@ -383,6 +383,13 @@ func _process(dt: float) -> void:
 func _solid(m: Mesh) -> TriangleMesh:
 	if not _faces.has(m): _faces[m] = m.generate_triangle_mesh()
 	return _faces[m]
+
+
+## Make the plates of a tank ready to be struck: half a second better spent while loading.
+func warm(view: Node3D) -> void:
+	for f: String in ["hull", "turret", "gun", "recoil"]:
+		for o: Node in view.nodes[f].get_children():
+			if o is MeshInstance3D and o.visible and not (view is TigerView and o in view.inner): _solid((o as MeshInstance3D).mesh).intersect_ray(Vector3.UP * 9.0, Vector3.DOWN)
 
 
 ## The sim strikes plain boxes; the picture has every plate. Follow the round on to the

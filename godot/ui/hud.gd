@@ -124,6 +124,10 @@ func _cross(t: Tank) -> void:
 
 ## The TZF 9b: a round picture in the dark, the great triangle with the small ones beside
 ## it, four Strich apart, and the plate with the ranges turning round the rim.
+func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
+	draw_primitive(PackedVector2Array([a, b, c]), PackedColorArray([col, col, col]), PackedVector2Array())
+
+
 func _sight(t: Tank) -> void:
 	var c := size * 0.5
 	var r := size.y * 0.485
@@ -131,7 +135,7 @@ func _sight(t: Tank) -> void:
 	var ring := PackedVector2Array()
 	for i in 97: ring.append(c + Vector2.from_angle(TAU * i / 96.0) * r)
 	var far := size.length()
-	for i in 96: draw_colored_polygon(PackedVector2Array([ring[i], ring[i + 1], c + (ring[i + 1] - c).normalized() * far, c + (ring[i] - c).normalized() * far]), dark)
+	for i in 96: draw_primitive(PackedVector2Array([ring[i], ring[i + 1], c + (ring[i + 1] - c).normalized() * far, c + (ring[i] - c).normalized() * far]), PackedColorArray([dark, dark, dark, dark]), PackedVector2Array())
 	for k in 14:
 		draw_arc(c, r - k * 2.4 * _u, 0, TAU, 96, Color(0, 0, 0, 0.42 * pow(1.0 - k / 14.0, 1.6)), 3.4 * _u, true)
 	var strich := (TAU / 6400.0) / tan(deg_to_rad(player.cam.fov * 0.5)) * size.y * 0.5
@@ -140,13 +144,13 @@ func _sight(t: Tank) -> void:
 	if p != Vector2.INF and p.distance_to(c) < r:
 		var h := 4.0 * strich
 		var w := h * 0.5
-		draw_colored_polygon(PackedVector2Array([p, p + Vector2(w, h), p + Vector2(-w, h)]), ink)
+		_tri(p, p + Vector2(w, h), p + Vector2(-w, h), ink)
 		for k in range(1, 9):
 			for s: float in [-1.0, 1.0]:
 				var q := p + Vector2(s * k * 4.0 * strich, 0)
 				if q.distance_to(c) > r * 0.86: continue
 				var g := 2.0 * strich
-				draw_colored_polygon(PackedVector2Array([q, q + Vector2(g * 0.5, g), q + Vector2(-g * 0.5, g)]), ink)
+				_tri(q, q + Vector2(g * 0.5, g), q + Vector2(-g * 0.5, g), ink)
 		# the round's own scatter round the tip
 		draw_arc(p, maxf(4 * _u, t.dispersion / (TAU / 6400.0) * strich), 0, TAU, 40, Color(0.02, 0.02, 0.02, 0.35), 1.5 * _u, true)
 	# the plate: hundreds of metres, the one in use at the top against the index
@@ -168,7 +172,7 @@ func _sight(t: Tank) -> void:
 			draw_string(_b, Vector2(-w * 0.5, 7 * _u), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
 			draw_set_transform(Vector2.ZERO, 0.0)
 	var top := c + Vector2(0, -r)
-	draw_colored_polygon(PackedVector2Array([top + Vector2(-9, 2) * _u, top + Vector2(9, 2) * _u, top + Vector2(0, 26) * _u]), WARM if not player.auto_range else ink)
+	_tri(top + Vector2(-9, 2) * _u, top + Vector2(9, 2) * _u, top + Vector2(0, 26) * _u, WARM if not player.auto_range else ink)
 	var ready := t.can_fire()
 	_ring(c + Vector2(r + 48 * _u, 0), 22 * _u, 1.0 if ready else _load_share(t), GOOD if ready else WARM, 5 * _u)
 	_text(c + Vector2(r + 48 * _u, 54 * _u), "готово" if ready else "%.1f с" % t.reload, 20, GOOD if ready else WARM, true, 1)
@@ -176,7 +180,7 @@ func _sight(t: Tank) -> void:
 
 func _range(t: Tank) -> void:
 	if not player.lays() or not t.alive(): return
-	var y := size.y - (54 if player.sight else 130) * _u
+	var y := size.y - 54 * _u
 	var c := size.x * 0.5
 	var m := player.range_now()
 	var how := "авто" if player.auto_range else "вручную"

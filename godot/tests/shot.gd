@@ -28,7 +28,7 @@ func _run() -> void:
 	tiger.freeze = true
 	t34.freeze = true
 	var cam := Camera3D.new()
-	cam.fov = 45
+	cam.fov = 45 if what != "house" else 60
 	cam.far = 6000
 	root.add_child(cam)
 	cam.current = true
@@ -37,6 +37,7 @@ func _run() -> void:
 		"tiger": [[Vector3(6.5, 2.2, 7.0), Vector3(0, 1.4, 0)], [Vector3(-7.0, 3.2, -6.5), Vector3(0, 1.3, 0)]],
 		"land": [[Vector3(-18, 6, -16), Vector3(30, 2, 30)], [Vector3(60, 45, -90), Vector3(20, 0, 60)]],
 		"t34": [[Vector3(8 + 5, 2.0, -14 + 6), Vector3(8, 1.2, -14)]],
+		"house": [[Vector3(-1.93, 2, 90) - p, Vector3(-9.5, 3, 77.39) - p], [Vector3(28, 3, 40) - p, Vector3(10, 3, 100) - p]],
 	}
 	var i := 0
 	for v: Array in views[what]:

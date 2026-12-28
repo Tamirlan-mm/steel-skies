@@ -67,7 +67,7 @@ func _sky() -> void:
 	env.ambient_light_energy = 1.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 0.62
+	env.tonemap_exposure = 0.72
 	env.ssao_enabled = true
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 2.0
@@ -344,7 +344,15 @@ var _houses := {}
 func _house(p: Dictionary) -> void:
 	if _houses.is_empty():
 		var s: Node = (load(MAP + "houses.glb") as PackedScene).instantiate()
-		for c: Node in s.find_children("*", "MeshInstance3D", true, false): _houses[String(c.name)] = (c as MeshInstance3D).mesh
+		for c: Node in s.find_children("*", "MeshInstance3D", true, false):
+			var mesh: Mesh = (c as MeshInstance3D).mesh
+			if String(c.name).ends_with("_roof"):
+				# the tiles run down the slope: their picture lies by the mesh's own metres
+				var st := SurfaceTool.new()
+				st.create_from(mesh, 0)
+				st.generate_tangents()
+				mesh = st.commit()
+			_houses[String(c.name)] = mesh
 		s.free()
 	var at := Transform3D(Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * float(p.s)), Vector3(p.x, p.y, p.z))
 	var barn: bool = p.role != "house" and p.role != "church"
@@ -354,9 +362,20 @@ func _house(p: Dictionary) -> void:
 		var t: Array = p.tint[["walls", "roof", "trim"].find(part)]
 		var c := Color(t[0], t[1], t[2])
 		match part:
-			"walls": o.material_override = _surface("stone_wall" if barn or p.role == "church" else "plastered_stone_wall", 0.42, c)
-			"roof": o.material_override = _surface("roof_slates_02" if c.b > c.r else "clay_roof_tiles", 0.5, Color(minf(c.r, 1.0), minf(c.g, 1.0), minf(c.b, 1.0)))
+			"walls":
+				# dressed stone for barns and the church, limewashed render for the houses
+				var w: StandardMaterial3D
+				if barn or p.role == "church": w = _surface("stone_wall", 0.42, Color.WHITE.lerp(c, 0.35))
+				else: w = _surface("plastered_stone_wall", 0.42, Color(2.45, 2.32, 2.05) * Color.WHITE.lerp(c, 0.3))
+				w.normal_scale = 0.55
+				o.material_override = w
+			"roof":
+				var r := _surface("roof_slates_02" if c.b > c.r else "clay_roof_tiles", 0.5, Color(minf(c.r, 1.0), minf(c.g, 1.0), minf(c.b, 1.0)))
+				r.uv1_triplanar = false
+				r.uv1_scale = Vector3(0.5, -0.5, 1)
+				o.material_override = r
 			_: o.material_override = _surface("weathered_planks", 0.7, Color(0.62, 0.6, 0.57))
+		(o.material_override as StandardMaterial3D).vertex_color_use_as_albedo = true
 		o.transform = at
 		add_child(o)
 	var box: AABB = _houses[p.arch + "_walls"].get_aabb()

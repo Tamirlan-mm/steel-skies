@@ -66,6 +66,8 @@ func setup(w: World, seed_n := 0) -> Battle:
 		var gauge := 1.4 if t == tiger else 1.25
 		running.append({"tank": t, "motor": sound.motor(v), "smoke": effects.engine_smoke(v, TigerView.EXHAUST if t == tiger else T34View.EXHAUST),
 			"dust": [effects.track_dust(v, Vector3(gauge, 0.25, -2.6)), effects.track_dust(v, Vector3(-gauge, 0.25, -2.6))], "gauge": gauge, "wide": 0.72 if t == tiger else 0.5})
+	effects.warm(tiger_view)
+	effects.warm(foe_view)
 	player = Player.new().setup(tiger, tiger_view, self)
 	add_child(player)
 	bot = Bot.new(foe, tiger, self)
@@ -115,7 +117,7 @@ func sees(a: Vector3, b: Vector3) -> bool:
 		var p := a + n * (i + 0.5) * 3.0
 		if world.hedge_at(p) and i > 1: wood += 1.0
 		for s: Array in _smokes: if p.distance_to(s[0]) < 9.0: return false
-		if wood >= 2.0: return false
+		if wood >= 1.0: return false
 	return world.leaves(a, b) < 3.0
 
 
