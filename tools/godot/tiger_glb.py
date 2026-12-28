@@ -10,6 +10,7 @@ The 4K pictures are copied as they are; where the workshop's bakes (<set>_color.
 """
 import base64, gzip, json, os, shutil, sys
 import numpy as np
+from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from glb import write_glb
 
@@ -61,6 +62,10 @@ def place(rows):  # 4x4 row matrices of the model frame -> 12 numbers: x, y, z a
     return out
 
 
+POOL = ThreadPoolExecutor(8); WAIT = []
+def keep(src, f): WAIT.append(POOL.submit(lambda: Image.open(src).convert('RGB').save(f, lossless=True, quality=10, method=1)))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     tank = json.load(open(PACK + '/tank.json'))
@@ -80,7 +85,7 @@ def main():
         for k in 'cno' + ('g' if d.get('inside') else ''):
             raw = BAKES and f'{BAKES}/{s}_{dict(c="color", n="normal", o="orm").get(k)}.png'
             if BAKES and k == 'g': shutil.copyfile(f'{BAKES}/{s}_g.webp', f'{OUT}/{s}_g.webp'); meta['sets'][s]['layers'] = json.load(open(f'{BAKES}/{s}_layers.json'))['scale']
-            elif BAKES: Image.open(raw).convert('RGB').save(f'{OUT}/{s}_{k}.webp', lossless=True, quality=10, method=1)
+            elif BAKES: keep(raw, f'{OUT}/{s}_{k}.webp')
             else: shutil.copyfile(f'{PACK}/4k/{s}_{k}.webp', f'{OUT}/{s}_{k}.webp')
         print(s, sum(len(m[1]['ix']) for m in meshes), 'triangles', flush=True)
     sh = json.load(open(PACK + '/shade.json'))
@@ -88,6 +93,7 @@ def main():
         t = sh[k]; raw = gzip.decompress(base64.b64decode(t['b64'])); open(f'{OUT}/shade_{k}.bin', 'wb').write(raw)
         meta['shade_' + k] = {'size': t['size'], 'lo': t['lo'], 'hi': t['hi']}
     shutil.copyfile(PACK + '/grain.webp', OUT + '/grain.webp')
+    for w in WAIT: w.result()
     json.dump(meta, open(OUT + '/tiger.json', 'w'))
 
 

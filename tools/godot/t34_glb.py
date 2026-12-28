@@ -10,6 +10,7 @@ The model has x left, z up, y to the rear, and its ground at 0.065; the game x l
 """
 import base64, gzip, json, os, shutil, sys
 import numpy as np
+from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from scipy.ndimage import median_filter
 from glb import write_glb
@@ -28,7 +29,8 @@ def place(m):  # 4x4 row matrix of the model frame -> 12 numbers: x, y, z axis, 
     return [round(float(v), 6) for v in np.concatenate([r.T.ravel(), t])]
 
 
-def keep(im, f): im.convert('RGB').save(f, lossless=True, quality=10, method=1)
+POOL = ThreadPoolExecutor(8); WAIT = []
+def keep(src, f): WAIT.append(POOL.submit(lambda: (src if isinstance(src, Image.Image) else Image.open(src)).convert('RGB').save(f, lossless=True, quality=10, method=1)))
 
 
 def main():
@@ -47,7 +49,7 @@ def main():
         write_glb(f'{OUT}/{s}.glb', meshes)
         meta['sets'][s] = {'inside': bool(J.get('inside'))}
         # nothing is thrown away here: the engine packs them once, a second loss before it shows as squares
-        for a, b in (('color', 'c'), ('normal', 'n'), ('orm', 'o')): keep(Image.open(f'{SRC}/{s}_{a}.png'), f'{OUT}/{s}_{b}.webp')
+        for a, b in (('color', 'c'), ('normal', 'n'), ('orm', 'o')): keep(f'{SRC}/{s}_{a}.png', f'{OUT}/{s}_{b}.webp')
         if J.get('inside') and os.path.exists(f'{SRC}/{s}_g.webp'):
             shutil.copyfile(f'{SRC}/{s}_g.webp', f'{OUT}/{s}_g.webp'); meta['sets'][s]['layers'] = json.load(open(f'{SRC}/{s}_layers.json'))['scale']
         f = f'{SRC}/{s}_light_lamps.npy'
@@ -58,6 +60,7 @@ def main():
     if os.path.exists(f'{SRC}/shade.json'):
         for k, t in json.load(open(f'{SRC}/shade.json')).items():
             open(f'{OUT}/shade_{k}.bin', 'wb').write(gzip.decompress(base64.b64decode(t['b64']))); meta['shade_' + k] = {'size': t['size'], 'lo': t['lo'], 'hi': t['hi']}
+    for w in WAIT: w.result()
     json.dump(meta, open(OUT + '/museum.json', 'w'))
 
 
