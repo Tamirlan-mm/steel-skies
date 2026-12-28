@@ -71,10 +71,14 @@ func _next() -> void:
 		get_tree().quit()
 		return
 	main.battle.player.take(LOOKS[_i][1])
+	_last = Time.get_ticks_usec()          # the time the picture took to save is not the game's
 
 
 func _physics_process(dt: float) -> void:
 	if not main.battle.over: mine.step(dt)
+	# nobody is at the keys, but the head in the seat still has its weight: left alone it stays
+	# where the last bump threw it, and the sight is black for the rest of the run
+	main.battle.player._nod(dt)
 	# the smoke of a shot is a good part of the load, and the bot may not find its target in this minute
 	if _t > WARM + 1.5 and _shots == 0 and main.battle.tiger.try_fire(): _shots = 1
 
