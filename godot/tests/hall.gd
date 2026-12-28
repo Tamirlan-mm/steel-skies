@@ -3,7 +3,11 @@ extends SceneTree
 func _initialize() -> void: _run()
 
 func _run() -> void:
-	var a := OS.get_cmdline_user_args()
+	var a := PackedStringArray()      # --data=: where the project has no models, the packs of a finished game
+	for q in OS.get_cmdline_user_args():
+		if not q.begins_with("--data="): a.append(q)
+		else: for f: String in DirAccess.get_files_at(q.trim_prefix("--data=")):
+			if f.ends_with(".pck"): ProjectSettings.load_resource_pack(q.trim_prefix("--data=").path_join(f), false)
 	root.disable_3d = true          # nothing is drawn until the picture is set; needs --fixed-fps
 	await process_frame
 	Player.bind()
