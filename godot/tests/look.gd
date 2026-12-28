@@ -48,7 +48,7 @@ func _run() -> void:
 	for i in 100:
 		await process_frame
 		if i % 20 == 0: print("settle ", i, " ", Time.get_ticks_msec() - z, " proc ", Performance.get_monitor(Performance.TIME_PROCESS), " phys ", Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
-	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1, "ride": 1, "near": 1}
+	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1, "ride": 1, "near": 1, "fumes": 0, "candle": 0, "bush": 2, "hedge": 0, "inwards": 2}
 	p.take(int(seats.get(what, 0)) as Player.Seat)
 	if what in ["gunner", "radio"]: p.sight = false
 	if what == "closed": b.tiger.hatches.open("commander", false)
@@ -78,7 +78,57 @@ func _run() -> void:
 			t.orders.by_hand = true
 			t.orders.lay = Vector2(t.turret_yaw, t.gun_pitch) + Vector2(-off.x, -off.y) / per
 			p.lay = t.orders.lay
+	var from_side := func(at: Vector3, to: Vector3, fov: float) -> void:
+		m.hud.visible = false
+		p.set_process(false)
+		p.head_out()
+		p.cam.fov = fov
+		p.cam.look_at_from_position(b.tiger_view.global_transform * at, b.tiger_view.global_transform * to)
 	match what:
+		"fumes", "candle", "inwards":
+			t.fumes.haze = 0.8
+			t.hatches.open("loader", true)
+			if what == "candle": t.orders.smoke = true
+			else:
+				t.reload = 0.0
+				t.try_fire()
+			for i in 6: await process_frame
+			# smoke lives only on drawn frames: draw them small, with the land put away
+			var seen: Array = b.world.get_children().filter(func(o: Node) -> bool: return o is Node3D and o.visible and not o is Light3D)
+			for o: Node3D in seen: o.visible = false
+			root.scaling_3d_scale = 0.1
+			root.disable_3d = false
+			RenderingServer.render_loop_enabled = true
+			Engine.time_scale = 2.0 if what == "candle" else 1.0
+			var t1 := Time.get_ticks_msec()
+			for i in {"fumes": 95, "inwards": 70, "candle": 200}[what]:
+				t.orders.throttle = 0.9 if i > 30 and what == "fumes" else 0.0
+				await process_frame
+			print("smoke frames ", Time.get_ticks_msec() - t1)
+			Engine.time_scale = 1.0
+			for o: Node3D in seen: o.visible = true
+			root.scaling_3d_scale = 1.0
+			if what == "inwards":
+				p.yaw += PI * 0.5
+			else: from_side.call(Vector3(7.5, 3.0, -6.0) if what == "fumes" else Vector3(16, 6, -14), Vector3(0, 2.0, -0.5) if what == "fumes" else Vector3(0, 1.5, 10), 45.0)
+		"bush", "hedge":
+			# into the nearest hedge, and stop half way
+			var best: Dictionary = {}
+			for c: Vector2i in b.world._bushes:
+				for q2: Dictionary in b.world._bushes[c]:
+					if absf(q2.at.origin.x) < 380.0 and absf(q2.at.origin.z) < 380.0 and (best.is_empty() or q2.at.origin.distance_to(t.position) < best.at.origin.distance_to(t.position)): best = q2
+			var way := Vector3(sin(face), 0, cos(face))
+			var to: Vector3 = best.at.origin
+			b.world.scenery.set_block_signals(true)
+			t.place(to.x - way.x * 1.0, to.z - way.z * 1.0, face)
+			for i in 30: await physics_frame
+			b.world.crush(t.transform, Vector2(1.75, 3.0), 1.0)
+			for i in 12: await process_frame
+			if what == "hedge": from_side.call(Vector3(6.5, 3.2, 7.5), Vector3(0, 1.2, 0.5), 50.0)
+			else:
+				await process_frame
+				p.yaw += 0.9
+				p.pitch = -0.25
 		"ride":
 			# as the hull throws him half way through a bump
 			p.set_physics_process(false)

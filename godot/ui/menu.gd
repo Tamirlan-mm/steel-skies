@@ -11,6 +11,7 @@ var sens := 1.0
 var sound := 0.8
 var quality := 2            ## 0 fast, 1 middle, 2 best
 var show_fps := true
+var speech := 0            ## the crew speaks German, Russian, or only in letters
 var _head: Label
 var _again: Button
 var _home: Button
@@ -23,6 +24,7 @@ func _init() -> void:
 		sound = c.get_value("a", "sound", sound)
 		quality = c.get_value("a", "quality", quality)
 		show_fps = c.get_value("a", "fps", show_fps)
+		speech = c.get_value("a", "speech", speech)
 
 
 func save() -> void:
@@ -31,6 +33,7 @@ func save() -> void:
 	c.set_value("a", "sound", sound)
 	c.set_value("a", "quality", quality)
 	c.set_value("a", "fps", show_fps)
+	c.set_value("a", "speech", speech)
 	c.save(FILE)
 	changed.emit()
 
@@ -63,19 +66,8 @@ func _ready() -> void:
 	_home = _button(box, "В ангар", func() -> void: home.emit())
 	_slider(box, "Чувствительность мыши", 0.2, 3.0, sens, func(v: float) -> void: sens = v)
 	_slider(box, "Громкость", 0.0, 1.0, sound, func(v: float) -> void: sound = v)
-	var row := HBoxContainer.new()
-	box.add_child(row)
-	var l := Label.new()
-	l.text = "Графика"
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(l)
-	var o := OptionButton.new()
-	for s: String in ["Быстрая", "Средняя", "Лучшая"]: o.add_item(s)
-	o.selected = quality
-	o.item_selected.connect(func(i: int) -> void:
-		quality = i
-		save())
-	row.add_child(o)
+	_choice(box, "Графика", ["Быстрая", "Средняя", "Лучшая"], quality, func(i: int) -> void: quality = i)
+	_choice(box, "Экипаж говорит", ["По-немецки", "По-русски", "Только текстом"], speech, func(i: int) -> void: speech = i)
 	var f := CheckButton.new()
 	f.text = "Показывать кадры в секунду"
 	f.button_pressed = show_fps
@@ -100,6 +92,22 @@ func _button(box: Control, text: String, what: Callable) -> Button:
 	b.pressed.connect(what)
 	box.add_child(b)
 	return b
+
+
+func _choice(box: Control, text: String, list: Array, now: int, what: Callable) -> void:
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var l := Label.new()
+	l.text = text
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	var o := OptionButton.new()
+	for s: String in list: o.add_item(s)
+	o.selected = now
+	o.item_selected.connect(func(i: int) -> void:
+		what.call(i)
+		save())
+	row.add_child(o)
 
 
 func _slider(box: Control, text: String, lo: float, hi: float, now: float, what: Callable) -> void:

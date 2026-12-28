@@ -2,9 +2,11 @@ class_name Sound extends Node3D
 ## Every sound comes from its place, and from far away it comes late.
 
 const DIR := "res://assets/sfx/"
+const RAW := "res://assets/extra/"
 var _bank := {}
 var _late: Array = []
 var ears := Vector3.ZERO
+var _hum: AudioStreamPlayer3D      ## the turret drive
 
 
 class Motor extends Node3D:
@@ -26,6 +28,32 @@ func _ready() -> void:
 			g = k
 		if not _bank.has(g): _bank[g] = []
 		_bank[g].append(s)
+	# what was cut for this game lies as bare mp3 with the other raw files
+	for f in DirAccess.get_files_at(RAW):
+		if not f.begins_with("snd_"): continue
+		var k := f.trim_prefix("snd_").trim_suffix(".bin")
+		var g := k.rstrip("0123456789").trim_suffix("_")
+		if not _bank.has(g): _bank[g] = []
+		_bank[g].append(AudioStreamMP3.load_from_buffer(FileAccess.get_file_as_bytes(RAW + f)))
+	if AudioServer.get_bus_index("Inside") < 0:
+		AudioServer.add_bus()
+		var n := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(n, "Inside")
+		var low := AudioEffectLowPassFilter.new()
+		low.cutoff_hz = 20000.0
+		AudioServer.add_bus_effect(n, low)
+		var steel := AudioEffectReverb.new()      # a steel box of two metres by two
+		steel.room_size = 0.16
+		steel.damping = 0.35
+		steel.spread = 0.6
+		steel.predelay_msec = 4.0
+		steel.hipass = 0.15
+		steel.dry = 1.0
+		steel.wet = 0.16
+		AudioServer.add_bus_effect(n, steel)
+	if AudioServer.get_bus_index("Intercom") < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, "Intercom")
 	if AudioServer.get_bus_index("Outside") < 0:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, "Outside")
@@ -45,6 +73,47 @@ func _ready() -> void:
 func muffle(inside: bool) -> void:
 	var b := AudioServer.get_bus_index("Outside")
 	(AudioServer.get_bus_effect(b, 0) as AudioEffectLowPassFilter).cutoff_hz = 1700.0 if inside else 20000.0
+	var n := AudioServer.get_bus_index("Inside")
+	(AudioServer.get_bus_effect(n, 0) as AudioEffectLowPassFilter).cutoff_hz = 20000.0 if inside else 1100.0
+	AudioServer.set_bus_volume_db(n, 0.0 if inside else -9.0)
+
+
+## A sound made inside the tank, close by; it goes along with whatever made it.
+func near(kind: String, on: Node3D, at: Vector3, db := 0.0, pitch := 1.0) -> void:
+	if not _bank.has(kind): return
+	var p := AudioStreamPlayer3D.new()
+	var list: Array = _bank[kind]
+	p.stream = list[randi() % list.size()]
+	p.volume_db = db
+	p.pitch_scale = pitch * randf_range(0.96, 1.04)
+	p.unit_size = 2.2
+	p.max_distance = 60.0
+	p.panning_strength = 0.7
+	p.bus = "Inside"
+	on.add_child(p)
+	p.position = at
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
+## The oil drive of the turret, as long as it turns.
+func hum(on: Node3D, rate: float) -> void:
+	if not _bank.has("traverse"): return
+	if _hum == null or not is_instance_valid(_hum):
+		_hum = AudioStreamPlayer3D.new()
+		var s: AudioStreamMP3 = _bank["traverse"][0]
+		s.loop = true
+		_hum.stream = s
+		_hum.bus = "Inside"
+		_hum.unit_size = 2.0
+		_hum.max_distance = 50.0
+		_hum.volume_db = -60.0
+		_hum.position = Vector3(0, -0.5, 0.2)
+		on.add_child(_hum)
+		_hum.play()
+	var k := clampf(absf(rate) / 0.10, 0.0, 1.0)
+	_hum.volume_db = lerpf(_hum.volume_db, linear_to_db(0.0008 + 0.55 * sqrt(k)), 0.15)
+	_hum.pitch_scale = lerpf(_hum.pitch_scale, 0.72 + 0.5 * k, 0.1)
 
 
 func play(kind: String, at: Vector3, db := 0.0, pitch := 1.0, far := 900.0, late := true) -> void:

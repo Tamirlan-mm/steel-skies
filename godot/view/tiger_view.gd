@@ -10,7 +10,10 @@ const INSIDE := ["turin", "liner", "front", "bay"]
 const TRAVEL := 0.58        ## m the barrel comes back, over .07 s, and home in 1.2 s
 const BACK := 0.07
 const HOME := 1.2
-const EXHAUST := Vector3(0, 2.03, -2.9)
+const EXHAUST := [Vector3(0.373, 1.99, -2.957), Vector3(-0.373, 1.99, -2.957)]
+## what a leaf cannot be inside: the hull with its tracks, and the turret round its own middle
+const BOX_HULL := AABB(Vector3(-1.86, 0.38, -3.05), Vector3(3.72, 1.46, 6.1))
+const BOX_TURRET := AABB(Vector3(-1.08, 0.0, -1.55), Vector3(2.16, 0.92, 2.75))
 
 ## The slits with their glass: frame, middle of the inner face, yaw, pitch, width, height.
 ## Five round the cupola, one in either turret wall, the driver's visor.
@@ -24,6 +27,7 @@ const SLITS := [
 const SLIT_DEEP := 0.34
 
 var tank: Tank
+var loading: Loading         ## the rounds, the covers and the breech at work
 var slits: Array = []        ## [Node3D at the inner face, box half sizes]
 var meta: Dictionary
 var nodes := {}             ## frame -> Node3D that carries the model's own rest frame
@@ -68,6 +72,9 @@ func setup(t: Tank) -> TigerView:
 	_floor()
 	TigerSeal.build(self, mats[OUTSIDE.find("turret")])
 	_add_slits()
+	if t.loader != null:
+		loading = Loading.new().setup(self, t.loader)
+		add_child(loading)
 	t.fired.connect(func(_r: Dictionary) -> void: shot_age = 0.0)
 	_snap()
 	_was = _now
@@ -90,6 +97,12 @@ func _table(k: String) -> ImageTexture3D:
 	return _table_image(FileAccess.get_file_as_bytes(DIR + "shade_%s.bin" % k), meta["shade_" + k].size)
 
 
+## The baked light as it was baked. Squeezed for the graphics card it keeps 32 steps of
+## brightness, and white paint in a dim corner shows every one of them as a patch.
+static func _light(s: String) -> Texture2D:
+	return Effects.raw_picture("light_" + s)
+
+
 func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/tiger_inside.gdshader" if inside else "res://shaders/tiger.gdshader")
@@ -97,7 +110,7 @@ func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
 	m.set_shader_parameter("orm", load(DIR + s + "_o.webp"))
 	m.set_shader_parameter("grain", load(DIR + "grain.webp"))
 	if inside:
-		m.set_shader_parameter("light", load(DIR + s + "_g.webp"))
+		m.set_shader_parameter("light", _light(s))
 		m.set_shader_parameter("layers", Spec.v3(meta.sets[s].layers))
 		inside_mats.append(m)
 	else:

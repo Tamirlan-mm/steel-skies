@@ -3,16 +3,16 @@ class_name Effects extends Node3D
 
 const DUST := Color(0.46, 0.38, 0.27)
 const EARTH := Color(0.17, 0.125, 0.085)
-const POWDER := Color(0.62, 0.62, 0.62)
+const POWDER := Color(0.47, 0.47, 0.475)
 const SPAN := {"pen": Vector2(4.4, 4.4), "nonpen": Vector2(3.6, 3.6), "ricochet": Vector2(6.0, 2.4), "mg": Vector2(4.0, 4.0), "blast": Vector2(16.0, 16.0)}
 
 var world: World
-var _sheet: Texture2D
 var _smoke_mat: ShaderMaterial
 var _fire_mat: ShaderMaterial
 var _spark_mat: StandardMaterial3D
 var _flash_mat: StandardMaterial3D
 var _tracer_mat: StandardMaterial3D
+var _indoor_mat: ShaderMaterial
 var _curves := {}
 var _tracers := {}          ## shell id -> MeshInstance3D
 var _streaks: Array = []
@@ -23,10 +23,9 @@ static var _faces := {}     ## Mesh -> TriangleMesh; kept from one fight to the 
 
 func setup(w: World) -> Effects:
 	world = w
-	_sheet = load("res://assets/marks/smoke.png")
 	_smoke_mat = ShaderMaterial.new()
 	_smoke_mat.shader = load("res://shaders/smoke.gdshader")
-	_smoke_mat.set_shader_parameter("sheet", _sheet)
+	for k: String in ["puff_a", "puff_b"]: _smoke_mat.set_shader_parameter(k, raw_picture(k))
 	_fire_mat = _smoke_mat.duplicate()
 	_fire_mat.set_shader_parameter("heat", 1.6)
 	_spark_mat = _glow(Color(1.0, 0.62, 0.25), 14.0, null)
@@ -39,6 +38,18 @@ func setup(w: World) -> Effects:
 		_marks[k] = []
 		for i in 3: _marks[k].append([load("res://assets/marks/%s_%d_c.png" % [k, i]), load("res://assets/marks/%s_%d_n.png" % [k, i]), load("res://assets/marks/%s_%d_o.png" % [k, i])])
 	return self
+
+
+## A picture kept as it is, not squeezed for the graphics card (assets/extra).
+static var _raw := {}
+static func raw_picture(name_: String) -> Texture2D:
+	if not _raw.has(name_):
+		var im := Image.new()
+		im.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://assets/extra/%s.bin" % name_))
+		im.convert(Image.FORMAT_RGBA8)
+		im.generate_mipmaps()
+		_raw[name_] = ImageTexture.create_from_image(im)
+	return _raw[name_]
 
 
 func _glow(c: Color, energy: float, pic: Texture2D) -> StandardMaterial3D:
@@ -186,15 +197,15 @@ func shot(at: Vector3, dir: Vector3, caliber: float, brake: bool) -> void:
 	var side := dir.cross(Vector3.UP).normalized()
 	_flash(at + dir * 0.4 * k, 3.4 * k)
 	light(at + dir * 0.6, 26.0 * k, 24.0, 0.09)
-	_once(_cloud({"n": 22, "life": 3.4, "dir": dir, "spread": 9.0, "speed": [6.0, 34.0], "size": [1.0 * k, 2.0 * k], "damp": 11.0, "alpha": 0.42, "colour": POWDER, "g": 0.25, "grow": [Vector2(0, 0.35), Vector2(0.12, 1.0), Vector2(1, 2.6)]}), at)
+	_once(_cloud({"n": 46, "life": 4.2, "dir": dir, "spread": 8.0, "speed": [2.0, 46.0], "size": [1.3 * k, 2.6 * k], "damp": 15.0, "alpha": 0.40, "colour": POWDER, "g": 0.18, "grow": [Vector2(0, 0.3), Vector2(0.06, 0.8), Vector2(0.2, 1.25), Vector2(1, 2.9)], "fade": [Vector2(0, 0.55), Vector2(0.1, 0.42), Vector2(0.45, 0.17), Vector2(1, 0.0)]}), at)
 	if brake:
 		for s: float in [1.0, -1.0]:
 			_flash(at - dir * 0.28 + side * s * 0.7, 2.0 * k)
-			_once(_cloud({"n": 16, "life": 2.9, "dir": (side * s - dir * 0.22).normalized(), "spread": 13.0, "speed": [5.0, 24.0], "size": [0.9 * k, 1.7 * k], "damp": 10.0, "alpha": 0.4, "colour": POWDER, "g": 0.25, "grow": [Vector2(0, 0.35), Vector2(0.12, 1.0), Vector2(1, 2.4)]}), at - dir * 0.28)
+			_once(_cloud({"n": 34, "life": 3.6, "dir": (side * s - dir * 0.22).normalized(), "spread": 12.0, "speed": [2.0, 34.0], "size": [1.1 * k, 2.2 * k], "damp": 13.0, "alpha": 0.4, "colour": POWDER, "g": 0.18, "grow": [Vector2(0, 0.3), Vector2(0.06, 0.8), Vector2(0.2, 1.25), Vector2(1, 2.8)], "fade": [Vector2(0, 0.55), Vector2(0.1, 0.40), Vector2(0.45, 0.16), Vector2(1, 0.0)]}), at - dir * 0.28)
 	var y := world.ground.height(at.x, at.z)
 	var high := at.y - y
 	if high < 6.0:
-		_once(_cloud({"n": 34, "life": 3.8, "ring": 1.6, "out": [3.0, 11.0], "speed": [0.0, 1.5], "size": [1.3 * k, 2.8 * k], "damp": 4.5, "alpha": 0.34 * (1.0 - high / 8.0), "colour": DUST, "g": 0.12, "grow": [Vector2(0, 0.3), Vector2(0.2, 1.0), Vector2(1, 2.2)]}), Vector3(at.x, y + 0.4, at.z) + dir * 1.2)
+		_once(_cloud({"n": 64, "life": 4.8, "ring": 1.8, "out": [1.5, 13.0], "speed": [0.0, 1.2], "size": [1.7 * k, 3.4 * k], "damp": 5.0, "alpha": 0.30 * (1.0 - high / 8.0), "colour": DUST, "g": 0.05, "grow": [Vector2(0, 0.3), Vector2(0.15, 0.9), Vector2(1, 2.6)], "fade": [Vector2(0, 0.0), Vector2(0.05, 0.30 * (1.0 - high / 8.0)), Vector2(0.4, 0.15 * (1.0 - high / 8.0)), Vector2(1, 0.0)]}), Vector3(at.x, y + 0.5, at.z) + dir * 1.2)
 
 
 func mg_shot(at: Vector3, dir: Vector3) -> void:
@@ -262,12 +273,77 @@ func bullet(at: Vector3, n: Vector3, on_plate: bool) -> void:
 
 # ---- things that go on
 
-## Exhaust, and the dust the tracks throw up. Returned to whoever drives them.
-func engine_smoke(on: Node3D, at: Vector3) -> GPUParticles3D:
-	var p := _cloud({"n": 60, "once": false, "burst": 0.0, "life": 2.2, "dir": Vector3(0, 0.6, -1), "spread": 16.0, "speed": [1.0, 3.0], "size": [0.3, 0.55], "damp": 0.8, "alpha": 0.16, "colour": Color(0.2, 0.2, 0.21), "g": 0.7, "grow": [Vector2(0, 0.3), Vector2(1, 3.0)], "box": Vector3(0.6, 0.02, 0.05)})
+## What the engine breathes out, pipe by pipe. A petrol engine that is warm and pulls evenly
+## shows next to nothing: a thin blue haze, and the air over the pipe. Give it the throttle and
+## for a moment it is too rich: a dark puff. A diesel does the same, only blacker.
+class Exhaust extends RefCounted:
+	var pipes: Array[GPUParticles3D] = []
+	var diesel := false
+	var rich := 0.0
+	var _was := 0.0
+
+	func breathe(dt: float, rpm: float, throttle: float, on: bool) -> void:
+		var push := absf(throttle) if on else 0.0
+		# the pump gives more than the turning engine can burn, until the revs come up
+		var over := maxf(0.0, push - _was) * 2.4 + push * maxf(0.0, 0.75 - rpm) * 0.9
+		_was = lerpf(_was, push, minf(1.0, dt * 1.8))
+		rich = lerpf(rich, clampf(over, 0.0, 1.0), minf(1.0, dt * (7.0 if over > rich else 1.1)))
+		for p in pipes:
+			p.emitting = on
+			p.amount_ratio = clampf(0.3 + rpm * 0.7, 0.0, 1.0)
+			var m := p.process_material as ParticleProcessMaterial
+			var thin := Color(0.42, 0.45, 0.50, 0.30 + 0.25 * rpm) if not diesel else Color(0.24, 0.24, 0.25, 0.45 + 0.3 * rpm)
+			var thick := Color(0.16, 0.155, 0.15, 1.6) if not diesel else Color(0.045, 0.045, 0.045, 2.6)
+			m.color = thin.lerp(thick, rich)
+			m.initial_velocity_min = 1.2 + 3.0 * rpm
+			m.initial_velocity_max = 2.0 + 5.5 * rpm
+
+
+func engine_smoke(on: Node3D, at: Array, dir: Vector3, diesel: bool) -> Exhaust:
+	var e := Exhaust.new()
+	e.diesel = diesel
+	for q: Vector3 in at:
+		var p := _cloud({"n": 110, "once": false, "burst": 0.0, "life": 2.8, "dir": dir, "spread": 6.0, "speed": [1.0, 3.0], "size": [0.30, 0.46], "damp": 1.6, "alpha": 0.2, "colour": Color.WHITE, "g": 0.55, "grow": [Vector2(0, 0.45), Vector2(0.12, 1.1), Vector2(0.5, 2.8), Vector2(1, 4.0)], "fade": [Vector2(0, 0.0), Vector2(0.03, 0.2), Vector2(0.25, 0.11), Vector2(1, 0.0)], "box": Vector3(0.03, 0.01, 0.03)})
+		on.add_child(p)
+		p.position = q
+		p.emitting = true
+		e.pipes.append(p)
+	return e
+
+
+## Powder gas after the round has gone: some seconds of it curl out of the muzzle, and when
+## the breech opens behind it a cloud rolls out over the guard into the turret.
+func barrel_smoke(gun: Node3D, muzzle: Vector3, k: float) -> void:
+	var p := _cloud({"n": 80, "life": 3.0, "burst": 0.0, "dir": Vector3(0, 0.12, 1), "spread": 9.0, "speed": [0.25, 1.1], "size": [0.20 * k, 0.32 * k], "damp": 0.9, "alpha": 0.3, "colour": POWDER, "g": 0.55, "grow": [Vector2(0, 0.5), Vector2(0.3, 1.4), Vector2(1, 3.6)]})
+	gun.add_child(p)
+	p.position = muzzle
+	p.speed_scale = 0.55
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+func breech_smoke(gun: Node3D, breech: Vector3) -> void:
+	if _indoor_mat == null:
+		_indoor_mat = _smoke_mat.duplicate()
+		_indoor_mat.set_shader_parameter("indoors", true)
+		_indoor_mat.set_shader_parameter("sun", Vector3(0.30, 0.27, 0.21))
+		_indoor_mat.set_shader_parameter("sky", Vector3(0.16, 0.15, 0.13))
+		_indoor_mat.set_shader_parameter("soft", 0.12)
+	var p := _cloud({"n": 70, "life": 4.6, "burst": 0.7, "dir": Vector3(0, 0.1, -1), "spread": 14.0, "speed": [0.2, 1.8], "size": [0.16, 0.30], "damp": 1.5, "alpha": 0.30, "colour": Color(0.75, 0.75, 0.76), "g": 0.10, "grow": [Vector2(0, 0.4), Vector2(0.25, 1.6), Vector2(1, 3.8)], "material": _indoor_mat})
+	(p.process_material as ParticleProcessMaterial).gravity = Vector3(0, 0.10, 0)
+	p.layers = 4
+	gun.add_child(p)
+	p.position = breech
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+## Where the turret breathes: the roof fan, and either hatch when it is open.
+func vent(on: Node3D, at: Vector3, wide: float) -> GPUParticles3D:
+	var p := _cloud({"n": 50, "once": false, "burst": 0.0, "life": 3.4, "dir": Vector3.UP, "spread": 18.0, "speed": [0.3, 1.0], "size": [0.25, 0.45], "damp": 0.5, "alpha": 0.2, "colour": POWDER, "g": 0.35, "grow": [Vector2(0, 0.4), Vector2(1, 3.4)], "box": Vector3(wide, 0.01, wide)})
 	on.add_child(p)
 	p.position = at
-	p.emitting = true
+	p.emitting = false
 	return p
 
 
@@ -306,11 +382,32 @@ func blow_up(at: Vector3) -> void:
 	_once(_cloud({"n": 50, "life": 1.4, "dir": Vector3.UP, "spread": 22.0, "speed": [6.0, 22.0], "size": [1.4, 3.2], "damp": 5.0, "alpha": 0.95, "colour": Color(0.1, 0.08, 0.07), "g": 3.0, "material": _fire_mat}), at + Vector3.UP)
 
 
-func smoke_screen(at: Vector3) -> void:
+## Three smoke candles out of the dischargers on the turret: they fly, fall, and burn. Each
+## makes a stream that starts thin at the candle and spreads down the wind.
+func smoke_screen(from: Transform3D, land: Vector3) -> void:
+	var ahead := from.basis.z
 	for i in 3:
-		var p := at + Vector3(randf_range(-7, 7), 0, randf_range(-7, 7))
-		p.y = world.ground.height(p.x, p.z) + 0.5
-		_once(_cloud({"n": 70, "life": 16.0, "burst": 0.75, "dir": Vector3.UP, "spread": 80.0, "speed": [1.0, 5.0], "size": [2.5, 4.5], "damp": 1.6, "alpha": 0.85, "colour": Color(0.75, 0.75, 0.74), "g": 0.04, "grow": [Vector2(0, 0.3), Vector2(0.2, 1.4), Vector2(1, 2.4)]}), p)
+		var a := from * Vector3(1.15 if i % 2 == 0 else -1.15, 0.45, 0.35 - i * 0.12)
+		var p := land + from.basis.x * (i - 1) * 6.5 + ahead * randf_range(-2, 2)
+		p.y = world.ground.height(p.x, p.z) + 0.15
+		_flash(a, 0.5, 0.05)
+		_once(_cloud({"n": 14, "life": 1.6, "dir": (ahead + Vector3.UP * 0.8).normalized(), "spread": 18.0, "speed": [1.0, 7.0], "size": [0.3, 0.7], "damp": 5.0, "alpha": 0.5, "colour": POWDER}), a)
+		var t := 1.35 + 0.15 * i
+		var v := (p - a) / t + Vector3.UP * 4.9 * t
+		var fly := _cloud({"n": 60, "once": false, "burst": 0.0, "life": 1.3, "dir": Vector3.UP, "spread": 60.0, "speed": [0.1, 0.5], "size": [0.12, 0.25], "damp": 0.5, "alpha": 0.6, "colour": Color(0.8, 0.8, 0.79), "grow": [Vector2(0, 0.5), Vector2(1, 3.0)]})
+		add_child(fly)
+		fly.global_position = a
+		fly.reset_physics_interpolation()
+		fly.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		fly.emitting = true
+		var way := create_tween()
+		way.tween_method(func(s: float) -> void: fly.global_position = a + v * s + Vector3.DOWN * 4.9 * s * s, 0.0, t, t)
+		way.tween_callback(func() -> void:
+			fly.emitting = false
+			get_tree().create_timer(2.0).timeout.connect(fly.queue_free)
+			var c := _cloud({"n": 170, "life": 13.0, "burst": 0.0, "dir": Vector3(0.6, 1.0, 0.35), "spread": 48.0, "speed": [0.8, 3.6], "size": [1.4, 2.4], "damp": 0.8, "alpha": 0.8, "colour": Color(0.62, 0.62, 0.615), "g": -0.01, "grow": [Vector2(0, 0.25), Vector2(0.12, 1.3), Vector2(1, 4.0)], "fade": [Vector2(0, 0.0), Vector2(0.03, 0.6), Vector2(0.55, 0.42), Vector2(1, 0.0)]})
+			c.speed_scale = 0.7
+			_once(c, p))
 
 
 # ---- tracers

@@ -1,0 +1,96 @@
+"""The sounds of the loader's work and of being hit, cut from real recordings, all CC0
+(public/media/CREDITS.md). Every entry is a list of layers: recording, from, length (s),
+speed (below 1 = bigger and heavier), dB, start in the mix, low cut and high cut (Hz).
+usage: python3 tools/godot/sounds.py <folder with <freesound id>.wav> godot/assets/extra"""
+import os, subprocess, sys
+import numpy as np
+SRC, OUT = sys.argv[1:3]
+R = 44100
+P = {
+ # the block drops, the case leaves and lands in the bag
+ 'breech_open_1': [(640204, 0, .6, 1.25, -4, 0, 90, 9000), (718445, .56, .5, .80, 0, .01, 200, 9000), (210102, 10.40, 1.1, .55, -3, .06, 250, 9000), (640204, 0, .7, .8, -14, .30, 40, 900)],
+ 'breech_open_2': [(640204, 0, .6, 1.15, -4, 0, 90, 9000), (386698, .50, .5, .70, 0, .01, 200, 9000), (210102, 9.88, .9, .50, -1, .07, 250, 9000), (640204, 0, .7, .75, -14, .33, 40, 900)],
+ 'breech_open_3': [(640204, 0, .6, 1.20, -4, 0, 90, 9000), (718445, .56, .5, .72, 0, .01, 200, 9000), (585575, .06, 1.4, .72, -7, .05, 250, 8000), (640204, 0, .7, .85, -14, .28, 40, 900)],
+ # sixteen kilograms drawn over the wooden rests
+ 'round_out_1': [(854481, 0, .6, .78, 0, 0, 90, 7000), (386698, .50, .4, .62, -6, .55, 120, 5000)],
+ 'round_out_2': [(854481, 0, .6, .70, 0, 0, 90, 6500), (585575, .06, .5, .60, -14, .02, 200, 6000), (718445, .56, .4, .60, -8, .62, 120, 5000)],
+ 'round_back_1': [(386698, .50, .4, .60, -3, 0, 100, 5000), (854481, 0, .6, .74, 0, .05, 90, 6500), (640204, 0, .5, 1.1, -10, .72, 60, 3000)],
+ # into the chamber, and the block up behind it
+ 'ram_1': [(585575, .06, .5, .75, -12, 0, 200, 7000), (854481, 0, .6, 1.05, 0, .06, 100, 8000)],
+ 'ram_2': [(718445, .56, .3, .75, -8, 0, 200, 7000), (854481, 0, .6, 1.12, 0, .05, 100, 8000)],
+ 'shut_1': [(406197, .27, .7, 1.25, 0, 0, 70, 10000), (718445, .58, .4, .9, -4, .02, 300, 10000), (640204, 0, .5, 1.35, -5, .015, 60, 6000)],
+ 'shut_2': [(406197, .27, .7, 1.15, 0, 0, 70, 10000), (386698, .52, .4, .85, -4, .02, 300, 10000), (640204, 0, .5, 1.25, -5, .02, 60, 6000)],
+ 'shut_3': [(483191, 1.03, .7, 1.30, 0, 0, 70, 10000), (718445, .58, .4, .82, -5, .02, 300, 10000), (640204, 0, .5, 1.3, -6, .015, 60, 6000)],
+ # the covers of the racks and boxes
+ 'lid_open_1': [(586544, 4.02, .9, .92, 0, 0, 120, 9000)],
+ 'lid_open_2': [(586544, 19.00, .9, .85, 0, 0, 120, 9000)],
+ 'lid_open_3': [(386698, .42, .8, .80, 0, 0, 120, 9000), (264063, 3.15, .6, .9, -10, .2, 200, 7000)],
+ 'lid_shut_1': [(586544, 28.40, .9, .85, 0, 0, 90, 9000)],
+ 'lid_shut_2': [(586544, 36.84, .9, .80, 0, 0, 90, 9000)],
+ # the crew's own hatches: a hundredweight and more
+ 'hatch_1': [(488221, 4.02, 1.2, .72, 0, 0, 50, 8000), (640204, 0, .7, .7, -8, .01, 40, 900)],
+ 'hatch_2': [(406197, .24, 1.8, .72, 0, 0, 50, 8000), (640204, 0, .7, .65, -8, .01, 40, 900)],
+ 'hatch_3': [(483191, 1.00, 1.8, .70, 0, 0, 50, 8000), (640204, 0, .7, .7, -8, .01, 40, 900)],
+ # a round strikes and the men sit in the bell
+ 'hit_in_1': [(640204, 0, .7, .62, 0, 0, 30, 5000), (244983, 0, 1.0, .55, -2, 0, 60, 9000), (585575, .05, 3.0, .50, -5, .005, 90, 7000)],
+ 'hit_in_2': [(640204, 0, .7, .56, 0, 0, 30, 5000), (329515, 0, 3.0, .52, 0, 0, 60, 8000), (244983, 0, 1.0, .72, -7, .003, 90, 9000)],
+ 'hit_in_3': [(640204, 0, .7, .68, 0, 0, 30, 5000), (212460, 4.80, 2.2, .45, 1, 0, 60, 9000), (585575, .05, 3.0, .58, -6, .004, 90, 7000)],
+ # it comes through: the blow, then splinters all over the inside
+ 'pen_in_1': [(530209, .06, 1.5, .85, 0, 0, 30, 12000), (640204, 0, .7, .5, 0, 0, 25, 3000), (212460, 9.6, 1.4, 1.1, -5, .12, 500, 12000), (210102, 9.88, .8, 1.3, -10, .35, 600, 12000)],
+ 'pen_in_2': [(530209, .06, 1.5, .72, 0, 0, 30, 12000), (640204, 0, .7, .55, 0, 0, 25, 3000), (386698, .5, .5, 1.3, -6, .22, 500, 12000), (210102, 4.05, .8, 1.2, -6, .30, 600, 12000)],
+ # hedges and bushes under the tracks
+ 'branch_1': [(636854, .60, .5, .80, 0, 0, 150, 12000), (770112, 12.0, 1.6, .80, -4, 0, 200, 9000)],
+ 'branch_2': [(636854, 6.90, .6, .72, 0, 0, 150, 12000), (770112, 13.85, 1.6, .78, -2, 0, 200, 9000)],
+ 'branch_3': [(636854, 10.52, .6, .75, 0, .05, 150, 12000), (853612, 15.7, 1.6, .85, 0, 0, 200, 9000)],
+ 'branch_4': [(636854, 20.88, .6, .68, 0, 0, 120, 12000), (770112, 17.2, 1.7, .75, 0, 0, 200, 9000)],
+ 'branch_5': [(636854, 2.28, .6, .70, 0, .02, 120, 12000), (770112, 19.6, 1.7, .75, 0, 0, 200, 9000)],
+}
+# a long even stretch laid over itself so that it can go round: id, from, length, speed, low, high
+LOOPS = {'traverse': (438133, 84.0, 9.0, .92, 90, 5000)}
+SLOW = {854481, 770112, 853612, 530209}
+_wav = {}
+
+
+def wav(i):
+    if i not in _wav:
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', f'{SRC}/{i}.wav', '-ac', '1', '-ar', str(R), '-f', 'f32le', '-'], stdout=subprocess.PIPE, check=True).stdout
+        _wav[i] = np.frombuffer(raw, np.float32).astype(float)
+    return _wav[i]
+
+
+def cut(i, a, n, speed, low, high):
+    x = wav(i)[int(a * R):int((a + n) * R)]
+    y = np.interp(np.arange(0, len(x) - 1, speed), np.arange(len(x)), x)
+    if i not in SLOW:                           # a blow: it starts where it strikes, so that the layers strike together
+        e = np.abs(y); y = y[max(0, int(np.argmax(e > e.max() * .3)) - int(.004 * R)):]
+    n2 = len(y) + R // 4
+    F = np.fft.rfft(y, n2); f = np.fft.rfftfreq(n2, 1 / R)
+    F *= 1 / np.sqrt(1 + (low / np.maximum(f, 1)) ** 6) / np.sqrt(1 + (f / high) ** 6)
+    y = np.fft.irfft(F, n2)[:len(y)]
+    k = min(len(y) // 3, int(.12 * R)); y[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2
+    e = min(44, len(y)); y[:e] *= np.linspace(0, 1, e)
+    return y / max(1e-6, np.abs(y).max())
+
+
+def write(name, y, rate='96k'):
+    y = np.tanh(y / np.abs(y).max() * 1.25) / np.tanh(1.25) * .89
+    p = f'{OUT}/snd_{name}.bin'
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(R), '-ac', '1', '-i', '-', '-b:a', rate, '-f', 'mp3', p], input=y.astype(np.float32).tobytes(), check=True)
+    return os.path.getsize(p)
+
+
+os.makedirs(OUT, exist_ok=True); total = 0
+for name, layers in P.items():
+    mix = np.zeros(9 * R); end = 0
+    for i, a, n, speed, db, at, low, high in layers:
+        y = cut(i, a, n, speed, low, high); s = int(at * R); mix[s:s + len(y)] += y * 10 ** (db / 20); end = max(end, s + len(y))
+    y = mix[:end]; total += write(name, y)
+    if '-v' in sys.argv:
+        e = np.abs(y); F = np.abs(np.fft.rfft(y)) ** 2; f = np.fft.rfftfreq(len(y), 1 / R); c = np.cumsum(F) / F.sum()
+        print(f'{name:15s} {len(y) / R:4.2f} s  peak at {e.argmax() / R:.3f}  half the energy below {f[np.searchsorted(c, .5)]:5.0f} Hz, 90 % below {f[np.searchsorted(c, .9)]:5.0f}  rings {np.flatnonzero(e > e.max() * .1)[-1] / R:.2f} s')
+for name, (i, a, n, speed, low, high) in LOOPS.items():
+    x = wav(i)[int(a * R):int((a + n) * R)]; y = np.interp(np.arange(0, len(x) - 1, speed), np.arange(len(x)), x)
+    k = int(1.5 * R); w = np.linspace(0, np.pi / 2, k); y = np.r_[y[-k:] * np.cos(w) + y[:k] * np.sin(w), y[k:-k]]
+    F = np.fft.rfft(y); f = np.fft.rfftfreq(len(y), 1 / R); y = np.fft.irfft(F / np.sqrt(1 + (low / np.maximum(f, 1)) ** 6) / np.sqrt(1 + (f / high) ** 6), len(y))
+    total += write(name, y)
+print(len(P) + len(LOOPS), 'sounds,', total // 1024, 'KB')

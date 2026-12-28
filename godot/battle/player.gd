@@ -63,6 +63,9 @@ var _pressed := 0.0         ## s the right button has been down
 var _near := false          ## leant in by a click, till the next one
 var _lean := Vector3.UP     ## what he feels as up inside: the tank's own up, a little late
 var _focus := CameraAttributesPractical.new()
+var hands: Hands            ## what the loader can do where he looks
+var _low := false           ## the loader is bent down to the racks
+var _bend := Vector3.ZERO
 
 
 func setup(t: Tank, v: Node3D, b: Battle) -> Player:
@@ -88,6 +91,7 @@ func setup(t: Tank, v: Node3D, b: Battle) -> Player:
 	t.hatches.k.cupola_lid = 1.0
 	t.hatches.climb("commander", 0.0, 0.0)
 	t.fired.connect(_on_fired)
+	if t.loader != null: hands = Hands.new(t)
 	return self
 
 
@@ -122,6 +126,23 @@ func head_out() -> bool:
 	return OUT.has(seat) and tank.hatches.up(ROLES[seat])
 
 
+## He sits at the breech and has his hands free for it.
+func works() -> bool:
+	return seat == Seat.LOADER and hands != null and inside()
+
+
+## To see into the racks he bends down and towards the middle; to load he stands up again.
+func _stoop(dt: float) -> void:
+	var to := Vector3.ZERO
+	if works():
+		if pitch < -0.32: _low = true
+		elif pitch > 0.02: _low = false
+		var d := Basis(Vector3.UP, -_frame_yaw()) * look_dir()
+		if _low: to = Vector3(0.16, -0.50, 0.10 + 0.22 * d.z)
+		else: to = Vector3(0.05 * d.x, 0.0, 0.10 * d.z)
+	_bend = _bend.lerp(to, 1.0 - exp(-dt * 5.0))
+
+
 func glasses() -> bool:
 	return seat == Seat.COMMANDER and zoom and head_out()
 
@@ -139,6 +160,7 @@ func take(s: Seat) -> void:
 	# he ducks and pulls his lid shut behind him; the commander's place is taken by the next man
 	if s != seat and seat != Seat.COMMANDER and OUT.has(seat): tank.hatches.open(ROLES[seat], false)
 	seat = s
+	_low = false
 	up = OUT.has(s) and float(tank.hatches.want[Hatches.OF[ROLES[s]]]) > 0.5
 	sight = s == Seat.GUNNER or s == Seat.RADIO
 	zoom = false
@@ -154,7 +176,7 @@ func take(s: Seat) -> void:
 
 func input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var k := 0.0021 * sens * (_fov / 55.0)
+		var k := 0.0021 * sens * (_fov / 55.0) * (0.75 if works() and tank.loader.hands != "" else 1.0)
 		var by := Vector2(-e.relative.x, -e.relative.y) * k
 		if sight and seat == Seat.GUNNER: lay += by
 		elif sight and seat == Seat.RADIO: bow += by
@@ -188,6 +210,7 @@ func input(e: InputEvent) -> void:
 			shown = _looked_at()
 			battle.show_place(shown)
 		battle.order_fire()
+	elif e.is_action_pressed("fire") and works(): hands.press()
 	elif e.is_action_pressed("ap"): tank.orders.shell = "AP"
 	elif e.is_action_pressed("he"): tank.orders.shell = "HE"
 	elif e.is_action_pressed("apcr"): tank.orders.shell = "APCR"
@@ -313,7 +336,8 @@ func _process(dt: float) -> void:
 			yaw = wrapf(yaw + wrapf(now - _facing, -PI, PI), -PI, PI)
 			_facing = now
 		else: _facing = _frame_yaw()
-		eye = f * (OUT[seat][1] if head_out() else s[0]) + off
+		_stoop(dt)
+		eye = f * (OUT[seat][1] if head_out() else s[0] + (_bend if seat == Seat.LOADER else Vector3.ZERO)) + off
 		d = look_dir()
 		want = FIELD_GLASS if glasses() else 38.0 if zoom else s[2]
 	_fov = lerpf(_fov, want, minf(1.0, dt * 14.0)) if absf(_fov - want) > 0.02 else want
@@ -328,6 +352,14 @@ func _process(dt: float) -> void:
 	if not sight and _lean.dot(Vector3.UP) < 0.99999: q = Basis(Quaternion(Vector3.UP, _lean)) * q
 	cam.global_transform = Transform3D(q, eye + j)
 	head = q.inverse() * off
+	if hands != null:
+		tank.loader.sit(seat == Seat.LOADER and tank.vitals.staffed("loader"))
+		if works():
+			var to_hull: Transform3D = (view.nodes.hull.global_transform as Transform3D).affine_inverse()
+			hands.look(to_hull * cam.global_position, (to_hull.basis * -cam.global_basis.z).normalized())
+		if view.loading != null:
+			view.loading.arms = works()
+			view.loading.held = _arms()
 
 
 ## Where the telescope looks: along the bore, turned in by the few thousandths that bring
@@ -341,3 +373,13 @@ func _along(gun: Transform3D, eye: Vector3) -> Vector3:
 	var q := gun.basis.inverse() * (fall - eye)
 	drop = -q.y / Vector2(q.x, q.z).length()
 	return gun.basis * Vector3(q.x, 0.0, q.z).normalized()
+
+
+## Where he holds a round: across his chest, nose to the front, clear of the gun.
+func _arms() -> Transform3D:
+	var f: Transform3D = view.frames.turret.global_transform
+	var d := f.basis.inverse() * -cam.global_basis.z
+	var flat := Vector3(d.x, 0, d.z).normalized()
+	var at := f.affine_inverse() * cam.global_position + flat * 0.40 + Vector3(0, -0.30 + 0.12 * clampf(d.y, -1.0, 0.4), 0)
+	at.x = minf(at.x, -0.36)
+	return f * Transform3D(Basis(Vector3.RIGHT, -0.12) * Basis(Vector3.UP, 0.10 * flat.x), at)

@@ -33,6 +33,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	var lack := ["res://assets/map/houses.glb", "res://assets/tiger/hull.glb", "res://assets/tiger/bay.glb"].filter(func(f: String) -> bool: return not ResourceLoader.exists(f))
+	if not FileAccess.file_exists("res://assets/extra/puff_a.bin"): lack.append("extra")
 	if not lack.is_empty():
 		OS.alert("Не нахожу модели или карту.\nРаспакуй оба архива целиком, лучше в одну папку, и запусти игру снова.", "Tiger 131")
 		get_tree().quit()
@@ -64,6 +65,7 @@ func _clear(text: String) -> void:
 	menu.visible = false
 	for o: Node in [battle, hud, world, desk, hangar]: if o: o.queue_free()
 	battle = null
+	World.stand([])
 	hud = null
 	world = null
 	desk = null
@@ -110,7 +112,7 @@ func begin() -> void:
 	wait.visible = false
 	settle()
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	hud.say("Найди и подбей Т-34-85", "plain")
+	battle.tell("Найди и подбей Т-34-85", "plain", ["begin"])
 	_busy = false
 	if measuring and get_node_or_null("bench") == null:
 		var m := Bench.new()
@@ -120,7 +122,9 @@ func begin() -> void:
 
 
 func settle() -> void:
-	if battle: battle.player.sens = menu.sens
+	if battle:
+		battle.player.sens = menu.sens
+		battle.voices.lang = ["de", "ru", ""][menu.speech]
 	if hud: hud.show_fps = menu.show_fps
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, menu.sound)))
 	var v := get_viewport()

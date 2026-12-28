@@ -3,6 +3,7 @@ shader_type spatial;
 // ground, and lets the field decide what it is.
 render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
 #include "res://shaders/land.gdshaderinc"
+#include "res://shaders/tanks.gdshaderinc"
 uniform float reach = 27.0;
 uniform float fade_in = 0.0;
 uniform float broad = 1.0;
@@ -44,6 +45,9 @@ void vertex() {
 	float ang = r2 * 6.2832;
 	vec2 v = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang))) * VERTEX.xz;
 	up = VERTEX.y;
+	// the belly presses down what stands under it
+	vec3 over = vec3(p.x, land_y(p) + 1.0, p.y);
+	if (in_box(tank_hull_a, over, 1.0) || in_box(tank_hull_b, over, 1.0)) tall = min(tall, 0.32);
 	float h = VERTEX.y * tall * s;
 	vec2 wind = vec2(0.8, 0.45) * (sin(TIME * 1.7 + p.x * 0.35 + p.y * 0.22) * 0.5 + sin(TIME * 3.9 + p.x * 1.3 - p.y * 0.9) * 0.22 + 0.35);
 	vec2 q = p + v * broad * mix(0.55, 1.0, tall) * step(0.001, s) + wind * up * up * tall * 0.28 * (1.0 - stiff * 0.7);

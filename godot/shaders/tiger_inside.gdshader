@@ -27,22 +27,76 @@ bool in_slit(vec3 w) {
 // it and round the trunnions, the lamps hung inside must not shine through
 uniform mat4 ring;
 uniform float from_outside = 0.0;
+// the covers of the racks: every corner of the mesh knows by its number which one it is part of
+uniform int lids = 0;
+uniform sampler2D lid_ids : filter_nearest, repeat_disable;
+uniform mat4 lid_move[10];
+uniform vec4 bin_open = vec4(0.0);     // right front rack, right rear rack, front box, rear box
+uniform float black_nose = 0.0;
+// what moves about in here: 1 the rounds in their places, 2 one thing on the move
+uniform int loose = 0;
+uniform float lift = 0.0;              // how much of the lamps reaches it now
+varying float fill;
+varying float turned;                  // a cover on its way down: its dark side sees the light
 varying vec3 own;
 varying vec3 in_world;
 void vertex() {
 	own = VERTEX;
+	turned = 0.0;
+	if (lids > 0) {
+		int id = int(texelFetch(lid_ids, ivec2(VERTEX_ID & 1023, VERTEX_ID >> 10), 0).r * 255.0 + 0.5);
+		if (id > 0 && lids == 2) VERTEX = (lid_move[0] * vec4(VERTEX, 1.0)).xyz;
+		else if (id > 0) {
+			VERTEX = (lid_move[id - 1] * vec4(VERTEX, 1.0)).xyz;
+			turned = id <= 4 ? bin_open.x : id <= 8 ? bin_open.y : id == 9 ? bin_open.z : bin_open.w;
+		}
+	}
 	in_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	fill = 0.0;
+	if (loose == 1) {
+		// how far its cover is open, how deep it lies, and which way the opening is; the
+		// fall of the light into a rack was measured on the left side, where they stand open
+		vec4 q = INSTANCE_CUSTOM;
+		float deep = max(0.0, q.y - dot(VERTEX.xy, q.zw));
+		fill = q.x * (0.70 * exp(-deep / 0.085) + 0.03) * (0.62 + 0.38 * dot(NORMAL.xy, q.zw));
+	} else if (loose == 2) {
+		vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		fill = lift * (0.72 + 0.28 * n.y);
+	}
 }
 void fragment() {
 	if (in_slit(in_world)) discard;
 	vec3 c = texture(colour, UV).rgb;
 	vec3 m = texture(orm, UV).rgb;
 	vec3 l = texture(light, UV).rgb;
+	// eight bits are coarse in the dark: half a step of noise, still as the wall, hides the edge
+	l += (fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+	l = max(l, 0.0);
+	if (loose == 1) l = vec3(fill, 0.1 * fill, 0.35 * fill);
+	else if (loose == 2) l = max(l, vec3(fill, 0.1 * fill, 0.35 * fill));
+	if (lids == 1) {
+		// baked with every cover shut. What an open one lets in was measured on the left side,
+		// where they stand open: it is gone within the first two rounds
+		l.x = max(l.x, turned * 0.52);
+		if (own.x < -0.983 && own.y > 1.24) {
+			float k = own.z > 0.385 ? bin_open.x : bin_open.y;
+			l.x = max(l.x, k * (0.46 * exp((own.x + 0.985) / 0.075) + 0.03));
+		} else if (own.x < -0.742 && own.x > -0.90 && own.y > 0.75 && own.y < 1.235) {
+			bool ahead = own.z > 0.325;
+			l.x = max(l.x, (ahead ? bin_open.z : bin_open.w) * 0.42 * exp((own.y - (ahead ? 1.23 : 1.19)) / 0.16));
+		}
+	}
 	l = l * l * layers;
 	vec3 e = lamps * l.x + shut * l.y + open * l.z;
 	float g = texture(grain, own.xz * 4.0 + own.yy).g;
 	c *= 1.0 + (g - 0.5) * 0.2;
+	c *= mix(1.0, 0.16, black_nose * smoothstep(0.715, 0.720, own.z));
 	vec3 lit = c * e * mix(1.0, m.r, 0.45);
+	if (loose > 0) {
+		// lacquer on steel: the lamps under the roof run along the case
+		vec3 h = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz + VIEW);
+		lit += lamps * l.x * pow(max(dot(normalize(NORMAL), h), 0.0), 26.0) * (1.0 - m.g) * 0.55;
+	}
 	float far = length(VERTEX);
 	lit = mix(lit, vec3(0.32, 0.31, 0.29) * (e * 0.25 + 0.03), clamp(haze * (1.0 - exp(-far * 1.6)), 0.0, 0.85));
 	if (from_outside > 0.5) {

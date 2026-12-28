@@ -16,7 +16,7 @@ const MEN := [["commander", "К"], ["gunner", "Н"], ["loader", "З"], ["driver"
 const HANDS := [
 	"T или колёсико — показать цель наводчику   ·   левая кнопка — «Огонь!»   ·   правая — бинокль   ·   O — закрыть или открыть люк",
 	"мышь — башня и орудие   ·   колесо — дальность   ·   левая кнопка — выстрел   ·   Пробел — пулемёт   ·   правая — приблизить (держать или щёлкнуть)   ·   Shift — от прицела",
-	"Z бронебойный   ·   X осколочный   ·   V подкалиберный   ·   O — высунуться из люка",
+	"точка в центре — твоя рука   ·   левая кнопка — открыть укладку, взять снаряд, дослать в ствол   ·   посмотри вниз — нагнёшься к укладкам   ·   O — высунуться из люка",
 	"W A S D — ехать   ·   E и Q — передача выше и ниже   ·   R — переключать сам   ·   O — высунуться из люка",
 	"мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — приблизить   ·   Shift — от прицела   ·   O — высунуться из люка",
 ]
@@ -25,6 +25,7 @@ const HELP := [
 	["W A S D", "ехать и поворачивать, с любого места"], ["", "мотор тяжёлый: разгон до 20 км/ч занимает 12 с"],
 	["Командир: T", "показать наводчику, куда навести"], ["левая кнопка", "«Огонь!»: он выстрелит, как наведёт"], ["правая кнопка", "бинокль, на шкале тысячные"], ["O", "люк: высунуться или закрыть. Открытый люк держит ствол!"],
 	["Наводчик: мышь", "педаль и маховики: башня идёт за рукой"], ["колесо", "дальность на прицеле, шаг 50 м"], ["левая кнопка", "выстрел, Пробел — пулемёт"], ["правая кнопка", "приблизить: держать или щёлкнуть"], ["Shift", "оторваться от прицела и вернуться"],
+	["Заряжающий", "сам берёт снаряд: точка на крышку, на снаряд, на казённик"], ["левая кнопка", "открыть, взять, дослать; ещё раз на казённик — вынуть"],
 	["Мехвод: E, Q", "передача выше, ниже; R — переключать сам"], ["Z X V", "снаряд: бронебойный, осколочный, подкалиберный"],
 	["F  H  G", "огнетушитель, аптечка, дым"], ["F1, Esc", "эта подсказка, пауза"],
 ]
@@ -102,6 +103,7 @@ func _draw() -> void:
 		draw_polygon([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)], [e, no, no, e])
 		draw_polygon([Vector2(size.x - w, 0), Vector2(size.x, 0), size, Vector2(size.x - w, size.y)], [no, e, e, no])
 	if player.seat == Player.Seat.GUNNER and t.alive(): _range()
+	if player.works(): _dot()
 	_state(t)
 	_ammo(t)
 	_feed()
@@ -126,6 +128,20 @@ func _pedal(t: Tank) -> void:
 	for k in 1 + int(absf(off) / Player.LEAD * 3.99):
 		var at := c + Vector2(way * (size.y * 0.79 + k * 20 * _u), 0)
 		_tri(at + Vector2(way * 13, 0) * _u, at + Vector2(0, -13) * _u, at + Vector2(0, 13) * _u, WARM)
+
+
+## The loader's hand: a dot, and what the left button does there.
+func _dot() -> void:
+	var c := size * 0.5
+	var h := player.hands
+	var can := h.what != "" and h.what != "none"
+	draw_circle(c, (6.5 if can else 4.0) * _u, Color(0, 0, 0, 0.55), true, -1.0, true)
+	draw_circle(c, (4.5 if can else 2.5) * _u, WARM if can else INK, true, -1.0, true)
+	if can: draw_arc(c, 13 * _u, 0, TAU, 40, WARM, 1.6 * _u, true)
+	if h.hint == "": return
+	var w := _r.get_string_size(h.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, int(23 * _u)).x
+	draw_rect(Rect2(c.x - w * 0.5 - 12 * _u, c.y + 34 * _u, w + 24 * _u, 36 * _u), PLATE)
+	_text(c + Vector2(0, 59 * _u), h.hint, 23, INK if can else DIM, false, 1)
 
 
 func _range() -> void:
@@ -216,6 +232,7 @@ func _ammo(t: Tank) -> void:
 		if not t.vitals.ok.breech: why = "Затвор сломан"
 		elif not t.vitals.staffed("gunner"): why = "Наводчика нет"
 		elif t.ammo.get(t.shell, 0) <= 0: why = "Снаряды этого вида кончились"
+		elif t.loader != null and t.loader.by_hand: why = "Снаряд в руках: к казённику" if t.loader.hands != "" else "Казённик пуст: заряжай"
 		else: why = "Заряжаю…"
 	_text(Vector2(x, by + 32 * _u), why, 21, GOOD if ready else WARM, true)
 	_text(Vector2(x, by + 58 * _u), "Патронов к пулемётам %d" % t.mg_ammo, 17, DIM)

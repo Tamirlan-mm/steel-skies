@@ -7,7 +7,9 @@ const LOOK := {
 	"rust": [Color(0.2, 0.12, 0.08), 0.85, 0.2], "tyre": [Color(0.05, 0.05, 0.052), 0.9, 0.0], "wood": [Color(0.28, 0.2, 0.12), 0.9, 0.0],
 	"steel": [Color(0.42, 0.41, 0.4), 0.35, 0.95],
 }
-const EXHAUST := Vector3(0, 1.0, -3.3)
+const EXHAUST := [Vector3(0.62, 1.05, -3.2), Vector3(-0.62, 1.05, -3.2)]
+const BOX_HULL := AABB(Vector3(-1.48, 0.36, -2.95), Vector3(2.96, 1.2, 5.9))
+const BOX_TURRET := AABB(Vector3(-1.0, 0.0, -1.5), Vector3(2.0, 0.85, 2.8))
 
 var tank: Tank
 var frames := {}

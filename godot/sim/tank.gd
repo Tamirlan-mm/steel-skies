@@ -9,6 +9,7 @@ signal fired(round: Dictionary)
 signal mg_fired(bullet: Dictionary)
 signal smoke_laid(at: Vector3, dir: Vector3)
 signal event(kind: String, data: Dictionary)
+signal breech_open()
 
 const G := 9.8
 const SAG := 0.11           ## m the springs give under the tank's own weight (about 1.5 Hz)
@@ -82,6 +83,7 @@ var reload_total := 1.5
 var _breech := 0.0          ## seconds until the breech opens on the last round
 var fired_n := 0
 var hatches: Hatches
+var loader: Loader          ## the man at the breech and his racks; only the Tiger's are built
 var _said := -100.0         ## when something in the gun's way was last called out
 var _holes := 0
 var _coax_t := 0.0
@@ -101,6 +103,7 @@ func setup(tank_id: String, land: Ground, seed_n := 0) -> Tank:
 	vitals.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	for s: String in spec.shells: ammo[s] = int(spec.shells[s].count)
 	mg_ammo = int(spec.mg.ammo)
+	if id.begins_with("tiger"): loader = Loader.new(self)
 	vitals.load_time = _load_seconds()
 	reload = 1.5
 	revs = spec.engine.idle
@@ -219,10 +222,12 @@ func _physics_process(dt: float) -> void:
 	shake = maxf(0.0, shake - dt)
 	dispersion = float(spec.dispersion) * (1.0 if vitals.ok.barrel else 8.0)
 	_recoil(dt)
-	if reload > 0.0:
+	if loader != null: loader.step(dt)
+	if loader != null and loader.by_hand: pass
+	elif reload > 0.0:
 		reload = maxf(0.0, reload - dt)
 		if reload == 0.0 and ammo.get(shell, 0) > 0: event.emit("loaded", {"shell": shell})
-	if orders.shell != shell and ammo.get(orders.shell, 0) > 0:
+	if orders.shell != shell and ammo.get(orders.shell, 0) > 0 and not (loader != null and loader.by_hand):
 		# the round in the breech has to come out first
 		shell = orders.shell
 		reload = vitals.reload_time + (2.0 if reload <= 0.0 else 0.0)
@@ -242,7 +247,10 @@ func _leave(dt: float) -> void:
 func _air(dt: float) -> void:
 	if _breech > 0.0:
 		_breech -= dt
-		if _breech <= 0.0: fumes.shot(spec.shells[shell].caliber)
+		if _breech <= 0.0:
+			fumes.shot(spec.shells[shell].caliber)
+			if loader != null: loader.breech_open()
+			breech_open.emit()
 	fumes.fan = running
 	fumes.speed = speed
 	fumes.burning = vitals.burning
@@ -670,6 +678,7 @@ func try_fire() -> bool:
 	}
 	kick()
 	_breech = 0.5 + 0.08 * rng.randf()
+	if loader != null: loader.fired()
 	fired.emit(round)
 	return true
 

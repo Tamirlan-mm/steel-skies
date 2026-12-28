@@ -20,6 +20,7 @@ var near_level := 1.0       ## how thick the grass is (quality)
 var _slots := {}            ## tree key -> [[MultiMesh, index], ...]
 var _look := {}             ## tree key -> {kind, v, at}
 var _falling: Array = []
+var _bending: Array = []     ## bushes going down under a tank: [bush, way, 0..1]
 var _hedges := 0            ## keys of the bushes run below zero
 var _flora := {}
 var _leaf := {}
@@ -517,6 +518,18 @@ func _process(dt: float) -> void:
 		f.node.transform = Transform3D(Basis(f.axis, f.a) * f.at.basis, f.at.origin)
 
 
+	for i in range(_bending.size() - 1, -1, -1):
+		var f: Array = _bending[i]
+		f[2] = minf(1.0, f[2] + dt / 0.45)
+		var k: float = 1.0 - pow(1.0 - float(f[2]), 2.0)
+		var b: Dictionary = f[0]
+		var h: float = b.h
+		# it goes over the way the tank goes, and spreads
+		var q := Basis(b.at.basis.x * (1.0 + 0.15 * k), b.at.basis.y * lerpf(1.0, 0.16, k) + (f[1] as Vector3) * h * 0.55 * k, b.at.basis.z * (1.0 + 0.15 * k))
+		for s: Array in _slots[b.key]: s[0].set_instance_transform(s[1], Transform3D(q, b.at.origin - s[2]))
+		if f[2] >= 1.0: _bending.remove_at(i)
+
+
 ## Is this point in the leaves of a hedge?
 func hedge_at(p: Vector3) -> bool:
 	for b: Dictionary in _bushes.get(Vector2i(floori(p.x / 4.0), floori(p.z / 4.0)), []):
@@ -597,8 +610,22 @@ func woods(a: Vector3, b: Vector3) -> float:
 	return got
 
 
-## A tank has gone through: the bushes under it lie flat.
-func crush(at: Transform3D, half: Vector2) -> void:
+## Where the tanks stand, for what grows: leaves bend round them (shaders/tanks.gdshaderinc).
+static func stand(views: Array) -> void:
+	for i in 2:
+		var hull := Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO)
+		var turret := hull
+		if i < views.size():
+			var v: Array = views[i]
+			hull = Projection(((v[0].hull as Node3D).global_transform * Transform3D(Basis.from_scale(v[1].size * 0.5), v[1].get_center())).affine_inverse())
+			turret = Projection(((v[0].turret as Node3D).global_transform * Transform3D(Basis.from_scale(v[2].size * 0.5), v[2].get_center())).affine_inverse())
+		RenderingServer.global_shader_parameter_set("tank_hull_" + "ab"[i], hull)
+		RenderingServer.global_shader_parameter_set("tank_turret_" + "ab"[i], turret)
+
+
+## A tank goes through: the bushes under it are laid flat, the way it goes. How many.
+func crush(at: Transform3D, half: Vector2, ahead := 1.0) -> int:
+	var n := 0
 	var inv := at.affine_inverse()
 	var c := Vector2i(floori(at.origin.x / 4.0), floori(at.origin.z / 4.0))
 	for dx in range(-1, 2):
@@ -606,10 +633,11 @@ func crush(at: Transform3D, half: Vector2) -> void:
 			for b: Dictionary in _bushes.get(c + Vector2i(dx, dz), []):
 				if not b.up: continue
 				var q: Vector3 = inv * b.at.origin
-				if absf(q.x) > half.x + 0.7 or absf(q.z) > half.y + 0.7: continue
+				if absf(q.x) > half.x + 0.4 or absf(q.z) > half.y + 0.2: continue
 				b.up = false
-				var flat := Transform3D(b.at.basis.scaled(Vector3(1.15, 0.2, 1.15)), b.at.origin)
-				for s: Array in _slots[b.key]: s[0].set_instance_transform(s[1], Transform3D(flat.basis, flat.origin - s[2]))
+				n += 1
+				_bending.append([b, at.basis.z * ahead, 0.0])
+	return n
 
 
 func _topple(key: int, push: Vector3) -> void:

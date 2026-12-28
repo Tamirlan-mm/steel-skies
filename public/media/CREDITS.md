@@ -115,4 +115,35 @@ rock_face_03, stone_wall, roof_slates_02 and clay_roof_tiles.
 
 - Font PT Sans Narrow, © 2010 ParaType Ltd., SIL Open Font License 1.1, text in `godot/ui/OFL.txt`.
 - Godot Engine 4.8, MIT, https://godotengine.org/license
+
+### Sounds and voices cut for the Godot game (`tools/godot/sounds.py`, `tools/godot/voices.py`)
+
+All of these recordings are CC0 1.0 on their own Freesound pages (`https://freesound.org/s/<id>/`):
+
+| Id | Title, author | Used for |
+|---|---|---|
+| 854481 | Mortar Shell Loading Slide 3, qubodup | a round drawn from the rack and rammed |
+| 718445 | Metal_Hatch_Small_Open_03, Rudmer_Rotteveel | block, covers |
+| 488221 | Opening and closing a small metal hatch, Irolan | crew hatches |
+| 386698 | ammo box opening, tommy_mooney | covers, rests of the racks |
+| 586544 | Ammo Box Open-Close Moving Handle, DanielPickens | covers of the racks |
+| 264063 | Hatch Seal, Paul368 | covers |
+| 406197 | door metal big heavy close, kyles | the block shutting, hatches |
+| 640204 | Heavy Metal Thud on Ground, 7of9Designs | weight under every blow |
+| 585575 | Metal Thud, BennettFilmTeacher | ring of the armour |
+| 244983 | ANI Big Pipe Hit, ani_music | hits heard from inside |
+| 210102 | Brass shell casing drop on concrete, GrayJoy | the 88 mm case, splinters |
+| 212460 | Hits 4 Metal, unfa | hits heard from inside |
+| 329515 | Big stereo metal hit, LPA134 | hits heard from inside |
+| 530209 | Debris Falling on Tank 1, Richard27 | penetration |
+| 483191 | Metal Door Slam, craigsmith | hatches, block |
+| 438133 | Factory Overhead Crane, craigsmith | the turret drive |
+| 636854 | Snapping small twigs, Alex_hears_things | hedges |
+| 770112 | Plants or ferns, Vrymaa | hedges |
+| 853612 | Vegetation rustling, Oldome | hedges |
+
+The crew's lines are synthetic speech made with Piper (https://github.com/OHF-Voice/piper1-gpl; only its
+output is used) from the voices `de_DE-thorsten_emotional-medium` (Thorsten Müller, dataset CC0),
+`ru_RU-dmitri-medium` and `ru_RU-denis-medium` (datasets CC0), https://huggingface.co/rhasspy/piper-voices.
+No recording from another game is used.
 <!-- godot:end -->
