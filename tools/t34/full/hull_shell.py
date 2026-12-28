@@ -263,9 +263,9 @@ def mg_bulge(M):
         d=np.maximum(d,-(hg+.012))
         d=d+rough(d.shape,h,31,.0016,.0008,.0004)
         d=smax(d,-np.maximum(np.sqrt(X*X+Z*Z)-.1610,-(Y+.016)),.003)                              # seat of the ring
-        d=smax(d,-(np.sqrt((X-.014)**2+Z*Z+(Y+.015)**2)-.0960),.003);d=smax(d,-np.maximum(np.sqrt((X-.014)**2+Z*Z)-.086,Y+.04),.004)   # socket and the way in
-        return smax(d,-np.maximum(np.sqrt((X-.014)**2+(z-.004)**2)-.112,yy+.055),.008)      # hollow behind the ball: room for the gun's receiver and its pan magazine
-    O.append(sdf_mesh('mg_bulge',f,(-.315,-.66,-.22),(.315,.03,.32),.0052,MGM,M['greenforge'],60000))
+        d=smax(d,-(np.sqrt((X-.014)**2+Z*Z+(Y+.015)**2)-.0960),.003);d=smax(d,-np.maximum(np.sqrt((X-.014)**2+Z*Z)-.086,Y+.04),.014)   # socket and the way in
+        return smax(d,-np.maximum(np.sqrt((X-.014)**2+(z-.004)**2)-.112,yy+.055),.024)      # hollow behind the ball: room for the gun's receiver and its pan magazine
+    O.append(sdf_mesh('mg_bulge',f,(-.315,-.66,-.22),(.315,.03,.32),.0042,MGM,M['greenforge'],60000))
     # weld round the foot: walk round the casting on the glacis
     B=rays(O);P=[]
     for k in range(60):
@@ -277,6 +277,9 @@ def mg_bulge(M):
     ring=prism('mg_ring',[(-x,z) for x,z in pts+pin],-.0155,.000,MGM,M['greenforge'],.0015,2);O.append(ring)
     for d in(29,97,167,235):
         a=math.radians(d);O+=slotscrew('mg_ring_s',MGM@Vector((-.1370*math.cos(a),-.0010,.1370*math.sin(a))),MGN,M['greenforge'],.0110,.0004,d)
+    # turned seat of the ball, seen from inside: the bore for receiver and magazine, a cone, then the lip round the ball; ends at the inner plane of the glacis
+    c=MGM.translation+X_*.014+Z_*.004;seat=lathe('mg_seat',[(-.300,.1085),(-.300,.1125),(-.0520,.1125),(-.0140,.0840),(-.0140,.0725),(-.0250,.0715),(-.0620,.1030),(-.0680,.1085)],c,F_,M['greenforge'],96,34,closed=True)
+    cut(seat,prism('c',[(-.4,-.5),(.4,-.5),(.4,.5),(-.4,.5)],-.6,-.0125,GM(MGX,sG(MGZ),0),None));O.append(seat)
     return O
 def hull_mg(M):
     """ball, thin dished shield standing 5 cm off the ring (one looks past its edge at the ball, kubinka/11), square snout, DT barrel"""

@@ -1,19 +1,23 @@
 """The Tiger 131 pack of the web game -> files Godot imports.
 
-  python tools/godot/tiger_glb.py [godot project folder]
+  python tools/godot/tiger_glb.py [godot project folder] [folder with the bakes]
 
 public/media/tiger131/v2/<set>.json (geometry, see src/vehicles/tiger131/decode.worker.js)
 -> assets/tiger/<set>.glb, one mesh per group in the model's rest place, and
    assets/tiger/tiger.json: frames, hinges, where the wheels and links sit.
-The 4K pictures are copied as they are. Axes stay the game's: x left, y up, z ahead.
+The 4K pictures are copied as they are; where the workshop's bakes (<set>_color.png ...) and light layers
+(<set>_g.webp, <set>_layers.json) are at hand, those are taken: they went through no lossy file. Axes stay the game's: x left, y up, z ahead.
 """
 import base64, gzip, json, os, shutil, sys
 import numpy as np
+from PIL import Image
 from glb import write_glb
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
 PACK = ROOT + '/public/media/tiger131/v2'
 OUT = (sys.argv[1] if len(sys.argv) > 1 else ROOT + '/godot') + '/assets/tiger'
+BAKES = sys.argv[2] if len(sys.argv) > 2 else None
+Image.MAX_IMAGE_PIXELS = None
 OUTSIDE = ['hull', 'fit', 'rear', 'run', 'turret']
 INSIDE = ['turin', 'liner', 'front', 'bay']
 
@@ -73,7 +77,11 @@ def main():
         write_glb(f'{OUT}/{s}.glb', meshes)
         meta['roll'].update((d.get('extra') or {}).get('_ROLL') or {})
         meta['sets'][s] = {'inside': bool(d.get('inside')), **tank['sets'][s]}
-        for k in 'cno' + ('g' if d.get('inside') else ''): shutil.copyfile(f'{PACK}/4k/{s}_{k}.webp', f'{OUT}/{s}_{k}.webp')
+        for k in 'cno' + ('g' if d.get('inside') else ''):
+            raw = BAKES and f'{BAKES}/{s}_{dict(c="color", n="normal", o="orm").get(k)}.png'
+            if BAKES and k == 'g': shutil.copyfile(f'{BAKES}/{s}_g.webp', f'{OUT}/{s}_g.webp'); meta['sets'][s]['layers'] = json.load(open(f'{BAKES}/{s}_layers.json'))['scale']
+            elif BAKES: Image.open(raw).convert('RGB').save(f'{OUT}/{s}_{k}.webp', lossless=True, quality=10, method=1)
+            else: shutil.copyfile(f'{PACK}/4k/{s}_{k}.webp', f'{OUT}/{s}_{k}.webp')
         print(s, sum(len(m[1]['ix']) for m in meshes), 'triangles', flush=True)
     sh = json.load(open(PACK + '/shade.json'))
     for k in ('hull', 'turret'):

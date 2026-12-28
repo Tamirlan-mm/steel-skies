@@ -542,7 +542,10 @@ def pan_cells():
     p,n=hit(-.30,.33,2.035,-.80,.52);n=Vector((n.x,n.y,0)).normalized();m=frame(p+n*.004,n);return m,[m@Matrix.Translation((a,h,-.018))@Matrix.Rotation(math.radians(90),4,'Y') for a in(-.036,.036) for h in(.110,)]
 def layout():
     B=bustle_cells();R=right_cells();w=Matrix.Rotation
-    ap=[rmat(p,a,30*i) for i,(p,a) in enumerate(B) if i%4 in(0,1)]+[rmat(p,a,40*i) for i,(p,a) in enumerate(R) if i<2];he=[rmat(p,a,50*i) for i,(p,a) in enumerate(B) if i%4 in(2,3)]+[rmat(p,a,20*i) for i,(p,a) in enumerate(R) if i>=2]
+    # one light is baked for all of a kind, on the first of them: so that is one of the top row, and all lie the same way round
+    T=lambda i:(6*i)%17-8
+    ap=[rmat(p,a,T(i)) for i,(p,a) in reversed(list(enumerate(B))) if i%4==0]+[rmat(p,a,T(i)) for i,(p,a) in reversed(list(enumerate(B))) if i%4==1]+[rmat(p,a,T(i)) for i,(p,a) in enumerate(R) if i<2]
+    he=[rmat(p,a,T(i)) for i,(p,a) in reversed(list(enumerate(B))) if i%4==2]+[rmat(p,a,T(i)) for i,(p,a) in reversed(list(enumerate(B))) if i%4==3]+[rmat(p,a,T(i)) for i,(p,a) in enumerate(R) if i>=2]
     return dict(round_tur_ap=ap,round_tur_he=he,pans_tur=pans())
 PB=None
 def pans():

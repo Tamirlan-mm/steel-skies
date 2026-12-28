@@ -30,7 +30,7 @@ def scene(pre,tex,only=None,bump=None):
 if sys.argv[1]=='layers':      # light.py layers <outprefix> <webp>: R lamps, G day with lids shut, B what open hatches add; grey, sqrt coded, one scale each
     from scipy.ndimage import median_filter;from PIL import Image
     o,f=sys.argv[2:4];g=lambda n:median_filter(np.load(f'{o}_light_{n}.npy').astype('f4')@np.array([.2126,.7152,.0722],'f4'),3);L=[g('lamps'),g('day')];L.append(np.maximum(g('hatch')-L[1],0));sc=[max(float(np.percentile(b,q)),1e-6) for b,q in zip(L,(99.7,99.97,99.9))]
-    Image.fromarray(np.stack([(np.sqrt(np.clip(b/k,0,1))*255).round() for b,k in zip(L,sc)],-1).astype('u1')).save(f,quality=90,method=5);json.dump(dict(scale=sc),open(o+'_layers.json','w'));print('LAYERS',f,sc,os.path.getsize(f));sys.exit()
+    Image.fromarray(np.stack([(np.sqrt(np.clip(b/k,0,1))*255).round() for b,k in zip(L,sc)],-1).astype('u1')).save(f,lossless=True,quality=60,method=4);json.dump(dict(scale=sc),open(o+'_layers.json','w'));print('LAYERS',f,sc,os.path.getsize(f));sys.exit()
 if sys.argv[1]=='bake':
     name,px,spp,out,pre=sys.argv[2],int(sys.argv[3]),int(sys.argv[4]),sys.argv[5],sys.argv[6].split(',');t0=time.time();s,S=scene(pre,512,name,px);R,m=S[name];nt=m.node_tree;im=bpy.data.images.new('L',px,px,alpha=False,float_buffer=True);n=nt.nodes.new('ShaderNodeTexImage');n.image=im;nt.nodes.active=n;pg=bpy.data.materials.get('pane_'+name)
     if pg: q=pg.node_tree.nodes.new('ShaderNodeTexImage');q.image=im;pg.node_tree.nodes.active=q      # the panes take no light themselves, the baker only wants a target there

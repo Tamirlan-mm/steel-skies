@@ -8,7 +8,7 @@
    assets/t34/museum.json: frames, hinges, where the wheels and links sit, the sky tables.
 The model has x left, z up, y to the rear, and its ground at 0.065; the game x left, y up, z ahead.
 """
-import base64, gzip, json, os, sys
+import base64, gzip, json, os, shutil, sys
 import numpy as np
 from PIL import Image
 from scipy.ndimage import median_filter
@@ -28,6 +28,9 @@ def place(m):  # 4x4 row matrix of the model frame -> 12 numbers: x, y, z axis, 
     return [round(float(v), 6) for v in np.concatenate([r.T.ravel(), t])]
 
 
+def keep(im, f): im.convert('RGB').save(f, lossless=True, quality=10, method=1)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     meta = {'note': NOTE, 'sets': {}, 'parts': {}, 'roll': ROLL}
@@ -43,13 +46,14 @@ def main():
             meta['parts'][g] = q
         write_glb(f'{OUT}/{s}.glb', meshes)
         meta['sets'][s] = {'inside': bool(J.get('inside'))}
-        for a, b, ql in (('color', 'c', 90), ('normal', 'n', 92), ('orm', 'o', 88)): Image.open(f'{SRC}/{s}_{a}.png').convert('RGB').save(f'{OUT}/{s}_{b}.webp', quality=ql, method=4)
+        # nothing is thrown away here: the engine packs them once, a second loss before it shows as squares
+        for a, b in (('color', 'c'), ('normal', 'n'), ('orm', 'o')): keep(Image.open(f'{SRC}/{s}_{a}.png'), f'{OUT}/{s}_{b}.webp')
         if J.get('inside') and os.path.exists(f'{SRC}/{s}_g.webp'):
-            Image.open(f'{SRC}/{s}_g.webp').save(f'{OUT}/{s}_g.webp', quality=92); meta['sets'][s]['layers'] = json.load(open(f'{SRC}/{s}_layers.json'))['scale']
+            shutil.copyfile(f'{SRC}/{s}_g.webp', f'{OUT}/{s}_g.webp'); meta['sets'][s]['layers'] = json.load(open(f'{SRC}/{s}_layers.json'))['scale']
         f = f'{SRC}/{s}_light_lamps.npy'
         if not J.get('inside') and os.path.exists(f):      # the lamps on the armour's own inner sides
             L = median_filter(np.load(f).astype('f4') @ np.array([.2126, .7152, .0722], 'f4'), 3); k = float(np.percentile(L[L > .02], 99.5))
-            Image.fromarray((np.sqrt(np.clip(L / k, 0, 1)) * 255).round().astype('u1')).convert('RGB').save(f'{OUT}/{s}_g.webp', quality=92); meta['sets'][s]['glow'] = k
+            keep(Image.fromarray((np.sqrt(np.clip(L / k, 0, 1)) * 255).round().astype('u1')), f'{OUT}/{s}_g.webp'); meta['sets'][s]['glow'] = k
         print(s, sum(len(m[1]['ix']) for m in meshes), 'triangles', flush=True)
     if os.path.exists(f'{SRC}/shade.json'):
         for k, t in json.load(open(f'{SRC}/shade.json')).items():

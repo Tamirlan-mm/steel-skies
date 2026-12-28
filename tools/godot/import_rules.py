@@ -19,6 +19,7 @@ def rule(f):
     if stem.endswith('_n') and d != 'tex': return 'texture', {**PIC, 'compress/normal_map': 1}
     if stem.endswith('_n'): return 'texture', {**PIC, 'compress/normal_map': 1}
     if d == 'flora' and stem.endswith('_c') and stem != 'bark_c': return 'texture', {**PIC, 'mipmaps/preserve_alpha_test_coverage': 'true', 'mipmaps/alpha_test_threshold': 0.4}
+    if d in ('tiger', 't34') and stem.endswith('_g'): return 'texture', {**PIC, 'compress/mode': 0}      # three lights in one picture: any block packing smears one over the other
     if d in ('tiger', 't34') and stem.endswith('_c'): return 'texture', {**PIC, 'compress/high_quality': 'true'}
     return 'texture', dict(PIC)
 
