@@ -9,7 +9,7 @@ const SIGHT := Vector3(0.44, 0.068, 1.15)        ## the TZF 9b's window in the m
 const EYES := {
 	Seat.COMMANDER: [Vector3(0.545, 0.9395, -0.422), "turret", 70.0, 0.0], Seat.GUNNER: [Vector3(0.52, 0.54, 0.218), "turret", 72.0, 0.3],
 	Seat.LOADER: [Vector3(-0.62, 0.57, -0.382), "turret", 72.0, 0.8], Seat.DRIVER: [Vector3(0.505, 1.577, 2.251), "hull", 66.0, 0.0],
-	Seat.RADIO: [Vector3(-0.39, 1.577, 1.94), "hull", 70.0, 0.0],
+	Seat.RADIO: [Vector3(-0.52, 1.62, 1.56), "hull", 70.0, 0.0],
 }
 const ROLES := ["commander", "gunner", "loader", "driver", "radio"]
 ## the eye with the head out of the hatch: frame, place

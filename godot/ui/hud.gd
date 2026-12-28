@@ -328,6 +328,10 @@ func _feed() -> void:
 
 func _top() -> void:
 	var x := 28.0 * _u
+	# light paint behind the letters, when he looks about inside
+	if not help and not player.sight and not player.glasses():
+		var n: int = HANDS[player.seat].split("·").size()
+		draw_rect(Rect2(Vector2(14, 12) * _u, Vector2(600, 62 + n * 25) * _u), Color(0.03, 0.035, 0.03, 0.5 if player.inside() else 0.25))
 	for i in 5:
 		var on := i == player.seat
 		var alive: float = battle.tiger.vitals.crew.get(MEN[i][0], 1.0)

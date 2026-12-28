@@ -5,6 +5,8 @@ class_name Hangar extends Node3D
 const OUTSIDE := -1
 signal said(text: String)
 
+## here the driver sits back from his slit, to see the wheel and the dials; W brings him to it
+const BACK := {Player.Seat.DRIVER: Vector3(0.62, 1.68, 1.62)}
 const TURN := deg_to_rad(18.4)      ## rad/s, the oil drive at 2000 revolutions
 const LIFT := deg_to_rad(4.0)
 
@@ -17,6 +19,7 @@ var seat := OUTSIDE
 var up := false             ## he means to have his head out of the hatch
 var lids := false           ## all the lids are to stand open
 var _how := -1
+var probe_eye := Vector3.INF      ## set by tests/hall.gd to try a place for an eye
 var _said := 0.0
 var touched := false        ## until then the camera walks round by itself
 var yaw := 0.40
@@ -34,6 +37,7 @@ var _facing := 0.0
 
 
 func setup() -> Hangar:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF      # all here moves by the frame
 	hall = Hall.new().build()
 	add_child(hall)
 	cam.near = 0.03
@@ -200,8 +204,9 @@ func _process(dt: float) -> void:
 		cam.h_offset = 0.0
 		var way := Vector3(float(Input.is_physical_key_pressed(KEY_A)) - float(Input.is_physical_key_pressed(KEY_D)), float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_CTRL)), float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
 		lean = lean.move_toward((Basis(Vector3.UP, _look.x - _frame_yaw()) * way).limit_length(1.0) * Vector3(0.12, 0.08, 0.14), dt * 0.4)
+		if seat == Player.Seat.DRIVER and way.z > 0.0 and not head_out(): lean = lean.move_toward(Player.EYES[seat][0] - BACK[seat], dt * 0.8)
 		var s: Array = Player.EYES[seat]
-		var place: Vector3 = Player.OUT[seat][1] if head_out() else s[0]
+		var place: Vector3 = Player.OUT[seat][1] if head_out() else BACK.get(seat, s[0]) if probe_eye == Vector3.INF else probe_eye
 		var now := _frame_yaw()
 		if not head_out(): _look.x = wrapf(_look.x + wrapf(now - _facing, -PI, PI), -PI, PI)
 		_facing = now

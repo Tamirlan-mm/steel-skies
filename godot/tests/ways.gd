@@ -52,7 +52,7 @@ func _run() -> void:
 		await key(KEY_1 + i)
 		await process_frame
 		var s: Array = Player.EYES[i]
-		var want: Vector3 = h.view.frames[s[1]].global_transform * (s[0] as Vector3)
+		var want: Vector3 = h.view.frames[s[1]].global_transform * (Hangar.BACK.get(i, s[0]) as Vector3)
 		ok("клавиша %d: %s, глаз на месте" % [i + 1, HangarUi.SEATS[i][0]], h.seat == i and h.cam.global_position.distance_to(want) < 0.02 and m.desk._title.text == HangarUi.SEATS[i][0])
 		if i == 1: continue
 		await key(KEY_O, 40)

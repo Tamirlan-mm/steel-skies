@@ -10,6 +10,7 @@ var menu := Menu.new()
 var glass := CanvasLayer.new()
 var wait: Label
 var _busy := false
+var straight := false       ## past the hangar into the fight, for the pictures
 var measuring := OS.get_cmdline_user_args().has("--bench")
 
 
@@ -52,7 +53,7 @@ func _ready() -> void:
 	menu.again.connect(begin)
 	menu.home.connect(enter)
 	menu.changed.connect(settle)
-	if measuring: begin()
+	if measuring or straight: begin()
 	else: enter()
 
 

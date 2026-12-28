@@ -14,9 +14,10 @@ func _run() -> void:
 	seed(4)
 	var m: Node = load("res://main.gd").new()
 	m.name = "Main"
-	root.add_child(m)
 	m.menu.quality = 1
-	while m.battle == null or m.hud == null: await process_frame
+	m.straight = true
+	root.add_child(m)
+	while m._busy or m.battle == null or m.hud == null: await process_frame
 	print("loaded ", Time.get_ticks_msec() - z)
 	var b: Battle = m.battle
 	var p: Player = b.player

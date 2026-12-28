@@ -47,6 +47,10 @@ func _run() -> void:
 		"out": page.go(0); h.look_out(true)
 		"driver_out": page.go(3); h.look_out(true)
 	if a.size() > 2: h.hall.env.volumetric_fog_enabled = a[2] != "nofog"
+	if a.size() > 4:          # another place for the eye, to try it: x,y,z,turn
+		var q := a[4].split_floats(",")
+		h.probe_eye = Vector3(q[0], q[1], q[2])
+		h._look.x += q[3]
 	for i in 120:
 		if what == "jam" and i > 50: h.turn_gun(1.0 / 60.0, 0.0)
 		await process_frame

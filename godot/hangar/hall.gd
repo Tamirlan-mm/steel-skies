@@ -108,9 +108,9 @@ static func plain(c: Color, rough: float, metal := 0.0) -> StandardMaterial3D:
 func _materials() -> void:
 	var wall := ShaderMaterial.new()
 	wall.shader = load("res://shaders/hall_wall.gdshader")
-	wall.set_shader_parameter("colour", load(TEX + "brick_wall_006_c.png"))
-	wall.set_shader_parameter("relief", load(TEX + "brick_wall_006_n.png"))
-	wall.set_shader_parameter("arm", load(TEX + "brick_wall_006_arm.png"))
+	wall.set_shader_parameter("colour", load("res://hangar/brick_c.webp"))
+	wall.set_shader_parameter("relief", load("res://hangar/brick_n.webp"))
+	wall.set_shader_parameter("arm", load("res://hangar/brick_arm.webp"))
 	_mats.wall = wall
 	for q: Array in [["roof", 0.55, Color(0.34, 0.31, 0.28)], ["wood", 0.9, Color(0.85, 0.78, 0.68)], ["gate", 0.6, Color(0.30, 0.42, 0.34)]]:
 		var m := StandardMaterial3D.new()
