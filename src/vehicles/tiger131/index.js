@@ -53,6 +53,7 @@ const FEED_BYTES = 1.5 * 1024 * 1024; // of buffers a frame
 const SETTLE_MS = 1500;   // frames after a swap say nothing about the machine
 const AGAIN = [4000, 60000]; // ms before a file is asked for again: twice as long each time
 const REHEARSAL = 29;     // a layer nothing else in the game uses
+const FILES_WAIT = 12000; // ms the loading screen waits for the files of the player's own Tiger
 
 const views = { battle: null, stage: null };
 const packs = new Map();  // size -> { promise, pack }
@@ -874,11 +875,16 @@ function undress(e) {
 // ---------------------------------------------------------------------------
 // the battle
 // ---------------------------------------------------------------------------
-export function prepareBattle(battle, renderer, size, target, stillWanted) {
+// expected: a Tiger waits in the player's lineup, he may drive it later
+export function prepareBattle(battle, renderer, size, target, stillWanted, expected = false) {
   // the hangar is behind us: one full set on the card at a time
   dropView(views.stage);
   if (views.battle && views.battle.owner !== battle) dropView(views.battle);
-  const ready = !!packInHand(size);
+  const own = isTiger(battle.player && battle.player.spec);
+  // his own tank is looked at from the first frame and sat in soon after: all of
+  // its files at once, not one compartment after the other
+  let absent = false; // the host has no such files, or cannot be reached: not waited for
+  if (own) loadPack(size).then((pack) => Promise.allSettled(insideNames(pack).map((n) => fetchInside(pack, n)))).catch(() => { absent = true; });
   let v = views.battle;
   if (!v) {
     if (lost(renderer)) return false;
@@ -892,22 +898,40 @@ export function prepareBattle(battle, renderer, size, target, stillWanted) {
   // the bench gives no callback: it waits for this promise before it draws
   let waiting = true;
   v.hold = stillWanted || (() => waiting);
-  const own = isTiger(battle.player && battle.player.spec);
   const job = v.job.then(async (ok) => {
     if (!ok || v.gone) return false;
-    if (own) {
+    if (own || expected) {
       buildInside(v);
-      // only what is in memory already may be waited for
       for (const [n, set] of v.insideJobs) {
-        if (v.gone || !drawingNobody(v) || !insideDone.has(`${v.base.size}/${n}`)) break;
+        if (v.gone || !drawingNobody(v) || !(own || insideDone.has(`${v.base.size}/${n}`))) break;
         await set.catch(() => false);
       }
     }
     return !v.gone;
   });
+  // Put on the card during the battle, every picture is a stutter: a new 4K
+  // texture alone costs the card 25-60 ms, however small the pieces are. So the
+  // loading screen stays up for the player's own Tiger, inside and all; for the
+  // network no longer than FILES_WAIT. Anybody else's is waited for only when it
+  // is in memory already.
+  const until = own ? now() + FILES_WAIT : 0;
+  const here = () => {
+    const pack = packInHand(size);
+    return !!pack && (!own || insideNames(pack).every((n) => insideDone.has(`${pack.size}/${n}`)));
+  };
+  const late = new Promise((r) => {
+    const look = () => {
+      if (!waiting || v.gone || absent) r(false);
+      else if (here() || now() < until) setTimeout(look, 200);
+      else r(false);
+    };
+    look();
+  });
   const end = () => { waiting = false; };
   job.then(end, end);
-  return ready ? job : false;
+  const first = Promise.race([job, late]);
+  first.then(end, end);
+  return first;
 }
 
 function entryOf(v, tank) {

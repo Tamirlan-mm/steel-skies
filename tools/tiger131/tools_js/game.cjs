@@ -2,7 +2,7 @@
 // the built game in the installed Chrome (own empty profile, no window), real graphics card, no frame limit:
 // play  = a ground battle as the Tiger, frame times from the first frame on, pictures from outside and from the seats
 // bench = the game's own measuring paths on tier high
-const http=require('http'),fs=require('fs'),path=require('path'),os=require('os'),{chromium}=require('playwright-core');
+const http=require('http'),fs=require('fs'),path=require('path'),os=require('os'),{chromium}=(()=>{try{return require('playwright-core')}catch(e){return require(process.env.PWCORE)}})();
 const[dir,out,size,tiger='4k',parts='play,bench']=process.argv.slice(2),[W,H]=size.split('x').map(Number);
 const mt={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.mp3':'audio/mpeg','.ogg':'audio/ogg','.wasm':'application/wasm'};
 (async()=>{fs.mkdirSync(out,{recursive:true});
@@ -28,6 +28,14 @@ const mt={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':
   for(const[st,h]of[['commander',1],['commander',0],['gunner',0],['loader',0],['driver',0],['radio',0]]){
    const q=await p.evaluate(async([st,h])=>{const S=__bench.shell,I=globalThis.__STEEL_SKIES_INTERIOR__;const ok=I.enter(st,!!h);const wait=()=>new Promise(r=>requestAnimationFrame(r));const L=[];let a=performance.now();const t=a;while(performance.now()-t<2500){await wait();S.frame(1/60);const b=performance.now();L.push(b-a);a=b}const M=L.slice(L.length>>1).sort((x,y)=>x-y);return[ok,Math.round(1000*M.length/M.reduce((x,y)=>x+y,0)),+M[Math.floor(M.length*.99)].toFixed(1),+Math.max(...L).toFixed(0)]},[st,h]);
    console.log(st+(h?' hatch':''),'ok',q[0],q[1]+' fps','99%:',q[2],'ms worst',q[3]);await shot('seat_'+st+(h?'H':''))}
+  // the gunner's telescope, frame by frame from the key on, then a shot
+  await p.evaluate(()=>{const S=__bench.shell,I=globalThis.__STEEL_SKIES_INTERIOR__;I.exit();Object.defineProperty(S.input,'locked',{get(){return true},set(){},configurable:true});
+   globalThis.__key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c}));globalThis.__run=async(ms,at0)=>{const wait=()=>new Promise(r=>requestAnimationFrame(r));const L=[];let a=performance.now();const t=a;at0&&at0();while(performance.now()-t<ms){await wait();S.frame(Math.min(.05,(performance.now()-a)/1000)||.004);const b=performance.now();L.push(b-a);a=b}
+    const M=L.slice(L.length>>2).sort((x,y)=>x-y);return{fps:Math.round(1000*M.length/M.reduce((x,y)=>x+y,0)),p99:+M[Math.floor(M.length*.99)].toFixed(1),first:L.slice(0,8).map(x=>+x.toFixed(1)),worst:+Math.max(...L).toFixed(1)}}});
+  console.log('outside again',JSON.stringify(await p.evaluate(()=>__run(1500))));
+  console.log('sight',JSON.stringify(await p.evaluate(()=>__run(2500,()=>{__key('keydown','ShiftLeft');setTimeout(()=>__key('keyup','ShiftLeft'),60)}))));await shot('sight');
+  console.log('shot',JSON.stringify(await p.evaluate(()=>{const S=__bench.shell,B=S.battle;return __run(70,()=>{B.player.reload=0;B.player.reloadLeft=0;S.input.buttons&&(S.input.buttons[0]=true);window.dispatchEvent(new MouseEvent('mousedown',{button:0}));document.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}))})})));await shot('sight_shot');
+  console.log('after the shot',JSON.stringify(await p.evaluate(()=>{document.dispatchEvent(new MouseEvent('mouseup',{button:0,bubbles:true}));return __run(2500)})));await shot('sight_after');
   await p.evaluate(()=>{const S=__bench.shell;S.endBattle();S.setExternalDriver(false);S.showGarage()})}
  if(parts.includes('bench')){const j=await p.evaluate(()=>__bench.run());for(const r of(j&&j.runs)||[])console.log(r.path,r.error||'','cpu',r.cpu&&r.cpu.p50,r.cpu&&r.cpu.p95,'gpu',r.gpu&&r.gpu.total&&r.gpu.total.p50,r.gpu&&r.gpu.total&&r.gpu.total.p95,'calls',r.calls&&r.calls.p50,'tris',r.triangles&&r.triangles.p50,'tiger',(r.extra&&r.extra.tiger)||r.tiger,'canvas',(j.canvas||[]).join('x'))}
  await c.close();s.close();fs.rmSync(prof,{recursive:true,force:true})})().catch(e=>{console.error('FAIL',e.message.slice(0,900));process.exit(1)});

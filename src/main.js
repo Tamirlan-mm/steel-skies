@@ -1643,9 +1643,17 @@ if (import.meta.hot) {
 // anyway (10.7 s frozen, cold cache). Now the environment is baked first,
 // the scene compiles for the chain's buffer, and the chain's own programs
 // are warmed too: the first frame builds 9-13 programs (0.5-0.9 s cold).
-const shaderWarm = { battle: null, el: null, t0: 0 };
+const shaderWarm = { battle: null, el: null, t0: 0, text: '' };
+// what the tag says from here on; true while battle b is still being prepared
+function tagWarm(b, text) {
+  if (shaderWarm.battle !== b) return false;
+  shaderWarm.text = text;
+  if (shaderWarm.el) shaderWarm.el.textContent = text;
+  return true;
+}
 function warmShaders(b) {
   shaderWarm.battle = null;
+  shaderWarm.text = 'PREPARING SHADERS…';
   if (!b || !b.scene || !b.camera || typeof renderer.compileAsync !== 'function' || externalDriver) return;
   shaderWarm.battle = b;
   shaderWarm.t0 = performance.now();
@@ -1681,7 +1689,7 @@ function warmShaders(b) {
       .then(() => preloadTextures(b, () => shaderWarm.battle === b))
       // then the detailed Tiger, if there is one on the field or in the lineup
       // and its files are here (it never waits for the network)
-      .then(() => battle === b && prepareTigerBattle(
+      .then(() => battle === b && tagWarm(b, 'PREPARING THE TANK…') && prepareTigerBattle(
         b, renderer, rt, () => shaderWarm.battle === b, !!budget?.lineup?.includes('tiger'),
       ))
       .then(done, done);
@@ -1702,10 +1710,10 @@ function warmShaders(b) {
         'padding:8px 14px', 'font:600 11px/1.35 system-ui,Segoe UI,sans-serif', 'letter-spacing:1.5px',
         'color:#24242a', 'background:rgba(236,230,214,0.94)', 'border:1px solid #24242a', 'pointer-events:none',
       ].join(';');
-      el.textContent = 'PREPARING SHADERS…';
       document.body.appendChild(el);
       shaderWarm.el = el;
     }
+    el.textContent = shaderWarm.text;
     el.style.display = 'block';
   }, 600);
 }

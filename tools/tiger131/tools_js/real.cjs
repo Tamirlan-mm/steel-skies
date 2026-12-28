@@ -1,0 +1,39 @@
+// node real.cjs <built game folder> <picture folder> <WxH> <tiger=4k|2k|off> <flows: hangar,cold> [frame limit off=1]
+// The game as it is played: its own loop and its own loading screen. hangar = the Tiger picked in the hangar, 12 s there, then the battle;
+// cold = straight into the battle. Every frame over 25 ms is listed with the moment and what was going on.
+// PWCORE=<folder of playwright-core>; TRACE=gpu,gpu.angle,devtools.timeline,blink.user_timing: also what ran in each of those frames (half the time)
+const http=require('http'),fs=require('fs'),path=require('path'),os=require('os'),{chromium}=require(process.env.PWCORE);
+const[dir,out,size,tiger='4k',flows='hangar,cold',free='1']=process.argv.slice(2),[W,H]=size.split('x').map(Number),SOFT=!!process.env.SOFT;fs.mkdirSync(out,{recursive:true});
+const mt={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.mp3':'audio/mpeg','.ogg':'audio/ogg','.wasm':'application/wasm'};
+const s=http.createServer((q,r)=>{const u=decodeURIComponent(q.url.split('?')[0]),f=path.join(dir,path.normalize(u==='/'?'/index.html':u));fs.readFile(f,(e,b)=>{if(e){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':mt[path.extname(f)]||'application/octet-stream'});r.end(b)})}).listen(0,'127.0.0.1');
+(async()=>{for(const flow of flows.split(',')){
+ const prof=fs.mkdtempSync(path.join(os.tmpdir(),'t131-'));
+ const c=await chromium.launchPersistentContext(prof,{...(SOFT?{}:{channel:'chrome'}),headless:true,viewport:{width:W,height:H},args:SOFT?[]:['--enable-gpu','--use-angle=d3d11','--ignore-gpu-blocklist',...(free==='1'?['--disable-gpu-vsync','--disable-frame-rate-limit']:[]),'--force_high_performance_gpu','--mute-audio']});
+ const p=c.pages()[0]||await c.newPage();await c.route('**/*workers.dev/**',r=>r.abort());const said=new Set();
+ p.on('pageerror',e=>console.log('ERR',String(e.stack||e).slice(0,500)));p.on('console',m=>{const t=m.text().slice(0,240);if(!['error','warning'].includes(m.type())||/ERR_FAILED|GPU stall|ReadPixels|X3595/.test(t)||said.has(t)||said.size>15)return;said.add(t);console.log(m.type(),t)});
+ await p.addInitScript(()=>{try{localStorage.setItem('steelSkies.graphics','high')}catch(e){}});
+ await p.goto('http://127.0.0.1:'+s.address().port+'/?bench=quick&autostart=0&tiers=high&ab=0&paths=ground_pan&tiger='+tiger);await p.waitForFunction(()=>window.__bench&&__bench.shell,null,{timeout:120000});
+ await p.addStyleTag({content:'[id*=bench]{display:none!important}'}).catch(()=>{});
+ if(flow==='hangar'){await p.getByText('Tiger I',{exact:true}).first().click({timeout:8000}).catch(e=>console.log('no card:',e.message.slice(0,120)));await p.waitForTimeout(12000);await p.screenshot({path:path.join(out,flow+'_hangar.png')})}
+ const TR=process.env.TRACE,names={},ev=[],hit={},open={};let cd=null;
+ if(TR){cd=await c.newCDPSession(p);cd.on('Tracing.dataCollected',q=>{for(const e of q.value){if(e.ph==='M'){if(e.name==='process_name'||e.name==='thread_name')names[e.name[0]+e.pid+(e.name[0]==='t'?'/'+e.tid:'')]=e.args.name;continue}
+   const k=e.pid+'/'+e.tid;if(/^HITCH/.test(e.name)){const b=hit[e.name]=hit[e.name]||[];if(e.ph==='b')b[0]=e.ts;if(e.ph==='e')b[1]=e.ts;continue}
+   if(e.ph==='X'){if(e.dur>2500)ev.push([k,e.name,e.ts,e.dur])}else if(e.ph==='B')(open[k]=open[k]||[]).push(e);else if(e.ph==='E'){const b=(open[k]||[]).pop();if(b&&e.ts-b.ts>2500)ev.push([k,b.name,b.ts,e.ts-b.ts])}}});
+  await cd.send('Tracing.start',{transferMode:'ReportEvents',traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:900000,includedCategories:TR.split(',')}})}
+ const r=await p.evaluate(async([soft])=>{globalThis.__hn=0;const S=__bench.shell;globalThis.__STEEL_SKIES_PRESET__={biome:'meadow',tod:'noon',weather:'clear'};Object.defineProperty(S.input,'locked',{get(){return true},set(){},configurable:true});
+  const key=(t,c)=>window.dispatchEvent(new KeyboardEvent(t,{code:c})),tap=c=>{key('keydown',c);setTimeout(()=>key('keyup',c),40)};
+  const rep=()=>{try{const q=globalThis.__STEEL_SKIES_TIGER__.report();return[q.why||'',q.battle&&q.battle.state,q.battle&&q.battle.inside,q.battle&&q.battle.busy,q.battle&&q.battle.textureMB]}catch(e){return String(e).slice(0,60)}};
+  let first=0,prog=0;S.hooks.afterUpdate=()=>{if(!first)first=performance.now()};const t0=performance.now();const B=S.startBattle('ground','ground','tiger');const made=performance.now()-t0;const I=()=>globalThis.__STEEL_SKIES_INTERIOR__;
+  const wait=()=>new Promise(r=>requestAnimationFrame(r));const ov=()=>document.getElementById('overlay')?.classList.add('hidden');ov();let tag='';
+  while(!first&&performance.now()-t0<60000){await wait();const e=document.getElementById('shaderWarmTag');if(e&&e.style.display!=='none')tag=e.textContent}
+  const load=first-t0,at0=rep();const k=soft?.25:1;
+  const plan=[['outside',9000*k,()=>{}],['drive',5000*k,()=>key('keydown','KeyW')],['sight',3000*k,()=>{key('keyup','KeyW');tap('ShiftLeft')}],['shot',2500*k,()=>{B.player.reload=0;window.dispatchEvent(new MouseEvent('mousedown',{button:0}));setTimeout(()=>window.dispatchEvent(new MouseEvent('mouseup',{button:0})),60)}],['out of the sight',1500*k,()=>tap('ShiftLeft')],
+   ['commander',2500*k,()=>I().enter('commander',false)],['commander hatch',2000*k,()=>I().enter('commander',true)],['driver',2500*k,()=>I().enter('driver',false)],['loader',2500*k,()=>I().enter('loader',false)],['radio',2000*k,()=>I().enter('radio',false)],['gunner',2000*k,()=>I().enter('gunner',false)],['outside again',2000*k,()=>I().exit()]];
+  const rows=[];for(const[n,ms,go]of plan){const L=[],big=[];const pr=S.renderer.info.programs.length,tx=S.renderer.info.memory.textures,ge=S.renderer.info.memory.geometries;let a=performance.now();const t=a;go();while(performance.now()-t<ms){await wait();const b=performance.now();L.push(b-a);if(b-a>25){big.push(Math.round(b-t)+':'+Math.round(b-a));performance.measure('HITCH '+(__hn++)+' '+n+' '+Math.round(b-t)+':'+Math.round(b-a),{start:a,end:b})}a=b;}
+   const M=L.slice().sort((x,y)=>x-y);rows.push([n,'fps',Math.round(1000*M.length/M.reduce((x,y)=>x+y,0)),'99%',+M[Math.floor(M.length*.99)].toFixed(1),'worst',+M[M.length-1].toFixed(0),'first',L.slice(0,3).map(x=>x.toFixed(0)).join('/'),'new prog/tex/geo',[S.renderer.info.programs.length-pr,S.renderer.info.memory.textures-tx,S.renderer.info.memory.geometries-ge].join('/'),'over 25 ms:',big.length,big.slice(0,14).join(' ')].join(' '))}
+  return{made:Math.round(made),load:Math.round(load),tag,at0,end:rep(),rows}},[SOFT||!!TR]);
+ if(TR){const done=new Promise(z=>cd.once('Tracing.tracingComplete',z));await cd.send('Tracing.end');const tc=await done;const dull=/RunTask|ExecuteDeferredRequest|OnAsyncFlush|WaitForGetOffset|WaitForCmd|PutChanged|OnHandleReady/;const who=k=>((names['p'+k.split('/')[0]]||'?')+'|'+(names['t'+k]||k)).replace('ThreadPoolForegroundWorker','pool').replace('GPU Process','GPU').replace('Renderer|CrRendererMain','page');
+  console.log('trace lost',tc.dataLossOccurred,'long events',ev.length);for(const[h,t]of Object.entries(hit).slice(0,60)){if(!t[1])continue;const o={};for(const[k,n,ts,d]of ev){if(dull.test(n))continue;const v=Math.min(ts+d,t[1])-Math.max(ts,t[0]);if(v>2500){const q=who(k)+' '+n;o[q]=(o[q]||0)+v/1000}}console.log('  ',h,'=',Object.entries(o).sort((x,y)=>y[1]-x[1]).slice(0,8).map(([q,v])=>q+' '+v.toFixed(0)).join(' ; '))}}
+ console.log('=====',flow,'battle made in',r.made,'ms, loading screen',r.load,'ms',r.tag);console.log(' at the first frame',JSON.stringify(r.at0),' at the end',JSON.stringify(r.end));for(const x of r.rows)console.log('  '+x);
+ await p.screenshot({path:path.join(out,flow+'_end.png')});await c.close();fs.rmSync(prof,{recursive:true,force:true})}
+ s.close()})().catch(e=>{console.error('FAIL',(e.stack||e.message).slice(0,900));process.exit(1)});

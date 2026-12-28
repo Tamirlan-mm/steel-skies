@@ -142,6 +142,7 @@ export function drawWithTiger(renderer, draw) {
 // The code itself comes over the network too: a few tries, further and further
 // apart. Resolves to null when it is not here (now, or for good).
 const LOAD_TRIES = 5;
+const CODE_WAIT = 14000; // ms: the files' own wait (index.js) and a little for the code
 function load() {
   if (!loading) {
     if (Date.now() < loadAfter) return Promise.resolve(null);
@@ -212,22 +213,24 @@ export function prefetchTiger() {
  * render target the scene will be drawn into (null: the canvas). stillWanted():
  * true while nobody is drawing; when it turns false the rest goes up in small
  * pieces between frames. expected: prepare even with no Tiger on the field yet
- * (one is in the player's lineup). The promise never waits for the network: with
- * the pack not in memory it resolves at once and the swap comes later.
+ * (one is in the player's lineup). With the pack not in memory the promise resolves
+ * at once and the swap comes later; only for the Tiger the player himself drives
+ * does it wait for the network, some seconds at most (index.js FILES_WAIT).
  */
 export function prepareTigerBattle(battle, renderer, target = null, stillWanted = null, expected = false) {
   if (!battle || failed) return Promise.resolve(false);
   latched = wanted();
   field = battle;
   if (!latched || !(expected || hasTiger(battle))) return Promise.resolve(false);
-  const go = (m) => (m && !failed && latched && field === battle ? m.prepareBattle(battle, renderer, latched, target, stillWanted) : false);
+  const go = (m) => (m && !failed && latched && field === battle ? m.prepareBattle(battle, renderer, latched, target, stillWanted, expected) : false);
   const failSoft = (e) => {
     failTiger(e);
     return false;
   };
   if (!impl) {
-    load().then(go).catch(failSoft);
-    return Promise.resolve(false);
+    const job = load().then(go).catch(failSoft);
+    if (!isTiger(battle.player && battle.player.spec)) return Promise.resolve(false);
+    return Promise.race([job, new Promise((r) => { setTimeout(r, CODE_WAIT, false); })]);
   }
   try {
     return Promise.resolve(go(impl)).catch(failSoft);
