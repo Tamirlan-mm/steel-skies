@@ -18,5 +18,12 @@ func _go() -> void:
 	m.begin()
 	await _until(m, "battle")
 	for i in 30: await process_frame
-	printerr("pack: ok" if m.battle and m.hud and m.battle.tiger.alive() else "pack: the fight did not start")
+	var lack: PackedStringArray = []
+	for k in ["mot_tiger_710", "mot_t34_600", "mot_roll", "mot_turn", "ram", "hit_in", "branch"]:
+		if not m.battle.sound._bank.has(k): lack.append(k)
+	for k in ["say_de_fire", "say_ru_fire", "say_de_hit", "say_ru_hit"]:
+		if not FileAccess.file_exists("res://assets/extra/%s.bin" % k): lack.append(k)
+	if not lack.is_empty(): printerr("pack: missing ", ", ".join(lack))
+	elif m.battle and m.hud and m.battle.tiger.alive(): printerr("pack: ok")
+	else: printerr("pack: the fight did not start")
 	quit()

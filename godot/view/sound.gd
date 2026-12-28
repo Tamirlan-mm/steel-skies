@@ -10,10 +10,9 @@ var _hum: AudioStreamPlayer3D      ## the turret drive
 
 
 class Motor extends Node3D:
-	var idle: AudioStreamPlayer3D
-	var run: AudioStreamPlayer3D
+	var steps: Array = []              ## [revolutions the loop was made at, its player], slowest first
 	var tracks: AudioStreamPlayer3D
-	var on := true
+	var load_ := 0.0
 
 
 func _ready() -> void:
@@ -30,6 +29,15 @@ func _ready() -> void:
 		_bank[g].append(s)
 	# what was cut for this game lies as bare mp3 with the other raw files
 	for f in DirAccess.get_files_at(RAW):
+		if f.begins_with("mot_"):          # a loop: bare 16-bit samples, so that nothing is heard where it joins
+			var w := AudioStreamWAV.new()
+			w.format = AudioStreamWAV.FORMAT_16_BITS
+			w.mix_rate = 32000
+			w.data = FileAccess.get_file_as_bytes(RAW + f)
+			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			w.loop_end = w.data.size() / 2
+			_bank[f.trim_suffix(".bin")] = [w]
+			continue
 		if not f.begins_with("snd_"): continue
 		var k := f.trim_prefix("snd_").trim_suffix(".bin")
 		var g := k.rstrip("0123456789").trim_suffix("_")
@@ -98,12 +106,10 @@ func near(kind: String, on: Node3D, at: Vector3, db := 0.0, pitch := 1.0) -> voi
 
 ## The oil drive of the turret, as long as it turns.
 func hum(on: Node3D, rate: float) -> void:
-	if not _bank.has("traverse"): return
+	if not _bank.has("mot_turn"): return
 	if _hum == null or not is_instance_valid(_hum):
 		_hum = AudioStreamPlayer3D.new()
-		var s: AudioStreamMP3 = _bank["traverse"][0]
-		s.loop = true
-		_hum.stream = s
+		_hum.stream = _bank.mot_turn[0]
 		_hum.bus = "Inside"
 		_hum.unit_size = 2.0
 		_hum.max_distance = 50.0
@@ -140,31 +146,49 @@ func _start(kind: String, at: Vector3, db: float, pitch: float, far: float) -> v
 	p.play()
 
 
-func motor(on: Node3D) -> Motor:
+## who = "tiger" or "t34": the loops of its engine, each made at its own revolutions.
+func motor(on: Node3D, who: String) -> Motor:
 	var m := Motor.new()
 	on.add_child(m)
-	for k: String in ["idle", "run", "tracks"]:
-		var p := AudioStreamPlayer3D.new()
-		p.stream = _bank["tank_" + k][0]
-		p.unit_size = 9.0
-		p.max_distance = 500.0
-		p.bus = "Outside"
-		p.position = Vector3(0, 1.2, -1.8 if k != "tracks" else 0.0)
-		m.add_child(p)
-		p.volume_db = -60.0
-		p.play(randf() * 2.0)
-		m.set(k, p)
+	for k: String in _bank:
+		if k.begins_with("mot_%s_" % who): m.steps.append([float(k.get_slice("_", 2)), _turning(m, _bank[k][0], Vector3(0, 1.2, -1.8))])
+	m.steps.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	m.tracks = _turning(m, _bank.mot_roll[0], Vector3.ZERO)
 	return m
 
 
-func drive(m: Motor, rpm: float, speed: float, alive: bool) -> void:
-	var r := clampf(rpm, 0.0, 1.0) if alive else 0.0
-	m.idle.volume_db = linear_to_db(clampf(1.0 - r * 1.6, 0.0, 1.0) * 0.8 + 0.0005) if alive else -80.0
-	m.idle.pitch_scale = 0.9 + r * 0.6
-	m.run.volume_db = linear_to_db(smoothstep(0.08, 0.7, r) + 0.0005) if alive else -80.0
-	m.run.pitch_scale = 0.62 + r * 0.72
-	m.tracks.volume_db = linear_to_db(smoothstep(0.2, 7.0, absf(speed)) * 0.8 + 0.0005)
-	m.tracks.pitch_scale = clampf(0.6 + absf(speed) * 0.055, 0.6, 1.5)
+func _turning(m: Motor, what: AudioStream, at: Vector3) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = what
+	p.unit_size = 9.0
+	p.max_distance = 500.0
+	p.bus = "Outside"
+	p.position = at
+	m.add_child(p)
+	p.volume_db = -80.0
+	p.play(randf() * 2.0)
+	return p
+
+
+## The engine fires revs / 10 times a second, so its note goes with the revolutions; of its
+## loops the two nearest are heard. pull = how much is asked of it, 0..1.
+func drive(m: Motor, revs: float, pull: float, speed: float, running: bool) -> void:
+	m.load_ = lerpf(m.load_, clampf(pull, 0.0, 1.0), 0.12)
+	var last := m.steps.size() - 1
+	for i in m.steps.size():
+		var own: float = m.steps[i][0]
+		var p: AudioStreamPlayer3D = m.steps[i][1]
+		var part := 0.0
+		if running and revs > 60.0:
+			var x := log(revs)
+			if i > 0 and revs < own: part = clampf(inverse_lerp(log(m.steps[i - 1][0]), log(own), x), 0.0, 1.0)
+			elif i < last and revs > own: part = clampf(inverse_lerp(log(m.steps[i + 1][0]), log(own), x), 0.0, 1.0)
+			else: part = 1.0
+		var loud := sin(part * PI * 0.5) * (0.42 + 0.33 * m.load_ + 0.25 * clampf(revs / float(m.steps[last][0]), 0.0, 1.0))
+		p.volume_db = linear_to_db(loud + 0.0001)
+		p.pitch_scale = clampf(revs / own, 0.2, 2.0)
+	m.tracks.volume_db = linear_to_db(smoothstep(0.15, 8.0, absf(speed)) * 0.75 + 0.0001)
+	m.tracks.pitch_scale = clampf(0.7 + absf(speed) * 0.045, 0.7, 1.4)
 
 
 func _process(dt: float) -> void:

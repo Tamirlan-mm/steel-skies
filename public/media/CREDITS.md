@@ -116,7 +116,7 @@ rock_face_03, stone_wall, roof_slates_02 and clay_roof_tiles.
 - Font PT Sans Narrow, © 2010 ParaType Ltd., SIL Open Font License 1.1, text in `godot/ui/OFL.txt`.
 - Godot Engine 4.8, MIT, https://godotengine.org/license
 
-### Sounds and voices cut for the Godot game (`tools/godot/sounds.py`, `tools/godot/voices.py`)
+### Sounds and voices cut for the Godot game (`tools/godot/sounds.py`, `tools/godot/engine.py`, `tools/godot/voices.py`)
 
 All of these recordings are CC0 1.0 on their own Freesound pages (`https://freesound.org/s/<id>/`):
 
@@ -138,9 +138,14 @@ All of these recordings are CC0 1.0 on their own Freesound pages (`https://frees
 | 530209 | Debris Falling on Tank 1, Richard27 | penetration |
 | 483191 | Metal Door Slam, craigsmith | hatches, block |
 | 438133 | Factory Overhead Crane, craigsmith | the turret drive |
+| 675211 | S23-32 Army tank starts drives, craigsmith | body of the Tiger's engine |
+| 187676 | Driving Tank Engine, qubodup | body of the T-34's engine |
 | 636854 | Snapping small twigs, Alex_hears_things | hedges |
 | 770112 | Plants or ferns, Vrymaa | hedges |
 | 853612 | Vegetation rustling, Oldome | hedges |
+
+The engine loops are the firing of twelve cylinders over those recordings, coloured by levels read off films of
+Tiger 131 running; no sound of the films themselves is in the game.
 
 The crew's lines are synthetic speech made with Piper (https://github.com/OHF-Voice/piper1-gpl; only its
 output is used) from the voices `de_DE-thorsten_emotional-medium` (Thorsten Müller, dataset CC0),

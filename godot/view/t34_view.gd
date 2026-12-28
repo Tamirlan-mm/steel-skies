@@ -60,6 +60,7 @@ func setup(t: Tank) -> T34View:
 		o.layers = 2
 		o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		if bits[1] == "belt": o.custom_aabb = AABB(Vector3(-1.7, -0.2, -3.3), Vector3(3.4, 1.4, 6.6))
+		if String(c.name) == "turret_paint_9": o.position.y = -0.002      # the cupola's rim lay in the very plane of its lid
 		frames[bits[0]].add_child(o)
 	scene.free()
 	for side: float in [1.0, -1.0]:

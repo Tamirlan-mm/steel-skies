@@ -1,7 +1,7 @@
 """The crew's voices: German, and Russian for whoever wants to understand them by ear. Spoken
 by Piper with voices trained on recordings their speakers gave to the public domain (CC0:
 Thorsten Mueller's emotional set; Dmitri and Denis of RHVoice/Piper), then sent through the
-intercom: 300 to 3400 Hz and a carbon microphone that clips.
+intercom: 300 to 4300 Hz and a carbon microphone that clips.
 usage: python tools/godot/voices.py <folder with the .onnx voices> <out folder> [wav folder]"""
 import os, subprocess, sys
 import numpy as np
@@ -30,20 +30,20 @@ L = {
 for i in range(12): L[f'h{i + 1}'] = ('c', UHR[i] + ' Uhr!', CHAS[i] + '!')
 for i in range(10): L[f'd{i + 1}'] = ('c', HDE[i] + ' Meter!', HRU[i] + ' метров!')
 # voice, speaker (the emotional set: 1 angry, 4 neutral), pitch of the man, pace
-MEN = {'de': {'c': ('de', 1, .94, .92), 'g': ('de', 1, 1.05, .92), 'l': ('de', 1, 1.12, .90), 'd': ('de', 4, .98, .86), 'r': ('de', 4, 1.10, .86)},
-       'ru': {'c': ('dmitri', None, .97, .88), 'g': ('denis', None, 1.0, .88), 'l': ('denis', None, 1.10, .86), 'd': ('dmitri', None, 1.08, .86), 'r': ('denis', None, .93, .86)}}
+MEN = {'de': {'c': ('de', 1, .96, 1.02), 'g': ('de', 1, 1.03, 1.0), 'l': ('de', 4, 1.07, .96), 'd': ('de', 4, .97, .95), 'r': ('de', 1, 1.08, 1.0)},
+       'ru': {'c': ('dmitri', None, .98, 1.02), 'g': ('denis', None, 1.0, 1.0), 'l': ('denis', None, 1.06, 1.0), 'd': ('dmitri', None, 1.05, 1.0), 'r': ('denis', None, .95, 1.0)}}
 V = {k: PiperVoice.load(f'{M}/{k}.onnx') for k in ('de', 'dmitri', 'denis')}
 os.makedirs(OUT, exist_ok=True); total = 0
 for lang, at in (('de', 1), ('ru', 2)):
     for key, line in L.items():
         name, spk, pitch, pace = MEN[lang][line[0]]; v = V[name]
-        c = SynthesisConfig(speaker_id=spk, length_scale=pace * pitch, noise_scale=.55, noise_w_scale=.6)
+        c = SynthesisConfig(speaker_id=spk, length_scale=pace * pitch, noise_scale=.5, noise_w_scale=.4)
         x = np.concatenate([a.audio_float_array for a in v.synthesize(line[at], c)]).astype(float); r = v.config.sample_rate
         y = np.interp(np.arange(0, len(x) - 1, pitch), np.arange(len(x)), x)
-        e = np.convolve(np.abs(y), np.ones(200) / 200, 'same'); on = np.flatnonzero(e > e.max() * .04); y = y[max(0, on[0] - 300):on[-1] + 900]
+        e = np.convolve(np.abs(y), np.ones(200) / 200, 'same'); on = np.flatnonzero(e > e.max() * .012); y = y[max(0, on[0] - r // 16):on[-1] + r // 12]
         F = np.fft.rfft(y, len(y) + 4096); f = np.fft.rfftfreq(len(y) + 4096, 1 / r)
-        F *= 1 / np.sqrt(1 + (320 / np.maximum(f, 1)) ** 6) / np.sqrt(1 + (f / 3300) ** 8) * (1 + .7 * np.exp(-((f - 1900) / 700) ** 2))
-        y = np.fft.irfft(F)[:len(y)]; y /= np.sqrt((y[np.abs(y) > np.abs(y).max() * .1] ** 2).mean()); y = np.tanh(y * .95)
+        F *= 1 / np.sqrt(1 + (260 / np.maximum(f, 1)) ** 6) / np.sqrt(1 + (f / 4300) ** 6) * (1 + .7 * np.exp(-((f - 1900) / 700) ** 2))
+        y = np.fft.irfft(F)[:len(y)]; y /= np.sqrt((y[np.abs(y) > np.abs(y).max() * .1] ** 2).mean()); y = np.tanh(y * .7) * 1.25
         y += np.random.default_rng(len(y)).normal(0, .006, len(y)); k = 200; y[:k] *= np.linspace(0, 1, k); y[-k:] *= np.linspace(1, 0, k); y *= .8
         raw = y.astype(np.float32).tobytes(); cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(r), '-ac', '1', '-i', '-']
         p = f'{OUT}/say_{lang}_{key}.bin'; subprocess.run(cmd + ['-ar', '22050', '-b:a', '40k', '-f', 'mp3', p], input=raw, check=True); total += os.path.getsize(p)

@@ -80,7 +80,7 @@ func setup(w: World, seed_n := 0) -> Battle:
 	for t: Tank in [tiger, foe]:
 		var v: Node3D = tiger_view if t == tiger else foe_view
 		var gauge := 1.4 if t == tiger else 1.25
-		running.append({"tank": t, "motor": sound.motor(v), "smoke": effects.engine_smoke(v.frames.hull, TigerView.EXHAUST if t == tiger else T34View.EXHAUST, Vector3(0, 1, -0.25) if t == tiger else Vector3(0, -0.15, -1), t != tiger),
+		running.append({"tank": t, "motor": sound.motor(v, "tiger" if t == tiger else "t34"), "smoke": effects.engine_smoke(v.frames.hull, TigerView.EXHAUST if t == tiger else T34View.EXHAUST, Vector3(0, 1, -0.25) if t == tiger else Vector3(0, -0.15, -1), t != tiger),
 			"dust": [effects.track_dust(v, Vector3(gauge, 0.25, -2.6)), effects.track_dust(v, Vector3(-gauge, 0.25, -2.6))], "gauge": gauge, "wide": 0.72 if t == tiger else 0.5})
 	_vents = [effects.vent(tiger_view.frames.turret, Vector3(-0.55, 0.96, -0.76), 0.10), effects.vent(tiger_view.frames.turret, Vector3(0.545, 1.12, -0.39), 0.16), effects.vent(tiger_view.frames.turret, Vector3(-0.65, 0.94, 0.33), 0.18)]
 	tiger.breech_open.connect(func() -> void: effects.breech_smoke(tiger_view.frames.gun, Vector3(0, 0, -1.2)))
@@ -373,7 +373,7 @@ func _process(dt: float) -> void:
 		var t: Tank = r.tank
 		var alive := t.alive()
 		var v := absf(t.speed)
-		sound.drive(r.motor, t.rpm if t.vitals.ok.engine else 0.04, t.speed, alive)
+		sound.drive(r.motor, t.revs, absf(t.orders.throttle), t.speed, alive and t.vitals.ok.engine)
 		r.smoke.breathe(dt, t.rpm, t.orders.throttle, alive and t.vitals.ok.engine)
 		var road: bool = t.ground.surface(t.position.x, t.position.z) == Spec.SURFACES.dirt
 		for d: GPUParticles3D in r.dust: d.amount_ratio = clampf(v / 9.0, 0.0, 1.0) * (1.0 if road else 0.45)
@@ -453,7 +453,7 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 	if t == tiger:
 		tally.taken += 1
 		var hull: Node3D = tiger_view.frames.hull
-		var weight := clampf(s.caliber / 88.0, 0.5, 1.2)
+		var weight := clampf(float(s.shell.caliber) / 88.0, 0.5, 1.2)
 		sound.near("hit_in", hull, hull.to_local(at), 5.0 * weight, 1.0 / weight)
 		if r == "pen" or r == "kill": sound.near("pen_in", hull, hull.to_local(at), 6.0)
 		player.shake = 1.4 if r == "pen" or r == "kill" else 0.9
