@@ -1,4 +1,4 @@
-// The engine of the Tiger out of films of Tiger 131 herself.
+// The engine of a tank out of films of the tank herself: Tiger 131, or T-34-85s that still run.
 //
 // The films belong to those who shot them. Neither they nor what comes out of here may go into
 // the repository or into any pack that is passed on: the loops are made on the player's own
@@ -8,32 +8,59 @@
 // (mud, a slope, full pedal). Every loop holds the same number of engine cycles and begins at
 // the same place in the cycle, so any two of them can be faded into each other without beating.
 //
-// usage (in the folder that holds tiger1_video_pack and steel-skies):
-//   node steel-skies/tools/godot/engine_films.cjs <out folder>
+// usage (in the folder that holds tiger1_video_pack, t34_85_video_pack and steel-skies):
+//   node steel-skies/tools/godot/engine_films.cjs <out folder> [tiger|t34]
 const path = require('path');
 const fs = require('fs');
 const { chromium } = require(path.resolve('steel-skies/tools/tiger131/tools_js/node_modules/playwright-core'));
-const OUT = process.argv[2];
+const OUT = process.argv[2], WHO = process.argv[3] || 'tiger';
+const SETS = { tiger: {}, t34: {} };
 const E = 'tiger1_video_pack/04_engine_start_and_mechanics/', D = 'tiger1_video_pack/01_driving_and_turning/';
-const F = {
+SETS.tiger.F = {
   crank: E + '02_tiger131_hand_crank_engine_startup.mp4', runout: E + '06_tiger131_starting_engines_for_runout.mp4', rev: E + '08_tiger131_maybach_revving_closeup.mp4',
   day17: E + '12_tiger131_engine_sound_tiger_day_2017.mp4', mud: D + '02_tiger131_driving_in_mud_and_rain.mp4', full17: D + '09_tiger131_driving_tiger_day_2017_full.mp4',
   start18: E + '04_tiger131_engine_start_2018.mp4', museum: E + '03_tiger131_startup_tank_museum.mp4',
 };
 // row, film, from, to, revs; then, where the strokes come clean out of one film and the colour
 // of a pulling engine out of another: that film, from, to
-const TAKE = [
+SETS.tiger.TAKE = [
   ['soft', 'museum', 51.5, 54.5, 530], ['soft', 'start18', 188.8, 192.8, 600], ['soft', 'crank', 111.5, 117.8, 701], ['soft', 'day17', 122.3, 126.0, 820],
   ['soft', 'day17', 115.3, 120.5, 969], ['soft', 'day17', 14.5, 19.5, 1122], ['soft', 'day17', 82.5, 85.8, 1261], ['soft', 'full17', 101.3, 103.8, 1445],
   ['hard', 'mud', 34.3, 36.8, 595], ['hard', 'crank', 111.5, 117.8, 702, 'mud', 65.8, 76.0], ['hard', 'mud', 53.3, 61.8, 846], ['hard', 'mud', 104.5, 107.0, 939],
   ['hard', 'full17', 203.3, 206.2, 1101, 'full17', 205.8, 210.3], ['hard', 'full17', 129.0, 131.8, 1251, 'full17', 92.8, 95.5], ['hard', 'full17', 101.3, 103.8, 1446, 'rev', 2.5, 7.3],
 ];
 // films none of the loops came from: what they sound like at the same revs
-const JUDGE = [
+SETS.tiger.JUDGE = [
   [D + '07_tiger131_drive_by_tiger_day_2017.mp4', 103.5, 109.3, 1045], [D + '07_tiger131_drive_by_tiger_day_2017.mp4', 78.3, 83.3, 1101], [D + '16_tiger131_tiger_day_2015_arena.mp4', 192.8, 199.3, 1062],
   [D + '05_tiger131_backing_up_reverse.mp4', 11.5, 17.0, 973], [D + '10_tiger131_action_hd_sound.mp4', 28.3, 30.8, 829], [D + '14_tiger131_tankfest_2009_driving.mp4', 354.5, 358.0, 870],
   [D + '12_tiger131_leaves_arena_turn.mp4', 3.0, 8.0, 1041], [E + '06_tiger131_starting_engines_for_runout.mp4', 3.8, 23.5, 707], [D + '14_tiger131_tankfest_2009_driving.mp4', 331.3, 334.3, 997],
 ];
+// revs no film has, above the last loop of a row and below the first: the nearest one, turned faster or slower
+SETS.tiger.FAR = { soft: [1950, 2550], hard: [1950, 2550] };
+SETS.tiger.SLOW = { soft: [], hard: [] };
+SETS.tiger.NAME = 'film';
+
+// The V-2 of the T-34-85. Its films tell the revolutions at half their worth, for the two banks
+// sound so much alike that only every second line of the cycle is heard: 860 at idle, not 430.
+const A = 't34_85_video_pack/01_driving_and_turning/', B = 't34_85_video_pack/04_engine_start_and_mechanics/';
+SETS.t34.F = {
+  m44: B + '04_t34_85_mod1944_startup.mp4', rev: B + '01_t34_85_engine_startup_and_reversing.mp4', cold: B + '02_t34_85_cold_start_loud_sound.mp4',
+  len1: B + '05_t34_85_engine_start_leningrad_museum_1.mp4', ramp: A + '05_t34_85_climbing_truck_ramp.mp4', man2: A + '09_t34_85_driving_maneuvers_2.mp4', test: A + '02_t34_85_testing_fully_restored.mp4',
+};
+SETS.t34.TAKE = [
+  ['soft', 'm44', 23.0, 28.0, 746], ['soft', 'man2', 80.5, 85.2, 856], ['soft', 'man2', 130.3, 143.5, 918], ['soft', 'man2', 236.5, 248.2, 1012],
+  ['soft', 'len1', 41.2, 47.8, 1077], ['soft', 'man2', 199.3, 203.3, 1156], ['soft', 'man2', 175.8, 179.3, 1262],
+  ['hard', 'rev', 119.2, 124.0, 728], ['hard', 'ramp', 32.0, 36.4, 794], ['hard', 'cold', 110.3, 115.0, 966], ['hard', 'rev', 153.2, 156.0, 1131],
+  ['hard', 'test', 87.0, 89.5, 1392], ['hard', 'test', 108.8, 111.3, 1602], ['hard', 'test', 145.2, 148.0, 1746], ['hard', 'test', 70.0, 72.5, 1935],
+];
+SETS.t34.JUDGE = [
+  [A + '03_t34_85_action_tiger_day_2021.mp4', 63.2, 70.0, 1190], [A + '07_t34_85_restored_driving_russia.mp4', 1.8, 4.8, 1421], [A + '07_t34_85_restored_driving_russia.mp4', 32.0, 34.8, 1562],
+  [A + '11_t34_85_splash_mud_water.mp4', 10.4, 14.0, 1956], [A + '11_t34_85_splash_mud_water.mp4', 18.0, 20.8, 1831], [B + '06_t34_85_engine_start_leningrad_museum_2.mp4', 57.0, 59.8, 1102],
+];
+SETS.t34.FAR = { soft: [1600, 1950], hard: [] };
+SETS.t34.SLOW = { soft: [600], hard: [600] };
+SETS.t34.NAME = 'ft34';
+const { F, TAKE, JUDGE, FAR, SLOW, NAME } = SETS[WHO];
 
 const lab = () => {
   const R = 32000, CYC = 128;
@@ -151,7 +178,7 @@ const lab = () => {
   return { R, CYC, C, bands, tint, film, cut, ring, turned, mean, like };
 };
 
-const make = async (TAKE) => {
+const make = async ({ TAKE, FAR, SLOW }) => {
   const L = window.lab, names = [...new Set(TAKE.map(t => t[1]))], rows = { soft: [], hard: [] }, log = [];
   for (const [row, f, a, b, revs, g, c, d] of TAKE) {
     const o = L.ring(L.cut(await L.film(f), a, b), revs, Math.round(revs * 7 + a));
@@ -169,14 +196,15 @@ const make = async (TAKE) => {
       const g = (n * xy - sx * sy) / (n * xx - sx * sx) * 0.8; return [(sy - g * sx) / n, g];
     });
     S.forEach((o, i) => { const g = fit.map(([a, s], k) => Math.max(-9, Math.min(9, (a + s * X[i] - o.b[k]) * (L.C[k] < 130 ? 0.25 : 0.7)))); o.y = L.tint(o.y, g); o.b = L.bands(o.y); });
-    // above the last revs any film has: the same engine turned faster, half its colour kept in place
-    const top = S[S.length - 1];
-    for (const revs of [1950, 2550]) {
-      const M = Math.round(120 / revs * L.R), y = new Float64Array(M * L.CYC), n = top.y.length;
-      for (let i = 0; i < y.length; i++) { const p = i * top.M / M, a = Math.floor(p), u = p - a; y[i] = top.y[a % n] * (1 - u) + top.y[(a + 1) % n] * u; }
-      const o = { y, M, revs, row, agree: top.agree, far: true }; o.b = L.bands(y);
-      o.y = L.tint(y, o.b.map((v, k) => L.C[k] < 180 ? 0 : Math.max(-8, Math.min(8, 0.5 * (top.b[k] - v))))); o.b = L.bands(o.y); S.push(o);
-    }
+    // beyond the revs any film has: the same engine turned faster or slower, half its colour kept in place
+    const stretch = (from, revs) => {
+      const M = Math.round(120 / revs * L.R), y = new Float64Array(M * L.CYC), n = from.y.length;
+      for (let i = 0; i < y.length; i++) { const p = i * from.M / M, a = Math.floor(p), u = p - a; y[i] = from.y[a % n] * (1 - u) + from.y[(a + 1) % n] * u; }
+      const o = { y, M, revs, row, agree: from.agree, far: true }; o.b = L.bands(y);
+      o.y = L.tint(y, o.b.map((v, k) => L.C[k] < 180 ? 0 : Math.max(-8, Math.min(8, 0.5 * (from.b[k] - v))))); o.b = L.bands(o.y); return o;
+    };
+    const top = S[S.length - 1], low = S[0];
+    S.push(...FAR[row].map(v => stretch(top, v)), ...SLOW[row].map(v => stretch(low, v)));
   }
   // the same stroke of the same cylinder first in all of them
   const all = [...rows.soft, ...rows.hard].sort((a, b) => a.revs - b.revs); let ref = null; const step = 384;
@@ -204,11 +232,11 @@ const judge = async ([i, a, b, revs]) => { const L = window.lab; return L.bands(
   });
   await p.goto('http://snd.local/');
   await p.evaluate(`window.lab = (${lab.toString()})()`);
-  const { log, out } = await p.evaluate(make, TAKE);
+  const { log, out } = await p.evaluate(make, { TAKE, FAR, SLOW });
   console.log(log.join('\n'));
   fs.mkdirSync(OUT, { recursive: true });
   for (const o of out) {
-    fs.writeFileSync(path.join(OUT, `mot_film_${o.name}.bin`), Buffer.from(o.data, 'base64'));
+    fs.writeFileSync(path.join(OUT, `mot_${NAME}_${o.name}.bin`), Buffer.from(o.data, 'base64'));
     console.log(`${o.name.padEnd(10)} ${o.secs.toFixed(1)} s  peak ${o.peak.toFixed(2)}  fits the one before ${(o.fits ?? 1).toFixed(2)}  ${o.b.map(v => Math.round(-v)).join(' ')}`);
   }
   // the judges: at their revs, between the two nearest loops of either row

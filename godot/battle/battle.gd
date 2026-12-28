@@ -32,6 +32,7 @@ var indoor: Indoor
 var _smokes: Array = []     ## [point, seconds left]
 var _bullets: Array = []
 var _inside_was := 0        ## 2: behind the armour, 1: head out of a hatch
+var _visited: T34View        ## the enemy whose inside a free camera has got into
 var _ahead := 0.0           ## s between the last tick and what is drawn
 var watcher: Camera3D       ## a free camera that is looked through instead of a man's eyes
 var crews: Array = []       ## every Crew at work, each correcting by the fall of its own rounds
@@ -410,10 +411,23 @@ func look_round() -> void:
 		if how == 1: tiger_view.open_up(true)
 		else: tiger_view.set_inside(how == 2)
 	if how: tiger_view.light_inside(1.0, minf(1.0, tiger.hatches.count() * 0.7), 0.0 if how == 2 else tiger.fumes.haze)
+	_visit(at)
 	# leaves give way to two tanks at a time: ours, and of the others the one nearest to the eye
 	var near := foe
 	for t: Tank in foes: if t.position.distance_squared_to(at) < near.position.distance_squared_to(at): near = t
 	World.stand([[tiger_view.frames, TigerView.BOX_HULL, TigerView.BOX_TURRET], [views[near].frames, T34View.BOX_HULL, T34View.BOX_TURRET]])
+
+
+## A free camera may go through the armour of the others as well and see their men's needles at work.
+func _visit(at: Vector3) -> void:
+	var in_: T34View = null
+	if watcher != null and not tiger_view.holds(at):
+		for t: Tank in foes: if t.position.distance_squared_to(at) < 25.0 and views[t].holds(at): in_ = views[t]
+	if in_ != _visited:
+		if _visited != null: _visited.set_inside(false)
+		if in_ != null: in_.set_inside(true)
+		_visited = in_
+	if in_ != null: in_.light_inside(1.0, minf(1.0, in_.tank.hatches.count() * 0.7), in_.tank.fumes.haze)
 
 
 ## The same while time stands still: nothing moves but the eye.
@@ -429,6 +443,7 @@ func watch_from(c: Camera3D) -> void:
 	indoor.reparent(c if c != null else player.cam, false)
 	(c if c != null else player.cam).make_current()
 	_inside_was = -1
+	_visit(eye())
 	if c == null: player.back()
 
 
@@ -437,7 +452,7 @@ func _process(dt: float) -> void:
 	effects.tracers(shells.live, _ahead)
 	sound.ears = eye()
 	look_round()
-	var in_ := _inside_was == 2
+	var in_ := _inside_was == 2 or _visited != null
 	sound.muffle(in_ or watcher == null and player.sight)
 	sound.hum(tiger_view.frames.turret, tiger.turret_vel if tiger.alive() else 0.0)
 	for l: String in tiger.hatches.k:
@@ -445,7 +460,7 @@ func _process(dt: float) -> void:
 		if _lids.has(l) and _lids[l] != k and (k <= 0.0 or k >= 1.0):
 			sound.near("hatch", tiger_view.frames.hull, tiger_view.frames.hull.to_local(tiger_view.frames.turret.global_position) if l in ["cupola_lid", "loader_lid"] else tiger.hatches.plates[l].mid if tiger.hatches.plates.has(l) else Vector3(0, 1.8, 0), -3.0 if k <= 0.0 else -8.0)
 		_lids[l] = k
-	indoor.step(dt, in_, tiger, tiger_view)
+	indoor.step(dt, _inside_was == 2, tiger, tiger_view)
 	var fume := tiger.fumes.haze + tiger.fumes.plume
 	for i in 3:
 		var open_ := 1.0 if i == 0 and tiger.fumes.fan else float(tiger.hatches.k["cupola_lid" if i == 1 else "loader_lid"]) if i > 0 else 0.0

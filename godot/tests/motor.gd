@@ -1,6 +1,6 @@
 extends SceneTree
 ## The engine out of films: do its loops keep step while the revolutions go up and down, and is
-## the note where it belongs. Real time: godot --headless --path . -s tests/motor.gd -- <folder that holds motor/>
+## the note where it belongs. Real time: godot --headless --path . -s tests/motor.gd -- <folder that holds motor/> [tiger|t34]
 
 func _initialize() -> void: _go()
 
@@ -16,7 +16,8 @@ func _go() -> void:
 	root.add_child(on)
 	on.position = Vector3(0, 0, -6)
 	await process_frame
-	var m := s.motor(on, "tiger")
+	var who: String = OS.get_cmdline_user_args()[1] if OS.get_cmdline_user_args().size() > 1 else "tiger"
+	var m := s.motor(on, who)
 	print("rows: ", m.rows.keys(), ", loops: ", m.rows.values().map(func(r: Array) -> int: return r.size()))
 	var bus := AudioServer.get_bus_index("Outside")
 	var tap := AudioEffectCapture.new()
@@ -38,7 +39,7 @@ func _go() -> void:
 		was = now
 		var t := (now - t0) * 1e-6
 		if t > 30.0: break
-		var revs := 1500.0 - 900.0 * cos(t * 0.45)
+		var revs := 1500.0 - 900.0 * cos(t * 0.45) if who == "tiger" else 1275.0 - 675.0 * cos(t * 0.45)
 		s.drive(m, revs, 0.5 + 0.5 * sin(t * 0.8), 3.0, true, dt)
 		if t < 4.0: 
 			tap.clear_buffer()

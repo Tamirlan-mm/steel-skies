@@ -8,6 +8,8 @@ const DIR := "res://assets/t34/"
 const OFFSET := {"hull": Vector3(0, -0.065, 0), "turret": Vector3(0, -1.622, -0.5), "gun": Vector3(0.04, -2.07, -1.46), "recoil": Vector3(0.04, -2.07, -1.46)}
 const OUTSIDE := ["hull", "fit", "run", "turret"]
 const INSIDE := ["liner", "turin", "cab", "bay", "engine"]
+const RECOIL := 0.300      ## m, the manual allows 280 to 320
+const HOME := 0.55         ## s the gun takes to run out again, by eye
 const A_TURN := 12.0       ## links the sprocket takes in a turn: six rollers, one to every second link
 const EXHAUST := [Vector3(0.496, 1.104, -2.88), Vector3(-0.496, 1.104, -2.88)]
 const BOX_HULL := AABB(Vector3(-1.5, 0.36, -3.0), Vector3(3.0, 1.2, 6.0))
@@ -46,6 +48,8 @@ var spins: Array = []
 var lids := {}             ## name -> {node, p, a, k}
 var slits: Array = []
 var within := false
+var dials: T34Dials        ## needles, levers, wheels and the breech
+var shot_age := INF
 var ran := [INF, INF]
 var _was := {}
 var _now := {}
@@ -77,7 +81,11 @@ func setup(t: Tank) -> T34View:
 		if meta.sets.has(s): _add_set(s, false, sky)
 	for s: String in INSIDE:
 		if meta.sets.has(s): _add_set(s, true, sky)
-	if not inner.is_empty(): _windows()
+	t.fired.connect(func(_r: Dictionary) -> void: shot_age = 0.0)
+	if not inner.is_empty():
+		_windows()
+		dials = T34Dials.new().setup(self)
+		add_child(dials)
 	_belts()
 	_snap()
 	_was = _now
@@ -242,20 +250,21 @@ func wreck(on := true) -> void:
 
 func _snap() -> void:
 	_was = _now
-	_now = {"at": tank.transform, "yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "wl": tank.run_l, "wr": tank.run_r, "z": tank.recoil_z}
+	_now = {"at": tank.transform, "yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "wl": tank.run_l, "wr": tank.run_r}
 
 
 func _physics_process(_dt: float) -> void:
 	_snap()
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if _was.is_empty(): _was = _now
 	var f := Engine.get_physics_interpolation_fraction()
+	if shot_age < 90.0: shot_age += dt
 	transform = TigerView.midway(_was.at, _now.at, f)
 	frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
 	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
-	frames.recoil.position.z = lerpf(_was.z, _now.z, f)
+	frames.recoil.position.z = -TigerView.recoil_travel(shot_age, RECOIL, HOME)
 	var way := [TigerView._between(_was.l, _now.l, f), TigerView._between(_was.r, _now.r, f)]
 	if absf(way[0] - ran[0]) + absf(way[1] - ran[1]) > 1e-5 or not visible:
 		ran = way

@@ -22,6 +22,8 @@ class Motor extends Node3D:
 ## where the loops cut from films lie: beside the game, never in it (tools/godot/engine_films.cjs)
 static var homes: Array = []
 const CYCLES := 128.0        ## of the engine in every one of those loops
+const FILMS := {"tiger": "mot_film_", "t34": "mot_ft34_"}
+var _films := {}               ## tank -> its loops out of films, if there are any
 
 
 func _ready() -> void:
@@ -48,13 +50,15 @@ func _ready() -> void:
 		_bank[g].append(AudioStreamMP3.load_from_buffer(FileAccess.get_file_as_bytes(RAW + f)))
 	for home: String in homes:
 		var dir := home.path_join("motor")
-		if _bank.has("films") or not DirAccess.dir_exists_absolute(dir): continue
-		var got: Array = []
-		for f in DirAccess.get_files_at(dir):
-			if not f.begins_with("mot_film_") or not f.ends_with(".bin"): continue
-			var w := _ring(dir.path_join(f))
-			got.append([f.get_slice("_", 2), CYCLES * 120.0 * w.mix_rate / w.loop_end, w])     # to the sample: the name is rounded
-		if got.size() >= 6: _bank["films"] = got
+		if not DirAccess.dir_exists_absolute(dir): continue
+		for who: String in FILMS:
+			if _films.has(who): continue
+			var got: Array = []
+			for f in DirAccess.get_files_at(dir):
+				if not f.begins_with(FILMS[who]) or not f.ends_with(".bin"): continue
+				var w := _ring(dir.path_join(f))
+				got.append([f.get_slice("_", 2), CYCLES * 120.0 * w.mix_rate / w.loop_end, w])     # to the sample: the name is rounded
+			if got.size() >= 6: _films[who] = got
 	if AudioServer.get_bus_index("Inside") < 0:
 		AudioServer.add_bus()
 		var n := AudioServer.bus_count - 1
@@ -173,8 +177,8 @@ func motor(on: Node3D, who: String) -> Motor:
 	var m := Motor.new()
 	on.add_child(m)
 	var at := Vector3(0, 1.2, -1.8)
-	if who == "tiger" and _bank.has("films"):
-		for f: Array in _bank.films:
+	if _films.has(who):
+		for f: Array in _films[who]:
 			if not m.rows.has(f[0]): m.rows[f[0]] = []
 			m.rows[f[0]].append([f[1], _turning(m, f[2], at, 0.0), 0.0])
 	else:

@@ -381,11 +381,11 @@ func wreck(on := true) -> void:
 		m.set_shader_parameter("burn", 1.0 if on else 0.0)
 
 
-static func recoil_travel(t: float) -> float:
-	if t >= BACK + HOME: return 0.0
-	if t < BACK: return TRAVEL * sin(t / BACK * PI * 0.5)
-	var u := (t - BACK) / HOME
-	return TRAVEL * (1.0 - smoothstep(0.0, 1.0, minf(1.0, u * 1.02)))
+static func recoil_travel(t: float, far := TRAVEL, home := HOME) -> float:
+	if t >= BACK + home: return 0.0
+	if t < BACK: return far * sin(t / BACK * PI * 0.5)
+	var u := (t - BACK) / home
+	return far * (1.0 - smoothstep(0.0, 1.0, minf(1.0, u * 1.02)))
 
 
 ## The model lays itself between two physics steps and does so before anything else looks
