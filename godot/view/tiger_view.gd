@@ -45,7 +45,7 @@ var _now := {}
 
 func setup(t: Tank) -> TigerView:
 	tank = t
-	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	ride(self)
 	meta = JSON.parse_string(FileAccess.get_file_as_string(DIR + "tiger.json"))
 	for f: String in OFFSET:
 		var h := Node3D.new()
@@ -66,6 +66,7 @@ func setup(t: Tank) -> TigerView:
 	for s: String in OUTSIDE: _add_set(s, false, sky)
 	for s: String in INSIDE: _add_set(s, true, sky)
 	_floor()
+	TigerSeal.build(self, mats[OUTSIDE.find("turret")])
 	_add_slits()
 	t.fired.connect(func(_r: Dictionary) -> void: shot_age = 0.0)
 	_snap()
@@ -345,9 +346,22 @@ static func recoil_travel(t: float) -> float:
 	return TRAVEL * (1.0 - smoothstep(0.0, 1.0, minf(1.0, u * 1.02)))
 
 
+## The model lays itself between two physics steps and does so before anything else looks
+## at it. So the eye, the glass before it and the plates it is cut through all have one and
+## the same place in every frame; read from the body they would be a step apart.
+static func ride(v: Node3D) -> void:
+	v.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	v.top_level = true
+	v.process_priority = -10
+
+
+static func midway(a: Transform3D, b: Transform3D, f: float) -> Transform3D:
+	return b if a.origin.distance_squared_to(b.origin) > 4.0 else a.interpolate_with(b, f)
+
+
 func _snap() -> void:
 	_was = _now
-	_now = {"yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "wl": tank.run_l, "wr": tank.run_r}
+	_now = {"at": tank.transform, "yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "wl": tank.run_l, "wr": tank.run_r}
 
 
 func _physics_process(_dt: float) -> void:
@@ -364,6 +378,7 @@ func _process(dt: float) -> void:
 	if _was.is_empty(): _was = _now
 	var f := Engine.get_physics_interpolation_fraction()
 	if shot_age < 30.0: shot_age += dt
+	transform = midway(_was.at, _now.at, f)
 	frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
 	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
 	frames.recoil.position.z = -recoil_travel(shot_age)

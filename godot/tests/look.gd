@@ -25,7 +25,7 @@ func _run() -> void:
 	b.manned = false
 	m.hud.help = what == "help"
 	var t := b.tiger
-	var far := {"marks": 16.0, "burst": 60.0, "end": 60.0, "sight": 300.0, "lean": 300.0, "glass": 300.0}
+	var far := {"marks": 16.0, "burst": 60.0, "end": 60.0, "sight": 300.0, "lean": 300.0, "glass": 300.0, "ride": 300.0, "near": 300.0}
 	# somewhere at that range that can be seen from the turret
 	var face := 2.4
 	var q := Vector3.ZERO
@@ -48,12 +48,12 @@ func _run() -> void:
 	for i in 100:
 		await process_frame
 		if i % 20 == 0: print("settle ", i, " ", Time.get_ticks_msec() - z, " proc ", Performance.get_monitor(Performance.TIME_PROCESS), " phys ", Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
-	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1}
+	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1, "ride": 1, "near": 1}
 	p.take(int(seats.get(what, 0)) as Player.Seat)
 	if what in ["gunner", "radio"]: p.sight = false
 	if what == "closed": b.tiger.hatches.open("commander", false)
 	if what == "closed": p.up = false
-	if what in ["lean", "glass"]: Input.action_press("zoom")
+	if what in ["lean", "glass", "near"]: Input.action_press("zoom")
 	var aim := Bot.middle(b.foe)
 	t.orders.by_hand = false
 	t.orders.hold_gun = false
@@ -79,6 +79,12 @@ func _run() -> void:
 			t.orders.lay = Vector2(t.turret_yaw, t.gun_pitch) + Vector2(-off.x, -off.y) / per
 			p.lay = t.orders.lay
 	match what:
+		"ride":
+			# as the hull throws him half way through a bump
+			p.set_physics_process(false)
+			p._off = p.cam.global_basis * Vector3(0.0030, 0.0014, 0.001)
+			p._off_was = p._off
+			b.set_physics_process(false)
 		"marks", "burst":
 			for k in 5:
 				var from := t.position + Vector3(randf_range(-2, 2), 2.0, randf_range(-2, 2))

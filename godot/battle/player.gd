@@ -8,7 +8,7 @@ const SIGHT := Vector3(0.44, 0.068, 1.15)        ## the TZF 9b's window in the m
 ## eye, frame, field of view, which way he faces when he sits down
 const EYES := {
 	Seat.COMMANDER: [Vector3(0.545, 0.9395, -0.422), "turret", 70.0, 0.0], Seat.GUNNER: [Vector3(0.52, 0.54, 0.218), "turret", 72.0, 0.3],
-	Seat.LOADER: [Vector3(-0.62, 0.57, -0.382), "turret", 72.0, 0.8], Seat.DRIVER: [Vector3(0.505, 1.577, 2.251), "hull", 66.0, 0.0],
+	Seat.LOADER: [Vector3(-0.62, 0.57, -0.382), "turret", 72.0, 0.8], Seat.DRIVER: [Vector3(0.505, 1.577, 2.28), "hull", 66.0, 0.0],
 	Seat.RADIO: [Vector3(-0.52, 1.62, 1.56), "hull", 70.0, 0.0],
 }
 const ROLES := ["commander", "gunner", "loader", "driver", "radio"]
@@ -22,9 +22,10 @@ const NEAR := 100.0
 const FAR := 4000.0
 ## The glasses. Fields of view as built; "leaning in" shows the middle of the picture as
 ## large as the eye at the eyepiece had it, on a screen half a metre away.
-const TZF := [24.0, 12.0]        ## TZF 9b: 2.5 times, 24 degrees
-const KZF := 18.0                ## KZF 2: 1.8 times, 18 degrees
+const TZF := [16.4, 9.4]         ## TZF 9b, 2.5 times, 24 degrees: the round field a little wider than the screen is high, and leaning in
+const KZF := [12.2, 7.6]         ## KZF 2, 1.8 times, 18 degrees
 const FIELD_GLASS := 8.5         ## 6 x 30
+const ROUGH := 0.45              ## m/s2 of shaking for every m/s over the field: by feel, no document
 const LEAD := 0.30               ## rad the hand may run ahead of the turret: the pedal at its stop
 
 var tank: Tank
@@ -42,12 +43,25 @@ var shown := Vector3.INF    ## the place the commander has shown his gunner
 var lay := Vector2.ZERO     ## where the gunner wants turret and gun, against the hull
 var bow := Vector2.ZERO     ## the bow gun in its ball
 var fall := Vector3.ZERO    ## where the round passes at the range that is set: the triangle's tip
+var drop := 0.0             ## tangent that far below the axis of the telescope
+var head := Vector3.ZERO    ## how far his head has been thrown from its place, m, as he sees it: right, up, back
+var flash := 0.0            ## his own muzzle flash in the glass
 var sens := 1.0
 var shake := 0.0
 var _fov := 55.0
 var _kick := Vector2.ZERO
 var _kick_v := Vector2.ZERO
 var _facing := 0.0
+var _off := Vector3.ZERO    ## the head against the tank, in the world, m
+var _off_was := Vector3.ZERO
+var _swing := Vector3.ZERO  ## the same before the neck stiffens
+var _off_v := Vector3.ZERO
+var _moved := [Vector3.ZERO, Vector3.ZERO]
+var _way := 0.0             ## m the tracks have gone: the small bumps of the ground go by with it
+var _bumps := FastNoiseLite.new()
+var _pressed := 0.0         ## s the right button has been down
+var _near := false          ## leant in by a click, till the next one
+var _lean := Vector3.UP     ## what he feels as up inside: the tank's own up, a little late
 var _focus := CameraAttributesPractical.new()
 
 
@@ -67,6 +81,9 @@ func setup(t: Tank, v: Node3D, b: Battle) -> Player:
 	_focus.dof_blur_near_transition = 12.0
 	_focus.dof_blur_amount = 0.12
 	yaw = t.heading()
+	_bumps.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_bumps.frequency = 0.8
+	_bumps.fractal_octaves = 2
 	t.hatches.open("commander", true)
 	t.hatches.k.cupola_lid = 1.0
 	t.hatches.climb("commander", 0.0, 0.0)
@@ -109,6 +126,11 @@ func glasses() -> bool:
 	return seat == Seat.COMMANDER and zoom and head_out()
 
 
+## Which glass is before the eye, as Optic counts them.
+func glass() -> int:
+	return (1 if seat == Seat.GUNNER else 2) if sight else 3 if glasses() else 0
+
+
 func look_dir() -> Vector3:
 	return Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 
@@ -120,6 +142,7 @@ func take(s: Seat) -> void:
 	up = OUT.has(s) and float(tank.hatches.want[Hatches.OF[ROLES[s]]]) > 0.5
 	sight = s == Seat.GUNNER or s == Seat.RADIO
 	zoom = false
+	_near = false
 	_facing = _frame_yaw()
 	yaw = wrapf(_facing + float(EYES[s][3]), -PI, PI)
 	pitch = -0.04
@@ -182,17 +205,40 @@ func _lever(way: int) -> void:
 
 func _looked_at() -> Vector3:
 	var eye := cam.global_position
-	return eye + look_dir() * float(battle.under(eye, look_dir(), 3.0, tank).dist)
+	var d := -cam.global_basis.z
+	return eye + d * float(battle.under(eye, d, 3.0, tank).dist)
 
 
 func _on_fired(r: Dictionary) -> void:
 	var k: float = r.shell.caliber / 88.0
 	shake = 1.0 * k
+	flash = 1.0
 	_kick_v += Vector2(randf_range(-0.05, 0.05), 0.55 * k) * (0.2 if sight else 0.3)
+
+
+## The neck is a spring: the tank jumps, the head comes after. At an eyepiece the brow pad
+## holds it to a few millimetres, which is as wide as the beam the eye has to stay in.
+func _nod(dt: float) -> void:
+	var r := cam.global_position - tank.transform * tank.center_of_mass
+	var a: Vector3 = ((tank.linear_velocity - _moved[0]) + (tank.angular_velocity - _moved[1]).cross(r)) / dt
+	_moved = [tank.linear_velocity, tank.angular_velocity]
+	# clods, stones and the beat of the links are too small for the land's own shape
+	_way += absf(tank.speed) * dt
+	var rough := Vector3(_bumps.get_noise_2d(_way, 0.0) * 0.6, _bumps.get_noise_2d(_way, 50.0), _bumps.get_noise_2d(_way, 90.0) * 0.5)
+	a += tank.basis * rough * absf(tank.speed) * ROUGH
+	if a.length() > 60.0: a *= 60.0 / a.length()
+	var stiff := 24.0 if sight else 8.0 if head_out() else 13.0
+	var most := 0.009 if sight else 0.07 if head_out() else 0.010 if seat == Seat.DRIVER else 0.018
+	_off_was = _off
+	_off_v += (-a - _swing * stiff * stiff - _off_v * stiff * 0.9) * dt
+	_swing += _off_v * dt
+	# muscles give way softly: no stop to knock against
+	_off = _swing * (most / (most + _swing.length()))
 
 
 ## Before the physics step: what the hands do.
 func command() -> void:
+	_nod(get_physics_process_delta_time())
 	var o := tank.orders
 	var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	o.throttle = Input.get_axis("back", "ahead") if live else 0.0
@@ -228,11 +274,18 @@ func _frame_yaw() -> float:
 
 
 func _process(dt: float) -> void:
-	zoom = Input.is_action_pressed("zoom")
+	# held: as long as it is held; clicked: till the next click
+	if Input.is_action_pressed("zoom"): _pressed += dt
+	elif _pressed > 0.0:
+		_near = not _near if _pressed < 0.28 else false
+		_pressed = 0.0
+	zoom = _pressed > 0.0 or _near
 	shake = maxf(0.0, shake - dt * 2.6)
+	flash = maxf(0.0, flash - dt * (3.0 + 6.0 * flash))
 	_kick_v += (-_kick * 520.0 - _kick_v * 22.0) * dt
 	_kick += _kick_v * dt
-	var hull: Transform3D = tank.get_global_transform_interpolated()
+	var hull: Transform3D = view.global_transform
+	var off := _off_was.lerp(_off, Engine.get_physics_interpolation_fraction())
 	var want: float
 	var eye: Vector3
 	var d: Vector3
@@ -243,15 +296,14 @@ func _process(dt: float) -> void:
 		if seat == Seat.GUNNER:
 			g = view.frames.gun.global_transform
 			eye = g * SIGHT
-			d = g.basis.z
 			want = TZF[1] if zoom else TZF[0]
+			d = _along(g, eye)
 		else:
 			g = hull
 			eye = hull * (Spec.v3(tank.spec.mgMounts.hull) + Vector3(0.06, 0.05, 0.12))
 			d = hull.basis * _bow_dir()
-			want = KZF * 0.55 if zoom else KZF
+			want = KZF[1] if zoom else KZF[0]
 		top = g.basis.y
-		want *= 1.03          # the round picture leaves a dark rim
 	else:
 		var s: Array = EYES[seat]
 		var f: Transform3D = view.frames[s[1]].global_transform
@@ -261,26 +313,31 @@ func _process(dt: float) -> void:
 			yaw = wrapf(yaw + wrapf(now - _facing, -PI, PI), -PI, PI)
 			_facing = now
 		else: _facing = _frame_yaw()
-		eye = f * (OUT[seat][1] if head_out() else s[0])
+		eye = f * (OUT[seat][1] if head_out() else s[0]) + off
 		d = look_dir()
 		want = FIELD_GLASS if glasses() else 38.0 if zoom else s[2]
 	_fov = lerpf(_fov, want, minf(1.0, dt * 14.0)) if absf(_fov - want) > 0.02 else want
 	cam.fov = _fov
 	cam.attributes = _focus if sight or glasses() else null
-	var j := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * shake * (0.01 if sight else 0.05)
+	var j := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * shake * (0.004 if sight else 0.03)
 	var q := Basis.looking_at(d.rotated(top.cross(d).normalized(), -_kick.y * 0.05), top)
-	if inside():
-		# his head goes with the tank
-		q = q.rotated(d.normalized(), clampf(-hull.basis.x.y, -0.4, 0.4) * (d.dot(hull.basis.z)))
+	# inside he sits as the tank lies, so the slit stays before him on a slope; in the
+	# hatch he keeps his head up and only gives way a little
+	var up_ := hull.basis.y if inside() else Vector3.UP.slerp(hull.basis.y, 0.25)
+	_lean = _lean.slerp(up_, 1.0 - exp(-dt * (16.0 if inside() else 6.0))).normalized()
+	if not sight and _lean.dot(Vector3.UP) < 0.99999: q = Basis(Quaternion(Vector3.UP, _lean)) * q
 	cam.global_transform = Transform3D(q, eye + j)
-	if seat == Seat.GUNNER: _triangle(eye)
+	head = q.inverse() * off
 
 
-## The plate turns the triangle down from the bore by what this round drops on its way to
-## the range that is set. The point its tip covers is where the round will be.
-func _triangle(eye: Vector3) -> void:
+## Where the telescope looks: along the bore, turned in by the few thousandths that bring
+## its upright line onto the round's path at the range that is set. The plate slides the
+## triangle down that line by what the round drops on the way: its tip is where it will be.
+func _along(gun: Transform3D, eye: Vector3) -> Vector3:
 	var s: Dictionary = tank.spec.shells[tank.shell]
-	var gun: Transform3D = view.frames.gun.global_transform
 	var from := gun * Spec.v3(tank.spec.at.muzzle)
 	var t := (hand - from.distance_to(eye)) / float(s.speed)
 	fall = from + gun.basis.z * float(s.speed) * t + Vector3.DOWN * 0.5 * 9.8 * t * t
+	var q := gun.basis.inverse() * (fall - eye)
+	drop = -q.y / Vector2(q.x, q.z).length()
+	return gun.basis * Vector3(q.x, 0.0, q.z).normalized()

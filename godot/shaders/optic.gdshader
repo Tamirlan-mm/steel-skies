@@ -1,0 +1,152 @@
+shader_type canvas_item;
+// What a man sees through a German telescope of 1943: the gunner's TZF 9b, the bow
+// gunner's KZF 2, the commander's 6 x 30. Everything lies on one path of light, in the
+// order it is met: dirt on the outer glass, stray light in the tube, the engraved plates
+// and the field stop, the eyepiece that bends them all together, and the eye, which has to
+// stand in a beam 6 mm wide: when the tank throws the head about, that side goes dark.
+// Lengths on the plates are Strich, 1/6400 of a circle; on the screen, parts of its height
+// from the middle, x right, y up. Carried over from the first game (src/core/optic.js).
+render_mode unshaded, blend_disabled;
+
+uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+uniform sampler2D plate_ring : filter_linear, repeat_disable;
+uniform int kind = 1;               // 1 TZF 9b, 2 KZF 2, 3 field glasses
+uniform float aspect = 1.7778;
+uniform float lines = 1080.0;       // height of the picture, px
+uniform float field = 0.74;         // radius of the field stop
+uniform float apart = 0.0;          // half the distance of two fields run into one
+uniform float strich = 0.002;
+uniform vec2 ring = vec2(1.0, 0.0); // cos, sin of the angle the range plate is turned to
+uniform float plate = 0.0;          // Strich the triangle's plate has slid down
+uniform vec2 line = vec2(1.0, 1.0); // half widths, px: marks, ring
+uniform vec3 eye = vec3(0.0);       // mm: x right, y up, z back
+uniform vec2 pupil = vec2(3.0, 1.5);// mm: the beam, the eye
+uniform float tan_a = 0.554;        // tangent of the half field the eye sees
+uniform float flash = 0.0;
+uniform float dazzle = 0.0;
+uniform vec3 sun = vec3(0.0, 9.0, 0.0);     // xy in field radii, z strength
+
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+vec3 lin_of(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 srgb_of(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+
+float hash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p), g = fract(p);
+	g = g * g * (3.0 - 2.0 * g);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), g.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), g.x), g.y);
+}
+
+vec3 pic(vec2 q, float lod) { return clamp(textureLod(screen, vec2(0.5 + q.x / aspect, 0.5 - q.y), lod).rgb, 0.0, 1.0); }
+
+float seg(vec2 p, vec2 a, vec2 b) {
+	vec2 q = p - a, d = b - a;
+	return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0));
+}
+
+// a line of half width w at the distance d, px; y: the same with the shoulders of the groove
+vec2 ink_of(float d, float w, float soft) {
+	return 1.0 - smoothstep(vec2(w - soft, w + 1.0 - soft), vec2(w + soft, w + 1.0 + soft), vec2(d));
+}
+
+vec2 marks(vec2 p, float ps, float soft) {
+	vec2 m = vec2(p.x, p.y + plate);
+	vec2 a = vec2(abs(m.x), m.y);
+	if (kind == 1) {
+		// the sliding plate: a triangle 4 high and 4.6 wide, three open teeth a side with
+		// their tips 4 Strich apart, and the line under them
+		float d = min(seg(a, vec2(0.0), vec2(2.3, -4.0)), seg(a, vec2(0.0, -4.0), vec2(2.3, -4.0)));
+		float tooth = clamp(floor(a.x / 4.0 + 0.5), 1.0, 3.0) * 4.0;
+		d = min(d, seg(vec2(abs(a.x - tooth), a.y), vec2(0.0), vec2(1.15, -2.0)));
+		d = min(d, seg(a, vec2(0.0, -8.0), vec2(0.0, -260.0)));
+		vec2 ink = ink_of(d / ps, line.x, soft);
+		// the fixed pointer over the ring
+		float w = (abs(p.x) - (p.y - 137.0) * 0.1539) * 0.988;
+		ink = max(ink, step(137.0, p.y) * 1.06 * ink_of(w / ps, 0.0, soft).x);
+		// the ring, turned back under the pointer
+		if (abs(length(p) - 130.0) < 19.0) {
+			vec2 t = vec2(p.x * ring.x + p.y * ring.y, p.y * ring.x - p.x * ring.y);
+			float s = textureLod(plate_ring, vec2(0.5 + t.x / 304.0, 0.5 - t.y / 304.0), 0.0).r * 3.0;
+			ink = max(ink, ink_of(s / ps, line.y, soft));
+		}
+		return ink;
+	}
+	if (kind == 2) {
+		// KZF 2: an open triangle, two level lines, a post
+		float d = min(seg(a, vec2(0.0), vec2(8.0, -13.3)), seg(a, vec2(8.9, 0.0), vec2(300.0, 0.0)));
+		return ink_of(min(d, seg(a, vec2(0.0, -13.3), vec2(0.0, -300.0))) / ps, line.x, soft);
+	}
+	// 6 x 30: a scale to 50 Strich either side, every 5, the tens taller
+	float k = min(floor(a.x / 5.0 + 0.5), 10.0);
+	float h = k < 0.5 ? 7.0 : mod(k, 2.0) < 0.5 ? 5.0 : 2.5;
+	return 0.8 * ink_of(min(seg(a, vec2(k * 5.0, 0.0), vec2(k * 5.0, h)), seg(m, vec2(-50.0, 0.0), vec2(50.0, 0.0))) / ps, line.x, soft);
+}
+
+void fragment() {
+	float px = 1.0 / lines;
+	vec2 q = vec2((SCREEN_UV.x - 0.5) * aspect, 0.5 - SCREEN_UV.y);
+	vec2 at = vec2(sign(q.x) * max(abs(q.x) - apart, 0.0), q.y) / field;
+	float rho2 = dot(at, at);
+	// where in the straight picture this pixel looks; the edge of the field stays in place
+	vec2 s = q * (1.0 - 0.02 * min(rho2, 1.6)) / (1.0 - 0.02 * min(1.0, 0.25 / (field * field)));
+	vec2 fr = vec2(sign(s.x) * max(abs(s.x) - apart, 0.0), s.y) / field;
+	float rs = length(fr);
+	// the light of the whole picture: for the stray light, the lamp and the tube
+	float wide = min(field * 0.55, 0.3);
+	vec3 top = (lin_of(pic(vec2(-wide, 0.24), 7.0)) + lin_of(pic(vec2(0.0, 0.3), 7.0)) + lin_of(pic(vec2(wide, 0.24), 7.0))) / 3.0;
+	vec3 low = (lin_of(pic(vec2(-wide, -0.24), 7.0)) + lin_of(pic(vec2(0.0, -0.3), 7.0)) + lin_of(pic(vec2(wide, -0.24), 7.0))) / 3.0;
+	vec3 mean = 0.5 * (top + low);
+	float mean_y = dot(mean, LUMA);
+	vec3 c = vec3(0.0);
+	if (rs < 1.02) {
+		// the picture: sharp to a third of the field, poor at the rim, red drawn outward
+		vec2 ur = s / max(length(s), 1e-5);
+		float e2 = smoothstep(0.33, 1.0, rs);
+		e2 *= e2;
+		vec2 dr = ur * (px + 2.2 / 1440.0 * e2);
+		vec2 dt = vec2(-dr.y, dr.x);
+		vec3 c0 = pic(s, 0.0), a = pic(s + dr, 0.0), b = pic(s - dr, 0.0);
+		vec3 soft = c0 * 0.28 + (a + b) * 0.20 + (pic(s + dt, 0.0) + pic(s - dt, 0.0)) * 0.16;
+		soft.r = mix(soft.r, b.r, 0.55 * e2);
+		soft.b = mix(soft.b, a.b, 0.55 * e2);
+		c = lin_of(mix(c0, soft, smoothstep(0.0, 0.12, e2)));
+		// dirt on the outer window is far out of focus: slow shade, never spots
+		float dirt = 0.35 * (0.65 * noise(fr * 1.3 + 3.7) + 0.35 * noise(fr * 2.9 + 11.0));
+		c *= 1.0 - 0.16 * dirt;
+		c *= pow(max(dot(c, LUMA), 1e-4) / clamp(mean_y, 0.004, 0.3), 0.20);
+		// stray light in the tube, and the sun near the axis
+		float seen = sun.z > 0.0 ? sun.z * smoothstep(0.55, 0.9, dot(pic(clamp(sun.xy * field, vec2(-0.49 * aspect, -0.49), vec2(0.49 * aspect, 0.49)), 4.0), LUMA)) : 0.0;
+		float veil = 0.05 + 0.04 * dirt + 0.143 * seen;
+		float ds = length(fr - sun.xy);
+		vec3 glare = mean * veil + vec3(1.0, 0.94, 0.83) * seen * (0.10 * exp(-1.1 * ds) + 0.42 * exp(-4.5 * ds));
+		glare += vec3(1.0, 0.80, 0.52) * flash * (1.0 - 0.45 * smoothstep(0.0, 1.2, length(fr - vec2(0.55, -0.12))));
+		c = (c + glare * 0.8) / (1.0 + 0.6 * veil);
+		c = mix(c, vec3(0.80, 0.66, 0.47) * (1.0 - exp(-1.35 * c)), dazzle);
+		// the plates: a groove cut in glass is black, its two shoulders catch a little light
+		vec2 ink = marks(s / strich, px / strich, 0.55 + 0.8 * e2);
+		float dark = 1.0 - smoothstep(0.004, 0.030, mean_y);        // the little lamp at the plates: only at dusk
+		c += (mean * 0.35 + vec3(0.105, 0.058, 0.020) * smoothstep(0.0, 0.5, dark)) * max(ink.y - ink.x, 0.0) * (1.0 - smoothstep(0.022, 0.085, dot(lin_of(soft), LUMA)));
+		c = mix(c, mix(c * 0.03, c * 1.6 + vec3(0.105, 0.058, 0.020), smoothstep(0.55, 0.95, dark)), min(ink.x, 1.0));
+		c += glare * 0.2;
+		// the eyepiece, the eye in its beam, the stop
+		c *= vec3(0.99, 1.0, 0.965) * (1.0 - 0.24 * rs * rs * rs * rs);
+		c *= 1.0 - smoothstep(pupil.x - pupil.y, pupil.x + pupil.y, length(eye.xy + eye.z * tan_a * at));
+		float w = max(0.0035, px / field);
+		c *= 1.0 - smoothstep(vec3(1.0 - w), vec3(1.0 + w), vec3(rs) + vec3(-0.0016, 0.0, 0.0016));
+	}
+	// the blackened tube: one soft arc, lit by the far side of the field
+	float x = rs - 1.0;
+	if (x > -0.01 && x < 0.10) {
+		vec2 n = at / sqrt(max(rho2, 1e-6));
+		float side = pow(clamp(0.5 + 0.5 * (0.28 * n.x - 0.96 * n.y), 0.0, 1.0), 1.6);
+		float arc = exp(-pow((x - 0.030) / 0.017, 2.0)) + 0.35 * exp(-max(x, 0.0) / 0.03);
+		c += mix(top, low, 0.5 + 0.5 * n.y) * 0.022 * arc * (0.18 + 0.82 * side) * (1.0 - smoothstep(4.0, 16.0, eye.z)) * smoothstep(-0.002, 0.012, x) * (1.0 - smoothstep(0.05, 0.10, x));
+	}
+	COLOR = vec4(srgb_of(clamp(c, 0.0, 1.0)) + (hash(FRAGCOORD.xy) - 0.5) / 255.0, 1.0);
+}

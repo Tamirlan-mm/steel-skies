@@ -19,7 +19,7 @@ var _now := {}
 
 func setup(t: Tank) -> T34View:
 	tank = t
-	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	TigerView.ride(self)
 	for f: String in ["hull", "turret", "gun", "recoil"]:
 		frames[f] = Node3D.new()
 		frames[f].name = f
@@ -81,7 +81,7 @@ func wreck() -> void:
 
 func _snap() -> void:
 	_was = _now
-	_now = {"yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "z": tank.recoil_z}
+	_now = {"at": tank.transform, "yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "z": tank.recoil_z}
 
 
 func _physics_process(_dt: float) -> void:
@@ -90,6 +90,7 @@ func _physics_process(_dt: float) -> void:
 
 func _process(_dt: float) -> void:
 	var f := Engine.get_physics_interpolation_fraction()
+	transform = TigerView.midway(_was.at, _now.at, f)
 	frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
 	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
 	frames.recoil.position.z = lerpf(_was.z, _now.z, f)

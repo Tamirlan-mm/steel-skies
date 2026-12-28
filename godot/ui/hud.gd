@@ -15,16 +15,16 @@ const MEN := [["commander", "К"], ["gunner", "Н"], ["loader", "З"], ["driver"
 ## what the hands do in each seat, as shown on the top line
 const HANDS := [
 	"T или колёсико — показать цель наводчику   ·   левая кнопка — «Огонь!»   ·   правая — бинокль   ·   O — закрыть или открыть люк",
-	"мышь — башня и орудие   ·   колесо — дальность   ·   левая кнопка — выстрел   ·   Пробел — пулемёт   ·   правая — ближе   ·   Shift — от прицела",
+	"мышь — башня и орудие   ·   колесо — дальность   ·   левая кнопка — выстрел   ·   Пробел — пулемёт   ·   правая — приблизить (держать или щёлкнуть)   ·   Shift — от прицела",
 	"Z бронебойный   ·   X осколочный   ·   V подкалиберный   ·   O — высунуться из люка",
 	"W A S D — ехать   ·   E и Q — передача выше и ниже   ·   R — переключать сам   ·   O — высунуться из люка",
-	"мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — ближе   ·   Shift — от прицела   ·   O — высунуться из люка",
+	"мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — приблизить   ·   Shift — от прицела   ·   O — высунуться из люка",
 ]
 const HELP := [
 	["1 2 3 4 5", "сесть: командир, наводчик, заряжающий, мехвод, радист"], ["C", "следующее место"], ["Остальные места", "делают своё дело без тебя"],
 	["W A S D", "ехать и поворачивать, с любого места"], ["", "мотор тяжёлый: разгон до 20 км/ч занимает 12 с"],
 	["Командир: T", "показать наводчику, куда навести"], ["левая кнопка", "«Огонь!»: он выстрелит, как наведёт"], ["правая кнопка", "бинокль, на шкале тысячные"], ["O", "люк: высунуться или закрыть. Открытый люк держит ствол!"],
-	["Наводчик: мышь", "педаль и маховики: башня идёт за рукой"], ["колесо", "дальность на прицеле, шаг 50 м"], ["левая кнопка", "выстрел, Пробел — пулемёт"], ["Shift", "оторваться от прицела и вернуться"],
+	["Наводчик: мышь", "педаль и маховики: башня идёт за рукой"], ["колесо", "дальность на прицеле, шаг 50 м"], ["левая кнопка", "выстрел, Пробел — пулемёт"], ["правая кнопка", "приблизить: держать или щёлкнуть"], ["Shift", "оторваться от прицела и вернуться"],
 	["Мехвод: E, Q", "передача выше, ниже; R — переключать сам"], ["Z X V", "снаряд: бронебойный, осколочный, подкалиберный"],
 	["F  H  G", "огнетушитель, аптечка, дым"], ["F1, Esc", "эта подсказка, пауза"],
 ]
@@ -55,6 +55,7 @@ func setup(b: Battle) -> Hud:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.said.connect(say)
+	add_child(Optic.new().setup(player))
 	return self
 
 
@@ -92,9 +93,7 @@ func _draw() -> void:
 	if battle == null: return
 	_u = size.y / 1080.0
 	var t := battle.tiger
-	if player.sight and player.seat == Player.Seat.GUNNER: _sight(t)
-	elif player.sight: _bow_sight()
-	elif player.glasses(): _field_glass()
+	if player.sight and player.seat == Player.Seat.GUNNER: _pedal(t)
 	if player.inside(): _haze(t)
 	if _hurt > 0.0:
 		var e := Color(0.6, 0.06, 0.02, _hurt * 0.4)
@@ -118,110 +117,15 @@ func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
 	draw_primitive(PackedVector2Array([a, b, c]), PackedColorArray([col, col, col]), PackedVector2Array())
 
 
-const BLACK := Color(0.004, 0.004, 0.004)
-const ENGRAVED := Color(0.02, 0.02, 0.02, 0.94)
-
-
-## Black all round a closed outline that can be seen whole from the middle of the screen.
-func _mask(ring: PackedVector2Array) -> void:
+## How far the pedal is down: the turret still has this way to go.
+func _pedal(t: Tank) -> void:
 	var c := size * 0.5
-	var far := size.length()
-	for i in ring.size():
-		var a := ring[i]
-		var b := ring[(i + 1) % ring.size()]
-		draw_primitive(PackedVector2Array([a, b, c + (b - c).normalized() * far, c + (a - c).normalized() * far]), PackedColorArray([BLACK, BLACK, BLACK, BLACK]), PackedVector2Array())
-
-
-func _tube(r: float) -> void:
-	var c := size * 0.5
-	var ring := PackedVector2Array()
-	for i in 96: ring.append(c + Vector2.from_angle(TAU * i / 96.0) * r)
-	_mask(ring)
-	for k in 14:
-		draw_arc(c, r - k * 2.4 * _u, 0, TAU, 96, Color(0, 0, 0, 0.42 * pow(1.0 - k / 14.0, 1.6)), 3.4 * _u, true)
-
-
-## Pixels to a thousandth (Strich, 6400 to the circle).
-func _strich() -> float:
-	return (TAU / 6400.0) / tan(deg_to_rad(player.cam.fov * 0.5)) * size.y * 0.5
-
-
-## The TZF 9b: a round picture in the dark, the great triangle with the small ones beside
-## it, four Strich apart, and the plate with the ranges turning round the rim.
-func _sight(t: Tank) -> void:
-	var c := size * 0.5
-	var r := size.y * 0.485
-	var strich := _strich()
-	var p := _on_screen(player.fall)
-	if p != Vector2.INF and p.distance_to(c) < r:
-		var h := 4.0 * strich
-		var w := h * 0.5
-		_tri(p, p + Vector2(w, h), p + Vector2(-w, h), ENGRAVED)
-		for k in range(1, 7):
-			for s: float in [-1.0, 1.0]:
-				var q := p + Vector2(s * k * 4.0 * strich, 0)
-				if q.distance_to(c) > r * 0.86: continue
-				var g := 2.0 * strich
-				_tri(q, q + Vector2(g * 0.5, g), q + Vector2(-g * 0.5, g), ENGRAVED)
-	_tube(r)
-	# the plate: hundreds of metres, the one in use at the top against the index
-	var rr := r * 0.93
-	var per := deg_to_rad(9.0)
-	for h in range(1, 41):
-		var a := -PI / 2 + (h * 100.0 - player.hand) / 100.0 * per
-		if absf(a + PI / 2) > 1.9: continue
-		var d := Vector2.from_angle(a)
-		var big := h % 2 == 0
-		draw_line(c + d * rr, c + d * (rr - (16 if big else 9) * _u), ENGRAVED, 2.2 * _u, true)
-		if big:
-			var at := c + d * (rr - 32 * _u)
-			draw_set_transform(at, a + PI / 2)
-			var s := str(h)
-			var px := int(21 * _u)
-			var w := _b.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-			draw_string(_b, Vector2(-w * 0.5, 7 * _u), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ENGRAVED)
-			draw_set_transform(Vector2.ZERO, 0.0)
-	var top := c + Vector2(0, -r)
-	_tri(top + Vector2(-9, 2) * _u, top + Vector2(9, 2) * _u, top + Vector2(0, 26) * _u, ENGRAVED)
-	# how far the pedal is down: the turret still has this way to go
 	var off := wrapf(player.lay.x - t.turret_yaw, -PI, PI)
-	if absf(off) > 0.006:
-		var way := -signf(off)
-		for k in 1 + int(absf(off) / Player.LEAD * 3.99):
-			var at := c + Vector2(way * (r + (26 + k * 20) * _u), 0)
-			_tri(at + Vector2(way * 13, 0) * _u, at + Vector2(0, -13) * _u, at + Vector2(0, 13) * _u, WARM)
-
-
-## The KZF 2 of the bow gun: a small round picture and one triangle.
-func _bow_sight() -> void:
-	var c := size * 0.5
-	var s := _strich()
-	_tri(c, c + Vector2(4, 12) * s, c + Vector2(-4, 12) * s, ENGRAVED)
-	draw_line(c + Vector2(-40 * s, 0), c + Vector2(-14 * s, 0), ENGRAVED, 2.0 * _u)
-	draw_line(c + Vector2(14 * s, 0), c + Vector2(40 * s, 0), ENGRAVED, 2.0 * _u)
-	_tube(size.y * 0.485)
-
-
-## The 6 x 30 field glass: two fields run into one, and a scale of thousandths.
-func _field_glass() -> void:
-	var c := size * 0.5
-	var r := size.y * 0.5
-	var apart := r * 0.42
-	var a := acos(-apart / r)
-	var ring := PackedVector2Array()
-	for i in 49: ring.append(c + Vector2(apart, 0) + Vector2.from_angle(lerpf(-a, a, i / 48.0)) * r)
-	for i in 49: ring.append(c - Vector2(apart, 0) + Vector2.from_angle(lerpf(PI - a, PI + a, i / 48.0)) * r)
-	var s := _strich()
-	for k in range(-8, 9):
-		var x := c.x + k * 5.0 * s
-		var big := k % 2 == 0
-		draw_line(Vector2(x, c.y), Vector2(x, c.y - (4.0 if big else 2.2) * s), ENGRAVED, 2.0 * _u, true)
-		if big and k != 0:
-			var px := int(20 * _u)
-			var word := str(absi(k) * 5)
-			draw_string(_b, Vector2(x - _b.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x * 0.5, c.y - 5.0 * s), word, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ENGRAVED)
-	draw_line(Vector2(c.x - 40 * s, c.y), Vector2(c.x + 40 * s, c.y), ENGRAVED, 2.0 * _u, true)
-	_mask(ring)
+	if absf(off) <= 0.006: return
+	var way := -signf(off)
+	for k in 1 + int(absf(off) / Player.LEAD * 3.99):
+		var at := c + Vector2(way * (size.y * 0.79 + k * 20 * _u), 0)
+		_tri(at + Vector2(way * 13, 0) * _u, at + Vector2(0, -13) * _u, at + Vector2(0, 13) * _u, WARM)
 
 
 func _range() -> void:
