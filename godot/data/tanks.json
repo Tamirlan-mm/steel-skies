@@ -1,0 +1,500 @@
+{
+ "mg": {
+  "MG34": {
+   "name": "MG 34",
+   "cone": 4,
+   "rof": 15,
+   "speed": 755
+  },
+  "MG42": {
+   "name": "MG 42",
+   "cone": 5,
+   "rof": 20,
+   "speed": 755
+  },
+  "DT": {
+   "name": "DT",
+   "cone": 5,
+   "rof": 10,
+   "speed": 840
+  },
+  "M1919": {
+   "name": "M1919A4",
+   "cone": 4,
+   "rof": 8.3,
+   "speed": 853
+  },
+  "BESA": {
+   "name": "BESA",
+   "cone": 3.5,
+   "rof": 12.5,
+   "speed": 823
+  },
+  "M2": {
+   "name": "M2 .50",
+   "cone": 6,
+   "rof": 8.3,
+   "speed": 887
+  }
+ },
+ "tiger": {
+  "id": "tiger",
+  "name": "Tiger I",
+  "nation": "Germany",
+  "klass": "Heavy Tank",
+  "tier": 3,
+  "maxSpeed": 11,
+  "accel": 3.8,
+  "turnRate": 0.95,
+  "traverse": 1.1,
+  "reload": 9,
+  "crew": 5,
+  "mass": 57,
+  "maxReverse": 3.4,
+  "neutralSteer": true,
+  "climbMax": 0.5,
+  "dispersion": 0.0009,
+  "gearbox": {
+   "forward": [
+    0.1,
+    0.17,
+    0.27,
+    0.4,
+    0.55,
+    0.7,
+    0.85,
+    1
+   ],
+   "reverse": [
+    0.5,
+    1
+   ],
+   "shift": 0.35
+  },
+  "consumables": {
+   "repair": 3,
+   "fpe": 2,
+   "firstAid": 2,
+   "smoke": 3
+  },
+  "hull": {
+   "w": 3.7,
+   "h": 0.85,
+   "len": 6.32,
+   "trackH": 0.93,
+   "clear": 0.47,
+   "sideDeg": 0
+  },
+  "turret": {
+   "w": 2.1,
+   "h": 0.86,
+   "len": 2.52,
+   "offZ": 0.2
+  },
+  "gunLen": 4.24,
+  "hitBox": {
+   "hull": {
+    "min": [
+     -1.85,
+     0.05,
+     -2.57
+    ],
+    "max": [
+     1.85,
+     1.81,
+     3.33
+    ]
+   },
+   "turret": {
+    "min": [
+     -1.16,
+     0,
+     -1.57
+    ],
+    "max": [
+     1.16,
+     0.86,
+     1.44
+    ]
+   }
+  },
+  "gunMount": {
+   "x": 0,
+   "y": 0.425,
+   "z": 1.18
+  },
+  "gunElevOver": [
+   [
+    120,
+    -8
+   ],
+   [
+    140,
+    -2
+   ]
+  ],
+  "muzzleZ": 4.19,
+  "sightAp": [
+   0.44,
+   0.068,
+   0.28
+  ],
+  "mgPorts": {
+   "coax": [
+    -0.453,
+    0.07,
+    0.279
+   ],
+   "hull": [
+    -0.534,
+    1.57,
+    2.8
+   ]
+  },
+  "trackGauge": 2.82,
+  "armor": {
+   "hull": {
+    "front": 102,
+    "side": 80,
+    "rear": 80,
+    "top": 26
+   },
+   "turret": {
+    "front": 120,
+    "side": 80,
+    "rear": 80,
+    "top": 26
+   },
+   "hullSlope": {
+    "front": 9,
+    "side": 0,
+    "rear": 8
+   },
+   "turretSlope": {
+    "front": 5,
+    "side": 0,
+    "rear": 0
+   },
+   "mantlet": 150,
+   "mantletZone": {
+    "x0": -0.735,
+    "x1": 0.845,
+    "y0": 0.15,
+    "y1": 0.7
+   }
+  },
+  "shells": {
+   "AP": {
+    "kind": "APHE",
+    "caliber": 88,
+    "pen": 155,
+    "speed": 773,
+    "count": 40
+   },
+   "HE": {
+    "kind": "HE",
+    "caliber": 88,
+    "pen": 30,
+    "speed": 700,
+    "splash": 6,
+    "count": 16
+   },
+   "APCR": {
+    "kind": "APCR",
+    "caliber": 88,
+    "pen": 217,
+    "speed": 930,
+    "count": 10
+   }
+  },
+  "ammoCap": 92,
+  "mg": {
+   "dmg": 1.5,
+   "rof": 13,
+   "speed": 850,
+   "spread": 0.015,
+   "ammo": 700
+  },
+  "chassis": {
+   "trackW": 0.72,
+   "thickness": 0.09,
+   "sag": 0,
+   "sprocket": {
+    "z": 2.74,
+    "y": 0.55,
+    "r": 0.457
+   },
+   "idler": {
+    "z": -2.1,
+    "y": 0.44,
+    "r": 0.35
+   },
+   "road": {
+    "count": 8,
+    "r": 0.4,
+    "y": 0.49,
+    "from": 1.78,
+    "to": -1.12
+   },
+   "rollers": {
+    "count": 0
+   },
+   "interleave": [
+    0.19,
+    -0.09
+   ]
+  },
+  "at": {
+   "turret": [
+    0,
+    1.78,
+    0.2
+   ],
+   "gun": [
+    0,
+    0.425,
+    1.18
+   ],
+   "muzzle": [
+    0,
+    0,
+    4.19
+   ]
+  },
+  "hullBox": [
+   [
+    -1.85,
+    0.05,
+    -2.57
+   ],
+   [
+    1.85,
+    1.81,
+    3.33
+   ]
+  ],
+  "turretBox": [
+   [
+    -1.16,
+    0,
+    -1.57
+   ],
+   [
+    1.16,
+    0.86,
+    1.44
+   ]
+  ],
+  "mgMounts": {
+   "coax": {
+    "x": -0.453,
+    "y": 0.07,
+    "z": 0.279,
+    "type": "MG34"
+   },
+   "hull": {
+    "x": -0.534,
+    "y": 1.57,
+    "z": 2.8,
+    "type": "MG34",
+    "yaw": 0.2617993877991494,
+    "up": 0.3490658503988659,
+    "down": 0.17453292519943295
+   }
+  }
+ },
+ "t34": {
+  "id": "t34",
+  "name": "T-34-85",
+  "nation": "USSR",
+  "klass": "Medium Tank",
+  "tier": 2,
+  "maxSpeed": 15,
+  "accel": 6.5,
+  "turnRate": 1.45,
+  "traverse": 1.9,
+  "reload": 6.5,
+  "crew": 5,
+  "mass": 32,
+  "maxReverse": 3.2,
+  "neutralSteer": false,
+  "climbMax": 0.6,
+  "dispersion": 0.0013,
+  "gearbox": {
+   "forward": [
+    0.16,
+    0.34,
+    0.58,
+    0.8,
+    1
+   ],
+   "reverse": [
+    1
+   ],
+   "shift": 0.7
+  },
+  "consumables": {
+   "repair": 3,
+   "fpe": 1,
+   "firstAid": 1,
+   "smoke": 2
+  },
+  "hull": {
+   "w": 3,
+   "h": 0.67,
+   "len": 6.1,
+   "trackH": 0.93,
+   "clear": 0.4,
+   "sideDeg": 40
+  },
+  "turret": {
+   "w": 2.3,
+   "h": 0.87,
+   "len": 2.62,
+   "offZ": 0.7
+  },
+  "gunLen": 3.46,
+  "armor": {
+   "hull": {
+    "front": 45,
+    "side": 45,
+    "rear": 45,
+    "top": 20
+   },
+   "turret": {
+    "front": 90,
+    "side": 75,
+    "rear": 52,
+    "top": 20
+   },
+   "hullSlope": {
+    "front": 60,
+    "side": 0,
+    "rear": 47
+   },
+   "turretSlope": {
+    "front": 22,
+    "side": 18,
+    "rear": 12
+   },
+   "mantlet": 100,
+   "turretCheek": 90
+  },
+  "shells": {
+   "AP": {
+    "kind": "AP",
+    "caliber": 85,
+    "pen": 120,
+    "speed": 792,
+    "count": 40
+   },
+   "HE": {
+    "kind": "HE",
+    "caliber": 85,
+    "pen": 26,
+    "speed": 793,
+    "splash": 5,
+    "count": 20
+   },
+   "APHE": {
+    "kind": "APHE",
+    "caliber": 85,
+    "pen": 108,
+    "speed": 785,
+    "count": 8
+   }
+  },
+  "ammoCap": 72,
+  "mg": {
+   "dmg": 1.5,
+   "rof": 13,
+   "speed": 850,
+   "spread": 0.015,
+   "ammo": 600
+  },
+  "chassis": {
+   "trackW": 0.5,
+   "thickness": 0.05,
+   "sag": 0.03,
+   "sprocket": {
+    "z": -2.75,
+    "y": 0.6,
+    "r": 0.315,
+    "style": "roller"
+   },
+   "idler": {
+    "z": 2.7,
+    "y": 0.52,
+    "r": 0.25
+   },
+   "road": {
+    "count": 5,
+    "r": 0.415,
+    "y": 0.465,
+    "from": 1.92,
+    "to": -1.9
+   },
+   "rollers": {
+    "count": 0
+   }
+  },
+  "at": {
+   "turret": [
+    0,
+    1.6,
+    0.7
+   ],
+   "gun": [
+    0,
+    0.41759999999999997,
+    0.8908000000000001
+   ],
+   "muzzle": [
+    0,
+    0,
+    3.61
+   ]
+  },
+  "hullBox": [
+   [
+    -1.5399999618530273,
+    0.05,
+    -3.05
+   ],
+   [
+    1.5399999618530273,
+    1.6,
+    3.05
+   ]
+  ],
+  "turretBox": [
+   [
+    -1.15,
+    0,
+    -1.350000023841858
+   ],
+   [
+    1.15,
+    0.8700000047683716,
+    1.31
+   ]
+  ],
+  "mgMounts": {
+   "coax": {
+    "x": -0.28,
+    "y": -0.02,
+    "z": 0.3723133196006855,
+    "type": "DT"
+   },
+   "hull": {
+    "x": -0.6000000000000001,
+    "y": 1.27275,
+    "z": 2.726394230769231,
+    "type": "DT",
+    "yaw": 0.20943951023931956,
+    "up": 0.20943951023931956,
+    "down": 0.10471975511965978
+   }
+  }
+ }
+}

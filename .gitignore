@@ -3,3 +3,9 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+
+# the Godot game: made by tools/godot/*, never committed
+godot/assets/
+godot/.godot/
+godot/export/
+__pycache__/
