@@ -11,7 +11,7 @@ case "$walk" in *"SCRIPT ERROR"*) exit 1;; *"мимо: 0 из"*) ;; *) exit 1;; 
 # the packs have what the game asks for: start the finished one, away from the project's own files
 sees() { (cd export && "$G" --headless --main-pack "Tiger 131.pck" --fixed-fps 30 --script "$PWD/../tests/pack.gd" -- --data="$PWD/data" 2>&1) || true; }
 "$G" --headless --path . --export-pack extra export/data/extra.pck      # small raw files: smoke, light, sounds, voices
-[ "$2" = code ] || for p in land tiger_outside tiger_inside; do "$G" --headless --path . --export-pack $p export/data/$p.pck; done
+[ "$2" = code ] || for p in land t34 tiger_outside tiger_inside; do "$G" --headless --path . --export-pack $p export/data/$p.pck; done
 got=$(sees); echo "$got" | grep "pack:\|not found\|SCRIPT ERROR" | sort -u | head || true
 case "$got" in *"not found"*|*"SCRIPT ERROR"*) exit 1;; *"pack: ok"*) ;; *) exit 1;; esac
 ls -la export export/data

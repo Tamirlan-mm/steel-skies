@@ -192,7 +192,7 @@ func take(s: Seat) -> void:
 	if s != seat and seat != Seat.COMMANDER and OUT.has(seat): tank.hatches.open(ROLES[seat], false)
 	seat = s
 	_low = false
-	up = OUT.has(s) and float(tank.hatches.want[Hatches.OF[ROLES[s]]]) > 0.5
+	up = OUT.has(s) and float(tank.hatches.want[tank.hatches.of[ROLES[s]]]) > 0.5
 	sight = s == Seat.GUNNER or s == Seat.RADIO
 	zoom = false
 	_near = false

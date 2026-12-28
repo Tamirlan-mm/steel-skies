@@ -105,7 +105,7 @@ def half(M,s,seed):
     o.append(thin(weld('rim',[at(s*(g+.1215),.3262,t) for t in np.linspace(0,2*math.pi,220,endpoint=False)],.011,M['green'],seed,True),.5))
     return o
 def wheel(M):
-    o=half(M,1,3)+half(M,-1,8);g=M['green'];c=M['greencast'];rng=np.random.default_rng(5)
+    o=half(M,1,3)+half(M,-1,8);g=M['green'];c=M['greenforge'];rng=np.random.default_rng(5)
     # ten bolts through both discs on R .199, six in the hub flange on R .131
     for n,R,x0,ph in((10,.199,.0205,0.),(6,.131,.0205,0.)):
         for k in range(n):
@@ -132,7 +132,7 @@ def idler_sd(X,Y,Z,hh):
     d=smin(disc,rib,.007);hub=rb((A,R),(-.02,-.1),(.1430,.1120),.004);d=smin(d,hub,.012);d=smax(d,.0480-R,.002)
     return d+(lump(d.shape,hh,.012,3,.00045)+lump(d.shape,hh,.05,4,.0007))*(.12+.88*np.clip((.236-R)/.012,0,1))      # the running rims are rubbed smooth
 def idler(M):
-    c=M['greencast'];o=[cast('idler',idler_sd,(-.182,-.256,-.256),(.182,.256,.256),.0028,c,86000)]
+    c=M['greenforge'];o=[cast('idler',idler_sd,(-.182,-.256,-.256),(.182,.256,.256),.0028,c,86000)]
     cap=fil([(.1415,0),(.1415,.1170),(.1520,.1170),(.1535,.0960),(.1590,.0930),(.1700,.0860),(.1790,.0660),(.1845,.0400),(.1865,.0170),(.1865,0)],.0045,4);cap[0]=(.1415,0);cap[-1]=(.1865,0);d=lathe('icap',cap,O_,X_,c,72,34);wobble(d,.0007,26,9);o.append(d);rng=np.random.default_rng(2)
     for k in range(10): o.append(hexnut('icapbolt',at(.1520,.1055,2*math.pi*(k+.5)/10),X_,c,.0190,.0115,.0012,0,rng.uniform(0,1)))
     o.append(lathe('iseat',[(.1840,0),(.1840,.0180),(.1885,.0170),(.1885,0)],O_,X_,c,24,40));o.append(hexnut('iplug',Vector((.1875,0,0)),X_,M['red'],.0210,.0130,.0015,0,.5))
@@ -153,7 +153,7 @@ def sprocket_sd(X,Y,Z,hh):
     d=smin(d,rb((A,R),(-.02,-.1),(.1190,.0960),.004),.012);d=smax(d,.050-R,.002)
     return d+(lump(d.shape,hh,.012,13,.0005)+lump(d.shape,hh,.05,14,.0008))*(.12+.88*np.clip((.300-R)/.012,0,1))
 def sprocket(M):
-    c=M['greencast'];o=[cast('sprocket',sprocket_sd,(-.168,-.323,-.323),(.168,.323,.323),.0033,c,105000)];rng=np.random.default_rng(6)
+    c=M['greenforge'];o=[cast('sprocket',sprocket_sd,(-.168,-.323,-.323),(.168,.323,.323),.0033,c,105000)];rng=np.random.default_rng(6)
     for k in range(6):
         a=2*math.pi*k/6;p=at(0,RR,a);o.append(lathe('roller',fil([(-.0465,.018),(-.0465,.0400),(-.0425,RW),(.0425,RW),(.0465,.0400),(.0465,.018)],.003,4),p,X_,M['bare'],40,32,True))
         for s in(1,-1):
@@ -207,7 +207,7 @@ def arm_sd(X,Y,Z,hh):
     ty,tz=y1+.020,wz+.100;r2=np.sqrt((Y-ty)**2+(Z-tz)**2);neck=np.maximum(rb((Y,Z),(y1-.040,wz),(y1+.052,tz+.012),.010),A-.0400);d=smin(d,smin(np.maximum(r2-.0460,A-.0480),neck,.010),.012)      # the finger that carries the trunnion
     return d+lump(d.shape,hh,.014,31,.0003)+lump(d.shape,hh,.06,32,.0007)
 def arm(M):
-    c=M['greencast'];g=M['gunsteel'];wz=S.WHEEL_Z-S.ARM_AXIS[0][1];y1=math.sqrt(S.ARM_R**2-wz*wz);W=Vector((0,y1,wz));T=Vector((0,y1+.020,wz+.100));o=[cast('arm',arm_sd,(-.062,-.082,-.130),(.062,.532,.106),.0030,c,30000)]
+    c=M['greenforge'];g=M['gunsteel'];wz=S.WHEEL_Z-S.ARM_AXIS[0][1];y1=math.sqrt(S.ARM_R**2-wz*wz);W=Vector((0,y1,wz));T=Vector((0,y1+.020,wz+.100));o=[cast('arm',arm_sd,(-.062,-.082,-.130),(.062,.532,.106),.0030,c,30000)]
     o.append(lathe('armaxle',fil([(-.1200,0),(-.1200,.0490),(.0640,.0490),(.0670,.0460),(.0670,0)],.002,3),O_,X_,g,40,34));o.append(lathe('armwash',[(.0535,.020),(.0535,.0610),(.0590,.0610),(.0605,.0595),(.0605,.020)],O_,X_,c,40,34,True))
     for k in range(3): o.append(hexnut('armbolt',at(.0670,.0290,2*math.pi*k/3+.5),X_,c,.0190,.0110,.0012,0,.3*k))
     o.append(lathe('wheelaxle',fil([(-.0590,0),(-.0590,.0480),(.1500,.0480),(.1500,0)],.002,3),W,X_,g,40,34))
@@ -241,7 +241,7 @@ def teeth(name,x0,x1,dep,r0,r1,n,mat,phase=0):
     for r,x,z in((r0,x0,0),(r1,x0,0),(r1,x1,1),(r0,x1,1)): L.append([V(x+(dep*(1 if (k+phase)%2 else 0) if z else 0),CRANK[0]+r*math.cos(math.pi*k/n),CRANK[1]+r*math.sin(math.pi*k/n)) for k in range(2*n)])
     return shell(name,L,mat,20)
 def crank(M):
-    c=M['greencast'];g=M['gunsteel'];C=V(0,*CRANK);I=V(0,*IDL);o=[lathe('crankseat',fil([(XH-.010,.070),(XH-.010,.1330),(XH+.020,.1330),(XH+.030,.1250),(XH+.030,.070)],.003,4),C,X_,c,72,32,True)]
+    c=M['greenforge'];g=M['gunsteel'];C=V(0,*CRANK);I=V(0,*IDL);o=[lathe('crankseat',fil([(XH-.010,.070),(XH-.010,.1330),(XH+.020,.1330),(XH+.030,.1250),(XH+.030,.070)],.003,4),C,X_,c,72,32,True)]
     o.append(teeth('teeth_a',XH+.028,XH+.0335,.0055,.082,.120,40,g));o.append(teeth('teeth_b',XH+.0480,XH+.0350,.0055,.082,.120,40,g))
     o.append(thin(weld('crank',[C+Vector((XH+.001,.1360*math.cos(t),.1360*math.sin(t))) for t in np.linspace(0,2*math.pi,90,endpoint=False)],.015,c,6,True),.45))
     e=(I-C);L=e.length;u=e.normalized();w=Vector((0,-u.z,u.y));R0,R1=.124,.078;be=math.acos((R0-R1)/L) if R0-R1<L else 0;out=[C+(u*math.cos(t)+w*math.sin(t))*R0 for t in np.linspace(be,2*math.pi-be,48)]+[I+(u*math.cos(t)+w*math.sin(t))*R1 for t in np.linspace(-be,be,24)]
@@ -250,7 +250,7 @@ def crank(M):
     o.append(lathe('idleraxle',fil([(XH+.080,0),(XH+.080,.0660),(XH+.1000,.0620),(XH+.1100,.0480),(XT-.090,.0480),(XT-.090,0)],.003,3),I,X_,g,40,32));return o
 def final_drive(M):
     """cast housing welded into side and rear plates: inner cone, wide band, weld groove, second band, bolted cover, seal towards the sprocket"""
-    c=M['greencast'];F,z=SPR;C=V(0,F,z);o=[];R=.350
+    c=M['greenforge'];F,z=SPR;C=V(0,F,z);o=[];R=.350
     P=fil([(.630,0),(.630,.2300),(.658,.3340),(.668,R),(.8180,R),(.8290,.3390),(.8340,.3350),(.9150,.3350),(.9200,.3300),(.9200,0)],.010,5);P[0]=(.630,0);P[-1]=(.9200,0);h=lathe('fdhousing',P,C,X_,c,120,34)
     grid(h,.030);wobble(h,.0016,9,3);wobble(h,.0007,34,5);o.append(h)
     o.append(lathe('fdcover',fil([(.9180,.110),(.9180,.3260),(.9310,.3260),(.9330,.2930),(.9440,.2840),(.9660,.2300),(1.000,.1750),(1.0220,.1450),(1.0300,.1220),(1.0560,.1220),(1.0560,.110)],.006,4),C,X_,c,96,32,True))

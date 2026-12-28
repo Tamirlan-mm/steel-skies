@@ -4,7 +4,7 @@ extends SceneTree
 ##   godot --headless --path godot --script ../tools/godot/shape.gd -- <folder>
 const ARMOUR := {
 	"tiger": {"hull": ["hull", "lid_driver", "lid_radio", "hull_mg", "deck", "deck_hatch"], "turret": ["turret", "cupola_lid", "loader_lid", "escape_lid"], "gun": ["mantlet"]},
-	"t34": {"hull": ["hull_paint_0"], "turret": ["turret_paint_9", "turret_paint_10", "turret_paint_11"], "gun": ["gun_paint_16"]},
+	"t34": {"hull": ["hull", "lid_driver", "lid_floor", "hull_mg", "deck", "deck_hatch", "rear", "rear_hatch"], "turret": ["turret", "cupola_ring", "cupola_lid", "loader_lid"], "gun": ["mantlet"]},
 }
 
 

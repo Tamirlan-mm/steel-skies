@@ -303,7 +303,7 @@ def inner(M,W,HO):
 HX,HV=.195,.052                       # hinges of the flap: +-x and v from the cupola's centre
 def ring(M,C):
     gr=M['green'];zt=S.CUPOLA_TOP_Z-.030;Z=(0,0,1);O=C(0,0,zt);L=[]
-    d=lathe('cupdisc',[(-.012,.306),(-.012,.322),(.0035,.328),(.0035,.3835),(-.006,.3860),(-.006,.3885),(.0105,.3885),(.0125,.3865),(.0135,.380),(.0165,.330),(.0175,.300),(.0190,0),(.0070,0),(.0060,.300)],O,Z,gr,128,40);d.name='cupdisc';outward(d)
+    d=lathe('cupdisc',[(-.012,.306),(-.012,.322),(.0035,.328),(.0035,.3835),(-.006,.3860),(-.006,.3885),(.0105,.3885),(.0125,.3865),(.0135,.380),(.0165,.330),(.0175,.300),(.0190,0),(.0070,0),(.0060,.300)],O,Z,gr,128,40,closed=True);d.name='cupdisc';outward(d)
     M0=FLAT(0);cxy=[xy(M0,S.CUPOLA_C[0]+a,S.CUPOLA_C[1]+b) for a,b in [(.262*math.cos(t),min(HV-.046,.262*math.sin(t))) for t in(2*math.pi*k/90 for k in range(90))]]
     boolean(d,prism('c',cxy,zt-.05,zt+.06,M0,None,0));px,pv=S.PERI_CDR[0]-S.CUPOLA_C[0],S.PERI_CDR[1]-S.CUPOLA_C[1];boolean(d,cyl('c',C(px,pv,zt-.05),Z,.062,.12,None,40,0));sm(d,40);L.append(d)
     L.append(lathe('cuprim',[(-.0010,.3870),(-.0020,.3880),(-.0020,.3925),(-.0008,.3940),(.0098,.3940),(.0112,.3925),(.0112,.3870)],O,Z,M['black'],128,40,closed=True))

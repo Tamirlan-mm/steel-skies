@@ -75,7 +75,7 @@ func setup(t: Tank) -> TigerView:
 	for s: String in INSIDE: _add_set(s, true, sky)
 	_floor()
 	TigerSeal.build(self, mats[OUTSIDE.find("turret")])
-	_add_slits()
+	slits = add_slits(frames, SLITS, 5, 0.018)
 	if t.loader != null:
 		loading = Loading.new().setup(self, t.loader)
 		add_child(loading)
@@ -189,6 +189,7 @@ func _many(name_: String, mesh: Mesh, at: Array) -> MultiMeshInstance3D:
 ## exactly that. In between the pins run on the closed curve through all of them.
 class Chain:
 	var mm: MultiMesh
+	var alt: MultiMesh          ## links of two kinds by turns: the odd ones are here
 	var from: int
 	var n: int
 	var x: float
@@ -249,7 +250,9 @@ class Chain:
 			var j := (i + n - shift) % n
 			var k := (j + n + next) % n
 			var d := Vector2(qy[k] - qy[j], qz[k] - qz[j]).normalized()
-			mm.set_instance_transform(from + i, Transform3D(Vector3(sx, 0, 0), Vector3(0, -d.y * sx, d.x * sx), Vector3(0, -d.x, -d.y), Vector3(x, qy[j], qz[j])))
+			var at := Transform3D(Vector3(sx, 0, 0), Vector3(0, -d.y * sx, d.x * sx), Vector3(0, -d.x, -d.y), Vector3(x, qy[j], qz[j]))
+			if alt == null: mm.set_instance_transform(from + i, at)
+			else: (alt if i % 2 else mm).set_instance_transform(from + i / 2, at)
 
 
 ## With nothing in the turret ring the sun would shine in beside the gun: a floor and a
@@ -274,17 +277,20 @@ func _floor() -> void:
 		parts["plug_" + String(e[0])] = o
 
 
-func _add_slits() -> void:
-	for i in SLITS.size():
-		var q: Array = SLITS[i]
+## The glass of the slits and the cut behind it. `table`: frame, middle of the inner face, yaw, pitch, width, height; `cup` = how
+## many of them, from the first, are the cupola's and stand `near` m closer to the eye. -> [[node, half sizes of the cut]]
+static func add_slits(on: Dictionary, table: Array, cup: int, near: float) -> Array:
+	var slits_: Array = []
+	for i in table.size():
+		var q: Array = table[i]
 		var o := Node3D.new()
-		frames[q[0]].add_child(o)
+		on[q[0]].add_child(o)
 		o.transform = Transform3D(Basis.from_euler(Vector3(-q[3], q[2], 0)), q[1])
-		if i < 5: o.position -= o.basis.z * 0.018      # the cupola's glass stands that much nearer to the eye
+		if i < cup: o.position -= o.basis.z * near
 		o.visible = false
 		var w: float = q[4]
 		var h: float = q[5]
-		slits.append([o, Vector3(w * 0.5, h * 0.5, SLIT_DEEP * 0.5)])
+		slits_.append([o, Vector3(w * 0.5, h * 0.5, SLIT_DEEP * 0.5)])
 		var pane := MeshInstance3D.new()
 		var plane := QuadMesh.new()
 		plane.size = Vector2(w, h)
@@ -316,16 +322,18 @@ func _add_slits() -> void:
 		walls.layers = 4
 		walls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		o.add_child(walls)
+	return slits_
 
 
-func _cut_slits() -> void:
+static func cut_slits(slits_: Array, all: Array, turret: Node3D, inside_: Array) -> void:
 	var list: Array[Projection] = []
-	for s: Array in slits:
+	for s: Array in slits_:
 		var box := Transform3D(Basis.from_scale(s[1]), Vector3(0, 0, s[1].z - 0.012))
 		list.append(Projection(((s[0] as Node3D).global_transform * box).affine_inverse()))
-	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("slit", list)
-	var ring := Projection((frames.turret as Node3D).global_transform.affine_inverse())
-	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("ring", ring)
+	while list.size() < 10: list.append(Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4(9, 9, 9, 1)))      # nowhere
+	for m: ShaderMaterial in all: m.set_shader_parameter("slit", list)
+	var ring := Projection(turret.global_transform.affine_inverse())
+	for m: ShaderMaterial in inside_: m.set_shader_parameter("ring", ring)
 
 
 ## The eye goes in or comes out: show the inside, and let the lamps burn.
@@ -344,7 +352,7 @@ func set_inside(on: bool) -> void:
 	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 1.0 if on else 0.0)
 	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("from_outside", 0.0)
 	within = on
-	if on: _cut_slits()
+	if on: cut_slits(slits, mats + inside_mats, frames.turret, inside_mats)
 	if not on: for h: Breach in holes: h.lit(false, Vector3.ZERO, 1.0)
 	for o: Node3D in inner: o.visible = on
 	parts.plug_turret.visible = not on
@@ -440,7 +448,7 @@ func _process(dt: float) -> void:
 		o.node.transform = Transform3D(turn, o.p - turn * o.p)
 	_aerial()
 	if within:
-		_cut_slits()
+		cut_slits(slits, mats + inside_mats, frames.turret, inside_mats)
 		_hands(f)
 	if not holes.is_empty(): Breach.tell(holes, mats + inside_mats)
 	var th: Transform3D = nodes.hull.global_transform.affine_inverse()

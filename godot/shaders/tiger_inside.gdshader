@@ -15,11 +15,11 @@ uniform float study = 0.0;             // the kill cam: seen from where nobody e
 uniform float open_sky = 3.0;          // how bright the sky stands before a shot hole
 
 // the slits: while the eye is inside, whatever stands in one of these boxes is cut away
-uniform mat4 slit[8];
+uniform mat4 slit[10];
 uniform float looking_out = 0.0;
 bool in_slit(vec3 w) {
 	if (looking_out < 0.5) return false;
-	for (int i = 0; i < 8; i++) {
+	for (int i = 0; i < 10; i++) {
 		vec3 q = abs((slit[i] * vec4(w, 1.0)).xyz);
 		if (max(q.x, max(q.y, q.z)) < 1.0) return true;
 	}

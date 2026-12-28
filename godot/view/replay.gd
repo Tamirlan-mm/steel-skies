@@ -114,8 +114,8 @@ func stop() -> void:
 	for o: GeometryInstance3D in _ghosted(): o.material_overlay = null
 	for o: GeometryInstance3D in _lit: o.material_overlay = null
 	_lit = []
-	if _view is TigerView:
-		(_view as TigerView).set_inside(false)
+	if _open():
+		_view.set_inside(false)
 		for m: ShaderMaterial in _view.inside_mats: m.set_shader_parameter("study", 0.0)
 	if _hole:
 		_show_hole(true)
@@ -156,20 +156,24 @@ func _dress() -> void:
 	_bare = _view.mats.filter(func(m: ShaderMaterial) -> bool: return not _rolls(m))
 	_ghost = _mat("ghost")
 	for o: GeometryInstance3D in _ghosted(): o.material_overlay = _ghost
-	if _view is TigerView:
-		(_view as TigerView).open_up(true)
+	if _open():
+		_view.open_up(true)
 		for m: ShaderMaterial in _view.inside_mats:
 			m.set_shader_parameter("from_outside", 0.0)
 			m.set_shader_parameter("study", 1.0)
-		(_view as TigerView).light_inside(1.0, 0.6, 0.0, 1.9)
+		_view.light_inside(1.0, 0.6, 0.0, 1.9)
 		# the painted walls go with the armour they are painted on: what stands behind them is the point
 		for w: String in ["hull_inner", "turret_inner"]: _view.parts[w].visible = false
 
 
 ## Tracks and wheels stay as they are: they carry the picture.
 func _rolls(m: ShaderMaterial) -> bool:
-	if _view is TigerView: return m == _view.mats[TigerView.OUTSIDE.find("run")]
-	return int(m.get_shader_parameter("kind") if m.get_shader_parameter("kind") != null else 0) > 0 or float(m.get_shader_parameter("worn")) < 0.5
+	return m == _view.mats[_view.OUTSIDE.find("run")]
+
+
+## Is there a real inside to be looked into?
+func _open() -> bool:
+	return not (_view.inner as Array).is_empty()
 
 
 func _ghosted() -> Array:
@@ -185,7 +189,7 @@ func _show_hole(yes: bool) -> void:
 	if _hole.scar: _hole.scar.visible = yes
 	if yes and not _hole in _view.holes: _view.holes.append(_hole)
 	elif not yes: _view.holes.erase(_hole)
-	Breach.tell(_view.holes, _view.mats + (_view.inside_mats if _view is TigerView else []))
+	Breach.tell(_view.holes, _view.mats + _view.inside_mats)
 
 
 ## The things behind the armour, each in the place where the reckoning has its box.
@@ -210,12 +214,12 @@ func _furnish() -> void:
 			var how := "look" if role == "commander" else "load" if role == "loader" else "sit"
 			mesh = "man_%s_%s" % ["de" if id == "tiger" else "su", how]
 			at = Vector3(b.pos.x, b.pos.y + b.half.y - 0.86, b.pos.z - 0.10)
-			if how != "load" and id != "tiger": _put("seat", under, at, p, false)
+			if how != "load" and not _open(): _put("seat", under, at, p, false)
 		else:
 			var k := b.key.trim_suffix("L").trim_suffix("R")
 			mesh = id + "_" + k
 		var real := _real(b.key)
-		if _kit.has(mesh): _put(mesh, under, at, p, true)
+		if _kit.has(mesh) and (b.kind == "crew" or not _open()): _put(mesh, under, at, p, true)
 		elif not real.is_empty(): p.real = real
 		else:
 			# a part of the real tank stands there: only its place lights up when it is struck
@@ -240,7 +244,7 @@ func _furnish() -> void:
 ## What the model itself has for a part: that is lit up when it is struck, not a box in its place.
 func _real(key: String) -> Array:
 	if key == "barrel": return _view.nodes.recoil.get_children().filter(func(o: Node) -> bool: return o is MeshInstance3D and o.visible)
-	if not _view is TigerView: return []
+	if not _open(): return []
 	return {"breech": ["breech", "breech_wedge"]}.get(key, []).map(func(k: String) -> Node: return _view.parts[k])
 
 
@@ -431,7 +435,7 @@ func verdict(key: String) -> Array:
 	if k.begins_with("ammo"):
 		var left: bool = _parts[key].box.pos.x > 0.0
 		var name_: String = {"ammoHull": "Укладка в левом борту" if left else "Укладка в правом борту", "ammoBin": "Ящики со снарядами слева" if left else "Ящики со снарядами справа",
-			"ammoFloor": "Снаряды под полом", "ammoDriver": "Снаряды у мехвода", "ammoTurret": "Укладка в нише башни"}.get(k, "Боеукладка")
+			"ammoFloor": "Снаряды под полом", "ammoDriver": "Снаряды у мехвода", "ammoBow": "Снаряды у пулемётчика", "ammoWall": "Снаряды у моторной перегородки", "ammoSide": "Укладка на стенке башни", "ammoBox": "Ящик со снарядами у борта", "ammoTurret": "Укладка в нише башни"}.get(k, "Боеукладка")
 		return [name_ + (": взрыв" if "rack" in f.events else ": задело, без взрыва"), RED if "rack" in f.events else AMBER, 2 if "rack" in f.events else 1]
 	if k.begins_with("fuel"): return ["Топливный бак: пробит, пожар", RED, 2] if f.after.burning and not f.before.burning else ["Топливный бак: пробит", AMBER, 1]
 	var n: Array = NAMES[k]
@@ -556,7 +560,7 @@ func step(dt: float) -> void:
 	(_veil.material_override as ShaderMaterial).set_shader_parameter("dark", 0.88 * smoothstep(0.0, 1.0, (t - m.touch) / 1.4))
 	_veil.visible = t > m.touch
 	if _hole and t >= m.touch and not _hole.visible: _show_hole(true)
-	if _view is TigerView and _hole and _hole.visible: _hole.lit(true, Vector3(1.0, 0.86, 0.66) * 1.9, 1.0)
+	if _open() and _hole and _hole.visible: _hole.lit(true, Vector3(1.0, 0.86, 0.66) * 1.9, 1.0)
 	for n: Dictionary in notes:
 		if t < n.born or not _parts.has(n.key): continue
 		var p: Dictionary = _parts[n.key]

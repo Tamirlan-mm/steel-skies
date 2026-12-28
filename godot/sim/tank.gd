@@ -13,7 +13,7 @@ signal breech_open()
 
 const G := 9.8
 ## the running gear, measured on the models: inner and outer edge of the track, its top, its two ends
-const GEAR := {"tiger": [1.05, 1.78, 1.10, -2.50, 3.10], "t34": [1.00, 1.50, 0.98, -3.10, 3.00]}
+const GEAR := {"tiger": [1.05, 1.78, 1.10, -2.50, 3.10], "t34": [0.975, 1.475, 0.94, -3.0, 2.88]}
 const SAG := 0.11           ## m the springs give under the tank's own weight (about 1.5 Hz)
 const DAMPING := 0.4        ## of critical: torsion bars with dampers at the ends only
 const TRAVEL := 0.22        ## m of wheel travel before the stops
@@ -157,7 +157,7 @@ func _build_body() -> void:
 	var n := int(road.count)
 	for side: float in [1.0, -1.0]:
 		for i in n:
-			wheels.append({"x": side * gauge * 0.5, "z": lerpf(road.from, road.to, float(i) / (n - 1)), "d": 0.0, "was": 0.0})
+			wheels.append({"x": side * gauge * 0.5, "z": float(road.each[i]) if road.has("each") else lerpf(road.from, road.to, float(i) / (n - 1)), "d": 0.0, "was": 0.0})
 	_k = mass * G / wheels.size() / SAG
 	_c = 2.0 * DAMPING * sqrt(_k * mass / wheels.size())
 	for q: Dictionary in wheels: _k_pitch += _k * (float(q.z) - center_of_mass.z) ** 2
@@ -252,7 +252,7 @@ func _physics_process(dt: float) -> void:
 ## The living get out, each by his own hatch, unless the barrel holds it down.
 func _leave(dt: float) -> void:
 	for r: String in vitals.roles:
-		if vitals.crew[r] > 0.0 and Hatches.OF.has(r): hatches.want[Hatches.OF[r]] = 1.0
+		if vitals.crew[r] > 0.0 and hatches.of.has(r): hatches.want[hatches.of[r]] = 1.0
 	hatches.step(dt, turret_yaw, gun_pitch)
 
 

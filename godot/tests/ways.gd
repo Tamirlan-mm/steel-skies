@@ -52,13 +52,13 @@ func _run() -> void:
 		await key(KEY_1 + i)
 		await process_frame
 		var s: Array = Player.EYES[i]
-		var want: Vector3 = h.view.frames[s[1]].global_transform * (Hangar.BACK.get(i, s[0]) as Vector3)
+		var want: Vector3 = h.view.frames[s[1]].global_transform * (Hangar.BACK.tiger.get(i, s[0]) as Vector3)
 		ok("клавиша %d: %s, глаз на месте" % [i + 1, HangarUi.SEATS[i][0]], h.seat == i and h.cam.global_position.distance_to(want) < 0.02 and m.desk._title.text == HangarUi.SEATS[i][0])
 		if i == 1: continue
 		await key(KEY_O, 40)
 		ok("   O: голова над люком", h.head_out() and h.cam.global_position.y > 2.2)
 		await key(KEY_O, 40)
-		ok("   O ещё раз: сел, люк закрыт", not h.head_out() and h.tank.hatches.k[Hatches.OF[Player.ROLES[i]]] == 0.0)
+		ok("   O ещё раз: сел, люк закрыт", not h.head_out() and h.tank.hatches.k[h.tank.hatches.of[Player.ROLES[i]]] == 0.0)
 	await key(KEY_0)
 	await key(KEY_L, 40)
 	ok("L: все люки открыты", h.lids and h.tank.hatches.k.values().min() == 1.0)
@@ -69,8 +69,22 @@ func _run() -> void:
 	ok("ствол вверх до упора (%.1f°): башня на %.1f°" % [rad_to_deg(h.tank.gun_pitch), rad_to_deg(h.tank.turret_yaw)], true)
 	await key(KEY_T, 3)
 	ok("T: Т-34-85 на месте Tiger", h.kind == "t34" and m.desk._title.text == "Т-34-85")
+	ok("у Т-34 есть нутро", h.has_inside())
+	for i in 5:
+		await key(KEY_1 + i)
+		await process_frame
+		var s: Array = T34View.EYES[i]
+		var want: Vector3 = h.view.frames[s[1]].global_transform * (Hangar.BACK.t34.get(i, s[0]) as Vector3)
+		ok("Т-34, клавиша %d: %s, глаз на месте" % [i + 1, HangarUi.SEATS_T34[i][0]], h.kind == "t34" and h.seat == i and h.cam.global_position.distance_to(want) < 0.02 and m.desk._title.text == HangarUi.SEATS_T34[i][0])
+		if not T34View.OUT.has(i): continue
+		await key(KEY_O, 40)
+		ok("   O: люк открыт", h.head_out() and h.tank.hatches.k[h.tank.hatches.of[Player.ROLES[i]]] == 1.0)
+		await key(KEY_O, 40)
+		ok("   O ещё раз: люк закрыт", not h.head_out() and h.tank.hatches.k[h.tank.hatches.of[Player.ROLES[i]]] == 0.0)
+	await key(KEY_0)
+	await key(KEY_T, 3)
 	await key(KEY_4)
-	ok("4: снова Tiger, мехвод", h.kind == "tiger" and h.seat == 3)
+	ok("T и 4: снова Tiger, мехвод", h.kind == "tiger" and h.seat == 3)
 	await key(KEY_ESCAPE)
 	ok("Esc: настройки, без «Нового боя»", m.menu.visible and not m.menu._again.visible and paused and laid_out(m.menu))
 	await key(KEY_ESCAPE)

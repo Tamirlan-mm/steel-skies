@@ -14,7 +14,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 SRC, OUT = sys.argv[1], os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../godot/data")
-KEEP = {("tiger", "hull"): 30000, ("tiger", "turret"): 20000, ("tiger", "gun"): 7000}
+KEEP = {("tiger", "hull"): 30000, ("tiger", "turret"): 20000, ("tiger", "gun"): 7000,
+        ("t34", "hull"): 30000, ("t34", "turret"): 24000, ("t34", "gun"): 8000}
 
 
 def pieces(a, tank):

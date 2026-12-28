@@ -248,10 +248,10 @@ def left_bits(M):
 # ================================================================== glacis: spare links, hooks, plugs
 def hook_sd(X,Y,Z,h):
     """tow hook, base plane Y=0, finger points to +Z"""
-    P=[(.118,.090),(.108,.121),(.082,.149),(.055,.163),(.004,.164),(-.044,.147),(-.078,.123),(-.104,.106),(-.118,.082),(-.110,.072),(-.080,.068),(-.079,.050),(-.100,.036),(-.102,-.02),(.020,-.02),(.018,.030),(.031,.052),(.030,.080),(.042,.097),(.064,.104),(.088,.097)]      # read in kubinka/09 and 11 (+-6 mm)
-    a=poly2(Z,Y,P,.004);w=.0125+.0290*np.clip((.07-Z)/.165,0,1)+.005*np.clip((.04-Y)/.04,0,1);d=smax(a,np.abs(X)-w,.014);d=smax(d,-Y-.004,.002);return d+rough(d.shape,h,201,.0009,.0008,.0004)
+    P=[(.129,.085),(.115,.119),(.082,.149),(.055,.163),(.004,.164),(-.044,.147),(-.078,.123),(-.104,.106),(-.118,.082),(-.110,.072),(-.080,.068),(-.079,.050),(-.100,.036),(-.102,-.02),(.020,-.02),(.018,.030),(.031,.052),(.030,.080),(.042,.097),(.064,.104),(.092,.094)]      # read in kubinka/09 and 11 (+-6 mm)
+    a=poly2(Z,Y,P,.004);w=.0125+.0290*np.clip((.07-Z)/.165,0,1)+.005*np.clip((.04-Y)/.04,0,1);d=smax(a,np.abs(X)-w,.008);d=smax(d,-Y-.004,.002);return d+rough(d.shape,h,201,.0009,.0008,.0004)
 def hooks(M,front):
-    m=M['greencast'];g=M['green'];O=[]
+    m=M['greenforge'];g=M['green'];O=[]
     if front: F=[(sx,GM(sx*.543,1.320)) for sx in(1,-1)]
     else: F=[(sx,rl(sx*.484,.235)) for sx in(1,-1)]
     a=sdf_mesh('tow_hook',hook_sd,(-.065,-.012,-.130),(.065,.175,.130),.0030,Matrix(),m,15000)
@@ -323,7 +323,7 @@ def deck(M):
         for i in range(4): z=(L-.006)*((i+.5)/4-.5);O.append(box_at('flank_louvre',A,(0,-.045,z),(fa-fb-.020,.003,.032),g,.0008,2,(math.radians(-30),'X')))
         O+=[box_at('flank_end',A,(q*((fa-fb)/2-.0065),-.048,0),(.004,.052,L-.004),g,.0008) for q in(1,-1)]
         # tall welded grab rails on the hood
-        x=sx*.687;fa,fb=-1.055,-1.537;p=[V(x,f,hood_z(x,ZH)-.003) for f in(fa,fb)];zt=(1.826,1.809);h=[t-q.z for t,q in zip(zt,p)];O.append(tube('deck_rail',[p[0],p[0]+Z_*(h[0]-.030),p[0]+Z_*(h[0]-.008)-F_*.008,p[0]+Z_*h[0]-F_*.032,(p[0]+p[1])/2+Z_*(sum(h)/2-.003)+X_*.002,p[1]+Z_*(h[1]+.001)+F_*.032,p[1]+Z_*(h[1]-.008)+F_*.008,p[1]+Z_*(h[1]-.034),p[1]],.0105,g,14));O+=[weld('deck_rail',ringpts(q+Z_*.005,Z_,.013,18),.010,g,160+k+sx,True,k=.24) for k,q in enumerate(p)]
+        x=sx*.687;fa,fb=-1.055,-1.537;p=[V(x,f,hood_z(x,ZH)-.003) for f in(fa,fb)];zt=(1.826,1.809) if sx>0 else (1.827,1.820);h=[t-q.z for t,q in zip(zt,p)];O.append(tube('deck_rail',[p[0],p[0]+Z_*(h[0]-.030),p[0]+Z_*(h[0]-.008)-F_*.008,p[0]+Z_*h[0]-F_*.032,(p[0]+p[1])/2+Z_*(sum(h)/2-.003)+X_*.002,p[0].lerp(p[1],.80)+Z_*(h[1]-(.012 if sx>0 else .001))+X_*.003,p[1]+Z_*(h[1]+.001)+F_*.032,p[1]+Z_*(h[1]-.008)+F_*.008,p[1]+Z_*(h[1]-.034),p[1]],.0105,g,14));O+=[weld('deck_rail',ringpts(q+Z_*.005,Z_,.013,18),.010,g,160+k+sx,True,k=.24) for k,q in enumerate(p)]
         # covers of the oil fillers with two bolts
         A=mat4(V(sx*.745,-1.275,hood_z(.745,ZH)-.002),X_*sx,Z_,F_);O.append(prism('oil_cover',rrect(.100,.190,.016),-.002,.0115,A,g,.0025));O+=[nut('oil_cover_b',at(A,0,.0112,q),Z_,w,.022,.010,q*30+sx) for q in(.068,-.068)]
     # joint of hood and transmission cover, three hinges
@@ -352,8 +352,8 @@ def mesh_panel(name,fn,w,l,pitch,r,mat):
             wire(P)
     bmesh.ops.recalc_face_normals(bm,faces=bm.faces);return obj(name,bm,mat,60)
 def trans(M):
-    """domed cover over the fan: sheet with a five-panel wire mesh opening, hinged at the rear on two long piano hinges. XR: the six ribs of 340 as read in kubinka/12 (the opening sits 30 mm to the left; the drawing has +-.705)"""
-    g=M['green'];O=[];hx,ff,fr=S.DECK_MESH;XR=(-.648,-.392,-.127,.140,.432,.713);xa,xb=XR[0],XR[-1];xm=(xa+xb)/2;hx=(xb-xa)/2;F0,F1=F_J-.0025,-2.246;P=[];Fs=[F0,F0-.02]+list(np.linspace(F0-.06,fr+.005,16))
+    """domed cover over the fan: sheet with a five-panel wire mesh opening, hinged at the rear on two long piano hinges. XR: the six ribs of 340 as read in kubinka/12, less 8 mm for the camera (the opening sits 25 mm to the left; the drawing has +-.705)"""
+    g=M['green'];O=[];hx,ff,fr=S.DECK_MESH;XR=(-.656,-.400,-.135,.132,.424,.705);xa,xb=XR[0],XR[-1];xm=(xa+xb)/2;hx=(xb-xa)/2;F0,F1=F_J-.0025,-2.246;P=[];Fs=[F0,F0-.02]+list(np.linspace(F0-.06,fr+.005,16))
     prof=[(F,ZT0+(ZT1-ZT0)*(F-F0)/(fr-F0)) for F in Fs]+[(-2.180,1.6865),(-2.196,1.679),(-2.212,1.666),(-2.226,1.649),(-2.237,1.632),(-2.243,1.614)]
     for F,zt in prof:
         R=[]
@@ -386,7 +386,7 @@ def deck_hatch(M):
 # ================================================================== rear
 _q=(S.BELLY_REAR[0]-S.REAR_KNEE[0],S.BELLY_REAR[1]-S.REAR_KNEE[1]);LEN_RL=math.hypot(*_q);ld=(_q[0]/LEN_RL,_q[1]/LEN_RL);ln=(ld[1],-ld[0]);LN,LD=V(0,*ln),V(0,*ld)
 def rl(x,s,h=0): return mat4(V(x,S.REAR_KNEE[0]+ld[0]*s+ln[0]*h,S.REAR_KNEE[1]+ld[1]*s+ln[1]*h),-X_,LN,-LD)@Matrix.Rotation(math.pi,4,'Y')       # frame on the lower rear plate: y out, z DOWN the plate (the hooks' fingers point down)
-RHX,RHS,RHR=-.022,.452,.279              # round hatch: middle (x, s) and radius [M 12]
+RHX,RHS,RHR=-.038,.452,.279              # round hatch: middle (x, s) and radius [M 12]; 16 mm taken off the raw reading: bolts, steps, hinges and exhausts of both sides show that this camera sees the plate that much to the left
 SJ=.9655                                 # lower edge of the upper rear plate; below it one sees the thickness of the lower one
 def soft(P,n=2):
     """rounds the corners of a weld's path (Chaikin, ends kept)"""

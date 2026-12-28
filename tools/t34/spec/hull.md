@@ -2,18 +2,21 @@
 Tags: [R p] manual 1948, page or figure; [B n] owner's blueprint sheet n; [M nn] measured in photo kubinka/nn of No. 340 through the solved camera; [E] estimate. H = 5 mm, M = 10-15 mm, L = worse.
 Main plates, thicknesses, drums, exhaust mouth: names in `spec.py`, not repeated here.
 Slope coordinates: `s` = metres down the plate from the roof edge, `h` = height over the plate, x left +, F forward +. The code of `hull_fit.py` keeps the first readings and shifts them by DG -28 mm (glacis), DS -19 mm (sides), 1.030 s - 24 mm (upper rear plate), because the second spec moved the planes; the figures below are AFTER the shift.
-Convert a pixel yourself: `full/hull_ray.py <photo> <plane> x,y`.
+Convert a pixel yourself: `full/hull_ray.py <photo> <plane> x,y` (raw photo pixels, 1920 wide; the pictures of `pv.py` are undistorted, up to 40 px off).
+Camera 12 sees the whole rear plate 16 mm (+-3) too far to the vehicle's left: bolts, step corners, fan hinges and exhaust flanges of BOTH sides say so. The x figures of the rear plate below have that taken off; at the deck it is 5-10 mm.
 
 ## Shell
 | part | size | source | conf |
 |---|---|---|---|
 | glacis lies on the front edges of the side plates, its 45 mm edge shows on the side | 45 mm band | [M 02, 09] | H |
-| upper rear plate between the side plates, gap | 3 mm | [M 12] | M |
+| upper rear plate laps over the ends of the side plates | 19 mm of their edge stays visible, gap 3 mm | [M 12] | H |
 | upper rear plate ends at s | 0.970, below it the 45 mm edge of the lower plate | [M 12] | M |
 | ring opening | D 1.600 | spec | H |
-| MG ring: middle (F,z), lean | (2.071, 1.321), 24 deg | [M 09] fit of the rim, rms 0.5 px | M |
-| MG ring outer R / opening R | .156 / .120 | [M 09] | M |
-| MG mask D, snout end F, barrel end F | .254, 2.34, 2.52 | [M 09] | M |
+| MG ring: middle (F,z), lean | x -.516, F 2.114, z 1.316, 25 deg back | [M 09 + 11] | M |
+| MG ring outer R / opening R | .161 / .080, open at the bottom | [M 09, 11] | M / L |
+| MG shield: thin dished disc | centre (-.553, 2.161, 1.320), R .1165, 42 mm deep, leans 14 deg back, turned 8.4 deg to the right | [M 09 + 11] rms 0.5 px | M |
+| MG snout end F; barrel x, z, muzzle F | 2.307; -.508, 1.284, 2.520 | [M 05, 09, 11] | H |
+| MG ball R; tunnel behind it | .0685; R .112 so that receiver and magazine fit | [E] | L |
 | driver's lid | width spec, s .290 -> lower edge z 1.210 | [M 09], [B5] | M |
 | hinge pin of the lid (s,h) | (.316, .040), 5+6 knuckles, pitch 98 mm | [R 33], [M 09] | M, count H |
 | periscope covers on the lid | 205 wide, 119 high over the glacis | [M 09] | M |
@@ -28,18 +31,19 @@ Convert a pixel yourself: `full/hull_ray.py <photo> <plane> x,y`.
 | part | size | source | conf |
 |---|---|---|---|
 | spare track: five links, flat - horn - flat - horn - flat | x -.44 -> +.44, middle s 1.208 | [M 09, 11] | M |
-| front tow hooks | x +-TOW_FRONT_X, s .99 -> 1.36 | [M 09, 11] | M |
+| front tow hooks, spring latch above | x +-.543 (spec .532), foot at s 1.320 | [M 09, 11] | M |
 | guard shelf, bend, flap tip outside / inside (F,z) | (2.79,1.185), (3.12,.90) / (3.09,.865) | [M 09, 11] | M |
 | cut corner of the flap | right 85 mm chamfer, left 150 mm round | [M 09, 11] | M |
 | guard cheek with riveted strap | strap F 2.585-2.625 | [M 11] | L |
-| lugs at the nose | x +-.735, s 1.57 | [M 09, 11] | L |
+| lugs at the nose | x +-.752, s 1.622, 30 high | [M 09, 11] | M |
+| outer hinge corner of the flap | left (1.500, 2.788), right (-1.520, 2.804): the right guard is bent outwards | [M 05, 06, 09, 11] | M |
 
 ## Sides (F, s)
 | part | size | source | conf |
 |---|---|---|---|
 | outer edge of the shelves | sags between z 1.165 and 1.231, tables EDGE in hull_fit.py | [M 09, 11, 12] | H |
-| headlamps, middle (x,F,z) | left (1.135,1.505,1.602), right (-1.125,1.505,1.602), housing R .0875 | [M 09, 11] | M |
-| horn, left only | F 1.335, s .13, D .116 | [M 11] | M |
+| headlamps, middle of the front disc (x,F,z) | left (1.132,1.627,1.594), right (-1.128,1.606,1.611), housing R .0875, blackout hood 105 long | [M 05, 09, 11] triangulated | H |
+| horn, left only | F 1.357, s .131, D .090 | [M 11] | M |
 | handrails left | 1.24-.76, .69-.21 at s .15; .11 - -.40, -.49 - -.95 at s .09 | [M 11] | H |
 | handrails right | 1.285-.784 at s .157; .112 - -.394 at s .073 | [M 09] | H |
 | tool box, left | F -.31 -> .17, s .24 -> .50, 193 high | [M 11] | M |
@@ -53,23 +57,24 @@ Convert a pixel yourself: `full/hull_ray.py <photo> <plane> x,y`.
 |---|---|---|---|
 | hood over the engine | top z 1.746 (spec 1.725) | [M 11, 12] four points 1.742-1.753 | M |
 | transmission cover | z 1.737 at the joint -> 1.690 at F -2.18, rear lip z 1.61 | [M 12] | M |
-| wire mesh | five panels, six arched ribs, bulge 30 mm | [M 12] | M |
-| top grilles / flank grilles | x .268-.462, F -.735 -> -1.612 / x .826-.893, F -.425 -> -1.568 | [M 12], user's photo 06 of the deck folder, [B4] | M / L |
+| wire mesh | five panels, six arched ribs at x -.656 -.400 -.135 .132 .424 .705: the opening sits 25 mm to the left (spec DECK_MESH +-.705) | [M 12] | M |
+| top grilles / flank grilles | x .268-.462, F -.735 -> -1.612 / x .824-.901, F -.404 -> -1.549, five cross rods | [M 11, 12], user's photo 06 of the deck folder, [B4] | M / L |
 | number of bars and slats under them | 4 x 5, 4 x 6 | [M 12] | L |
 | engine hatch | ENGINE_HATCH, hinged at its rear edge | [B4], [M 12] | M |
-| deck rails | x +-.60, F -1.035 -> -1.545, 82 high | [M 11, 12] | M |
+| deck rails | x +-.687, F -1.055 -> -1.537, top z left 1.826/1.809 with a dent before its rear end, right 1.827/1.820 | [M 09, 11, 12] | M |
 
 ## Rear plate (x, s)
 | part | size | source | conf |
 |---|---|---|---|
-| bolts, lower row | x 0, .17, .345, .51, .835 at s .921 | [M 12] | H |
-| bolts elsewhere | (.853,.530) (1.005,.525) (1.152,.524) (1.094,.419) (1.022,.293) (.878,.038) (.851,.732) | [M 12] | H |
-| round hatch | x -.022, s .441, R .279; bolts on R .235; two holes empty on 340 | [M 12] | H |
+| bolts, lower row | x 0, .169, .341, .511, .835 at s .927; two stand 6-15 mm proud | [M 12] 3840 px | H |
+| bolts elsewhere | (.853,.537) (1.004,.536) (1.154,.534) (1.100,.427) (1.030,.301) (.884,.044) (.853,.737); the outer two of the right side stand 12 mm proud | [M 12] | H |
+| round hatch | x -.038, s .441, R .279; bolts on R .235; two holes empty on 340 | [M 12] (spec: x 0, D .548 [P, 8]) | M |
 | exhaust covers | x +-.500, flange 286 wide, s .156 -> .663; the right one lacks its top bolt | [M 12] | M |
 | exhaust pipes | D .118, wall 2.2, torn rim | [M 12] | M, wall E |
 | long hinges of the fan cover | x .430 -> .838, nine knuckles | [M 12] | M, count L |
 | drip pipes | end x +.764 / -.805, s .135 | [M 12] | M |
-| rear tow hooks on the lower plate | x +-.468 | [M 12] | M |
+| hinges of the plate at its lower edge | x .671 / -.664, s 1.006, thick lump of weld on the left of both | [M 12] | M |
+| rear tow hooks on the lower plate | x +-.484 (spec .515) | [M 12] | M |
 
 ## Drums
 | part | size | source | conf |

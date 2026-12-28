@@ -14,18 +14,31 @@ func ok(what: String, yes: bool) -> void:
 
 
 ## Metres the model's lid reaches into the model's gun (0: clear).
-func touch(v: TigerView, t: Tank, l: String) -> float:
+func touch(v: Node3D, t: Tank, l: String) -> float:
 	var hull: Transform3D = v.frames.hull.global_transform
 	var d: Dictionary = v.lids[l]
-	var a := lerpf(d.shut, d.open, smoothstep(0.0, 1.0, t.hatches.k[l]))
+	var end: Array = [d.shut, d.open] if d.has("open") else [0.0, deg_to_rad(T34View.LIDS[l][1])]
+	var a := lerpf(end[0], end[1], smoothstep(0.0, 1.0, t.hatches.k[l]))
 	var turn := Basis(d.a, a)
 	var inv: Transform3D = (t.gun_transform()).affine_inverse() * hull * (v.nodes.hull as Node3D).transform
 	var deep := 0.0
 	var m: Mesh = d.node.mesh
 	for s in m.get_surface_count():
-		for q: Vector3 in m.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+		var arr := m.surface_get_arrays(s)
+		var pts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var more := PackedVector3Array()
+		for i in range(0, ix.size(), 3):      # a flat plate has its corners far apart: look between them too
+			var a0 := pts[ix[i]]
+			var b0 := pts[ix[i + 1]]
+			var c0 := pts[ix[i + 2]]
+			var far := maxf(a0.distance_to(b0), maxf(b0.distance_to(c0), c0.distance_to(a0)))
+			var n_ := int(far / 0.04)
+			for u in range(1, n_): for w_ in n_ - u: more.append(a0 + (b0 - a0) * float(u) / n_ + (c0 - a0) * float(w_) / n_)
+		pts.append_array(more)
+		for q: Vector3 in pts:
 			var w: Vector3 = inv * (turn * (q - d.p) + d.p)
-			for g: Array in Hatches.GUN: if w.z > g[0] and w.z < g[1]: deep = maxf(deep, float(g[2]) - 0.012 - Vector2(w.x, w.y).length())
+			for g: Array in t.hatches.gun: if w.z > g[0] and w.z < g[1]: deep = maxf(deep, float(g[2]) - 0.012 - Vector2(w.x, w.y).length())
 	return deep
 
 
@@ -106,5 +119,45 @@ func _run() -> void:
 	t.orders.lay.y = 0.0
 	sweep(t, PI * 0.98, 12.0)
 	ok("над открытой крышкой мотора ствол не проходит (стоит на %.0f°)" % rad_to_deg(t.turret_yaw), h.jam == "deck_hatch" and absf(t.turret_yaw) < 3.0)
+	t.queue_free()
+	await _t34()
 	print("мимо допуска: %d из %d" % [bad, n])
 	quit()
+
+
+## The other tank: the driver's lid stands up under the barrel, the deck's behind the turret.
+func _t34() -> void:
+	var t := Tank.new().setup("t34", Ground.flat(0.0), 1)
+	t.freeze = true
+	root.add_child(t)
+	t.place(0, 0, 0)
+	t.set_physics_process(false)
+	var v := T34View.new().setup(t)
+	t.add_child(v)
+	await process_frame
+	var h := t.hatches
+	for l: String in h.plates:
+		if not v.lids.has(l): continue
+		# the plate of the sim against the triangles of the model, all round and at every height of the gun
+		var worst := 0.0
+		var most := 0.0
+		h.k[l] = 1.0
+		for i in 72:
+			for j in 6:
+				t.turret_yaw = TAU * i / 72.0
+				t.gun_pitch = lerpf(t.elev_min(t.turret_yaw), t.spec.elevMax, j / 5.0)
+				var sim: float = h._in_lid(h._barrel(t.turret_yaw, t.gun_pitch), l, 1.0)
+				var real_ := touch(v, t, l)
+				if sim <= 0.0: worst = maxf(worst, real_)
+				if real_ <= 0.0: most = maxf(most, sim)
+		h.k[l] = 0.0
+		t.turret_yaw = 0.0
+		t.gun_pitch = 0.0
+		ok("Т-34, %s: где расчёт пускает ствол, модель задета не глубже %.0f мм; где модель свободна, запас до %.0f мм" % [l, worst * 1000.0, most * 1000.0], worst < 0.015 and most < 0.09)
+	sweep(t, PI, 8.0)
+	ok("Т-34 с закрытыми люками: башня проходит полкруга (%.0f°)" % rad_to_deg(t.turret_yaw), absf(wrapf(t.turret_yaw - PI, -PI, PI)) < 0.01)
+	sweep(t, 0.0, 8.0)
+	h.want.deck_hatch = 1.0
+	sweep(t, 0.0, 1.0)
+	sweep(t, PI * 0.98, 8.0)
+	ok("Т-34: над открытой крышкой мотора ствол стоит (на %.0f°)" % rad_to_deg(t.turret_yaw), h.jam == "deck_hatch")

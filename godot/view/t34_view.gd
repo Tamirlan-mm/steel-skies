@@ -1,21 +1,52 @@
 class_name T34View extends Node3D
-## The opponent: the T-34-85 of the old game, until its own museum model is built.
+## The museum-built T-34-85 (No. 340 of Kubinka) hung on a sim tank: four frames (hull, turret,
+## gun, barrel), two chains of 72 links, one with a horn and one without by turns, ten wheels,
+## and the inside. It only reads the tank; what moves is drawn between two physics steps.
 
 const DIR := "res://assets/t34/"
-const LOOK := {
-	"paint": [Color(0.27, 0.295, 0.175), 0.76, 0.0], "track": [Color(0.15, 0.135, 0.12), 0.6, 0.55], "belt": [Color(0.16, 0.14, 0.12), 0.55, 0.6],
-	"rust": [Color(0.2, 0.12, 0.08), 0.85, 0.2], "tyre": [Color(0.05, 0.05, 0.052), 0.9, 0.0], "wood": [Color(0.28, 0.2, 0.12), 0.9, 0.0],
-	"steel": [Color(0.42, 0.41, 0.4), 0.35, 0.95],
+## the model's own origin lies under the middle of the hull, 65 mm below the ground it stands on
+const OFFSET := {"hull": Vector3(0, -0.065, 0), "turret": Vector3(0, -1.622, -0.5), "gun": Vector3(0.04, -2.07, -1.46), "recoil": Vector3(0.04, -2.07, -1.46)}
+const OUTSIDE := ["hull", "fit", "run", "turret"]
+const INSIDE := ["liner", "turin", "cab", "bay", "engine"]
+const A_TURN := 12.0       ## links the sprocket takes in a turn: six rollers, one to every second link
+const EXHAUST := [Vector3(0.496, 1.104, -2.88), Vector3(-0.496, 1.104, -2.88)]
+const BOX_HULL := AABB(Vector3(-1.5, 0.36, -3.0), Vector3(3.0, 1.2, 6.0))
+const BOX_TURRET := AABB(Vector3(-1.0, 0.0, -1.5), Vector3(2.0, 0.85, 2.75))
+## [shut, open] in degrees about the hinge of the model
+## The men's eyes: place, frame, field of view, which way each faces when he sits down; and with the hatch open. The driver of
+## a T-34 does not climb out of his: he looks through the opening, still inside.
+const EYES := {
+	Player.Seat.COMMANDER: [Vector3(0.330, 0.848, -0.60), "turret", 74.0, 0.0], Player.Seat.GUNNER: [Vector3(0.46, 0.56, -0.02), "turret", 72.0, -0.15],
+	Player.Seat.LOADER: [Vector3(-0.47, 0.60, -0.02), "turret", 72.0, 0.5], Player.Seat.DRIVER: [Vector3(0.272, 1.245, 1.60), "hull", 66.0, 0.0],
+	Player.Seat.RADIO: [Vector3(-0.47, 1.33, 1.42), "hull", 70.0, 0.0],
 }
-const EXHAUST := [Vector3(0.62, 1.05, -3.2), Vector3(-0.62, 1.05, -3.2)]
-const BOX_HULL := AABB(Vector3(-1.48, 0.36, -2.95), Vector3(2.96, 1.2, 5.9))
-const BOX_TURRET := AABB(Vector3(-1.0, 0.0, -1.5), Vector3(2.0, 0.85, 2.8))
+const OUT := {
+	Player.Seat.COMMANDER: ["turret", Vector3(0.371, 1.40, -0.43)], Player.Seat.LOADER: ["turret", Vector3(-0.436, 1.17, -0.36)],
+	Player.Seat.DRIVER: ["hull", Vector3(0.228, 1.33, 1.56)],
+}
+## Glass to look out through: the cupola's five blocks, the slit in the right wall, the driver's two mirrors in his lid (they lift
+## the view by a hand's breadth, which is left out here). The places are those of the workshop's sheets.
+const CUP := Vector3(0.371, 0.883, -0.418)
+const SLIT_WALL := ["turret", Vector3(-0.753, 0.526, 0.172), -1.267, 0.0, 0.129, 0.034]
+const MIRRORS := [["lid", Vector3(0.378, 1.247, 1.728), 0.087, 0.0, 0.120, 0.027], ["lid", Vector3(0.166, 1.247, 1.728), 0.0, 0.0, 0.120, 0.027]]
+const LIDS := {"cupola_lid": [0.0, 98.0], "loader_lid": [0.0, 105.0], "lid_driver": [0.0, 62.0], "deck_hatch": [0.0, -70.0], "rear_hatch": [0.0, -110.0]}
 
 var tank: Tank
-var frames := {}
-var nodes := {}
+var meta: Dictionary
+var frames := {}           ## frame -> the moving node (origin on its hinge)
+var nodes := {}            ## frame -> what carries the model's own rest place
+var parts := {}
+var inner: Array = []      ## drawn only when one can look in
 var mats: Array = []
-var holes: Array = []        ## shot through it: Breach, the newest last
+var inside_mats: Array = []
+var glows: Array = []      ## [material, how strong]: armour whose inner sides the lamps reach
+var holes: Array = []      ## shot through it: Breach, the newest last
+var chains: Array = []
+var spins: Array = []
+var lids := {}             ## name -> {node, p, a, k}
+var slits: Array = []
+var within := false
+var ran := [INF, INF]
 var _was := {}
 var _now := {}
 
@@ -23,60 +54,186 @@ var _now := {}
 func setup(t: Tank) -> T34View:
 	tank = t
 	TigerView.ride(self)
-	for f: String in ["hull", "turret", "gun", "recoil"]:
-		frames[f] = Node3D.new()
-		frames[f].name = f
-		nodes[f] = frames[f]
+	meta = JSON.parse_string(FileAccess.get_file_as_string(DIR + "museum.json"))
+	for f: String in OFFSET:
+		var h := Node3D.new()
+		h.name = f
+		var n := Node3D.new()
+		n.name = "rest"
+		n.position = OFFSET[f]
+		h.add_child(n)
+		frames[f] = h
+		nodes[f] = n
 	add_child(frames.hull)
 	add_child(frames.turret)
 	frames.turret.add_child(frames.gun)
 	frames.gun.add_child(frames.recoil)
 	frames.turret.position = Spec.v3(t.spec.at.turret)
 	frames.gun.position = Spec.v3(t.spec.at.gun)
-	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "t34.json"))
-	var data := PackedFloat32Array(meta.path.data)
-	var path := ImageTexture.create_from_image(Image.create_from_data(int(meta.path.samples), 1, false, Image.FORMAT_RGBAF, data.to_byte_array()))
-	var scene: Node = (load(DIR + "t34.glb") as PackedScene).instantiate()
-	for c: Node in scene.find_children("*", "MeshInstance3D", true, false):
-		var bits := String(c.name).split("_")
-		if bits[1] == "marks": continue     # the old game's number cards; painted below instead
-		var look: Array = LOOK.get(bits[1], LOOK.paint)
-		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/t34.gdshader")
-		m.set_shader_parameter("paint", look[0])
-		m.set_shader_parameter("rough", look[1])
-		m.set_shader_parameter("metal", look[2])
-		m.set_shader_parameter("worn", 1.0 if bits[1] == "paint" else 0.0)
-		m.set_shader_parameter("dust", 0.55)
-		if bits[1] == "belt":
-			m.set_shader_parameter("kind", 1)
-			m.set_shader_parameter("path", path)
-			m.set_shader_parameter("perimeter", float(meta.path.perim))
-		elif bits.size() > 2 and bits[2] == "spin": m.set_shader_parameter("kind", 2)
-		mats.append(m)
-		var o := MeshInstance3D.new()
-		o.mesh = (c as MeshInstance3D).mesh
-		o.name = c.name
-		o.material_override = m
-		o.layers = 2
-		o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		if bits[1] == "belt": o.custom_aabb = AABB(Vector3(-1.7, -0.2, -3.3), Vector3(3.4, 1.4, 6.6))
-		if String(c.name) == "turret_paint_9": o.position.y = -0.002      # the cupola's rim lay in the very plane of its lid
-		frames[bits[0]].add_child(o)
-	scene.free()
-	for side: float in [1.0, -1.0]:
-		var d := Decal.new()
-		d.texture_albedo = load("res://assets/marks/number.png")
-		d.size = Vector3(0.86, 0.7, 0.43)
-		d.cull_mask = 2
-		d.normal_fade = 0.3
-		frames.turret.add_child(d)
-		# read from outside: its own right is the reader's right, its y points out of the plate
-		var out_ := Vector3(side, 0.0, 0.0)
-		d.transform = Transform3D(Basis(Vector3(0, 0, -side), out_, Vector3.DOWN), Vector3(side * 1.05, 0.62, -0.25))
+	var sky := {}
+	for k: String in ["hull", "turret"]:
+		sky[k] = TigerView._table_image(FileAccess.get_file_as_bytes(DIR + "shade_%s.bin" % k), meta["shade_" + k].size)
+	for s: String in OUTSIDE:
+		if meta.sets.has(s): _add_set(s, false, sky)
+	for s: String in INSIDE:
+		if meta.sets.has(s): _add_set(s, true, sky)
+	if not inner.is_empty(): _windows()
+	_belts()
 	_snap()
 	_was = _now
 	return self
+
+
+func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/tiger_inside.gdshader" if inside else "res://shaders/tiger.gdshader")
+	m.set_shader_parameter("colour", load(DIR + s + "_c.webp"))
+	m.set_shader_parameter("orm", load(DIR + s + "_o.webp"))
+	m.set_shader_parameter("grain", load(TigerView.DIR + "grain.webp"))
+	if inside:
+		m.set_shader_parameter("light", load(DIR + s + "_g.webp"))
+		m.set_shader_parameter("layers", Spec.v3(meta.sets[s].layers))
+		inside_mats.append(m)
+	else:
+		m.set_shader_parameter("relief", load(DIR + s + "_n.webp"))
+		m.set_shader_parameter("is_turret", 1.0 if s == "turret" else 0.0)
+		m.set_shader_parameter("links", 1.0 if s == "run" else 0.0)
+		for k: String in ["hull", "turret"]:
+			var lo := Spec.v3(meta["shade_" + k].lo)
+			m.set_shader_parameter("sky_" + k, sky[k])
+			m.set_shader_parameter(k + "_lo", lo)
+			m.set_shader_parameter(k + "_size", Spec.v3(meta["shade_" + k].hi) - lo)
+		if meta.sets[s].has("glow"):
+			m.set_shader_parameter("glow", load(DIR + s + "_g.webp"))
+			glows.append([m, float(meta.sets[s].glow)])
+		mats.append(m)
+	var scene: Node = (load(DIR + s + ".glb") as PackedScene).instantiate()
+	for c: Node in scene.find_children("*", "MeshInstance3D", true, false):
+		var name_ := String(c.name)
+		# the importer takes a name that ends in "_wheel" for a car's wheel and cuts the end off
+		if not meta.parts.has(name_) and meta.parts.has(name_ + "_wheel"): name_ += "_wheel"
+		if not meta.parts.has(name_): continue
+		var q: Dictionary = meta.parts[name_]
+		var mesh: Mesh = (c as MeshInstance3D).mesh
+		var o: GeometryInstance3D
+		if q.has("at") and q.at.size() > 1: o = _many(name_, mesh, q.at)
+		else:
+			o = MeshInstance3D.new()
+			(o as MeshInstance3D).mesh = mesh
+			if q.has("at"): o.transform = TigerView._place(q.at[0])
+		o.name = name_
+		o.material_override = m
+		o.layers = 4 if inside else 2
+		o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if inside:
+			o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			o.visible = false
+			inner.append(o)
+		nodes[q.frame].add_child(o)
+		parts[name_] = o
+		if LIDS.has(name_) and q.has("hinge"):
+			lids[name_] = {"node": o, "p": Spec.v3(q.hinge[0]), "a": Spec.v3(q.hinge[1]).normalized(), "k": 0.0}
+	scene.free()
+
+
+func _many(name_: String, mesh: Mesh, at: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = at.size()
+	var rest: Array = []
+	for i in at.size():
+		rest.append(TigerView._place(at[i]))
+		mm.set_instance_transform(i, rest[i])
+	mm.custom_aabb = AABB(Vector3(-1.8, -0.4, -3.4), Vector3(3.6, 2.0, 6.8))
+	mm.physics_interpolation_quality = MultiMesh.INTERP_QUALITY_FAST
+	var o := MultiMeshInstance3D.new()
+	o.multimesh = mm
+	o.set_meta("rest", rest)
+	if meta.roll.has(name_): spins.append({"mm": mm, "rest": rest, "r": float(meta.roll[name_]), "name": name_})
+	return o
+
+
+## Horned and flat links in the order they hang together, first the left side, then the right.
+func _belts() -> void:
+	var horn: MultiMeshInstance3D = parts.link_horn
+	var flat: MultiMeshInstance3D = parts.link
+	var a: Array = horn.get_meta("rest")
+	var b: Array = flat.get_meta("rest")
+	var half := a.size() / 2
+	for side in 2:
+		var row: Array = []
+		for i in half: row.append_array([a[side * half + i], b[side * half + i]])
+		var c := TigerView.Chain.new(horn.multimesh, row, 0, row.size())
+		c.alt = flat.multimesh
+		c.from = side * half
+		chains.append(c)
+
+
+func _windows() -> void:
+	var table: Array = []
+	for i in 5:
+		var a := deg_to_rad(44.0 + 72.0 * i)
+		table.append(["turret", CUP + Vector3(sin(a), 0, cos(a)) * 0.303, a, 0.0, 0.125, 0.044])
+	table.append(SLIT_WALL)
+	table.append_array(MIRRORS)
+	var on := frames.duplicate()
+	if parts.has("lid_driver"):
+		on.lid = Node3D.new()
+		on.lid.position = -OFFSET.hull
+		parts.lid_driver.add_child(on.lid)
+	else: on.lid = frames.hull
+	slits = TigerView.add_slits(on, table, 5, 0.0)
+
+
+## Is this place inside the armour: under the turret, by the driver, in the turret or the cupola?
+func holds(p: Vector3) -> bool:
+	var q: Vector3 = (frames.hull.global_transform as Transform3D).affine_inverse() * p
+	if q.z > -0.42 and q.z < 2.45 and q.y > 0.40 and q.y < 1.54 and absf(q.x) < (0.88 if q.y < 1.02 else 1.42 - (q.y - 1.02) * 0.85):
+		if q.y - 1.50 < (1.55 - q.z) * 0.69: return true
+	q = (frames.turret.global_transform as Transform3D).affine_inverse() * p
+	if q.y > -0.10 and q.y < 0.83 and Vector2(q.x, q.z + 0.1).length() < 0.95: return true
+	return q.y >= 0.80 and q.y < 1.05 and Vector2(q.x - CUP.x, q.z - CUP.z).length() < 0.32
+
+
+## The eye goes in or comes out.
+func set_inside(on: bool) -> void:
+	for s: Array in slits: s[0].visible = on
+	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 1.0 if on else 0.0)
+	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("from_outside", 0.0)
+	within = on
+	if on: TigerView.cut_slits(slits, mats + inside_mats, frames.turret, inside_mats)
+	else: for h: Breach in holes: h.lit(false, Vector3.ZERO, 1.0)
+	for o: Node3D in inner: o.visible = on
+	if not on: for g: Array in glows: g[0].set_shader_parameter("glow_by", Vector3.ZERO)
+
+
+## Seen from outside with a lid open, or through a hole: what is behind it has to be there.
+func open_up(on: bool) -> void:
+	set_inside(on)
+	within = false
+	for s: Array in slits: s[0].visible = false
+	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 0.0)
+	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("from_outside", 1.0 if on else 0.0)
+
+
+func light_inside(day: float, open: float, haze: float, lamp := 0.9) -> void:
+	for h: Breach in holes: h.lit(true, Vector3(1.0, 0.86, 0.66) * lamp * (1.0 - 0.6 * haze), day)
+	for g: Array in glows: g[0].set_shader_parameter("glow_by", Vector3(1.0, 0.86, 0.66) * lamp * g[1])
+	for m: ShaderMaterial in inside_mats:
+		m.set_shader_parameter("lamps", Vector3(1.0, 0.86, 0.66) * lamp)
+		m.set_shader_parameter("shut", Vector3(0.92, 0.97, 1.0) * 2.6 * day)
+		m.set_shader_parameter("open", Vector3(0.95, 0.98, 1.0) * 2.4 * open * day)
+		m.set_shader_parameter("haze", haze)
+
+
+func swing(lid: String, share: float) -> void:
+	var o: Dictionary = lids[lid]
+	if o.k == share: return
+	o.k = share
+	var turn := Basis(o.a, deg_to_rad(lerpf(LIDS[lid][0], LIDS[lid][1], smoothstep(0.0, 1.0, share))))
+	o.node.transform = Transform3D(turn, o.p - turn * o.p)
+	(o.node as GeometryInstance3D).set_instance_shader_parameter("glow_on", 1.0 - smoothstep(0.0, 0.5, share))
 
 
 func wreck(on := true) -> void:
@@ -85,7 +242,7 @@ func wreck(on := true) -> void:
 
 func _snap() -> void:
 	_was = _now
-	_now = {"at": tank.transform, "yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "z": tank.recoil_z}
+	_now = {"at": tank.transform, "yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "wl": tank.run_l, "wr": tank.run_r, "z": tank.recoil_z}
 
 
 func _physics_process(_dt: float) -> void:
@@ -93,14 +250,28 @@ func _physics_process(_dt: float) -> void:
 
 
 func _process(_dt: float) -> void:
+	if _was.is_empty(): _was = _now
 	var f := Engine.get_physics_interpolation_fraction()
 	transform = TigerView.midway(_was.at, _now.at, f)
 	frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
 	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
 	frames.recoil.position.z = lerpf(_was.z, _now.z, f)
-	var th := global_transform.affine_inverse()
-	if not holes.is_empty(): Breach.tell(holes, mats)
+	var way := [TigerView._between(_was.l, _now.l, f), TigerView._between(_was.r, _now.r, f)]
+	if absf(way[0] - ran[0]) + absf(way[1] - ran[1]) > 1e-5 or not visible:
+		ran = way
+		for i in 2: chains[i].write(way[i] / chains[i].pitch)
+		var wheel := [TigerView._between(_was.wl, _now.wl, f), TigerView._between(_was.wr, _now.wr, f)]
+		for s: Dictionary in spins:
+			for i: int in s.rest.size():
+				var t: Transform3D = s.rest[i]
+				var side := 0 if t.origin.x > 0.0 else 1
+				var a: float = way[side] / chains[side].pitch / A_TURN * TAU if s.name == "sprocket" else (way[side] if s.name == "idler" else wheel[side]) / float(s.r)
+				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin))
+	for l: String in lids: if tank.hatches.k.has(l): swing(l, tank.hatches.k[l])
+	if within: TigerView.cut_slits(slits, mats + inside_mats, frames.turret, inside_mats)
+	if not holes.is_empty(): Breach.tell(holes, mats + inside_mats)
+	var th: Transform3D = nodes.hull.global_transform.affine_inverse()
+	var tt: Transform3D = nodes.turret.global_transform.affine_inverse()
 	for m: ShaderMaterial in mats:
 		m.set_shader_parameter("to_hull", th)
-		m.set_shader_parameter("run_l", TigerView._between(_was.l, _now.l, f))
-		m.set_shader_parameter("run_r", TigerView._between(_was.r, _now.r, f))
+		m.set_shader_parameter("to_turret", tt)

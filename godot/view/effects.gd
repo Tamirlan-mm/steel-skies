@@ -601,11 +601,11 @@ func rehearse(cam: Camera3D) -> void:
 func warm(view: Node3D) -> void:
 	for f: String in ["hull", "turret", "gun", "recoil"]:
 		for o: Node in view.nodes[f].get_children():
-			if o is MeshInstance3D and (o.visible and not (view is TigerView and o in view.inner) or String(o.name) in ["hull_inner", "turret_inner"]): _solid((o as MeshInstance3D).mesh).intersect_ray(Vector3.UP * 9.0, Vector3.DOWN)
+			if o is MeshInstance3D and (o.visible and not o in view.inner or String(o.name) in ["hull_inner", "turret_inner"]): _solid((o as MeshInstance3D).mesh).intersect_ray(Vector3.UP * 9.0, Vector3.DOWN)
 
 
 ## What hangs on the armour or turns beside it: the round goes on through that to the plate.
-const LOOSE := ["_fit", "running", "hoses", "antenna", "belt", "tyre", "spin", "wood", "track", "rust"]
+const LOOSE := ["_fit", "running", "hoses", "antenna", "belt", "tyre", "spin", "wood", "track", "rust", "drums"]
 
 
 ## The sim strikes plain boxes; the picture has every plate. Follow the round on to the
@@ -622,7 +622,7 @@ func mark(view: Node3D, m: Dictionary, through := false) -> Breach:
 	var names := ["turret", "gun", "recoil"] if m.turret else ["hull"]
 	for f: String in names:
 		for o: Node in view.nodes[f].get_children():
-			if not o is MeshInstance3D or not o.visible or String(o.name).begins_with("plug") or view is TigerView and o in view.inner: continue
+			if not o is MeshInstance3D or not o.visible or String(o.name).begins_with("plug") or o in view.inner: continue
 			if through and m.kind in ["pen", "kill"] and LOOSE.any(func(s: String) -> bool: return s in String(o.name)): continue
 			var inv: Transform3D = (o as Node3D).global_transform.affine_inverse() * frame.global_transform
 			var a := inv * from
@@ -669,12 +669,13 @@ func mark(view: Node3D, m: Dictionary, through := false) -> Breach:
 
 
 ## Where the round comes out of the lining, the hole has its other end; without a lining
-## behind the plate (the engine bay, the gun, the T-34 so far) it ends in the dark.
+## behind the plate (the engine bay, the gun) it ends in the dark.
 func _pierce(view: Node3D, host: Node3D, at: Vector3, n: Vector3, lie: Vector3, cal: float) -> Breach:
 	var far := 0.0
 	var nb := n
-	if view is TigerView and (host == view.frames.hull or host == view.frames.turret):
-		var o: MeshInstance3D = view.parts["hull_inner" if host == view.frames.hull else "turret_inner"]
+	var lining := "hull_inner" if host == view.frames.hull else "turret_inner" if host == view.frames.turret else ""
+	if view.parts.has(lining):
+		var o: MeshInstance3D = view.parts[lining]
 		var to: Transform3D = o.global_transform.affine_inverse() * host.global_transform
 		var hit := _solid(o.mesh).intersect_ray(to * (at + lie * 0.012), (to.basis * lie).normalized())
 		if not hit.is_empty():

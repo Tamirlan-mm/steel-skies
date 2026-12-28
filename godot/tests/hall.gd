@@ -18,6 +18,12 @@ func _run() -> void:
 	root.add_child(glass)
 	glass.add_child(page)
 	var what: String = a[1]
+	var own := ""
+	if what.begins_with("t34_"):      # the same looks at the other tank
+		own = "t34_"
+		what = what.trim_prefix("t34_")
+		h.stand("t34")
+		page._card_for()
 	match what:
 		"back": h.yaw = 3.6; h.pitch = -0.35; h.away = 6.0
 		"side": h.yaw = 1.62; h.pitch = -0.05; h.away = 6.5
@@ -77,6 +83,6 @@ func _run() -> void:
 		await process_frame
 	root.disable_3d = false
 	for i in (5 if a.size() < 4 else int(a[3])): await process_frame
-	root.get_texture().get_image().save_png("%s/hall_%s.png" % [a[0], what])
+	root.get_texture().get_image().save_png("%s/hall_%s.png" % [a[0], own + what])
 	print("done ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	quit()

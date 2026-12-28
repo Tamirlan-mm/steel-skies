@@ -21,14 +21,19 @@ uniform float links = 0.0;
 uniform float burn = 0.0;
 uniform float dust = 0.35;
 uniform vec3 dust_colour : source_color = vec3(0.47, 0.40, 0.30);
+// what the lamps of the fighting compartment leave on the armour's own inner sides: the undersides
+// of the lids, the cupola's roof, the walls round an opening. Baked with the lids shut
+uniform sampler2D glow : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec3 glow_by = vec3(0.0);
+instance uniform float glow_on = 1.0;
 
 
 // the slits: while the eye is inside, whatever stands in one of these boxes is cut away
-uniform mat4 slit[8];
+uniform mat4 slit[10];
 uniform float looking_out = 0.0;
 bool in_slit(vec3 w) {
 	if (looking_out < 0.5) return false;
-	for (int i = 0; i < 8; i++) {
+	for (int i = 0; i < 10; i++) {
 		vec3 q = abs((slit[i] * vec4(w, 1.0)).xyz);
 		if (max(q.x, max(q.y, q.z)) < 1.0) return true;
 	}
@@ -97,6 +102,10 @@ void fragment() {
 	float near = 1.0 - smoothstep(1.2, 5.0, length(VERTEX));
 	vec4 g = grain_at(vec3(0.0), gx * 4.0, gy * 4.0);
 	c *= 1.0 + (g.g - 0.5) * 0.34 * near;
+	if (glow_by.x > 0.0 && glow_on > 0.0) {
+		float l = texture(glow, UV).r;
+		EMISSION += c * l * l * glow_by * glow_on * mix(1.0, m.r, 0.45);
+	}
 	float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
 	float soft = 1.0 - smoothstep(0.2, 0.5, m.b);
 	float pad = soft * (1.0 - smoothstep(0.03, 0.07, lum));

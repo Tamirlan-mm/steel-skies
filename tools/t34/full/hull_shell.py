@@ -265,7 +265,7 @@ def mg_bulge(M):
         d=smax(d,-np.maximum(np.sqrt(X*X+Z*Z)-.1610,-(Y+.016)),.003)                              # seat of the ring
         d=smax(d,-(np.sqrt((X-.014)**2+Z*Z+(Y+.015)**2)-.0960),.003);d=smax(d,-np.maximum(np.sqrt((X-.014)**2+Z*Z)-.086,Y+.04),.004)   # socket and the way in
         return smax(d,-np.maximum(np.sqrt((X-.014)**2+(z-.004)**2)-.112,yy+.055),.008)      # hollow behind the ball: room for the gun's receiver and its pan magazine
-    O.append(sdf_mesh('mg_bulge',f,(-.315,-.66,-.22),(.315,.03,.32),.0052,MGM,M['greencast'],60000))
+    O.append(sdf_mesh('mg_bulge',f,(-.315,-.66,-.22),(.315,.03,.32),.0052,MGM,M['greenforge'],60000))
     # weld round the foot: walk round the casting on the glacis
     B=rays(O);P=[]
     for k in range(60):
@@ -274,13 +274,13 @@ def mg_bulge(M):
     O+=[weld('mg_bulge',P,.024,M['green'],61,True,True,.15),weld('mg_bulge2',[p+((p-GM(MGX,sG(MGZ)-.06).translation).normalized())*.011-GN*.003 for p in P],.017,M['green'],62,True,True,.17)]
     # horseshoe ring with four countersunk screws, a slot next to each other quarter
     a0,a1=math.radians(29-34),math.radians(235+34);n=44;pts=[(.1575*math.cos(a0+(a1-a0)*i/n),.1575*math.sin(a0+(a1-a0)*i/n)) for i in range(n+1)];pin=[(.0800*math.cos(a0+(a1-a0)*i/n)-.007,.0800*math.sin(a0+(a1-a0)*i/n)) for i in range(n,-1,-1)]
-    ring=prism('mg_ring',[(-x,z) for x,z in pts+pin],-.0155,.000,MGM,M['green'],.0015,2);O.append(ring)
+    ring=prism('mg_ring',[(-x,z) for x,z in pts+pin],-.0155,.000,MGM,M['greenforge'],.0015,2);O.append(ring)
     for d in(29,97,167,235):
-        a=math.radians(d);O+=slotscrew('mg_ring_s',MGM@Vector((-.1370*math.cos(a),-.0010,.1370*math.sin(a))),MGN,M['green'],.0115,.0012,d)
+        a=math.radians(d);O+=slotscrew('mg_ring_s',MGM@Vector((-.1370*math.cos(a),-.0010,.1370*math.sin(a))),MGN,M['greenforge'],.0110,.0004,d)
     return O
 def hull_mg(M):
     """ball, thin dished shield standing 5 cm off the ring (one looks past its edge at the ball, kubinka/11), square snout, DT barrel"""
-    m=M['greencast'];O=[];A=mat4(MGM@Vector((.014,-.015,0)),X_,F_,Z_)          # ball frame: x left, y forward, z up
+    m=M['greenforge'];O=[];A=mat4(MGM@Vector((.014,-.015,0)),X_,F_,Z_)          # ball frame: x left, y forward, z up
     by=-.0255;bx=.008;td=math.radians(18);sd,cd=math.sin(td),math.cos(td);dc=(-.037,.0606,.0103);nd=(-.1436,.9619,.2329);Rc=.1836;fe=2.307+A.translation.y      # barrel's place, dish: middle of the rim, radius of the sphere; front end of the snout
     def f(X,Y,Z,h):
         x,y,z=X-dc[0],Y-dc[1],Z-dc[2];yn=x*nd[0]+y*nd[1]+z*nd[2];rr=np.sqrt(np.maximum(x*x+y*y+z*z-yn*yn,0));r=np.sqrt(rr*rr+(yn+.1421)**2)-Rc;d=smax(smax(np.abs(r+.0055)-.0055,rr-.1165,.005),-yn-.02,.002)      # shield, 11 mm thick
@@ -295,7 +295,7 @@ MGP=MGM@Vector((.014,-.015,0))
 # ------------------------------------------------------------------ driver's hatch
 HINGE=(HS0+.026,.040)       # (s,h) of the hinge pin [R 33] section
 def lid(M):
-    m=M['greencast'];g=M['green'];O=[];L=GM(HXC,HSC);hw,hh=HW/2,HH/2                      # local: x left, y out, z up the slope
+    m=M['greenforge'];g=M['green'];O=[];L=GM(HXC,HSC);hw,hh=HW/2,HH/2                      # local: x left, y out, z up the slope
     def f(X,Y,Z,h):
         rx=np.where(Z>0,.028,.080);qx,qz=np.abs(X)-(hw-rx),np.abs(Z)-(hh-rx);r2=np.sqrt(np.maximum(qx,0)**2+np.maximum(qz,0)**2)+np.minimum(np.maximum(qx,qz),0)-rx
         top=.034+.0075*np.clip((Z+.068)/.010,0,1)                                                  # upper half stands a little higher, low step in the middle [M 09]
@@ -338,7 +338,7 @@ def lid(M):
     q=lambda x,y,z:L@Vector((x,y,z));O.append(boxo('lid_catch',L@Matrix.Translation((0,-.057,-hh+.095)),(.044,.034,.080),st,.004));O.append(lathe('lid_catch_pin',[(0,0),(0,.010),(.040,.010),(.043,.007),(.043,0)],q(0,-.057,-hh+.058),-GU,M['bare'],16,30))
     O.append(tube('lid_ring',[q(.0,-.078,-hh+.125),q(.040,-.080,-hh+.195),q(.032,-.080,-hh+.208),q(-.032,-.080,-hh+.208),q(-.040,-.080,-hh+.195)],.0055,st,12,closed=True))
     # forehead pad over the glass, lever of the counterweight with its hand grip
-    O.append(boxo('lid_pad',L@Matrix.Translation((0,-.060,.030)),(.300,.036,.034),M['leather'],.010,3))
+    O.append(boxo('lid_pad',L@Matrix.Translation((0,-.060,.030)),(.300,.036,.034),M['leather_seat'],.010,3))
     O.append(prism('lid_lever',[(-.07,-.041),(.08,-.041),(.195,-.085),(.242,-.115),(.242,-.150),(.205,-.150),(.08,-.105),(-.07,-.075)],-.007,.007,mat4(L@Vector((hw-.040,0,0)),GU,X_,GN),st,.002))
     O.append(tube('lid_grip',[q(hw-.040,-.125,.205),q(hw-.060,-.170,.185),q(hw-.070,-.215,.170)],.011,M['black'],14))
     return O
@@ -350,13 +350,13 @@ def lid_frame(M):
         x=HXC+(k-2.5)*.098;O.append(lathe('hinge_eye',[(-.0225,.011),(-.0225,.0205),(-.0205,.0225),(.0205,.0225),(.0225,.0205),(.0225,.011)],GP(x,*HINGE),X_,g,28,30,True));O.append(boxo('hinge_eye',mat4(GP(x,s0-.016,HINGE[1]-.012),X_,GN,GU),(.043,.026,.034),g,.003))
     O.append(lathe('hinge_pin',[(-HW/2+.010,0),(-HW/2+.010,.009),(-HW/2+.013,.0105),(HW/2-.013,.0105),(HW/2-.010,.009),(HW/2-.010,0)],GP(HXC,*HINGE),X_,M['greenworn'],20,30))
     # spring balance [R 33]: tube 19 hangs in a bracket under the roof, rod goes to the lever of the lid
-    a=GM(HXC,HSC)@Vector((HW/2-.040,-.132,.223));x=a.x;b=Vector((x,-(-a.y-.30),RZ-.075));b=V(x,Fglac(RZ)-.36,RZ-.078);d=(b-a).normalized();st=M['white_in'];L_=(b-a).length
+    a=GM(HXC,HSC)@Vector((HW/2-.040,-.132,.223));x=a.x;b=Vector((x,-(-a.y-.30),RZ-.075));b=V(x,Fglac(RZ)-.36,RZ-.078);d=(b-a).normalized();st=M['greyblue_in'];L_=(b-a).length
     O.append(lathe('balance_tube',[(L_-.30,0),(L_-.30,.036),(L_-.292,.040),(L_-.03,.040),(L_-.028,.047),(L_+.030,.047),(L_+.034,.042),(L_+.034,0)],a,d,st,32,30));O.append(lathe('balance_rod',[(.018,0),(.018,.010),(L_+.13,.010),(L_+.133,.008),(L_+.133,0)],a,d,M['bare'],16,30))
     O.append(lathe('balance_eye',[(-.011,.0075),(-.011,.018),(.011,.018),(.011,.0075)],a+d*.0,X_,M['bare'],20,30,True));O.append(lathe('balance_pin',[(-.016,0),(-.016,.0072),(.016,.0072),(.016,0)],a,X_,M['bare'],14,30))
     for q in(1,-1): O.append(boxo('balance_bracket',Matrix.Translation(b+X_*q*.054+Z_*.022),(.010,.060,.078),st,.002));O.append(lathe('balance_trunnion',[(0,0),(0,.010),(.016,.010),(.016,0)],b+X_*q*.045,X_*q,M['bare'],16,30))
     O.append(boxo('balance_bracket',Matrix.Translation(b+Z_*.053),(.118,.060,.010),st,.002));O.append(lathe('balance_knob',[(0,0),(0,.006),(.030,.006),(.030,.022),(.046,.024),(.050,.018),(.050,0)],a+d*(L_-.285)-Z_*.036,-Z_,M['black'],20,30))
     # rubber apron and forehead pad on the glacis' inner side above the opening
-    O.append(prism('forehead_pad',rrect(.300,.060,.020),-tG-.034,-tG+.001,GM(HXC,HS0-.055),M['leather'],.008,3))
+    O.append(prism('forehead_pad',rrect(.300,.060,.020),-tG-.034,-tG+.001,GM(HXC,HS0-.055),M['leather_seat'],.008,3))
     return O
 # ------------------------------------------------------------------ escape hatch in the floor (hinged, opens downwards)
 def lid_floor(M):
@@ -373,7 +373,7 @@ def floor_frame(M):
 def lining(M):
     """thin closed skin 2 mm inside all armour faces; open at the hatches, the ring, the deck and the rear hatch"""
     def solid(e):
-        e=e+.0005;A=clip('hull_lining',[inset(G,tG+e),inset(NL,tN+e),inset(RL,tR+e),inset(RU,tU+e),up(RZ-S.T_ROOF-e),dn(BZ+.021+e),lt(LX-tL-e),rt(-(LX-tL-e))],M['white_in'])
+        e=e+.0005;A=clip('hull_lining',[inset(G,tG+e),inset(NL,tN+e),inset(RL,tR+e),inset(RU,tU+e),up(RZ-S.T_ROOF-e),dn(BZ+.021+e),lt(LX-tL-e),rt(-(LX-tL-e))],M['greyblue_in'])
         B=clip('c',[inset(G,tG+e),inset(RU,tU+e),inset(SL,tS+e),inset(SR,tS+e),up(RZ-S.T_ROOF-e),dn(SZ+S.T_SPONSON_FLOOR+e)]);boolean(A,B,'UNION');return A
     a=solid(0);cut(a,solid(.0025));C=[prism('c',rrect(HW-.080,HH-.080,.060),-.3,.2,GM(HXC,HSC),None,0,0,0),prism('c',oval(.30,.42),-.2,.2,GM(MGX,sG(MGZ)-.03),None,0,0,0),cyl(V(0,S.TURRET_F,RZ-.2),Z_,S.RING_D/2+.001,0,.4,128),
         clip('c',[up(2),dn(RZ-.035),fw(-.56),bk(-3),lt(.86),rt(-.86)]),zprism([(EH[0]+x,EH[1]+f) for x,f in rrect(EH[2]-.02,EH[3]-.02,.18,9)],.3,.6),

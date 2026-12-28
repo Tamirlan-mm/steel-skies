@@ -1,5 +1,5 @@
 """python tools/godot/world_glb.py <work folder from world.mjs> [godot project folder]
-The old map and the T-34 as files Godot reads: assets/map/* and assets/t34/*."""
+The old map as files Godot reads: assets/map/*."""
 import base64, json, os, sys
 import numpy as np
 from PIL import Image
@@ -7,8 +7,8 @@ from glb import write_glb
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
 W = sys.argv[1]; G = sys.argv[2] if len(sys.argv) > 2 else ROOT + '/godot'
-MAP, TK = G + '/assets/map', G + '/assets/t34'
-for d in (MAP, TK): os.makedirs(d, exist_ok=True)
+MAP = G + '/assets/map'
+os.makedirs(MAP, exist_ok=True)
 f32 = lambda s, n=None: np.frombuffer(base64.b64decode(s), '<f4').reshape(-1, n) if n else np.frombuffer(base64.b64decode(s), '<f4')
 
 
@@ -39,26 +39,6 @@ def world():
     return w
 
 
-def t34():
-    t = json.load(open(W + '/t34.json')); parts, meta = [], {}
-    for k, g in t['geo'].items():
-        e = g['extra']; m = mesh(g); mat = e['mat']
-        kind = 'marks' if 'marking' in mat else 'belt' if 'belt' in mat else 'track' if mat == 'track' else 'rust' if 'rust' in mat else 'tyre' if 'rubber' in mat else 'wood' if mat == '' else 'steel' if 'crown' in mat else 'paint'
-        if e['flat']:  # the old game shades these by the face: give each triangle its own normal
-            tri = m['pos'][m['ix'].reshape(-1)].reshape(-1, 3, 3); fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9)
-            src = m['ix'].reshape(-1)
-            m = dict(pos=m['pos'][src], nor=np.repeat(fn, 3, 0).astype('f4'), ix=np.arange(len(src), dtype='u4').reshape(-1, 3), uv=None, col=m['col'][src] if m['col'] is not None else None)
-        else: src = None
-        pick = lambda a: a if src is None else a[src]
-        if g.get('belt'): m['uv'] = pick(f32(g['belt'], 2))
-        if g.get('spin'): s = pick(f32(g['spin'], 3)); m['uv'] = s[:, :2]; m['uv2'] = np.stack([1 / s[:, 2], s[:, 2] * 0], 1)
-        if g.get('mkuv'): m['uv'] = pick(f32(g['mkuv'], 2))
-        parts.append((f"{e['frame']}_{kind}{'_spin' if g.get('spin') else ''}_{len(parts)}", m))
-    write_glb(TK + '/t34.glb', parts)
-    json.dump({'spec': t['spec'], 'at': t['at'], 'hullBox': t['hullBox'], 'turretBox': t['turretBox'], 'path': {'perim': t['path']['perim'], 'samples': t['path']['samples'], 'data': f32(t['path']['data']).round(5).tolist()}}, open(TK + '/t34.json', 'w'))
-    print('t34', sum(len(m['ix']) for _, m in parts), 'triangles', [n for n, _ in parts])
-
-
 def preview(w):
     H = np.frombuffer(open(W + '/height.f32', 'rb').read(), '<f4').reshape(1025, 1025)
     A = np.asarray(Image.open(MAP + '/ground_a.png')).astype('f4')[::2, ::2] / 255; B = np.asarray(Image.open(MAP + '/ground_b.png')).astype('f4')[::2, ::2]
@@ -72,4 +52,4 @@ def preview(w):
     Image.fromarray(im).save(W + '/preview.png'); print('heights', H.min(), H.max())
 
 
-w = world(); t34(); preview(w)
+w = world(); preview(w)

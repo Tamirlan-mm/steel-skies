@@ -443,7 +443,7 @@ func _process(dt: float) -> void:
 	for l: String in tiger.hatches.k:
 		var k: float = tiger.hatches.k[l]
 		if _lids.has(l) and _lids[l] != k and (k <= 0.0 or k >= 1.0):
-			sound.near("hatch", tiger_view.frames.hull, tiger_view.frames.hull.to_local(tiger_view.frames.turret.global_position) if l in ["cupola_lid", "loader_lid"] else Hatches.PLATES[l].mid if Hatches.PLATES.has(l) else Vector3(0, 1.8, 0), -3.0 if k <= 0.0 else -8.0)
+			sound.near("hatch", tiger_view.frames.hull, tiger_view.frames.hull.to_local(tiger_view.frames.turret.global_position) if l in ["cupola_lid", "loader_lid"] else tiger.hatches.plates[l].mid if tiger.hatches.plates.has(l) else Vector3(0, 1.8, 0), -3.0 if k <= 0.0 else -8.0)
 		_lids[l] = k
 	indoor.step(dt, in_, tiger, tiger_view)
 	var fume := tiger.fumes.haze + tiger.fumes.plume

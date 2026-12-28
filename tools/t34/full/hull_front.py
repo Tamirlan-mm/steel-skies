@@ -26,7 +26,7 @@ LX=(.525,-.085);LEV_F,LEV_Z=1.662,.565;LEAN=33                      # steering l
 GX,GF,GZ=-.255,1.735,.640                                           # ball joint of the gear lever
 PF,PZ=2.045,.500                                                    # shaft of clutch and brake pedal
 CLX,BRX=(.395,.285),(.140,.030)                                     # uprights of the clutch / brake pedal
-GAS=(-.030,2.030,.440)
+GAS=(-.030,2.030,.460)
 SEAT_D,SEAT_M=(.228,1.385),(-.470,1.385)
 def seat(M,c,o,mir=1):
     """driver's / gunner's seat: tube frame, sheet pan, leather pads, tall back, two side bolsters [photo pic1], [R 6]"""
@@ -85,7 +85,7 @@ def side_walls(M,o):
                 t=(z-WZ)/(RZ-WZ)
                 for k in(0,1):
                     a,b=(pts[0],pts[3]) if k==0 else (pts[1],pts[2]);f=a[1]+(b[1]-a[1])*t+(-.018 if k==0 else .018);o+=slotscrew('fws',V(X(z,th),f,z),D(-s*abs(WN[0]),0,WN[2]),M['steelin'],.0075,.003,z*9+k)
-        q=[(s*XF,1.624,1.172),(s*XF,FZ-.004,1.172),(s*XF,FZ-.004,RZ-.002),(s*XF,1.40,RZ-.002),(s*XF,1.624,1.452)];pl=slab('sponsheet',[V(*p) for p in q][::(1 if s<0 else -1)],-.0025,g,.0008,1);grid(pl,.10);wobble(pl,.0018,4,7+s);o.append(pl)
+        q=[(s*XF,1.624,1.172),(s*XF,FZ-.004,1.172),(s*XF,FZ-.004,RZ-.002),(s*XF,1.366,RZ-.002),(s*XF,1.624,1.438)];pl=slab('sponsheet',[V(*p) for p in q][::(1 if s<0 else -1)],-.0025,g,.0008,1);grid(pl,.10);wobble(pl,.0018,4,7+s);o.append(pl)
         for f in(1.30,1.45,1.60):
             for z in(1.19,1.40): o+=slotscrew('sps',V(s*(XF-.0025),f,z),D(-s,0,0),M['steelin'],.007,.003,f*9)
         o.append(slab('shaftside',[V(s*(XW-.002),1.150,FL),V(s*.880,1.150,FL),V(s*.880,FZ+.004,1.60),V(s*(XT-.002),FZ+.004,1.60)][::(1 if s>0 else -1)],-.004,g,.001,1))
@@ -125,7 +125,7 @@ def bulkhead(M,o):
     for x0,x1 in((742,756),(1015,1030)):
         for y0,y1 in((668,798),(812,998)): pan(x0,y0,x1,y1,h=.013,r=.003,name='rib')
     for px,py in((545,664),(675,664),(738,664),(886,664),(979,664),(1093,664),(1218,664),(655,356),(778,356),(987,356),(1113,356)):      # turn latches
-        a,b=L(px,py);o+=hexbolt('latch',at(fm,a,.004,b),ax(fm),M['steelin'],.010);o.append(prism('latcht',[(a-.010,b-.018),(a+.010,b-.018),(a+.007,b+.020),(a-.007,b+.020)],.0035,.0085,fm,M['steelin'],.001,1))
+        a,b=L(px,py);b=min(b,S.HULL_ROOF_Z_IN-.026-fm.translation.z);o+=hexbolt('latch',at(fm,a,.004,b),ax(fm),M['steelin'],.010);o.append(prism('latcht',[(a-.010,b-.018),(a+.010,b-.018),(a+.007,b+.020),(a-.007,b+.020)],.0035,.0085,fm,M['steelin'],.001,1))
     for px,py in((610,680),(820,680),(1150,680)):      # finger grips
         a,b=L(px,py);o.append(tube('finger',[at(fm,a+.030,.005,b+.012),at(fm,a+.022,.020,b-.022),at(fm,a,.026,b-.040),at(fm,a-.022,.020,b-.022),at(fm,a-.030,.005,b+.012)],.0042,M['steelin'],10))
     for px,py in((545,905),(673,905),(1098,915),(1230,918),(785,797),(990,797)):      # hinges
@@ -295,7 +295,7 @@ def left_side(M,o,N):
     g=M['greyblue_in']
     # sponson box ahead of the false wall with two hinged lids (spare prisms) [photo inside/03]
     pts=lambda z,h=0:XF-h
-    for i,(fa,fb,za,zb) in enumerate(((1.390,1.285,1.420,1.590),)):
+    for i,(fa,fb,za,zb) in enumerate(((1.367,1.275,1.420,1.584),)):
         q=[V(pts(za,.001),fa,za),V(pts(za,.001),fb,za),V(pts(zb,.001),fb-.0,zb),V(pts(zb,.001),fa,zb)];o.append(slab('prismlid',q[::-1],-.004,g,.0015,1));c=(q[0]+q[1]+q[2]+q[3])/4+D(*WF)*.005
         for t in(.2,.8): a,b=q[0].lerp(q[1],t),q[3].lerp(q[2],t);o.append(cyl('plh',b+D(0,.03,-.004)+D(*WF)*.004,b+D(0,-.03,-.004)+D(*WF)*.004,.005,M['steelin'],10))
         o.append(tube('plg',[c+D(0,.03,-.05),c+D(0,.022,-.05)+D(*WF)*.018,c+D(0,-.022,-.05)+D(*WF)*.018,c+D(0,-.03,-.05)],.004,M['steelin'],8))
@@ -313,7 +313,7 @@ def left_side(M,o,N):
     r=fr((XF-.001,1.470,1.390),WF);o+=cover('rra',r,.135,.120,.070,M['black'],.008,M);o.append(prism('rrapl',rrect(.052,.034,.003),.0695,.0712,off(r,0,0,.012),M['alu'],.0003,1));o.append(lo(text('rrat','РРА-24Ф',off(r,0,.0712,.012),.0100,M['ink'],.0003),0))
     for i in range(4): o.append(cyl('rgl',at(r,-.042+.028*i,.035,-.058),at(r,-.042+.028*i,.035,-.074),.009,M['steelin'],14));o.append(tube('rwire',[at(r,-.042+.028*i,.035,-.072),at(r,-.040+.024*i,.036,-.095),at(e,.060-.03*i,-.060,.110),at(e,.060-.03*i,-.055,.092)],.0055,M['black'],8))
     # starter button KS-31 on a small bracket between regulator and rev counter
-    s_=fr((.690,1.560,1.462),(-.45,-.85,-.25));o+=[lat('ks',[(-.030,0),(-.030,.026),(-.004,.027),(0,.024),(.002,.014),(.012,.013),(.014,.010),(.014,0)],s_,M['black'],28),lat('ksb',[(.013,0),(.013,.0095),(.016,.0085),(.017,0)],s_,M['inkred'],20)];o.append(bar('ksbr',[at(s_,0,-.028,0),at(s_,0,-.040,0),V(.69,1.600,1.455),V(.69,1.624,1.430)],.034,.004,g,at(s_,0,0,1)-at(s_,0,0,0)));o+=plate_text('kst',off(s_,0,-.002,.040),.044,.014,['СТАРТЕР'],M,.0085)
+    s_=fr((.690,1.541,1.429),(-.45,-.85,-.25));o+=[lat('ks',[(-.030,0),(-.030,.026),(-.004,.027),(0,.024),(.002,.014),(.012,.013),(.014,.010),(.014,0)],s_,M['black'],28),lat('ksb',[(.013,0),(.013,.0095),(.016,.0085),(.017,0)],s_,M['inkred'],20)];o.append(bar('ksbr',[at(s_,0,-.028,0),at(s_,0,-.040,0),V(.69,1.583,1.4585),V(.69,1.630,1.4315)],.034,.004,g,at(s_,0,0,1)-at(s_,0,0,0)));o+=plate_text('kst',off(s_,0,-.002,.040),.044,.014,['СТАРТЕР'],M,.0085)
     # reducer valve with its manometer 0-250, cock handle under it
     a=fr((.800,1.315,1.225),(-.90,-.05,.28));m=off(a,0,.030,.052);st,nd=dial('air',m,.0360,[(0,-135),(250,135)],[(10,.10),(50,.2)],M,'кг/см²',[0,50,100,150,200,250],'',(),.030,num=.0085);o+=st;N['needle_air']=(nd,m)
     o+=[lat('redv',[(-.040,0),(-.040,.022),(-.018,.024),(-.014,.019),(.010,.019),(.014,.024),(.030,.024),(.032,.018),(.032,0)],off(a,0,0,-.006),M['brass'],24),cyl('redn',at(a,0,.0,.012),at(a,0,.0,.026),.012,M['brass'],6,.001),cyl('redn2',at(a,-.020,-.004,-.006),at(a,-.075,-.004,-.006),.010,M['brass'],16),cyl('redn3',at(a,.02,-.004,-.006),at(a,.050,-.004,-.006),.010,M['brass'],16),cyl('redst',at(a,0,.030,-.006),at(a,0,.052,-.006),.006,M['steelin'],12),cyl('redt',at(a,-.030,.054,-.006),at(a,.030,.054,-.006),.0065,M['black'],14)]
@@ -393,7 +393,7 @@ def right(M,o):
     c=fr(G(-.190,1.330,.0),GN,GU);o+=[lat('tpr',[(0,0),(0,.010),(.012,.010),(.012,0)],off(c,u,0,v),M['rubber'],14) for u in(.045,-.045) for v in(.03,-.03)];o.append(prism('tpu3',rrect(.130,.092,.010),.011,.064,c,M['black'],.004,2));o+=cover('tpp',off(c,.012,.064,0),.066,.060,.006,M['black'],.004,M)
     o.append(lat('tpb',[(.0,0),(.0,.012),(.006,.011),(.007,0)],off(c,-.040,.064,.018),M['inkred'],20));o.append(lo(text('tpt','ТПУ-3',off(c,.012,.0703,.010),.013,M['dialwhite'],.0004),0));o.append(lo(text('tpt','№ 3',off(c,.012,.0703,-.012),.011,M['dialwhite'],.0004),0))
     for u in(-.02,.01): o.append(cyl('tpg',at(c,.064,.036,u),at(c,.080,.036,u),.009,M['steelin'],14))
-    o.append(tube('tpw',[at(c,.078,.036,.01),V(-.085,GL(1.36)-.035,1.36),V(-.060,GL(1.30)-.012,1.30),V(-.058,GL(1.18)-.010,1.18),V(.05,GL(1.172)-.010,1.172),V(.40,GL(1.172)-.010,1.172),V(.585,GL(1.20)-.012,1.20),V(.592,1.80,1.31),V(.60,1.607,1.36),V(.70,1.585,1.40)],.0045,M['steelin'],8));o.append(tube('tpw',[at(c,.078,.036,-.02),V(-.072,GL(1.31)-.022,1.31),V(-.072,GL(1.17)-.010,1.165),V(-.45,GL(1.12)-.010,1.120),V(-.585,2.02,1.12),V(-.592,1.64,1.20),V(-.64,1.605,1.24)],.0045,M['steelin'],8))
+    o.append(tube('tpw',[at(c,.078,.036,.01),V(-.085,GL(1.36)-.035,1.36),V(-.060,GL(1.30)-.012,1.30),V(-.058,GL(1.18)-.010,1.18),V(.05,GL(1.150)-.010,1.150),V(.40,GL(1.150)-.010,1.150),V(.585,GL(1.20)-.012,1.20),V(.592,1.80,1.31),V(.60,1.607,1.36),V(.70,1.585,1.40)],.0045,M['steelin'],8));o.append(tube('tpw',[at(c,.078,.036,-.02),V(-.072,GL(1.31)-.022,1.31),V(-.072,GL(1.17)-.010,1.165),V(-.45,GL(1.12)-.010,1.120),V(-.585,2.02,1.12),V(-.592,1.64,1.20),V(-.64,1.605,1.24)],.0045,M['steelin'],8))
 def floor(M,o):
     g=M['greyblue_in']      # the escape hatch in the floor is hull's (hull_shell lid_floor)
     # rubber mats under the driver's feet and in front of the tool box

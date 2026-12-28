@@ -6,7 +6,7 @@ const OUTSIDE := -1
 signal said(text: String)
 
 ## here the driver sits back from his slit, to see the wheel and the dials; W brings him to it
-const BACK := {Player.Seat.DRIVER: Vector3(0.62, 1.68, 1.62)}
+const BACK := {"tiger": {Player.Seat.DRIVER: Vector3(0.62, 1.68, 1.62)}, "t34": {Player.Seat.DRIVER: Vector3(0.245, 1.30, 1.36)}}
 const TURN := deg_to_rad(18.4)      ## rad/s, the oil drive at 2000 revolutions
 const LIFT := deg_to_rad(4.0)
 
@@ -86,10 +86,23 @@ func fly(on: bool) -> void:
 	if not on: _dir = Vector2(yaw, pitch)
 
 
+func eyes() -> Dictionary:
+	return Player.EYES if kind == "tiger" else T34View.EYES
+
+
+func outs() -> Dictionary:
+	return Player.OUT if kind == "tiger" else T34View.OUT
+
+
+## The inside of the T-34 comes in a pack of its own.
+func has_inside() -> bool:
+	return not (view.inner as Array).is_empty()
+
+
 ## Sit down in a seat, or step out of the tank.
 func go(s: int) -> void:
 	if free: fly(false)
-	if s != OUTSIDE and kind != "tiger": stand("tiger")
+	if s != OUTSIDE and not has_inside(): stand("tiger")
 	_duck()
 	seat = s
 	lean = Vector3.ZERO
@@ -97,18 +110,18 @@ func go(s: int) -> void:
 	if s == OUTSIDE: _dir = Vector2(yaw, pitch)
 	else:
 		_facing = _frame_yaw()
-		_look = Vector2(_facing + float(Player.EYES[s][3]), -0.12)
+		_look = Vector2(_facing + float(eyes()[s][3]), -0.12)
 	_want_fov = 50.0 if s == OUTSIDE else 68.0
 
 
 func open_lids(on: bool) -> void:
 	lids = on
 	if not on: _duck()
-	for l: String in Hatches.LIDS: tank.hatches.want[l] = 1.0 if on else 0.0
+	for l: String in tank.hatches.lids: tank.hatches.want[l] = 1.0 if on else 0.0
 
 
 func can_look_out() -> bool:
-	return Player.OUT.has(seat)
+	return outs().has(seat)
 
 
 func look_out(on: bool) -> void:
@@ -125,7 +138,7 @@ func look_out(on: bool) -> void:
 func _duck() -> void:
 	if up and can_look_out():
 		tank.hatches.open(Player.ROLES[seat], false)
-		if lids: tank.hatches.want[Hatches.OF[Player.ROLES[seat]]] = 1.0
+		if lids: tank.hatches.want[tank.hatches.of[Player.ROLES[seat]]] = 1.0
 	up = false
 	lean = Vector3.ZERO
 
@@ -136,20 +149,18 @@ func head_out() -> bool:
 
 ## The lids swing, the inside is drawn when it can be seen.
 func _show(dt: float) -> void:
-	if kind != "tiger": return
 	var h := tank.hatches
 	h.step(dt, tank.turret_yaw, tank.gun_pitch)
 	if up: h.climb(Player.ROLES[seat], tank.turret_yaw, tank.gun_pitch)
 	if h.stuck != "": say("Люк %s не %s: мешает ствол. Отведи башню" % [Battle.OWNER[h.stuck], "закрывается" if h.shutting else "открывается"])
 	var some := h.k.values().any(func(x: float) -> bool: return x > 0.0)
-	var in_ := (view as TigerView).holds(cam.global_position) if free else seat != OUTSIDE and not head_out()
+	var in_: bool = view.holds(cam.global_position) if free or head_out() else seat != OUTSIDE
 	var how := 2 if in_ else 1 if some else 0
 	if how != _how:
 		_how = how
-		var v := view as TigerView
-		if how == 2: v.set_inside(true)
-		else: v.open_up(how == 1)
-	(view as TigerView).light_inside(0.9, minf(1.0, h.count() * 0.45), 0.0, 1.7)      # a hand lamp hung up for the visitor
+		if how == 2: view.set_inside(true)
+		else: view.open_up(how == 1)
+	view.light_inside(0.9, minf(1.0, h.count() * 0.45), 0.0, 1.7)      # a hand lamp hung up for the visitor
 
 
 func say(text: String) -> void:
@@ -159,7 +170,7 @@ func say(text: String) -> void:
 
 
 func _frame_yaw() -> float:
-	var z: Vector3 = view.frames[Player.EYES[seat][1]].global_transform.basis.z
+	var z: Vector3 = view.frames[eyes()[seat][1]].global_transform.basis.z
 	return atan2(z.x, z.z)
 
 
@@ -230,9 +241,9 @@ func _process(dt: float) -> void:
 		cam.h_offset = 0.0
 		var way := Vector3(float(Input.is_physical_key_pressed(KEY_A)) - float(Input.is_physical_key_pressed(KEY_D)), float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_CTRL)), float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
 		lean = lean.move_toward((Basis(Vector3.UP, _look.x - _frame_yaw()) * way).limit_length(1.0) * Vector3(0.12, 0.08, 0.14), dt * 0.4)
-		if seat == Player.Seat.DRIVER and way.z > 0.0 and not head_out(): lean = lean.move_toward(Player.EYES[seat][0] - BACK[seat], dt * 0.8)
-		var s: Array = Player.EYES[seat]
-		var place: Vector3 = Player.OUT[seat][1] if head_out() else BACK.get(seat, s[0]) if probe_eye == Vector3.INF else probe_eye
+		if seat == Player.Seat.DRIVER and way.z > 0.0 and not head_out(): lean = lean.move_toward(eyes()[seat][0] - BACK[kind][seat], dt * 0.8)
+		var s: Array = eyes()[seat]
+		var place: Vector3 = outs()[seat][1] if head_out() else BACK[kind].get(seat, s[0]) if probe_eye == Vector3.INF else probe_eye
 		var now := _frame_yaw()
 		if not head_out(): _look.x = wrapf(_look.x + wrapf(now - _facing, -PI, PI), -PI, PI)
 		_facing = now

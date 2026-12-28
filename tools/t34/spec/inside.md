@@ -49,7 +49,7 @@ Normal values for the game [R 196-214, 320-335]
 | lever_l, lever_r | (.525 / -.085, 1.662, .565) | steering levers: lean 33 deg forward at rest, + 38 deg back to nearly upright [R p 228] |
 | gear_lever | (-.255, 1.735, .640), second axis in PIVOTS_SIDE | upright = neutral. 1st back; 2nd left + back; 3rd left + forward; 4th right + back; 5th right + forward; reverse forward. +-14 deg along, +-9 deg across; the trigger on the grip must be squeezed for all forward gears but the 1st [R p 214, fig 148] |
 | pedal_clutch, pedal_brake | (.340 / .085, 2.045, .500) | main clutch (left), brake (right): + 28 deg forward [E] |
-| pedal_gas | (-.030, 2.030, .460) | + 22 deg [E] |
+| pedal_gas | (-.030, 2.030, .480) | + 22 deg [E] |
 | lever_fuel | (.020, 1.605, .512) | hand throttle on its toothed quadrant, 0 = idle, + 70 deg = full [R fig 168] |
 | mg_bow, mag_bow | (-.516, 2.100, 1.310) second axis in PIVOTS_SIDE | + 16 / - 6 deg height, +-6 deg side [R p 17]; the 63 round pan is a group of its own |
 | lid_floor (hull) | from `hull_shell.PIVOTS` | escape hatch before the machine gunner |
@@ -96,7 +96,7 @@ The bow MG stands in hull's ball (`hull_shell.MGP`), its bore 21.5 mm under the 
 | driver's panel | (.228, 2.17, 1.05) .292 x .128, under the hatch | black, four dials of 49 mm glass at 71 mm pitch, plates "МАСЛО 60-90, не выше 105", "ВОДА не ниже 40, не выше 105", "ДАВЛ. МАСЛА 6-9 кг/см2, не ниже 2" | [R fig 6][M inside/03] M; words of the plates E |
 | rev counter + speedometer | (.777, 1.572, 1.328), (.694, 1.608, 1.345), dial 80 mm | black dials on a white slanted plate | [R fig 6] M |
 | electric panel | (.80, 1.52, 1.16) .20 x .19 x .095 on four rubber mounts | black, 5 fuses behind a window, switches "ЗАДН. ЩИТОК ДАЛЬН. БЛИЖН.", red horn button | [R fig 234][M inside/03, 09] M |
-| regulator RRA-24F, starter button KS-31 | (.87, 1.47, 1.39), (.69, 1.56, 1.46) | black, button red | [R fig 211, 6] M |
+| regulator RRA-24F, starter button KS-31 | (.87, 1.47, 1.39), (.69, 1.54, 1.43) | black, button red | [R fig 211, 6] M |
 | air bottles | axes (F,z) (2.44, .748) and (2.31, .655), dia .114, .88 long | grey-blue in straps | [R fig 5] M |
 | hand fuel pump | (.212, 2.17, .72), foot on the floor, clear of the lower air bottle | steel | [R fig 6] M |
 | reducer valve with manometer | (.80, 1.315, 1.225) | brass | [R fig 6] M |
@@ -106,7 +106,7 @@ The bow MG stands in hull's ball (`hull_shell.MGP`), its bore 21.5 mm under the 
 | side boards and spring shafts | x +-.735 below, +-.857 under the roof | grey-blue | [R fig 29][M inside/04] M |
 | bearing tubes of the front swing arms | from the side armour to x +-.307, dia .111, axis on `ARM_AXIS[0]`, each on a bracket of the belly, inner end plugged | grey | ten tubes, five a side [R p 38]; end and width [M photo inside/03, scaled by the pan rack] M |
 | engine wall | F BULKHEAD_ENGINE_F, middle sheet with round fan opening dia .19 at (-.008, 1.423), four ribbed doors, 11 latches | grey-blue; plate "ВНИМАНИЕ" with five rows, cream on black | [R fig 29, 30][M inside/04, kubinka/04] M; two rows of the plate cannot be read and are only lines |
-| VKU-27 (rotating contact) | axis = turret axis, platform z .948; elbow to (.215, .67, 1.19), braided cable up beside the cradle (x .245) to a box under the left trunnion bracket | grey | [R fig 5, 232][M inside/04] M |
+| VKU-27 (rotating contact) | axis = turret axis, platform z .948; pipe straight up to z 1.27, then to the left to x .19, braided cable up beside the cradle (x .245) to a box under the left trunnion bracket. Photo inside/04 shows the bend about .15 m higher; at that height (z 1.42) the counterweight of the gun touches it from +14 deg on, so it stays lower | grey | [R fig 5, 232][M inside/04] M |
 | mass switch, emergency light, TPU No 3 | (-.75, 1.51, .585), (-.86, 1.085, 1.475), (-.19, 1.99, 1.33) | black | [R fig 233, 236] M |
 | turret ring | inner edge R .85, 11 clamps on a 30 deg pitch, stopper at 66 deg right, teeth of the lower race under the clamps | clamps white, race bare steel | [R fig 41-43][M kubinka/04] M |
 | traverse gear with motor MB-20 and rheostat box | (.51, .62, 1.78) dial face dia .27, motor dia .109 above | green, motor black, "ПРАВОЕ / ЛЕВОЕ ВРАЩЕНИЕ БАШНИ" | [R fig 45] shape M, scale E +-15 % |
@@ -124,7 +124,7 @@ The bow MG stands in hull's ball (`hull_shell.MGP`), its bore 21.5 mm under the 
 | three dome lamps, two in the cupola | (-.215, .83, 2.43) and others | white rim, glass | [R fig 230] places L |
 Colours: turret white to light grey, hull grey-blue, gun, cradle, guards and traverse gear olive khaki without rain streaks (`green_in`), radio and telephones black [M kubinka/04, inside/04].
 
-Compared side by side: out/inside/cmpA.jpg (photo inside/04, from the driver's hatch), cmpL.jpg (photo kubinka/04, turret from below), cmpR.jpg (radio against [R fig 242]).
+Compared side by side: out/inside/cmpD.jpg (photo inside/03, driver's place), cmpA.jpg (photo inside/04, from the driver's hatch), cmpL.jpg (photo kubinka/04, turret from below), cmpR.jpg (radio against [R fig 242]).
 
 ## 6. Left out on purpose
 Bearing tubes of the swing arms 2 and 3: the manual says they are there [R p 38], but their inner ends lie behind the pans and the side boards and no source gives a length.
