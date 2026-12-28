@@ -302,12 +302,15 @@ func _cut_slits() -> void:
 		var box := Transform3D(Basis.from_scale(s[1]), Vector3(0, 0, s[1].z - 0.012))
 		list.append(Projection(((s[0] as Node3D).global_transform * box).affine_inverse()))
 	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("slit", list)
+	var ring := Projection((frames.turret as Node3D).global_transform.affine_inverse())
+	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("ring", ring)
 
 
 ## The eye goes in or comes out: show the inside, and let the lamps burn.
 func set_inside(on: bool) -> void:
 	for s: Array in slits: s[0].visible = on
 	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 1.0 if on else 0.0)
+	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("from_outside", 0.0)
 	within = on
 	for o: Node3D in inner: o.visible = on
 	parts.plug_turret.visible = not on
@@ -319,6 +322,7 @@ func open_up(on: bool) -> void:
 	set_inside(on)
 	for s: Array in slits: s[0].visible = false
 	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 0.0)
+	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("from_outside", 1.0 if on else 0.0)
 
 
 func light_inside(day: float, open: float, haze: float, lamp := 0.9) -> void:

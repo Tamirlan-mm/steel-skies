@@ -23,6 +23,10 @@ bool in_slit(vec3 w) {
 	}
 	return false;
 }
+// seen from outside through the hatches: by the gun's mask, where the turret has a gap over
+// it and round the trunnions, the lamps hung inside must not shine through
+uniform mat4 ring;
+uniform float from_outside = 0.0;
 varying vec3 own;
 varying vec3 in_world;
 void vertex() {
@@ -41,5 +45,9 @@ void fragment() {
 	vec3 lit = c * e * mix(1.0, m.r, 0.45);
 	float far = length(VERTEX);
 	lit = mix(lit, vec3(0.32, 0.31, 0.29) * (e * 0.25 + 0.03), clamp(haze * (1.0 - exp(-far * 1.6)), 0.0, 0.85));
+	if (from_outside > 0.5) {
+		vec3 t = (ring * vec4(in_world, 1.0)).xyz;
+		lit *= mix(1.0, 0.03, smoothstep(0.20, 0.70, t.z) * smoothstep(0.02, 0.10, t.y));
+	}
 	ALBEDO = lit;
 }

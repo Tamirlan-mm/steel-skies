@@ -28,6 +28,12 @@ func _run() -> void:
 			h.away = 2.0
 			h.aim = Vector3(0.5, 2.0, 1.2)
 			h.open_lids(true)
+		"right":
+			h.yaw = -0.8
+			h.pitch = -0.45
+			h.away = 1.4
+			h.aim = Vector3(-0.4, 2.1, 1.0)
+			h.open_lids(true)
 		"open": h.yaw = 2.2; h.pitch = -0.75; h.away = 2.2; h.aim = Vector3(0, 2.4, 0); h.open_lids(true)
 		"gate": h.yaw = 3.14; h.pitch = -0.02; h.away = 5.0
 		"rounds": h.yaw = 1.2; h.pitch = -0.25; h.away = 0.4; h.aim = Vector3(1.8, 1.0, 1.0)
