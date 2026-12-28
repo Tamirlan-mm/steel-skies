@@ -74,7 +74,7 @@ def ammo_boxes(M,o):
         o.append(prism('press',[(-w*.44,.05),(w*.44,.05),(w*.44,.25),(-w*.44,.25)],0,.0035,fr((cx,fa,z0),(0,1,0)),g,.003,1) if k=='t' else prism('press',[(-.13,.05),(.13,.05),(.13,.25),(-.13,.25)],0,.0035,fr((cx,fa,z0),(0,1,0)),g,.003,1))
 def side_walls(M,o):
     """false boards between floor and roof and the slanted shafts of the 2nd and 3rd wheel suspension [R 5]; F of the shafts: 1.255-1.03 at the roof, 1.12-.82 at box height; .06..-.18 and -.045..-.29"""
-    g=M['greyblue_in'];th=.0025
+    g=M['greyblue_in'];th=.004
     for s in(1,-1):
         X=lambda z,h=0:s*(wx(z)-h)
         for i,(f0,f1) in enumerate([(1.026,.655),(.651,.300),(.296,.064),(-.186,BK+.004)]):      # upper panels
@@ -85,7 +85,7 @@ def side_walls(M,o):
                 t=(z-WZ)/(RZ-WZ)
                 for k in(0,1):
                     a,b=(pts[0],pts[3]) if k==0 else (pts[1],pts[2]);f=a[1]+(b[1]-a[1])*t+(-.018 if k==0 else .018);o+=slotscrew('fws',V(X(z,th),f,z),D(-s*abs(WN[0]),0,WN[2]),M['steelin'],.0075,.003,z*9+k)
-        q=[(s*XF,1.624,1.172),(s*XF,FZ-.004,1.172),(s*XF,FZ-.004,RZ-.002),(s*XF,1.366,RZ-.002),(s*XF,1.624,1.438)];pl=slab('sponsheet',[V(*p) for p in q][::(1 if s<0 else -1)],-.0025,g,.0008,1);grid(pl,.10);wobble(pl,.0018,4,7+s);o.append(pl)
+        q=[(s*XF,1.624,1.172),(s*XF,FZ-.004,1.172),(s*XF,FZ-.004,RZ-.002),(s*XF,1.366,RZ-.002),(s*XF,1.624,1.438)];pl=slab('sponsheet',[V(*p) for p in q][::(1 if s<0 else -1)],-.004,g,.0008,1);grid(pl,.10);wobble(pl,.0018,4,7+s);o.append(pl)
         for f in(1.30,1.45,1.60):
             for z in(1.19,1.40): o+=slotscrew('sps',V(s*(XF-.0025),f,z),D(-s,0,0),M['steelin'],.007,.003,f*9)
         o.append(slab('shaftside',[V(s*(XW-.002),1.150,FL),V(s*.880,1.150,FL),V(s*.880,FZ+.004,1.60),V(s*(XT-.002),FZ+.004,1.60)][::(1 if s>0 else -1)],-.004,g,.001,1))

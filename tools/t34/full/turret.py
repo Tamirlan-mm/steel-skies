@@ -108,7 +108,7 @@ def drape(o,W,axis,off=.0007):
 def flatmark(name,poly,M,mat,edge=.012):
     """thin sheet cut to a 2D outline, meshed finely enough to be draped"""
     bm=bmesh.new();vs=[bm.verts.new(M@Vector((a,0,b))) for a,b in poly];bm.faces.new(vs);bmesh.ops.triangulate(bm,faces=bm.faces);o=obj(name,bm,mat);o['lo']=0;return o
-def digits(name,s,M,size,mat,W,axis,width=None,font='/usr/share/fonts/truetype/freefont/FreeSansBold.ttf',edge=.02,depth=.0004):
+def digits(name,s,M,size,mat,W,axis,width=None,font=None,edge=.02,depth=.0004):
     o=text(name,s,M,size,mat,depth,font if os.path.exists(font) else None,width=width);bm=bmesh.new();bm.from_mesh(o.data);n=(M.to_3x3()@Vector((0,1,0))).normalized();bm.normal_update()
     bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.normal.dot(n)<.5],context='FACES')
     for _ in range(7):
@@ -244,7 +244,7 @@ def build(M):
     T+=grabrail('railr',W,W.rear(.297,2.094),W.rear(-.180,2.082),.048,.0115,gr,80,bendy=-.003,drop=.020)
     for i,(x,xd,z,zd) in enumerate(((.397,.428,2.370,2.190),(.033,.025,2.378,2.199),(-.366,-.357,2.380,2.208))): T+=loop('loopu',W,x,z,True,gr,90+i,.082,.058)+loop('loopd',W,xd,zd,False,gr,95+i,.086,.062)
     # ---------------------------------------------------------------- marks cast in the rear wall, painted number and star
-    MR=lambda x,z:frame(V(x,TF-1.6,z),(0,1,0));f='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+    MR=lambda x,z:frame(V(x,TF-1.6,z),(0,1,0));f=next(q for q in(os.environ.get('DEJAVU',''),'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf') if q and os.path.exists(q))
     for s,x,z,sz in(('25112',-.262,2.258,.175),('0',-.258,2.121,.195),('В',-.327,2.094,.112)):
         o=text('castno',s,MR(x,z),sz,gc,.010,f,width=.272 if len(s)>3 else None);bm=bmesh.new();bm.from_mesh(o.data)
         for vv in bm.verts:
