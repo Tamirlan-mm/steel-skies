@@ -215,9 +215,9 @@ func _run() -> void:
 	var zs := 0.0
 	var sl := moved("gun_in", "slide", 1)
 	for p in sl: zs += p.z / sl.size()
-	row("Откат орудия", remap(zs, -0.129, -0.279, 480.0, 630.0), TigerView.TRAVEL * 1000.0, "мм", 4.0, 0)
+	row("Откат орудия", remap(zs, -0.129, -0.279, 500.0, 650.0), TigerView.TRAVEL * 1000.0, "мм", 4.0, 0)
 	await wait(20.0)
-	row("Ползунок отката, снова заряжено", d.slide * 1000.0, 480.0, "мм", 1.0, 0)
+	row("Ползунок отката, снова заряжено", d.slide * 1000.0, 500.0, "мм", 1.0, 0)
 	# the belts: as many rounds drawn in as were fired
 	var ammo := t.mg_ammo
 	t.orders.coax = true

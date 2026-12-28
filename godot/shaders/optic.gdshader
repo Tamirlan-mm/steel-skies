@@ -57,15 +57,16 @@ vec2 ink_of(float d, float w, float soft) {
 	return 1.0 - smoothstep(vec2(w - soft, w + 1.0 - soft), vec2(w + soft, w + 1.0 + soft), vec2(d));
 }
 
-// Glass of 1943 has no coating: each of its 16 surfaces throws back 4.3 % of the light, and
-// what two of them have thrown reaches the eye again, out of focus. Each such path gives the
+// The lenses of this sight are coated, the two engraved plates are not (British report on the
+// very tank): 1.5 % and 4.3 % of the light come back from a surface, and what two of them
+// have thrown reaches the eye again, out of focus. Each such path gives the
 // overlap of two round openings, the front glass and the eye's pupil, whose middles move in
 // step with the sun. Middle and radius of both, in field radii, and how many times brighter
 // than the sky it is: tools/godot/ghosts.py. Only the last gets past the field stop when
 // the sun itself is outside.
 const vec4 GHOST[8] = vec4[8](vec4(-1.32, 0.53, -0.68, 0.18), vec4(-1.32, 0.53, -0.76, 0.20), vec4(1.32, 0.67, 0.76, 0.25), vec4(1.32, 0.67, 0.89, 0.30),
 	vec4(-2.70, 1.59, -0.43, 0.34), vec4(0.62, 0.92, -0.92, 0.42), vec4(0.48, 0.89, 1.36, 0.60), vec4(0.05, 1.50, 0.61, 0.46));
-const float TIMES[8] = float[8](72.5, 63.8, 40.1, 27.7, 13.3, 11.8, 5.5, 8.3);
+const float TIMES[8] = float[8](9.0, 7.9, 5.0, 3.4, 1.6, 1.5, 0.7, 1.0);
 const float USED = 1.0 / 60.0;      // the eye narrows with the sun in the glass: set by eye
 
 float disc(vec2 p, float r) { return 1.0 - smoothstep(r - 0.035, r + 0.035, length(p)); }
@@ -154,7 +155,7 @@ void fragment() {
 		c *= 1.0 - 0.16 * dirt;
 		c *= pow(max(dot(c, LUMA), 1e-4) / clamp(mean_y, 0.004, 0.3), 0.20);
 		// stray light in the tube, the sun, and the flash of his own gun
-		float veil = 0.05 + 0.04 * dirt;
+		float veil = 0.04 + 0.04 * dirt;
 		vec2 shine = sunlight(fr, dirt);
 		float sky = max(dot(top, LUMA), 0.15);
 		vec3 glare = mean * veil + vec3(1.0, 0.95, 0.86) * (shine.x * sky + shine.y * 0.75);

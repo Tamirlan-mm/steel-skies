@@ -12,6 +12,7 @@ static func all() -> Dictionary:
 		var real: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/real.json"))
 		for id: String in ["tiger", "t34"]:
 			_all[id].merge(real[id], true)
+			for k: String in real[id].bow: _all[id].mgMounts.hull[k] = real[id].bow[k]
 			for k: String in real[id].counts: _all[id].shells[k].count = real[id].counts[k]
 	return _all
 

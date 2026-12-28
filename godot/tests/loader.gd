@@ -34,7 +34,8 @@ func _run() -> void:
 	var n: int = t.ammo.AP
 	for k in 9:
 		t.try_fire()
-		run.call(t.reload_total + 0.3)
+		run.call(0.2)
+		while not t.can_fire() and t.alive(): run.call(0.1)
 	ok("nine rounds gone", t.ammo.AP == n - 9 and t.reload == 0.0 and l.chamber == "AP")
 	same(t, "after nine rounds")
 	print("     ", log_.slice(0, 8))
@@ -46,7 +47,7 @@ func _run() -> void:
 	same(t, "after the calls")
 	n = t.ammo.HE
 	ok("AP goes out", t.try_fire() and int(t.ammo.HE) == n)
-	run.call(t.reload_total + 0.3)
+	run.call(4.0)
 	run.call(t.reload + 0.2)
 	ok("HE in the gun", l.chamber == "HE" and t.can_fire())
 	same(t, "after the change to HE")
@@ -56,6 +57,7 @@ func _run() -> void:
 	t.orders.shell = "APCR"
 	run.call(0.1)
 	ok("sent for another", t.shell == "APCR" and not t.chambered())
+	run.call(2.5)                # by then he knows how long this one will take him
 	run.call(t.reload - 0.45)
 	var held := t.shell
 	if l.ram < 0.0: run.call(0.1)
@@ -75,7 +77,7 @@ func _run() -> void:
 	run.call(1.6)
 	ok("cover open", l.racks.bins[c.bin].k == 1.0, c.bin)
 	ok("taken", l.take(c) and not l.load_gun())
-	run.call(1.0)
+	run.call(l.draw + 0.1)
 	ok("rammed", l.load_gun())
 	run.call(1.2)
 	ok("APCR ready", t.can_fire() and t.shell == "APCR" and l.wedge == 1.0)
@@ -84,7 +86,7 @@ func _run() -> void:
 	l.racks.open(shut_.bin, true)
 	run.call(1.6)
 	ok("another in his arms", l.take(shut_))
-	run.call(1.0)
+	run.call(l.draw + 0.1)
 	ok("no second one into a loaded gun", not l.load_gun() and l.chamber == "APCR")
 	t.try_fire()
 	run.call(1.2)
@@ -96,7 +98,8 @@ func _run() -> void:
 	l.sit(true)
 	run.call(0.5)
 	t.try_fire()
-	run.call(1.2)
+	l.racks.open("lf", true)
+	run.call(2.0)
 	l.racks.open("gf", true)
 	run.call(0.6)
 	ok("the cover makes way first", l.racks.bins.lf.k < 0.5 and l.racks.bins.gf.k < 0.4, "%.2f %.2f" % [l.racks.bins.lf.k, l.racks.bins.gf.k])
@@ -114,10 +117,32 @@ func _run() -> void:
 	ok("not on the move", not l.ask())
 	t.speed = 0.0
 	ok("standing again", l.driver_free() and l.chamber == "AP")
-	for deg: int in [0, 20, 45, 90, 180, -20, -45]:
+	for deg: int in [0, 10, -10, 20, 45, 90, 180, -20, -45]:
 		var n_ := 0
 		for q: Stowage.Cell in l.racks.cells: if q.bin == "floor" and Stowage.under(Stowage.grip(q), deg_to_rad(deg)): n_ += 1
-		ok("hatch at %d" % deg, (n_ > 0) == (absi(deg) <= 45), "%d of 6 under it" % n_)
+		ok("hatch at %d" % deg, (n_ > 0) == (absi(deg) <= 15), "%d of 6 under it" % n_)
+	# the time a round takes a person to draw out, by how deep it lies
+	run.call(1.0)
+	t.try_fire()
+	run.call(1.0)
+	l.racks.open("rf", false)
+	l.racks.open("bf", true)
+	run.call(2.0)
+	for row: int in [3, 2, 1, 0]:
+		for q: Stowage.Cell in l.racks.cells:
+			if q.bin != "bf" or q.row != row or q.kind == "": continue
+			ok("draws round %d of the box" % (4 - row), l.take(q))
+			var s := 0.0
+			while l.taking > 0.0:
+				run.call(1.0 / 120.0)
+				s += 1.0 / 120.0
+			ok("in the time of the trials", absf(s / (Loader.TAKE + maxf(0.0, Loader.BOX[3 - row])) - 1.0) < 0.07, "%.1f s" % s)       # the air is not clean
+			if row > 0: l.put_back(q)
+			q.kind = ""
+			if row > 0: t.ammo.AP -= 1
+	ok("rammed", l.load_gun())
+	run.call(1.2)
+	same(t, "after the box")
 	l.sit(false)
 	run.call(1.0)
 	# all of them, with the hatches open: shut in with the gas of eighty rounds the crew dies
@@ -130,7 +155,7 @@ func _run() -> void:
 		if k == "": break
 		t.orders.shell = k
 		var took := 0.0
-		while took < 40.0 and not t.can_fire():
+		while took < 60.0 and not t.can_fire():
 			run.call(0.1)
 			took += 0.1
 		if took > longest[0]: longest = [took, k, shots]

@@ -85,7 +85,7 @@ func _drive(dt: float, d: float) -> void:
 	var v := me.vitals
 	if not v.ok.tracks or not seen and v.broken().any(func(k: String) -> bool: return v.REPAIR[k] < INF):
 		# the crew only works on a tank that stands
-		o.throttle = 0.0
+		o.throttle = _brake()
 		o.steer = 0.0
 		return
 	var known := crew.knows()
@@ -115,8 +115,11 @@ func _drive(dt: float, d: float) -> void:
 		_move = rng.randf_range(4.0, 8.0)
 	if _halt > 0.0 and known:
 		# bring the bow round while the gun is empty; dead still while the gunner lays
-		o.throttle = 0.0
+		o.throttle = _brake()
 		o.steer = clampf(_steer(bear + _side * 0.42), -0.8, 0.8) if me.reload > 3.5 and absf(wrapf(bear + _side * 0.42 - me.heading(), -PI, PI)) > 0.2 else 0.0
+		# a turret that takes a minute for the circle wants the hull's help
+		var far := me.to_go()
+		if absf(far) > 0.3 and me.traverse_top() < 0.2: o.steer = clampf(far * 2.6, -1.0, 1.0)
 		if _halt < 0.5 and crew.on_target > 0.5 and me.can_fire(): _halt = 0.5
 		return
 	# where to: towards where he was last, on a curve that comes out beside him
@@ -146,6 +149,11 @@ func _drive(dt: float, d: float) -> void:
 		else:
 			_back = 2.4
 			_turn = -_turn
+
+
+## The foot on the brakes: with the pedal merely let go fifty tons roll on down any slope.
+func _brake() -> float:
+	return -signf(me.speed) if absf(me.speed) > 0.5 else 0.0      # slower than that the brakes stay on by themselves
 
 
 func _steer(yaw: float) -> float:

@@ -26,7 +26,7 @@ func _run() -> void:
 	physics_frame.connect(func() -> void: p._nod(1.0 / 120.0))     # the head still hangs on its neck
 	m.hud.help = what == "help"
 	var t := b.tiger
-	var far := {"marks": 16.0, "burst": 60.0, "end": 60.0, "sight": 300.0, "kick": 300.0, "still": 300.0, "glare": 300.0, "edge": 300.0, "lean": 300.0, "glass": 300.0, "ride": 300.0, "near": 300.0}
+	var far := {"marks": 16.0, "burst": 60.0, "end": 60.0, "sight": 300.0, "mg": 400.0, "kick": 300.0, "still": 300.0, "glare": 300.0, "edge": 300.0, "lean": 300.0, "glass": 300.0, "ride": 300.0, "near": 300.0}
 	# somewhere at that range that can be seen from the turret
 	var face := 2.4
 	var q := Vector3.ZERO
@@ -49,7 +49,7 @@ func _run() -> void:
 	for i in 100:
 		await process_frame
 		if i % 20 == 0: print("settle ", i, " ", Time.get_ticks_msec() - z, " proc ", Performance.get_monitor(Performance.TIME_PROCESS), " phys ", Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
-	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "kick": 1, "still": 1, "glare": 1, "edge": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1, "ride": 1, "near": 1, "fumes": 0, "candle": 0, "bush": 2, "hedge": 0, "inwards": 2, "blast": 0, "help": 2}
+	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "mg": 1, "kick": 1, "still": 1, "glare": 1, "edge": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1, "ride": 1, "near": 1, "fumes": 0, "candle": 0, "bush": 2, "hedge": 0, "inwards": 2, "blast": 0, "help": 2}
 	p.take(int(seats.get(what, 0)) as Player.Seat)
 	if what in ["gunner", "radio"]: p.sight = false
 	if what == "closed": b.tiger.hatches.open("commander", false)
@@ -60,6 +60,10 @@ func _run() -> void:
 	t.orders.hold_gun = false
 	p.hand = snappedf(t.position.distance_to(b.foe.position), 50.0)
 	b.crew.wrong = 0.0
+	if what == "mg":
+		p.on_mg = true
+		p.mg_hand = snappedf(t.position.distance_to(b.foe.position), 25.0)
+	t.turret_yaw = t.lay_solution(aim, 800.0).yaw        # a turn of the turret takes a minute
 	for i in 700:
 		await physics_frame
 		t.orders.aim = aim
@@ -86,6 +90,18 @@ func _run() -> void:
 		p.cam.fov = fov
 		p.cam.look_at_from_position(b.tiger_view.global_transform * at, b.tiger_view.global_transform * to)
 	match what:
+		"mg":
+			# a burst with the triangle on the target: how far off its middle goes by
+			var ends: Array = []
+			t.mg_fired.connect(func(_r: Dictionary) -> void: ends.append(b._bullets[-1].at if not b._bullets.is_empty() else Vector3.INF))
+			for i in 240:
+				t.orders.coax = true
+				await physics_frame
+			t.orders.coax = false
+			var sum := Vector3.ZERO
+			for e: Vector3 in ends: sum += p.cam.global_basis.inverse() * (e - p.cam.global_position) / ends.size()
+			var mid := p.cam.global_basis.inverse() * (aim - p.cam.global_position)
+			print("burst of %d, %.0f m: off the point aimed at by %.2f m right, %.2f m up" % [ends.size(), mid.length(), sum.x / sum.z * mid.z - mid.x, sum.y / sum.z * mid.z - mid.y])
 		"fumes", "candle", "inwards":
 			t.fumes.haze = 0.8
 			t.hatches.open("loader", true)

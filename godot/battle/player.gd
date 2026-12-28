@@ -19,11 +19,14 @@ const OUT := {
 	Seat.DRIVER: ["hull", Vector3(0.9, 2.36, 1.916)], Seat.RADIO: ["hull", Vector3(-0.9, 2.36, 1.916)],
 }
 const STEP := 50.0
+const FINE := 25.0               ## with Ctrl held
 const NEAR := 100.0
 const FAR := 4000.0
+const MG_FAR := 1200.0           ## the ring of the TZF 9b has a second scale, for the machine gun
 ## The glasses. Fields of view as built; "leaning in" shows the middle of the picture as
 ## large as the eye at the eyepiece had it, on a screen half a metre away.
 const TZF := [16.4, 9.4]         ## TZF 9b, 2.5 times, 24 degrees: the round field a little wider than the screen is high, and leaning in
+const BOW_ZERO := 200.0          ## m: the bow gun and its telescope meet there
 const KZF := [12.2, 7.6]         ## KZF 2, 1.8 times, 18 degrees
 const FIELD_GLASS := 8.5         ## 6 x 30
 const ROUGH := 0.45              ## m/s2 of shaking for every m/s over the field: by feel, no document
@@ -47,6 +50,9 @@ var up := true              ## he means to have his head out of the hatch
 var yaw := 0.0
 var pitch := -0.04
 var hand := 600.0           ## the range set on the sight's plate
+var mg_hand := 300.0        ## and on its scale for the machine gun
+var on_mg := false          ## the ring is turned to that scale
+var _told := 0.0            ## s until he is told again why the tank does not go
 var shown := Vector3.INF    ## the place the commander has shown his gunner
 var lay := Vector2.ZERO     ## where the gunner wants turret and gun, against the hull
 var bow := Vector2.ZERO     ## the bow gun in its ball
@@ -116,7 +122,7 @@ static func bind() -> void:
 		"ahead": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "coax": [KEY_SPACE], "sight": [KEY_SHIFT],
 		"ap": [KEY_Z], "he": [KEY_X], "apcr": [KEY_V], "extinguish": [KEY_F], "aid": [KEY_H], "smoke": [KEY_G], "seat": [KEY_C],
 		"seat_0": [KEY_1], "seat_1": [KEY_2], "seat_2": [KEY_3], "seat_3": [KEY_4], "seat_4": [KEY_5],
-		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "own_gear": [KEY_R], "free": [KEY_P], "reel": [KEY_K], "help": [KEY_F1], "again": [KEY_ENTER, KEY_KP_ENTER],
+		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "own_gear": [KEY_R], "free": [KEY_P], "mg_scale": [KEY_B], "reel": [KEY_K], "help": [KEY_F1], "again": [KEY_ENTER, KEY_KP_ENTER],
 	}
 	for a: String in keys:
 		if InputMap.has_action(a): continue
@@ -218,7 +224,11 @@ func input(e: InputEvent) -> void:
 		sight = not sight
 		if sight and seat == Seat.GUNNER: lay = Vector2(tank.turret_yaw, tank.gun_pitch)
 	elif e.is_action_pressed("farther") or e.is_action_pressed("nearer"):
-		if seat == Seat.GUNNER: hand = clampf(hand + (STEP if e.is_action_pressed("farther") else -STEP), NEAR, FAR)
+		if seat == Seat.GUNNER:
+			var by := (FINE if Input.is_key_pressed(KEY_CTRL) else STEP) * (1.0 if e.is_action_pressed("farther") else -1.0)
+			if on_mg: mg_hand = clampf(mg_hand + by, NEAR, MG_FAR)
+			else: hand = clampf(hand + by, NEAR, FAR)
+	elif e.is_action_pressed("mg_scale") and seat == Seat.GUNNER: on_mg = not on_mg
 	elif e.is_action_pressed("up") or e.is_action_pressed("down"):
 		var way := 1 if e.is_action_pressed("up") else -1
 		if seat == Seat.DRIVER: _lever(way)
@@ -356,6 +366,15 @@ func command() -> void:
 	o.fire = false
 	o.coax = false
 	o.bow = false
+	_told = maxf(0.0, _told - get_physics_process_delta_time())
+	# with his head out the driver's seat has nothing to hold it up: the British found it
+	# cannot be driven so
+	if up and seat == Seat.DRIVER and (o.throttle != 0.0 or o.steer != 0.0):
+		o.throttle = 0.0
+		o.steer = 0.0
+		if _told <= 0.0:
+			_told = 6.0
+			battle.said.emit("С головой снаружи не поехать: сиденье не держится. O — спрячься", "warn")
 	if up and OUT.has(seat): tank.hatches.climb(ROLES[seat], tank.turret_yaw, tank.gun_pitch)
 	if away: return
 	if seat == Seat.GUNNER:
@@ -372,7 +391,7 @@ func command() -> void:
 		var m: Dictionary = tank.spec.mgMounts.hull
 		bow = Vector2(clampf(bow.x, -m.yaw, m.yaw), clampf(bow.y, -m.down, m.up))
 		o.bow = live and sight and (Input.is_action_pressed("fire") or Input.is_action_pressed("coax"))
-		o.bow_aim = tank.transform * Spec.v3(m) + tank.basis * _bow_dir() * 300.0
+		o.bow_aim = tank.transform * Spec.v3(m) + tank.basis * _bow_dir() * BOW_ZERO
 
 
 func _bow_dir() -> Vector3:
@@ -454,6 +473,7 @@ func _process(dt: float) -> void:
 ## Where the telescope looks: along the bore, turned in by the few thousandths that bring
 ## its upright line onto the round's path at the range that is set. The plate slides the
 ## triangle down that line by what the round drops on the way: its tip is where it will be.
+## On the machine gun's scale the plate goes by what its bullets drop; the line stays put.
 func _along(gun: Transform3D, eye: Vector3) -> Vector3:
 	var s: Dictionary = tank.spec.shells[tank.shell]
 	var from := gun * Spec.v3(tank.spec.at.muzzle)
@@ -461,6 +481,14 @@ func _along(gun: Transform3D, eye: Vector3) -> Vector3:
 	fall = from + gun.basis.z * float(s.speed) * t + Vector3.DOWN * 0.5 * 9.8 * t * t
 	var q := gun.basis.inverse() * (fall - eye)
 	drop = -q.y / Vector2(q.x, q.z).length()
+	if on_mg:
+		var m: Dictionary = tank.spec.mgMounts.coax
+		var out := gun * Spec.v3(m)
+		var v := float(Spec.mg(m.type).speed)
+		var u := (mg_hand - out.distance_to(eye)) / v
+		fall = out + gun.basis.z * v * u + Vector3.DOWN * 0.5 * 9.8 * u * u
+		var w := gun.basis.inverse() * (fall - eye)
+		drop = -w.y / Vector2(w.x, w.z).length()
 	return gun.basis * Vector3(q.x, 0.0, q.z).normalized()
 
 

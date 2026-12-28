@@ -7,7 +7,14 @@ signal did(what: String, at: Vector3)          ## at: in the hull's own frame
 
 const MOUTH := Vector3(0, 2.215, 0.281)        ## middle of the breech's rear face, gun level
 const SEAT := 0.252                            ## the base of a chambered round lies that far inside
-const TAKE := 0.9                              ## s to draw a round out of its place
+const TAKE := 0.9                              ## s to draw a round out of a good place
+## s more than from a good place, by the British trials on Tiger 131. A box beside the floor
+## took 5.5, 7.7, 10.6 and 18.8 s from the top round to the bottom one, a good place in a rack
+## 7 to 8. The farther back in a rack, the worse: the last ones took 24 s with the way to them.
+const BOX := [-2.2, 0.0, 2.9, 11.1]
+const RACK := [0.0, 1.5, 4.5, 9.5]
+const LOW := 0.8                               ## s a row, for each one under the uppermost (by feel)
+const UNDER := -1.3                            ## the box under the floor: 6.4 s, the hatch standing open
 const RAM := 0.5
 const ROUND := 0.87
 const HANDED := 4.0                            ## s the driver needs to draw one out, turn and hold it back (a guess)
@@ -23,6 +30,7 @@ var shut := true
 var hands := ""             ## what he carries
 var from: Stowage.Cell      ## the place it came out of
 var taking := 0.0           ## 1 when it has just been touched, 0 when it is in his arms
+var draw := TAKE            ## s that takes
 var ram := -1.0             ## 0..1 on its way into the chamber
 var spent := INF            ## s since the empty case flew out
 var next: Stowage.Cell
@@ -68,6 +76,8 @@ func take(c: Stowage.Cell) -> bool:
 	c.kind = ""
 	racks.version += 1
 	taking = 1.0
+	# the man's own way there is in his time already; a person feels how deep it lies
+	draw = TAKE + maxf(0.0, deep(c)) if by_hand else TAKE
 	did.emit("take", c.at.origin)
 	return true
 
@@ -104,21 +114,33 @@ func _handing(dt: float) -> void:
 	passing = null
 	racks.version += 1
 	taking = 1.0
+	draw = TAKE
 	did.emit("pass", PASS)
 
 
-## Seconds more than from the racks beside him: across the gun his mates pass it, under the
-## floor there is a hatch to lift, and the driver needs both hands. The times are guesses.
+## Seconds more than from a good place that the round itself takes to come out.
+func deep(c: Stowage.Cell) -> float:
+	if Stowage.RACKS.has(c.bin): return RACK[c.col] + LOW * (3 - c.row)
+	return BOX[3 - c.row] if Stowage.BOXES.has(c.bin) else 0.0
+
+
+## And with the way to it: across the gun his mates pass it. The box under the floor and the
+## one beside the driver were for filling up, not for the fight: he turns to them last. With
+## the turret not at twelve he has to wait for it, which is a guess, as are the driver's times.
 func extra(c: Stowage.Cell) -> float:
 	if c.bin == "k": return HANDED + 1.0 if driver_free() else 14.0
 	var g := Stowage.grip(c)
-	if c.bin == "floor": return 3.5 if Stowage.under(g, tank.turret_yaw) else 12.0
+	if c.bin == "floor": return UNDER if Stowage.under(g, tank.turret_yaw) else 12.0
 	var man := Stowage.MIDDLE + Basis(Vector3.UP, tank.turret_yaw) * (STAND - Stowage.MIDDLE)
-	return maxf(0.0, Vector2(g.x - man.x, g.z - man.z).length() - 1.25) * 3.0
+	return deep(c) + maxf(0.0, Vector2(g.x - man.x, g.z - man.z).length() - 1.25) * 3.0
 
 
+## What he goes by: the racks first, the boxes under their folded covers after them.
 func _cost(c: Stowage.Cell) -> float:
-	return extra(c) + Stowage.grip(c).distance_to(mouth(0.5)) * 0.3
+	var s := extra(c) + Stowage.grip(c).distance_to(mouth(0.5)) * 0.3
+	if Stowage.BOXES.has(c.bin): s += 4.0
+	elif c.bin in ["floor", "k"]: s += 15.0
+	return s
 
 
 func put_back(c: Stowage.Cell) -> bool:
@@ -169,7 +191,7 @@ func step(dt: float) -> void:
 	wedge = move_toward(wedge, 1.0 if shut else 0.0, dt / 0.09)
 	if not v.staffed("loader"): dt *= 0.5
 	elif by_hand: dt *= v.hands            # the man's own time has the foul air in it already
-	taking = maxf(0.0, taking - dt / TAKE)
+	taking = maxf(0.0, taking - dt / draw)
 	if ram >= 0.0:
 		ram += dt / RAM
 		if ram >= 1.0:
@@ -225,7 +247,7 @@ func _man() -> void:
 					racks.open(next.bin, true)
 					did.emit("open", next.at.origin)
 				var more := extra(next)
-				if more > 0.3:
+				if absf(more) > 0.3:
 					tank.reload += more
 					tank.reload_total += more
 		1:

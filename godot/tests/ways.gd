@@ -109,7 +109,8 @@ func _killed(m: Node, b: Battle) -> void:
 	var way := (t.position - who.position).slide(Vector3.UP).normalized()
 	var shots := 0
 	while t.alive() and shots < 30:
-		var from := t.position + way * -60.0 + Vector3.UP * 2.0
+		var from := t.position + way * -14.0 + Vector3.UP * 2.0        # so near that no tree or rise stands between
+		from.y = maxf(from.y, b.world.ground.height(from.x, from.z) + 1.2)       # out of the ground on a slope
 		var to: Vector3 = t.position + Vector3.UP * (1.1 + 0.2 * (shots % 3))
 		var shell: Dictionary = who.spec.shells.AP.duplicate()
 		shell.pen = 400.0

@@ -158,7 +158,7 @@ func begin() -> void:
 	battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes)
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
-	battle.ended.connect(func(won: bool) -> void: hud.result = "Победа" if won else "Танк потерян")
+	battle.ended.connect(func(won: bool) -> void: if hud: hud.result = "Победа" if won else "Танк потерян")
 	battle.filmed.connect(_filmed)
 	glass.move_child(words, -1)
 	glass.move_child(menu, -1)
@@ -249,6 +249,7 @@ func _reel_ends() -> void:
 	get_tree().paused = false
 	if hud: hud.visible = true
 	if battle: battle.watch_from(null)
+	for a: String in ["fire", "coax"]: Input.action_release(a)      # the button that cut the film short
 
 
 ## The tree stops the tanks, shells and sounds; the clock of the engine stops the leaves,
@@ -276,7 +277,10 @@ func pause(on: bool) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not measuring and battle:
-		if wing.on: time_goes(0)
+		if replay.on:
+			replay.finish()
+			pause(true)
+		elif wing.on: time_goes(0)
 		elif not get_tree().paused: pause(true)
 
 

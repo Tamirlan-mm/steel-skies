@@ -6,6 +6,9 @@ class_name Optic extends ColorRect
 ## graticule of Tiger 131. A cam turns it, so the steps grow and shrink again.
 const KWK := [0.0, 2.6, 5.4, 8.3, 11.4, 14.6, 17.9, 21.4, 25.0, 28.8, 32.6, 36.6, 40.7, 44.9, 49.1, 53.5, 57.9, 62.4, 67.0, 71.6,
 	76.2, 80.9, 85.6, 90.3, 95.0, 99.7, 104.4, 109.2, 113.9, 118.7, 123.6, 128.5, 133.5, 138.6, 143.9, 149.3, 154.9, 160.7, 166.8, 173.2, 180.0]
+## The same for the machine gun, from 100 m to 1200: behind the last mark of the gun the cam begins anew.
+const MG := [216.3, 222.2, 228.5, 235.7, 243.8, 253.1, 263.6, 275.5, 288.8, 303.4, 319.2, 336.1]
+const LEVER := 200.0            ## degrees a second the ring goes round when he swings the lever over
 const STRICH := TAU / 6400.0
 ## kind: half field, tangent of the half field the eye sees, radius of the beam in mm
 const GLASS := {1: [12.0, 0.554, 3.0], 2: [9.0, 0.285, 2.5], 3: [4.25, 0.446, 2.5]}
@@ -19,6 +22,8 @@ var _free := 0.0
 var _look_t := 0.0
 var _burn := 0.0            ## the flash of his gun still in the glass
 var _tired := 0.0           ## and in his eye
+var _ring := -1.0           ## where the ring stands, degrees
+var _drop := 0.0
 
 
 func setup(p: Player) -> Optic:
@@ -38,6 +43,11 @@ func setup(p: Player) -> Optic:
 static func turn(metres: float) -> float:
 	var i := clampf(metres / 100.0, 0.0, 39.999)
 	return lerpf(KWK[int(i)], KWK[int(i) + 1], fposmod(i, 1.0))
+
+
+static func turn_mg(metres: float) -> float:
+	var i := clampf(metres / 100.0 - 1.0, 0.0, 10.999)
+	return lerpf(MG[int(i)], MG[int(i) + 1], fposmod(i, 1.0))
 
 
 func _process(dt: float) -> void:
@@ -67,9 +77,17 @@ func _process(dt: float) -> void:
 	_m.set_shader_parameter("field", field)
 	_m.set_shader_parameter("apart", field * 0.42 if kind == 3 else 0.0)
 	_m.set_shader_parameter("strich", strich)
-	var a := deg_to_rad(turn(player.hand))
+	var to_ring := turn_mg(player.mg_hand) if player.on_mg else turn(player.hand)
+	if _ring < 0.0:
+		_ring = to_ring
+		_drop = player.drop
+	# the plates move together, however far the ring has to go
+	var still := absf(to_ring - _ring)
+	_ring = move_toward(_ring, to_ring, LEVER * dt)
+	_drop = lerpf(player.drop, _drop, absf(to_ring - _ring) / still if still > 0.01 else 0.0)
+	var a := deg_to_rad(_ring)
 	_m.set_shader_parameter("ring", Vector2(cos(a), sin(a)))
-	_m.set_shader_parameter("plate", player.drop / STRICH if kind == 1 else 0.0)
+	_m.set_shader_parameter("plate", _drop / STRICH if kind == 1 else 0.0)
 	_m.set_shader_parameter("line", Vector2(wide.call(0.45, 1.9, 2.6), maxf(wide.call(0.58, 2.1, 2.9), 0.1 * strich * lines)))
 	# he keeps a little back from the brow pad, more so when it hits him: then a sideways
 	# throw of the head cuts a dark crescent out of one side and not the whole picture

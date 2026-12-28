@@ -134,6 +134,17 @@ func _barred(g: Transform3D, l: String, from: float) -> bool:
 	return false
 
 
+## A lid is coming down: where the gunner keeps the gun meanwhile (NAN: nothing asks for it).
+## Without it a gun that had come to rest against the lid held it open for good.
+func aside(yaw: float, pitch: float) -> float:
+	if works:
+		for l: String in PLATES:
+			if want[l] > 0.0 or k[l] <= 0.0: continue
+			if not _barred(_barrel(yaw, pitch), l, k[l]): return yaw
+			return signf(yaw) * PI * 0.5 if l == "deck_hatch" else 0.0
+	return NAN
+
+
 ## Can he put his head out, and has he?
 func up(role: String) -> bool:
 	return out.get(role, false) and float(k[OF[role]]) > 0.85

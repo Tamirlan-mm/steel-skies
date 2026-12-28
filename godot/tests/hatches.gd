@@ -29,9 +29,10 @@ func touch(v: TigerView, t: Tank, l: String) -> float:
 	return deep
 
 
+## `secs` are those of the quick turret this was first written for: this one takes a minute for the circle.
 func sweep(t: Tank, to: float, secs: float) -> void:
 	t.orders.by_hand = true
-	for i in int(secs * 120): 
+	for i in int(secs * 3.4 * 120):
 		t.orders.lay = Vector2(t.turret_yaw + clampf(wrapf(to - t.turret_yaw, -PI, PI), -0.3, 0.3), t.orders.lay.y)
 		t.revs = 2000.0
 		t.running = true

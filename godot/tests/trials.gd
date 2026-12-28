@@ -92,17 +92,18 @@ func _turn(id: String) -> void:
 	if id == "t34": cmp("вокруг одной гусеницы, радиус, м (половина колеи 2,45)", absf(t.speed) / deg_to_rad(w), 1.225, 0.15)
 	t.free()
 	if id != "tiger": return
-	for q: Array in [[1, 1.0, 3.44, 0.35], [8, 0.42, 165.0, 9.0]]:
+	# D.W. to Tiger I, the table of turning radii: a small and a large one in every gear
+	for q: Array in [[1, 1.0, 3.57, 0.3], [4, 1.0, 11.5, 0.7], [7, 1.0, 38.3, 2.5], [4, 0.42, 35.0, 2.0], [8, 0.42, 173.0, 9.0]]:
 		var c := await make(id, 0.0, "firm")
-		if q[0] == 1: c.orders.gear = 1
+		if q[0] < 8: c.orders.gear = q[0]
 		c.orders.throttle = 1.0
-		await hold(int((8.0 if q[0] == 1 else 75.0) / DT))
+		await hold(int((8.0 if q[0] == 1 else 25.0 if q[0] < 7 else 75.0) / DT))
 		c.orders.steer = q[1]
 		await hold(int(3.0 / DT))
 		var v0: float = c.speed
 		var k := deg_to_rad(await turned(c, 5.0) / 5.0)
 		print("    руль %.2f, поворот %.4f рад/с, %d об/мин" % [c.wheel, k, c.revs])
-		cmp("%d-я передача, радиус поворота, м" % q[0], (v0 + c.speed) * 0.5 / k, q[2], q[3])
+		cmp("%d-я передача, %s радиус поворота, м" % [q[0], "малый" if q[1] == 1.0 else "большой"], (v0 + c.speed) * 0.5 / k, q[2], q[3])
 		c.free()
 
 
@@ -120,7 +121,7 @@ func _hill(id: String) -> void:
 
 
 func _gun(id: String) -> void:
-	for q: Array in ([[2000.0, 19.0, 1.5], [1500.0, 25.0, 3.0], [700.0, 57.0, 5.0]] if id == "tiger" else [[600.0, 13.3, 1.6]]):
+	for q: Array in ([[1500.0, 60.0, 2.0], [2500.0, 60.0, 2.0]] if id == "tiger" else [[600.0, 13.3, 1.6]]):
 		var t := await make(id)
 		t.spec = t.spec.duplicate(true)
 		t.spec.engine.idle = q[0]
@@ -130,7 +131,7 @@ func _gun(id: String) -> void:
 		var s := 0.0
 		var sum := 0.0
 		var was := t.turret_yaw
-		while sum < TAU and s < 90.0:
+		while sum < TAU and s < 200.0:
 			t.orders.by_hand = true
 			t.orders.lay = Vector2(wrapf(t.turret_yaw + 1.0, -PI, PI), 0.0)
 			await physics_frame
@@ -147,27 +148,64 @@ func _gun(id: String) -> void:
 	var y := t.turret_yaw
 	await hold(int(10.0 / DT))
 	print("    мотор стоит, маховиком %.2f °/с" % (rad_to_deg(t.turret_yaw - y) / 10.0))
-	# loading, and the target of the British trial: 41 by 46 cm at 1100 m
+	cmp("откат ствола, мм", t.spec.recoil * 1000.0, 530.0 if id == "tiger" else 300.0, 20.0)
+	if id == "tiger": _loading(t)
+	else:
+		var s := [0.0, 0.0]
+		for k in 2:
+			t.fired_n = 40 * k
+			for i in 400: s[k] += t._load_seconds() / 400.0
+		cmp("выстрелов в минуту из укладки в башне (та же пушка на Т-44)", 60.0 / s[0], 9.2, 1.5)
+		cmp("выстрелов в минуту из ящиков на полу", 60.0 / s[1], 5.4, 1.0)
+	# the spread: the Tiger's hits on a target 2.5 m wide and 2 m high, and for the T-34 the
+	# circle that takes half of the rounds at 1000 m
+	const SHOTS := 40000
+	if id == "tiger":
+		for q: Array in [[1500.0, 98.0], [2000.0, 87.0], [2500.0, 71.0], [3000.0, 53.0]]:
+			var in_ := 0
+			for i in SHOTS:
+				var d := Tank.scatter(t.rng, Vector3(0, 0, 1), t.spec.dispersion) * float(q[0])
+				if absf(d.x) < 1.25 and absf(d.y) < 1.0: in_ += 1
+			cmp("в щит 2,5 на 2 м с %d м, %% попаданий" % q[0], in_ * 100.0 / SHOTS, q[1], 9.0)
+	else:
+		var off: Array[float] = []
+		for i in SHOTS:
+			var d := Tank.scatter(t.rng, Vector3(0, 0, 1), t.spec.dispersion) * 1000.0
+			off.append(Vector2(d.x, d.y).length() * 100.0)
+		off.sort()
+		cmp("круг, где лежит половина снарядов, радиус на 1000 м, см", off[SHOTS / 2], 36.0, 2.0)
+	t.free()
+
+
+## The loader's times against the British trials: with the turret at one o'clock for the box in
+## front, at twelve for the one under the floor, and the whole range over all places in the racks.
+func _loading(t: Tank) -> void:
+	var l := t.loader
+	var base := 0.0
+	for i in 400: base += t._load_seconds() / 400.0
+	t.turret_yaw = deg_to_rad(-30.0)
+	for q: Stowage.Cell in l.racks.cells:
+		if q.bin == "bf": cmp("ящик у пола, %d-й патрон сверху, с" % (4 - q.row), base + l.extra(q), [18.8, 10.6, 7.7, 5.5][q.row], 0.4)
+	t.turret_yaw = 0.0
+	for q: Stowage.Cell in l.racks.cells:
+		if q.bin == "floor" and q.row == 1 and q.col == 1: cmp("короб под полом, башня на 12 часов, с", base + l.extra(q), 6.4, 0.3)
 	var lo := INF
 	var hi := 0.0
-	for i in 400:
-		t.turret_yaw = i * 0.05
-		t.fired_n = 0 if i % 2 else 40
-		var s := t._load_seconds()
-		lo = minf(lo, s)
-		hi = maxf(hi, s)
-	if id == "tiger":
-		cmp("заряжание, самое быстрое, с", lo, 6.0, 0.5)
-		cmp("заряжание, самое долгое, с", hi, 16.0, 0.6)
-		var in_ := 0
-		for i in 20000:
-			var d := Tank.scatter(t.rng, Vector3(0, 0, 1), t.spec.dispersion) * 1100.0
-			if absf(d.x) < 0.205 and absf(d.y) < 0.23: in_ += 1
-		var p := in_ / 20000.0
-		print("    в щит 41 на 46 см с 1100 м: %.0f %%, пять подряд %.0f %%" % [p * 100.0, pow(p, 5.0) * 100.0])
-		ok("пять подряд в этот щит возможны (вышло у англичан)", pow(p, 5.0) > 0.2)
-	else: print("    заряжание %.1f…%.1f с" % [lo, hi])
-	t.free()
+	var good := 0
+	for deg in range(0, 360, 10):
+		t.turret_yaw = deg_to_rad(deg)
+		var best := INF
+		for q: Stowage.Cell in l.racks.cells:
+			if not Stowage.RACKS.has(q.bin): continue
+			var s := base + l.extra(q)
+			best = minf(best, s)
+			hi = maxf(hi, s)
+			if deg == 0 and s < 8.5: good += 1
+		lo = minf(lo, best)
+		if deg % 30 == 0: print("    башня %3d°: лучший патрон в нишах %.1f с" % [deg, best])
+	cmp("лучшее место в нишах, с", lo, 7.5, 0.5)
+	cmp("самый дальний патрон в нишах, с", hi, 24.0, 2.0)
+	print("    мест не хуже 8,5 с при башне вперёд: %d" % good)
 
 
 func make(id: String, climb := 0.0, land := "firm") -> Tank:

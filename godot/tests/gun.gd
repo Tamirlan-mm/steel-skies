@@ -40,8 +40,8 @@ func _all() -> void:
 			stroke = maxf(stroke, absf(t.recoil_z))
 			rock = minf(rock, t.rotation.x - pitch0)      # the nose goes up: the old game took the lowest
 			if absf(t.recoil_z) > 0.01: home = s           # the last moment the gun is still out of battery
-		cmp("откат ствола, м", stroke, w.recoilStroke, 0.03)
-		cmp("возврат ствола, с", home, w.recoilHome, 0.25)
+		cmp("откат ствола, м, по документам", stroke, {"tiger": 0.53, "t34": 0.30}[id], 0.03)
+		cmp("возврат ствола, с", home, w.recoilHome, 0.3)       # the T-34 has twice as far to come home now
 		cmp("качок корпуса, °", rad_to_deg(rock), w.rockDeg, 0.9)
 
 		t.free()

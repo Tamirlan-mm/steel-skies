@@ -572,6 +572,24 @@ func rehearse(cam: Camera3D) -> void:
 	trace.mesh = quad
 	add_child(trace)
 	trace.global_position = at
+	# the torn metal of a first hole and the glass tank of a first film
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v: Vector3 in [Vector3(-0.3, -0.3, 0), Vector3(0.3, -0.3, 0), Vector3(0, 0.3, 0)]:
+		st.set_normal(Vector3.BACK)
+		st.set_color(Color.WHITE)
+		st.set_uv(Vector2(v.x, v.y))
+		st.add_vertex(v)
+	var scrap := st.commit()
+	for sh: String in ["breach", "breach_in", "ghost", "guts", "streak", "veil"]:
+		var one := MeshInstance3D.new()
+		one.mesh = scrap
+		var paint := ShaderMaterial.new()
+		paint.shader = load("res://shaders/%s.gdshader" % sh)
+		one.material_override = paint
+		one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(one)
+		one.global_transform = Transform3D(cam.global_basis, at)
 	for i in 6: await get_tree().process_frame
 	fire.queue_free()
 	for o: Node in get_children(): if not had.has(o): o.queue_free()

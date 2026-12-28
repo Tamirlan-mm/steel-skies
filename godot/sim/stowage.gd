@@ -2,7 +2,7 @@ class_name Stowage extends RefCounted
 ## Where all 92 rounds of Tiger 131 lie: four racks of sixteen over the tracks, four boxes of
 ## four beside the floor, six under it and six beside the driver (British survey of the tank).
 ## Those under the floor come up only through the hatch in the turret floor, when it stands
-## over them; those beside the driver he hands back himself (tiger1.info, surveys of 250122). Places are in the hull's
+## over them; those beside the driver he hands back himself when the tank stands (tiger1.info, surveys of 250122). Places are in the hull's
 ## own frame as the model has it: x to the left, y up, z ahead; a round's place is its base.
 
 const PITCH := 0.122                          ## between the columns of a rack
@@ -139,8 +139,10 @@ func nearest(kind: String, cost: Callable) -> Cell:
 	return best
 
 
-## Whether the hatch in the turret floor stands over that place now.
+## Whether the hatch in the turret floor stands over that place now. The British got at
+## them only with the turret "exactly at twelve": half an hour of the clock either way here.
 static func under(p: Vector3, turret_yaw: float) -> bool:
+	if absf(wrapf(turret_yaw, -PI, PI)) > deg_to_rad(15.0): return false
 	var q := Basis(Vector3.UP, -turret_yaw) * (p - MIDDLE)
 	return q.x < HATCH.x - 0.05 and Vector2(q.x, q.z).length() < HATCH.y - 0.03
 

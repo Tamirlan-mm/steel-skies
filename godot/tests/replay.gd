@@ -48,7 +48,7 @@ func _go() -> void:
 			var type := "AP" if k % 3 else ("APHE" if who.spec.shells.has("APHE") else "AP")
 			var shell: Dictionary = who.spec.shells[type].duplicate()
 			shell.pen = 400.0      # it is what comes after the plate that is looked at here
-			var s := {"pos": to, "vel": (to - from).normalized() * shell.speed, "shell": shell, "type": type, "kind": shell.kind, "shooter": who, "path": PackedVector3Array(), "bounces": 0, "origin": from}
+			var s := {"life": Shells.LIFE - 14.0 / 120.0, "pos": to, "vel": (to - from).normalized() * shell.speed, "shell": shell, "type": type, "kind": shell.kind, "shooter": who, "path": PackedVector3Array(), "bounces": 0, "origin": from}
 			for i in 14: s.path.append(from.lerp(to, i / 14.5))
 			var hit := t.struck(from, to + s.vel * 0.002)
 			if hit.is_empty(): continue

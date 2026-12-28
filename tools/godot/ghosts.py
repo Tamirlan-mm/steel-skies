@@ -1,5 +1,9 @@
-"""Ghosts of the sun in an uncoated telescope of 1943: which pairs of glass surfaces throw
+"""Ghosts of the sun in a German telescope of 1943: which pairs of glass surfaces throw
 one, where it lies, how big and how bright it is.
+
+The British who took the TZF 9b of Tiger 131 apart found its lenses bloomed (that is what the
+(T) in its name says) and its two engraved plates not. So a lens throws back about 1.5 % at
+every surface, a single layer of 1943, which is an estimate, and a plate the 4.3 % of bare glass.
 
 Paraxial ray matrices, every path with two reflections (Hullin, Eisemann, Seidel, Lee 2011;
 Lee and Eisemann 2013). For one path the light that enters the front glass at the height y
@@ -15,7 +19,9 @@ Usage: python3 ghosts.py
 """
 import math
 
-R0 = ((1.52 - 1) / (1.52 + 1)) ** 2          # 4.3 % at every surface between air and glass
+BARE = ((1.52 - 1) / (1.52 + 1)) ** 2        # 4.3 % at a surface between air and glass
+COATED = 0.015
+PLATES = (4, 5, 6, 7)                         # places of the two plates in the list of surfaces
 Y, FIELD = 7.5, 12.0                          # half opening of the front glass, mm; half field, degrees
 FO, FR = 120.0, 90.0                          # objective, erecting lenses, mm
 MAG = 2.5
@@ -115,7 +121,8 @@ def main():
     mag = m[3]
     print("magnification %.2f, eye %.0f mm behind the glass, beam %.1f mm, power left %.4f" % (mag, relief, 2 * Y * abs(m[0]), m[2]))
     n = len(s)
-    through = (1 - R0) ** n
+    back_ = [BARE if k in PLATES else COATED for k in range(n)]
+    through = math.prod(1 - r for r in back_)
     print("%d surfaces, %.0f %% of the light gets through" % (n, 100 * through))
     pup = Y * abs(m[0])                                  # the eye's pupil is narrower by day
     P = 1.5
@@ -139,10 +146,10 @@ def main():
             r1, r2 = abs(C) * Y, abs(C / A) * P
             c1, c2 = D, (A * D - B * C) / A
             size = max(min(r1, r2), math.radians(0.27 * abs(mag)))
-            bright = L_SUN * R0 * R0 * sun * (part(t) * (Y / P) ** 2 if r1 > r2 else 1) / (math.pi * size * size)
+            bright = L_SUN * back_[i] * back_[j] * sun * (part(t) * (Y / P) ** 2 if r1 > r2 else 1) / (math.pi * size * size)
             f = math.radians(FIELD) * abs(mag)
             at = c2 if r2 < r1 else c1
-            veil += R0 * R0 * min(1.0, full * 2)
+            veil += back_[i] * back_[j] * min(1.0, full * 2)
             if part(t) > 0:
                 out.append((bright / L_SKY, i, j, c1 / mag, r1 / f, c2 / mag, r2 / f, [round(part(math.radians(x)), 2) for x in (0, 4, 8, 11, 14, 18, 22)]))
     out.sort(reverse=True)

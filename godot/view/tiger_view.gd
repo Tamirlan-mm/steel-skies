@@ -7,7 +7,7 @@ const DIR := "res://assets/tiger/"
 const OFFSET := {"hull": Vector3(0, -0.010, -0.082), "turret": Vector3(0, -1.790, -0.282), "gun": Vector3(0, -2.215, -1.462), "recoil": Vector3(0, -2.215, -1.462)}
 const OUTSIDE := ["hull", "fit", "rear", "run", "turret"]
 const INSIDE := ["turin", "liner", "front", "bay"]
-const TRAVEL := 0.58        ## m the barrel comes back, over .07 s, and home in 1.2 s
+const TRAVEL := 0.53        ## m the barrel comes back (measured on 131), over .07 s, and home in 1.2 s
 const BACK := 0.07
 const HOME := 1.2
 const EXHAUST := [Vector3(0.373, 1.99, -2.957), Vector3(-0.373, 1.99, -2.957)]
@@ -344,6 +344,7 @@ func set_inside(on: bool) -> void:
 	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 1.0 if on else 0.0)
 	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("from_outside", 0.0)
 	within = on
+	if on: _cut_slits()
 	if not on: for h: Breach in holes: h.lit(false, Vector3.ZERO, 1.0)
 	for o: Node3D in inner: o.visible = on
 	parts.plug_turret.visible = not on

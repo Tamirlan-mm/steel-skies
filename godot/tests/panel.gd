@@ -71,7 +71,7 @@ func _run() -> void:
 			t.orders.throttle = 1.0
 			var to: Vector3 = ((v.nodes[l[1]] as Node3D).global_transform * (l[2] as Vector3) - b.player.cam.global_position).normalized()
 			b.player.yaw = atan2(to.x, to.z)
-			b.player.pitch = asin(to.y)
+			b.player.pitch = asin(to.y) if l[0] != Player.Seat.COMMANDER or i > 90 else 0.8       # he looks up and sinks under the ring
 			await process_frame
 		await _shot(a[0], k)
 	paused = true

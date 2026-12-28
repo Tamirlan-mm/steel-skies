@@ -123,6 +123,7 @@ func stop() -> void:
 		_view._was = _pose[0]
 		_view._now = _pose[1]
 	_view.process_mode = Node.PROCESS_MODE_INHERIT
+	_view.set_physics_process(true)
 	_view.wreck(not film.target.alive())
 	for o: Node3D in _hidden: if is_instance_valid(o): o.visible = true
 	_hidden = []
@@ -144,7 +145,6 @@ func _dress() -> void:
 	_view.wreck(false)
 	if _view is TigerView: (_view as TigerView).shot_age = 99.0
 	_view._process(0.0)
-	_view.set_physics_process(true)
 	_hidden = []
 	for o: Node in [battle.effects] + battle.fires.values():
 		if o is Node3D and is_instance_valid(o) and o.visible:

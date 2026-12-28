@@ -92,7 +92,7 @@ var _breech := 0.0          ## seconds until the breech opens on the last round
 var fired_n := 0
 var hatches: Hatches
 var loader: Loader          ## the man at the breech and his racks; only the Tiger's are built
-var _said := -100.0         ## when something in the gun's way was last called out
+var _said := 100.0          ## s since something in the gun's way was last called out
 var _holes := 0
 var _coax_t := 0.0
 var _bow_t := 0.0
@@ -329,8 +329,7 @@ func _drive(dt: float, surf: Array) -> void:
 	var g: Dictionary = spec.gears
 	var on := alive() and bool(ok.tracks) and vitals.can_drive
 	var throttle := clampf(orders.throttle, -1, 1) if on else 0.0
-	if not ok.radiator: engine_heat = minf(1.0, engine_heat + dt * 0.045 * (0.3 + absf(throttle)))
-	else: engine_heat = maxf(0.0, engine_heat - dt * 0.09)
+	engine_heat = clampf((gauges.water - float(e.hot)) / 25.0, 0.0, 1.0)
 	running = alive() and bool(ok.engine)
 	var health := (1.0 - 0.45 * engine_heat) * vitals.drive if running and ok.transmission else 0.0
 	# the tracks pull along the ground, however the hull squats on its springs
@@ -602,13 +601,19 @@ func lay_solution(point: Vector3, v0: float, port := Vector3.ZERO) -> Dictionary
 
 
 ## How fast the turret can come round now, rad/s. The Tiger's oil gear hangs on the main
-## engine and goes with its revolutions; the T-34's electric motor does not. With no
-## engine there is the handwheel, some seven hundred turns of it for a circle.
+## engine and goes with its revolutions, up to a minute for the circle and no faster; the
+## T-34's electric motor does not. With no engine there is the handwheel, 720 turns of it
+## for a circle.
 func traverse_top() -> float:
 	var l: Dictionary = spec.lay
 	var deg: float = l.hand
-	if running: deg = maxf(deg, float(l.deg_per_1000) * revs / 1000.0 if l.kind == "hydraulic" else float(l.deg))
+	if running: deg = maxf(deg, minf(l.most, float(l.deg_per_1000) * revs / 1000.0) if l.kind == "hydraulic" else float(l.deg))
 	return deg_to_rad(deg) * vitals.traverse
+
+
+## How far the turret still has to go to where the gunner wants it, rad to the left.
+func to_go() -> float:
+	return wrapf(_asked - turret_yaw, -PI, PI) if _asked != INF else 0.0
 
 
 func _lay_gun(dt: float) -> void:
@@ -619,6 +624,11 @@ func _lay_gun(dt: float) -> void:
 		want = lay_solution(orders.aim, spec.shells[shell].speed)
 		if _asked != INF: lead = clampf(wrapf(want.yaw - _asked, -PI, PI) / dt, -0.4, 0.4)
 	_asked = want.yaw if not orders.by_hand and not orders.hold_gun else INF
+	if not orders.by_hand:
+		var free := hatches.aside(turret_yaw, gun_pitch)
+		if not is_nan(free):
+			want.yaw = free
+			lead = 0.0
 	var off := wrapf(want.yaw - turret_yaw, -PI, PI)
 	var top := traverse_top()
 	var push := deg_to_rad(spec.lay.accel)
@@ -650,12 +660,12 @@ func steady() -> bool:
 	return absf(speed) < 0.35 and turret_rate < 0.012 and absf(angular_velocity.dot(basis.x)) < 0.006 and absf(angular_velocity.dot(basis.y)) < 0.02
 
 
-## Seconds for the next round: British trials found six to sixteen, by the way the turret
-## stands and the bin it has to come from.
+## Seconds for the next round from a good place; what the others cost more the Tiger's loader
+## knows himself (Loader.extra), a T-34 just runs out of the rounds at hand.
 func _load_seconds() -> float:
 	var l: Dictionary = spec.load
-	var s: float = l.quick + float(l.spread) * rng.randf() + float(l.across) * pow(sin(turret_yaw), 2.0)
-	if fired_n >= int(l.ready): s += l.later
+	var s: float = l.quick + float(l.spread) * rng.randf()
+	if fired_n >= int(l.get("ready", 1000)): s += l.later
 	return s
 
 
@@ -675,7 +685,7 @@ func _recoil(dt: float) -> void:
 ## The gun slams back and the whole tank rocks on its springs.
 func kick() -> void:
 	var s: Dictionary = spec.shells[shell]
-	recoil_z = -clampf(s.caliber / 620.0, 0.1, 0.42)
+	recoil_z = -float(spec.recoil)
 	recoil_vel = 0.0
 	var g := gun_transform()
 	var kilos: float = 10.2 * pow(s.caliber / 88.0, 3.0)
@@ -744,6 +754,9 @@ func _machine_guns(dt: float) -> void:
 		var m: Dictionary = spec.mgMounts.hull
 		var type := Spec.mg(m.type)
 		_bow_t = 1.0 / type.rof
+		# held over by what the bullet falls on its way there
+		var far := orders.bow_aim.distance_to(transform * Vector3(m.x, m.y, m.z))
+		dir = (dir + Vector3.UP * 0.5 * 9.8 * far / pow(type.speed, 2.0)).normalized()
 		_bullet(transform * Vector3(m.x, m.y, m.z), dir, type, _bow_heat, 1.5, "bow")
 		_bow_heat += 1.0
 

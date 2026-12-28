@@ -35,6 +35,7 @@ var _inside_was := 0        ## 2: behind the armour, 1: head out of a hatch
 var _ahead := 0.0           ## s between the last tick and what is drawn
 var watcher: Camera3D       ## a free camera that is looked through instead of a man's eyes
 var crews: Array = []       ## every Crew at work, each correcting by the fall of its own rounds
+var _slow := -99.0         ## when the gunner last asked for the hull to be turned
 var _masked := -100.0
 var _told := {}             ## enemy -> [when the commander last called him out, the hour he gave]
 var _spoke := -100.0
@@ -45,6 +46,7 @@ var _lids := {}             ## how each lid stood a frame ago
 var _called_for := false    ## the commander has named the round he wants
 var _rustled := -10.0
 
+const FLIES := 16              ## tenths of a second a bullet is followed: some 1200 m
 const PLACES := [[Vector2(-300, -20), Vector2(300, 30)], [Vector2(-250, 170), Vector2(290, -160)], [Vector2(-60, -300), Vector2(120, 290)], [Vector2(-320, 90), Vector2(250, 150)]]
 const PARTS := {
 	"engine": "двигатель", "transmission": "трансмиссия", "radiator": "радиатор", "breech": "затвор", "barrel": "ствол", "traverse": "поворот башни",
@@ -259,7 +261,7 @@ func _mates(dt: float) -> void:
 	_fire_order = maxf(0.0, _fire_order - dt)
 	# the commander looks out unless the player does; buttoned up he sees half as well
 	crew.watch(dt, 1.0 if v.staffed("commander") else 0.35)
-	var commands := seat == Player.Seat.COMMANDER
+	var commands := seat == Player.Seat.COMMANDER and not player.away      # who looks on from outside has left it to his men
 	if not commands and v.staffed("commander"):
 		for f: Tank in foes: _call_out(f)
 	# the player loads: the commander names the round once the breech is empty
@@ -269,7 +271,7 @@ func _mates(dt: float) -> void:
 			var kind := "AP" if int(tiger.ammo.AP) > 0 else "APCR" if int(tiger.ammo.APCR) > 0 else "HE"
 			tell("Командир: %s!" % {"AP": "бронебойный", "HE": "осколочный", "APCR": "подкалиберный"}[kind], "warn", ["want_" + kind.to_lower()])
 	else: _called_for = false
-	crew.choose(player.shown if commands and not player.away else Vector3.INF)
+	crew.choose(player.shown if commands else Vector3.INF)
 	if seat == Player.Seat.GUNNER and not player.away: return
 	# the gunner lays on what he is shown; he fires on the commander's word
 	var o := tiger.orders
@@ -289,6 +291,11 @@ func _mates(dt: float) -> void:
 			tell("Наводчик: орудием не достаю, смени место", "warn", ["masked"])
 	elif shown != Vector3.INF and commands: crew.point(shown)
 	else: o.hold_gun = true
+	# the Tigerfibel's own advice: a turret that slow is helped with the hull
+	var far := tiger.to_go()
+	if absf(far) > 0.7 and v.ok.traverse and clock - _slow > 20.0:
+		_slow = clock
+		tell("Наводчик: башне идти ещё %d с. Доверни корпус %s!" % [roundi(absf(far) / maxf(0.02, tiger.traverse_top())), "влево" if far > 0.0 else "вправо"], "warn", [])
 
 
 ## The commander calls out whom he has picked out, and again when that one has gone round.
@@ -477,30 +484,45 @@ func _on_fired(r: Dictionary, t: Tank) -> void:
 
 
 func _on_bullet(b: Dictionary) -> void:
+	# it falls on its way like any other: a chain of short straight pieces, a tenth of a second each
 	var a: Vector3 = b.pos
-	var far := 900.0
-	var g := world.ground.look(a, b.dir, far)
-	var at: Vector3 = a + (b.dir as Vector3) * minf(g, far)
+	var v := (b.dir as Vector3) * float(b.speed)
+	var at := a
 	var n := Vector3.UP
-	var w := world.scenery.wall_hit(a, at)
-	if not w.is_empty():
-		at = w.point
-		n = w.normal
 	var hit := {}
 	var who: Tank = null
-	for t: Tank in shells.tanks:
-		if t == b.shooter: continue
-		var h := t.struck(a, at)
-		if h.is_empty(): continue
-		hit = h
-		who = t
-		at = h.point
-		n = h.normal
+	var met := false
+	for i in FLIES:
+		var from := at
+		var s := (i + 1) * 0.1
+		at = a + v * s + Vector3.DOWN * 0.5 * 9.8 * s * s
+		var way := (at - from).normalized()
+		var long := from.distance_to(at)
+		var g := world.ground.look(from, way, long)
+		if g < long:
+			at = from + way * g
+			n = Vector3.UP
+			met = true
+		var w := world.scenery.wall_hit(from, at)
+		if not w.is_empty():
+			at = w.point
+			n = w.normal
+			met = true
+		for t: Tank in shells.tanks:
+			if t == b.shooter: continue
+			var h := t.struck(from, at)
+			if h.is_empty(): continue
+			hit = h
+			who = t
+			at = h.point
+			n = h.normal
+			met = true
+		if met: break
 	var d := a.distance_to(at)
 	effects.mg_shot(a, b.dir)
 	effects.streak(a, at, b.speed)
 	sound.play("mg", a, -6.0, 1.0, 900.0)
-	if g < INF or not w.is_empty() or who: _bullets.append({"t": d / float(b.speed), "at": at, "n": n, "tank": who, "hit": hit})
+	if met: _bullets.append({"t": d / float(b.speed), "at": at, "n": n, "tank": who, "hit": hit})
 
 
 func _on_impact(kind: String, info: Dictionary) -> void:
@@ -554,7 +576,7 @@ func _film(via: String, info: Dictionary, hole: Breach = null) -> void:
 	var path: PackedVector3Array = s.path.duplicate()
 	path.append(info.point)
 	reel.append({"target": t, "film": t.vitals.film, "path": path, "dir": info.get("dir", s.vel.normalized()), "normal": info.get("normal", Vector3.UP), "via": via, "hole": hole,
-		"hit": info.get("hit", {}), "caliber": float(s.shell.caliber), "speed": s.vel.length(), "time": float(s.path.size()) / Engine.physics_ticks_per_second, "why": "", "shooter": s.shooter})
+		"hit": info.get("hit", {}), "caliber": float(s.shell.caliber), "speed": s.vel.length(), "time": Shells.LIFE - float(s.life), "why": "", "shooter": s.shooter})
 
 
 ## Why the turret does not go on.
@@ -627,10 +649,13 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 	if t != tiger: return
 	match kind:
 		"in_the_way":
-			if data.gun != "": tell(blocked(data.gun), "warn", ["blocked"])
+			if data.gun != "" and not (data.shut and data.gun == data.lid): tell(blocked(data.gun), "warn", ["blocked"])
 			else: said.emit("Люк %s не %s: мешает ствол. Отведи башню" % [OWNER.get(data.lid, ""), "закрывается" if data.shut else "открывается"], "warn")
 		"loaded":
 			if not over: tell("%s готов!" % {"AP": "Бронебойный", "HE": "Осколочный", "APCR": "Подкалиберный"}.get(data.shell, "Снаряд"), "plain", [String(data.shell).to_lower()])
+		"hot": tell("Вода выше %d°: мотор перегрет. Встань и дай ему остыть" % int(t.spec.engine.hot), "bad", [])
+		"cool": tell("Мотор остыл", "good", [])
+		"seized": tell("Мотор заклинило от перегрева", "bad", [])
 		"repaired": tell("Починили: %s" % PARTS.get(data.module, data.module), "good", ["fixed"])
 		"fire": tell("Горим! F — огнетушитель", "bad", ["fire_us"])
 		"fire_out": tell("Пожар потушен", "good", ["fire_out"])

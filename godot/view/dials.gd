@@ -16,7 +16,8 @@ const BELTS := {
 	"bow": ["hull", [[-0.514, 1.506], [-0.507, 1.53], [-0.503, 1.57], [-0.503, 1.62], [-0.505, 1.648], [-0.512, 1.661], [-0.524, 1.666], [-0.540, 1.667]],
 		[[-0.600, 1.667], [-0.614, 1.665], [-0.623, 1.656], [-0.627, 1.642], [-0.630, 1.25]], 2.112, 28],
 }
-const RECOIL_MARKS := [0.480, 0.630]     ## m of recoil at the two ends of the scale (estimate: 580 as a rule, 620 the most)
+const RECOIL_MARKS := [0.500, 0.650]     ## m of recoil at those marks; the scale of 131 runs from 500 to 620 with the stop at 580
+const RECOIL_STOP := 0.620
 const RECOIL_ENDS := [-0.129, -0.279]    ## z of those marks on the bar; the model's own slide stands at -0.251
 
 var view: TigerView
@@ -261,7 +262,7 @@ static func figure(far: float, worth: float, last: bool) -> float:
 ## it and shoves it forward again as the next round goes in.
 func _recoiled(dt: float) -> void:
 	if view.shot_age < TigerView.BACK * 1.2:
-		slide = maxf(slide, minf(TigerView.recoil_travel(view.shot_age), RECOIL_MARKS[1]))
+		slide = maxf(slide, minf(TigerView.recoil_travel(view.shot_age), RECOIL_STOP))
 		_fired = 1
 	elif _fired == 1 and (tank.chambered() or tank.loader != null and tank.loader.ram >= 0.0):
 		slide = move_toward(slide, RECOIL_MARKS[0], dt * 0.6)
