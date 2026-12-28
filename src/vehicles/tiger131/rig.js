@@ -531,7 +531,11 @@ export class TigerRig {
       const mat = this.mats.out.get(name);
       if (!mat) continue;
       const roll = (set.extra && set.extra._ROLL) || {};
-      for (const g of set.groups) {
+      // The middle mesh wears the whole barrel, 3 900 triangles against 1 300: the
+      // driver and the bow gunner have the muzzle brake right before their glass.
+      const whole = level === 'mid' && this.pack.sets.get(name);
+      for (const it of set.groups) {
+        const g = (it.name === 'barrel' && whole && whole.groups.find((w) => w.name === 'barrel')) || it;
         const n = g.layout ? g.layout.length / 16 : 0;
         let o;
         if (n) {
