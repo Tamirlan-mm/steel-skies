@@ -1,0 +1,104 @@
+class_name Menu extends Control
+## Esc: stop, change what matters, go on.
+
+signal go_on
+signal again
+signal changed
+
+const FILE := "user://settings.cfg"
+var sens := 1.0
+var sound := 0.8
+var quality := 2            ## 0 fast, 1 middle, 2 best
+var show_fps := true
+
+
+func _init() -> void:
+	var c := ConfigFile.new()
+	if c.load(FILE) == OK:
+		sens = c.get_value("a", "sens", sens)
+		sound = c.get_value("a", "sound", sound)
+		quality = c.get_value("a", "quality", quality)
+		show_fps = c.get_value("a", "fps", show_fps)
+
+
+func save() -> void:
+	var c := ConfigFile.new()
+	c.set_value("a", "sens", sens)
+	c.set_value("a", "sound", sound)
+	c.set_value("a", "quality", quality)
+	c.set_value("a", "fps", show_fps)
+	c.save(FILE)
+	changed.emit()
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var skin := Theme.new()
+	skin.default_font = load("res://ui/PTSansNarrow-Regular.ttf")
+	skin.default_font_size = 26
+	theme = skin
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.025, 0.02, 0.72)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+	var mid := CenterContainer.new()
+	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(mid)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = 520
+	box.add_theme_constant_override("separation", 16)
+	mid.add_child(box)
+	var head := Label.new()
+	head.text = "Пауза"
+	head.add_theme_font_override("font", load("res://ui/PTSansNarrow-Bold.ttf"))
+	head.add_theme_font_size_override("font_size", 48)
+	box.add_child(head)
+	_button(box, "Продолжить", func() -> void: go_on.emit())
+	_button(box, "Новый бой", func() -> void: again.emit())
+	_slider(box, "Чувствительность мыши", 0.2, 3.0, sens, func(v: float) -> void: sens = v)
+	_slider(box, "Громкость", 0.0, 1.0, sound, func(v: float) -> void: sound = v)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var l := Label.new()
+	l.text = "Графика"
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	var o := OptionButton.new()
+	for s: String in ["Быстрая", "Средняя", "Лучшая"]: o.add_item(s)
+	o.selected = quality
+	o.item_selected.connect(func(i: int) -> void:
+		quality = i
+		save())
+	row.add_child(o)
+	var f := CheckButton.new()
+	f.text = "Показывать кадры в секунду"
+	f.button_pressed = show_fps
+	f.toggled.connect(func(on: bool) -> void:
+		show_fps = on
+		save())
+	box.add_child(f)
+	_button(box, "Выйти из игры", func() -> void: get_tree().quit())
+
+
+func _button(box: Control, text: String, what: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size.y = 52
+	b.pressed.connect(what)
+	box.add_child(b)
+
+
+func _slider(box: Control, text: String, lo: float, hi: float, now: float, what: Callable) -> void:
+	var l := Label.new()
+	l.text = text
+	box.add_child(l)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = 0.05
+	s.value = now
+	s.value_changed.connect(func(v: float) -> void:
+		what.call(v)
+		save())
+	box.add_child(s)

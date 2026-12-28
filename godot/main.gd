@@ -1,0 +1,91 @@
+extends Node
+## Opens the map once, then one fight after another on it.
+
+var world: World
+var battle: Battle
+var hud: Hud
+var menu := Menu.new()
+var glass := CanvasLayer.new()
+var wait: Label
+
+
+func _ready() -> void:
+	Player.bind()
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(glass)
+	wait = Label.new()
+	wait.text = "Tiger 131\nЗагружаю карту…"
+	wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	wait.set_anchors_preset(Control.PRESET_FULL_RECT)
+	wait.add_theme_font_override("font", load("res://ui/PTSansNarrow-Bold.ttf"))
+	wait.add_theme_font_size_override("font_size", 44)
+	glass.add_child(wait)
+	for i in 3: await get_tree().process_frame
+	begin()
+
+
+func begin() -> void:
+	get_tree().paused = false
+	if battle: battle.queue_free()
+	if hud: hud.queue_free()
+	if world: world.queue_free()
+	wait.visible = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	world = World.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world)
+	world.setup([0.35, 0.7, 1.0][menu.quality])
+	battle = Battle.new()
+	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(battle)
+	battle.setup(world)
+	hud = Hud.new().setup(battle)
+	glass.add_child(hud)
+	battle.ended.connect(func(won: bool) -> void: hud.result = "Победа" if won else "Танк потерян")
+	if menu.get_parent() == null:
+		glass.add_child(menu)
+		menu.visible = false
+		menu.go_on.connect(pause.bind(false))
+		menu.again.connect(begin)
+		menu.changed.connect(settle)
+	glass.move_child(menu, -1)
+	menu.visible = false
+	wait.visible = false
+	settle()
+	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	hud.say("Найди и подбей Т-34-85", "plain")
+
+
+func settle() -> void:
+	if battle: battle.player.sens = menu.sens
+	if hud: hud.show_fps = menu.show_fps
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, menu.sound)))
+	var v := get_viewport()
+	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][menu.quality]
+	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if menu.quality == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+	v.scaling_3d_scale = 0.77 if menu.quality == 0 else 1.0
+	if world and world.env:
+		world.env.ssao_enabled = menu.quality > 0
+		world.env.glow_enabled = true
+
+
+func pause(on: bool) -> void:
+	if battle == null: return
+	get_tree().paused = on
+	menu.visible = on
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and battle and not get_tree().paused: pause(true)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if battle == null: return
+	if e.is_action_pressed("ui_cancel"): pause(not get_tree().paused)
+	elif get_tree().paused: return
+	elif e.is_action_pressed("help"): hud.help = not hud.help
+	elif e.is_action_pressed("again") and battle.over: begin()
+	else: battle.player.input(e)

@@ -31,3 +31,33 @@ common/physics_jitter_fix=0.0
 3d_physics/layer_1="ground"
 3d_physics/layer_2="tanks"
 3d_physics/layer_3="walls"
+
+[rendering]
+renderer/rendering_method="forward_plus"
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+anti_aliasing/quality/msaa_3d=2
+textures/default_filters/anisotropic_filtering_level=4
+environment/defaults/default_clear_color=Color(0.5, 0.6, 0.7, 1)
+
+[shader_globals]
+land_height={
+"type": "sampler2D",
+"value": ""
+}
+land_a={
+"type": "sampler2D",
+"value": ""
+}
+land_b={
+"type": "sampler2D",
+"value": ""
+}
+land_trail={
+"type": "sampler2D",
+"value": ""
+}
+land_eye={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

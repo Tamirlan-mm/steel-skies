@@ -1,0 +1,402 @@
+class_name TigerView extends Node3D
+## The museum-built Tiger 131 hung on a sim tank: four frames (hull, turret, gun, barrel),
+## two chains of 96 links, sixteen wheels a type that turn, lids, and the inside.
+## It only reads the tank; everything that moves is drawn between two physics steps.
+
+const DIR := "res://assets/tiger/"
+const OFFSET := {"hull": Vector3(0, -0.010, -0.082), "turret": Vector3(0, -1.790, -0.282), "gun": Vector3(0, -2.215, -1.462), "recoil": Vector3(0, -2.215, -1.462)}
+const OUTSIDE := ["hull", "fit", "rear", "run", "turret"]
+const INSIDE := ["turin", "liner", "front", "bay"]
+const TRAVEL := 0.58        ## m the barrel comes back, over .07 s, and home in 1.2 s
+const BACK := 0.07
+const HOME := 1.2
+const EXHAUST := Vector3(0, 2.03, -2.9)
+
+## The slits with their glass: frame, middle of the inner face, yaw, pitch, width, height.
+## Five round the cupola, one in either turret wall, the driver's visor.
+const SLITS := [
+	["turret", Vector3(0.545, 0.9395, -0.1075), 0.0, 0.0, 0.129, 0.05], ["turret", Vector3(0.8441, 0.9395, -0.3248), 1.2566, 0.0, 0.129, 0.05],
+	["turret", Vector3(0.7299, 0.9395, -0.6764), 2.5133, 0.0, 0.129, 0.05], ["turret", Vector3(0.3601, 0.9395, -0.6764), 3.7699, 0.0, 0.129, 0.05],
+	["turret", Vector3(0.2459, 0.9395, -0.3248), 5.0265, 0.0, 0.129, 0.05],
+	["turret", Vector3(0.8979, 0.508, 0.502), 1.3177, 0.0, 0.136, 0.064], ["turret", Vector3(-0.9095, 0.509, 0.4106), -1.2217, 0.0, 0.136, 0.064],
+	["hull", Vector3(0.504, 1.571, 2.351), 0.0, 0.157, 0.2115, 0.0495],
+]
+const SLIT_DEEP := 0.34
+
+var tank: Tank
+var slits: Array = []        ## [Node3D at the inner face, box half sizes]
+var meta: Dictionary
+var nodes := {}             ## frame -> Node3D that carries the model's own rest frame
+var frames := {}            ## frame -> the moving node itself (origin on its hinge)
+var parts := {}             ## name -> MeshInstance3D or MultiMeshInstance3D
+var inner: Array = []       ## what is only drawn with the eye inside
+var mats: Array = []
+var inside_mats: Array = []
+var chains: Array = []
+var spins: Array = []
+var lids := {}              ## name -> {node, p, a, shut, open, want, k}
+var shot_age := INF
+var within := false
+var ran := [0.0, 0.0]
+var rod := 0.0
+var _was := {}
+var _now := {}
+
+
+func setup(t: Tank) -> TigerView:
+	tank = t
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	meta = JSON.parse_string(FileAccess.get_file_as_string(DIR + "tiger.json"))
+	for f: String in OFFSET:
+		var h := Node3D.new()
+		h.name = f
+		var n := Node3D.new()
+		n.name = "rest"
+		n.position = OFFSET[f]
+		h.add_child(n)
+		frames[f] = h
+		nodes[f] = n
+	add_child(frames.hull)
+	add_child(frames.turret)
+	frames.turret.add_child(frames.gun)
+	frames.gun.add_child(frames.recoil)
+	frames.turret.position = Spec.v3(t.spec.at.turret)
+	frames.gun.position = Spec.v3(t.spec.at.gun)
+	var sky := {"hull": _table("hull"), "turret": _table("turret")}
+	for s: String in OUTSIDE: _add_set(s, false, sky)
+	for s: String in INSIDE: _add_set(s, true, sky)
+	_floor()
+	_add_slits()
+	t.fired.connect(func(_r: Dictionary) -> void: shot_age = 0.0)
+	_snap()
+	_was = _now
+	return self
+
+
+static func _table_image(raw: PackedByteArray, size: Array) -> ImageTexture3D:
+	var w := int(size[0])
+	var h := int(size[1])
+	var d := int(size[2])
+	var one := w * h * 4
+	var pics: Array[Image] = []
+	for z in d: pics.append(Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, raw.slice(z * one, (z + 1) * one)))
+	var t := ImageTexture3D.new()
+	t.create(Image.FORMAT_RGBA8, w, h, d, false, pics)
+	return t
+
+
+func _table(k: String) -> ImageTexture3D:
+	return _table_image(FileAccess.get_file_as_bytes(DIR + "shade_%s.bin" % k), meta["shade_" + k].size)
+
+
+func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/tiger_inside.gdshader" if inside else "res://shaders/tiger.gdshader")
+	m.set_shader_parameter("colour", load(DIR + s + "_c.webp"))
+	m.set_shader_parameter("orm", load(DIR + s + "_o.webp"))
+	m.set_shader_parameter("grain", load(DIR + "grain.webp"))
+	if inside:
+		m.set_shader_parameter("light", load(DIR + s + "_g.webp"))
+		m.set_shader_parameter("layers", Spec.v3(meta.sets[s].layers))
+		inside_mats.append(m)
+	else:
+		m.set_shader_parameter("relief", load(DIR + s + "_n.webp"))
+		m.set_shader_parameter("is_turret", 1.0 if s == "turret" else 0.0)
+		m.set_shader_parameter("links", 1.0 if s == "run" else 0.0)
+		for k: String in ["hull", "turret"]:
+			var lo := Spec.v3(meta["shade_" + k].lo)
+			m.set_shader_parameter("sky_" + k, sky[k])
+			m.set_shader_parameter(k + "_lo", lo)
+			m.set_shader_parameter(k + "_size", Spec.v3(meta["shade_" + k].hi) - lo)
+		mats.append(m)
+	var scene: Node = (load(DIR + s + ".glb") as PackedScene).instantiate()
+	for c: Node in scene.find_children("*", "MeshInstance3D", true, false):
+		var name_ := String(c.name)
+		if not meta.parts.has(name_): continue
+		var q: Dictionary = meta.parts[name_]
+		var mesh: Mesh = (c as MeshInstance3D).mesh
+		var o: GeometryInstance3D
+		if q.has("at") and q.at.size() > 1: o = _many(name_, mesh, q.at)
+		else:
+			o = MeshInstance3D.new()
+			(o as MeshInstance3D).mesh = mesh
+			if q.has("at"): o.transform = _place(q.at[0])
+		o.name = name_
+		o.material_override = m
+		o.layers = 2 if not inside else 4
+		o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if inside:
+			o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			o.visible = false
+			inner.append(o)
+		nodes[q.frame].add_child(o)
+		parts[name_] = o
+		if meta.lids.has(name_) and q.has("hinge"):
+			var l: Array = meta.lids[name_]
+			lids[name_] = {"node": o, "p": Spec.v3(q.hinge[0]), "a": Spec.v3(q.hinge[1]).normalized(), "shut": deg_to_rad(l[0]), "open": deg_to_rad(l[1]), "want": 0.0, "k": -1.0}
+	scene.free()
+
+
+static func _place(m: Array) -> Transform3D:
+	return Transform3D(Vector3(m[0], m[1], m[2]), Vector3(m[3], m[4], m[5]), Vector3(m[6], m[7], m[8]), Vector3(m[9], m[10], m[11]))
+
+
+func _many(name_: String, mesh: Mesh, at: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = at.size()
+	var rest: Array = []
+	for i in at.size():
+		rest.append(_place(at[i]))
+		mm.set_instance_transform(i, rest[i])
+	mm.custom_aabb = AABB(Vector3(-2.0, -0.4, -3.4), Vector3(4.0, 2.6, 7.0))
+	mm.physics_interpolation_quality = MultiMesh.INTERP_QUALITY_FAST
+	var o := MultiMeshInstance3D.new()
+	o.multimesh = mm
+	if name_ == "link":
+		var half := at.size() / 2
+		var a := Chain.new(mm, rest, 0, half)
+		var b := Chain.new(mm, rest, half, half)
+		chains = [a, b] if a.x > b.x else [b, a]
+	elif meta.roll.has(name_): spins.append({"mm": mm, "rest": rest, "r": float(meta.roll[name_]), "name": name_})
+	return o
+
+
+## Links lie where the pack put them; rolling by a whole link brings the chain back to
+## exactly that. In between the pins run on the closed curve through all of them.
+class Chain:
+	var mm: MultiMesh
+	var from: int
+	var n: int
+	var x: float
+	var sx: float
+	var y := PackedFloat32Array()
+	var z := PackedFloat32Array()
+	var pitch := 0.13
+	var next := 1
+
+	func _init(m: MultiMesh, rest: Array, start: int, count: int) -> void:
+		mm = m
+		from = start
+		n = count
+		x = rest[start].origin.x
+		sx = -1.0 if rest[start].basis.x.x < 0.0 else 1.0
+		var low := INF
+		for i in n:
+			y.append(rest[start + i].origin.y)
+			z.append(rest[start + i].origin.z)
+			low = minf(low, y[i])
+		var sum := 0.0
+		var k := 0
+		var ahead := 0.0
+		var behind := 0.0
+		for i in n:
+			var j := (i + 1) % n
+			var h := (i + n - 1) % n
+			if y[i] < low + 0.0012 and y[j] < low + 0.0012:
+				sum += Vector2(y[j] - y[i], z[j] - z[i]).length()
+				k += 1
+			var b: Vector3 = -rest[start + i].basis.z
+			ahead += b.y * (y[j] - y[i]) + b.z * (z[j] - z[i])
+			behind += b.y * (y[h] - y[i]) + b.z * (z[h] - z[i])
+		next = 1 if ahead >= behind else -1
+		if k: pitch = sum / k
+
+	func write(phase: float) -> void:
+		var whole := floori(phase)
+		var t := 1.0 - (phase - whole)
+		var t2 := t * t
+		var t3 := t2 * t
+		var w0 := -0.5 * t3 + t2 - 0.5 * t
+		var w1 := 1.5 * t3 - 2.5 * t2 + 1.0
+		var w2 := -1.5 * t3 + 2.0 * t2 + 0.5 * t
+		var w3 := 0.5 * t3 - 0.5 * t2
+		var qy := PackedFloat32Array()
+		var qz := PackedFloat32Array()
+		qy.resize(n)
+		qz.resize(n)
+		for j in n:
+			var a := (j + n - 2) % n
+			var b := (j + n - 1) % n
+			var d := (j + 1) % n
+			qy[j] = y[a] * w0 + y[b] * w1 + y[j] * w2 + y[d] * w3
+			qz[j] = z[a] * w0 + z[b] * w1 + z[j] * w2 + z[d] * w3
+		var shift := posmod(whole, n)
+		for i in n:
+			var j := (i + n - shift) % n
+			var k := (j + n + next) % n
+			var d := Vector2(qy[k] - qy[j], qz[k] - qz[j]).normalized()
+			mm.set_instance_transform(from + i, Transform3D(Vector3(sx, 0, 0), Vector3(0, -d.y * sx, d.x * sx), Vector3(0, -d.x, -d.y), Vector3(x, qy[j], qz[j])))
+
+
+## With nothing in the turret ring the sun would shine in beside the gun: a floor and a
+## front of plain darkness, seen only through the gaps.
+func _floor() -> void:
+	var dark := StandardMaterial3D.new()
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark.albedo_color = Color(0.006, 0.005, 0.005)
+	dark.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.98
+	disc.bottom_radius = 0.98
+	disc.height = 0.02
+	for e: Array in [["turret", Vector3(0, 1.935, 0.282)], ["hull", Vector3(0, 1.6, 0.282)]]:
+		var o := MeshInstance3D.new()
+		o.mesh = disc
+		o.material_override = dark
+		o.position = e[1]
+		o.name = "plug"
+		o.layers = 2
+		nodes[e[0]].add_child(o)
+		parts["plug_" + String(e[0])] = o
+
+
+func set_lid(k: String, open: float) -> void:
+	if lids.has(k): lids[k].want = open
+
+
+func _add_slits() -> void:
+	for i in SLITS.size():
+		var q: Array = SLITS[i]
+		var o := Node3D.new()
+		frames[q[0]].add_child(o)
+		o.transform = Transform3D(Basis.from_euler(Vector3(-q[3], q[2], 0)), q[1])
+		o.visible = false
+		var w: float = q[4]
+		var h: float = q[5]
+		slits.append([o, Vector3(w * 0.5, h * 0.5, SLIT_DEEP * 0.5)])
+		var pane := MeshInstance3D.new()
+		var plane := QuadMesh.new()
+		plane.size = Vector2(w, h)
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/block_glass.gdshader")
+		m.set_shader_parameter("size", Vector2(w, h))
+		m.set_shader_parameter("seed", i * 0.137)
+		plane.material = m
+		pane.mesh = plane
+		pane.layers = 4
+		o.add_child(pane)
+		# the cut through the armour, seen from the inside: four dark walls
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var c := [Vector2(-w, -h) * 0.5, Vector2(w, -h) * 0.5, Vector2(w, h) * 0.5, Vector2(-w, h) * 0.5]
+		for k in 4:
+			var a: Vector2 = c[k]
+			var b: Vector2 = c[(k + 1) % 4]
+			for v: Array in [[a, 0.0], [b, 0.0], [b, 1.0], [a, 0.0], [b, 1.0], [a, 1.0]]:
+				st.set_color(Color(0.018, 0.03, 0.022).lerp(Color(0.10, 0.09, 0.07), v[1]))
+				st.add_vertex(Vector3(v[0].x, v[0].y, v[1] * SLIT_DEEP * 0.45))
+		var walls := MeshInstance3D.new()
+		walls.mesh = st.commit()
+		var wm := StandardMaterial3D.new()
+		wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		wm.vertex_color_use_as_albedo = true
+		wm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		walls.material_override = wm
+		walls.layers = 4
+		walls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		o.add_child(walls)
+
+
+func _cut_slits() -> void:
+	var list: Array[Projection] = []
+	for s: Array in slits:
+		var box := Transform3D(Basis.from_scale(s[1]), Vector3(0, 0, s[1].z - 0.012))
+		list.append(Projection(((s[0] as Node3D).global_transform * box).affine_inverse()))
+	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("slit", list)
+
+
+## The eye goes in or comes out: show the inside, and let the lamps burn.
+func set_inside(on: bool) -> void:
+	for s: Array in slits: s[0].visible = on
+	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 1.0 if on else 0.0)
+	within = on
+	for o: Node3D in inner: o.visible = on
+	parts.plug_turret.visible = not on
+	parts.plug_hull.visible = not on
+
+
+func light_inside(day: float, open: float, haze: float) -> void:
+	for m: ShaderMaterial in inside_mats:
+		m.set_shader_parameter("lamps", Vector3(1.0, 0.86, 0.66) * 0.9)
+		m.set_shader_parameter("shut", Vector3(0.92, 0.97, 1.0) * 2.6 * day)
+		m.set_shader_parameter("open", Vector3(0.95, 0.98, 1.0) * 2.4 * open * day)
+		m.set_shader_parameter("haze", haze)
+
+
+func wreck() -> void:
+	for m: ShaderMaterial in mats:
+		m.set_shader_parameter("burn", 1.0)
+
+
+static func recoil_travel(t: float) -> float:
+	if t >= BACK + HOME: return 0.0
+	if t < BACK: return TRAVEL * sin(t / BACK * PI * 0.5)
+	var u := (t - BACK) / HOME
+	return TRAVEL * (1.0 - smoothstep(0.0, 1.0, minf(1.0, u * 1.02)))
+
+
+func _snap() -> void:
+	_was = _now
+	_now = {"yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "wl": tank.run_l, "wr": tank.run_r}
+
+
+func _physics_process(_dt: float) -> void:
+	_snap()
+
+
+static func _between(a: float, b: float, f: float) -> float:
+	var d := b - a
+	if absf(d) > 250.0: d -= signf(d) * 500.0
+	return a + d * f
+
+
+func _process(dt: float) -> void:
+	if _was.is_empty(): _was = _now
+	var f := Engine.get_physics_interpolation_fraction()
+	if shot_age < 30.0: shot_age += dt
+	frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
+	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
+	frames.recoil.position.z = -recoil_travel(shot_age)
+	var l := _between(_was.l, _now.l, f)
+	var r := _between(_was.r, _now.r, f)
+	var phase := [l / chains[0].pitch, r / chains[1].pitch]
+	if absf(l - ran[0]) + absf(r - ran[1]) > 1e-5 or not visible:
+		ran = [l, r]
+		chains[0].write(phase[0])
+		chains[1].write(phase[1])
+		var wheel := [_between(_was.wl, _now.wl, f), _between(_was.wr, _now.wr, f)]
+		for s: Dictionary in spins:
+			var teeth := roundf(TAU * s.r / chains[0].pitch) if s.name == "sprocket" else 0.0
+			var driven: bool = s.name == "sprocket" or s.name == "idler"
+			for i: int in s.rest.size():
+				var t: Transform3D = s.rest[i]
+				var side := 0 if t.origin.x > 0.0 else 1
+				var a: float = phase[side] / teeth * TAU if teeth > 0.0 else (ran[side] if driven else wheel[side]) / float(s.r)
+				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin))
+	for k: String in lids:
+		var o: Dictionary = lids[k]
+		if o.k == o.want: continue
+		o.k = o.want if o.k < 0.0 else move_toward(o.k, o.want, dt / 0.7)
+		var turn := Basis(o.a, lerpf(o.shut, o.open, smoothstep(0.0, 1.0, o.k)))
+		o.node.transform = Transform3D(turn, o.p - turn * o.p)
+	_aerial()
+	if within: _cut_slits()
+	var th: Transform3D = nodes.hull.global_transform.affine_inverse()
+	var tt: Transform3D = nodes.turret.global_transform.affine_inverse()
+	for m: ShaderMaterial in mats:
+		m.set_shader_parameter("to_hull", th)
+		m.set_shader_parameter("to_turret", tt)
+
+
+## The barrel lays the aerial down where it sweeps over the right rear corner.
+func _aerial() -> void:
+	var a := fposmod(rad_to_deg(-tank.turret_yaw), 360.0)
+	var want := smoothstep(88.0, 108.0, a) * (1.0 - smoothstep(158.0, 177.0, a))
+	if want == rod: return
+	rod = want
+	var q: Dictionary = meta.parts.antenna_rod
+	var p := Spec.v3(q.hinge[0])
+	var turn := Basis(Spec.v3(q.hinge[1]), deg_to_rad(-88.0 * rod))
+	parts.antenna_rod.transform = Transform3D(turn, p - turn * p) * _place(q.at[0])

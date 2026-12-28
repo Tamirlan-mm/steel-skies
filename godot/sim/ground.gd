@@ -67,3 +67,27 @@ func segment(a: Vector3, b: Vector3) -> float:
 			return t
 		before = t
 	return -1.0
+
+
+## The first ground a straight look meets: metres along `dir`, or INF. Strides grow with
+## the height above the land, so a far look costs no more than a near one.
+func look(from: Vector3, dir: Vector3, far := 2500.0) -> float:
+	var t := 0.0
+	var was := 0.0
+	for i in 400:
+		var p := from + dir * t
+		var over := p.y - height(p.x, p.z)
+		if over <= 0.0:
+			var lo := was
+			var hi := t
+			for k in 8:
+				var m := (lo + hi) * 0.5
+				var q := from + dir * m
+				if q.y > height(q.x, q.z): lo = m
+				else: hi = m
+			return hi
+		was = t
+		t += clampf(over * 0.9, 0.6, 30.0)
+		if t > far: return INF
+		if dir.y > 0.0 and p.y > 90.0: return INF
+	return INF

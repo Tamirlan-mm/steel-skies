@@ -27,6 +27,8 @@ var solids: Array = []
 var trees: Array = []
 var felled: Array = []      ## keys knocked down since the last look
 var _grid := {}
+var _solid := {}          ## key -> Solid
+var _stem_of := {}        ## key -> Stem
 var _next := 1
 
 
@@ -40,6 +42,7 @@ func add_solid(at: Transform3D, half: Vector3, rock := false, hp := INF) -> int:
 	s.rock = rock
 	s.hp = hp
 	solids.append(s)
+	_solid[s.key] = s
 	_put(s.key, at.origin, maxf(half.x, half.z) + maxf(half.x, half.z))
 	return s.key
 
@@ -54,6 +57,7 @@ func add_tree(foot: Vector3, r: float, h: float, hp := 30.0) -> int:
 	t.crown = r
 	t.hp = hp
 	trees.append(t)
+	_stem_of[t.key] = t
 	_put(t.key, foot, r)
 	return t.key
 
@@ -91,8 +95,9 @@ func wall_hit(a: Vector3, b: Vector3) -> Dictionary:
 	var best := 1.0
 	var near := _near(a, b)
 	var n := [Vector3.ZERO]
-	for s: Solid in solids:
-		if not s.up or not s.key in near: continue
+	for key: int in near:
+		var s: Solid = _solid.get(key)
+		if s == null or not s.up: continue
 		var t := Armour.segment_box(s.inv * a, s.inv * b, -s.half, s.half, n)
 		if t < 0.0 or t >= best: continue
 		best = t
@@ -105,8 +110,9 @@ func tree_hit(a: Vector3, b: Vector3) -> Dictionary:
 	var near := _near(a, b)
 	var best := 1.0
 	var out := {}
-	for t: Stem in trees:
-		if not t.up or not t.key in near: continue
+	for key: int in near:
+		var t: Stem = _stem_of.get(key)
+		if t == null or not t.up: continue
 		var k := _stem(a, b, t)
 		if k < 0.0 or k >= best: continue
 		best = k
@@ -133,8 +139,7 @@ func _stem(a: Vector3, b: Vector3, t: Stem) -> float:
 
 
 func find_tree(key: int) -> Stem:
-	for t: Stem in trees: if t.key == key: return t
-	return null
+	return _stem_of.get(key)
 
 
 ## A round has gone through it: a tree takes damage and may come down.
@@ -146,6 +151,22 @@ func fell(key: int, push: Vector3, damage: float) -> bool:
 	t.up = false
 	felled.append({"key": key, "push": Vector3(push.x, 0, push.z).normalized()})
 	return true
+
+
+## A hull drives through: stems up to `thick` go over, thicker ones stop it.
+## Returns the keys that fell and the nearest stem that did not.
+func shove(at: Transform3D, half: Vector2, thick: float) -> Dictionary:
+	var fell_: Array = []
+	var stop: Stem = null
+	var inv := at.affine_inverse()
+	for key: int in _near(at.origin, at.origin):
+		var t: Stem = _stem_of.get(key)
+		if t == null or not t.up: continue
+		var q := inv * t.pos
+		if absf(q.x) > half.x + t.r or absf(q.z) > half.y + t.r: continue
+		if t.r > thick: stop = t
+		else: fell_.append(key)
+	return {"fell": fell_, "stop": stop}
 
 
 ## Everything within `r` of a burst: trees come down, nothing else does.
