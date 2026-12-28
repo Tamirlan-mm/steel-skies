@@ -7,19 +7,32 @@ const WAYS := [Vector3(-0.55, 0.96, -0.76), Vector3(0.545, 1.12, -0.39), Vector3
 static var _air: ImageTexture3D
 var _mat := ShaderMaterial.new()
 var _t := 0.0
+var rehearse := false                       ## drawn though there is no smoke, to be ready for it
 
 
-## Rolling lumps in three dimensions, the same on opposite sides.
+## Four kinds of rolling lumps in three dimensions, the same on opposite sides.
 static func air() -> ImageTexture3D:
 	if _air == null:
-		var n := FastNoiseLite.new()
-		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		n.frequency = 0.075
-		n.fractal_octaves = 4
-		n.fractal_gain = 0.55
-		var pics := n.get_seamless_image_3d(48, 48, 48)
+		var of: Array = []
+		for k in 4:
+			var n := FastNoiseLite.new()
+			n.seed = 11 + k * 7
+			n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+			n.frequency = 0.075
+			n.fractal_octaves = 4
+			n.fractal_gain = 0.55
+			of.append(n.get_seamless_image_3d(48, 48, 48))
+		# four of them side by side in one texture: one look-up instead of four
+		var pics: Array[Image] = []
+		for z in 48:
+			var bytes := PackedByteArray()
+			bytes.resize(48 * 48 * 4)
+			for k in 4:
+				var one: PackedByteArray = of[k][z].get_data()
+				for i in 48 * 48: bytes[i * 4 + k] = one[i]
+			pics.append(Image.create_from_data(48, 48, false, Image.FORMAT_RGBA8, bytes))
 		_air = ImageTexture3D.new()
-		_air.create(pics[0].get_format(), 48, 48, 48, false, pics)
+		_air.create(Image.FORMAT_RGBA8, 48, 48, 48, false, pics)
 	return _air
 
 
@@ -41,7 +54,7 @@ func setup(cam: Camera3D) -> Indoor:
 func step(dt: float, on: bool, tank: Tank, view: TigerView) -> void:
 	_t += dt
 	var f := tank.fumes
-	visible = on and f.haze + f.plume > 0.004
+	visible = on and (rehearse or f.haze + f.plume > 0.004)
 	if not visible: return
 	var hull: Transform3D = view.frames.hull.global_transform.affine_inverse()
 	var turret: Transform3D = hull * view.frames.turret.global_transform

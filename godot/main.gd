@@ -9,6 +9,8 @@ var desk: HangarUi
 var menu := Menu.new()
 var glass := CanvasLayer.new()
 var wait: Label
+var sheet: ColorRect
+var rehearsal := true       ## the tests can leave it out
 var _busy := false
 var straight := false       ## past the hangar into the fight, for the pictures
 var measuring := OS.get_cmdline_user_args().has("--bench")
@@ -41,6 +43,11 @@ func _ready() -> void:
 	Player.bind()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(glass)
+	sheet = ColorRect.new()
+	sheet.color = RenderingServer.get_default_clear_color()
+	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sheet.visible = false
+	glass.add_child(sheet)
 	wait = Label.new()
 	wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -94,6 +101,23 @@ func enter() -> void:
 	_busy = false
 
 
+## Every seat and every kind of smoke and fire is drawn once behind a sheet. Without it the
+## first shot of a fight stopped the picture for more than a second.
+func _rehearse() -> void:
+	sheet.visible = true
+	hud.visible = false
+	var p := battle.player
+	var first := p.seat
+	battle.indoor.rehearse = true
+	for s: Player.Seat in [Player.Seat.GUNNER, Player.Seat.LOADER, Player.Seat.DRIVER, Player.Seat.RADIO, first]:
+		p.take(s)
+		for i in 3: await get_tree().process_frame
+	battle.indoor.rehearse = false
+	await battle.effects.rehearse(p.cam)
+	hud.visible = true
+	sheet.visible = false
+
+
 func begin() -> void:
 	if _busy: return
 	await _clear("Загружаю карту…")
@@ -110,8 +134,9 @@ func begin() -> void:
 	glass.add_child(hud)
 	battle.ended.connect(func(won: bool) -> void: hud.result = "Победа" if won else "Танк потерян")
 	glass.move_child(menu, -1)
-	wait.visible = false
 	settle()
+	if rehearsal and DisplayServer.get_name() != "headless": await _rehearse()
+	wait.visible = false
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	battle.tell("Найди и подбей Т-34-85", "plain", ["begin"])
 	_busy = false

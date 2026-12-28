@@ -18,6 +18,7 @@ var _gpu := 0.0
 var _cpu := 0.0
 var _last := 0
 var _shots := 0
+var _seat := 0.0             ## ms, the longest frame while the place is changed
 
 
 func setup(m: Node) -> Bench:
@@ -50,12 +51,13 @@ func _next() -> void:
 		var sum := 0.0
 		for v in s: sum += v
 		var n := s.size()
-		lines.append("%-9s  в среднем %4.0f к/с   худший 1 %% %4.0f к/с   самый долгий кадр %5.1f мс   видеокарта %5.2f мс   процессор %5.2f мс   вызовов %d   треугольников %.1f млн   выстрел %s" % [
+		lines.append("%-9s  в среднем %4.0f к/с   худший 1 %% %4.0f к/с   самый долгий кадр %5.1f мс   видеокарта %5.2f мс   процессор %5.2f мс   вызовов %d   треугольников %.1f млн   выстрел %s   при пересадке до %.0f мс" % [
 			LOOKS[_i][0], 1000.0 * n / sum, 1000.0 / s[int(n * 0.99)], s[n - 1], _gpu / n, _cpu / n,
-			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, "был" if _shots else "не был"])
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, "был" if _shots else "не был", _seat])
 	_i += 1
 	_t = 0.0
 	_shots = 0
+	_seat = 0.0
 	_ms.clear()
 	_gpu = 0.0
 	_cpu = 0.0
@@ -83,6 +85,7 @@ func _process(_dt: float) -> void:
 	_last = now
 	_t += ms / 1000.0 if ms < 1000.0 else 0.0
 	if _i >= LOOKS.size(): return
+	if _t <= WARM and _t > 0.0: _seat = maxf(_seat, ms)
 	if _t > WARM:
 		_ms.append(ms)
 		var v := main.get_viewport().get_viewport_rid()

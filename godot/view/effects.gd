@@ -19,6 +19,7 @@ var _streaks: Array = []
 var _lights: Array = []
 var _marks := {}
 var _blast := Vector4(0, 0, 0, 9)      ## where the last muzzle blast struck the ground, how far it reaches, how old it is
+static var _kinds := {}     ## one particle material of every kind, held so that its program stays on the card
 static var _faces := {}     ## Mesh -> TriangleMesh; kept from one fight to the next
 
 
@@ -139,6 +140,8 @@ func _cloud(q: Dictionary) -> GPUParticles3D:
 		m.radial_velocity_max = q.out[1]
 	if q.has("flat"): m.flatness = 1.0
 	p.process_material = m
+	var kind := "%s%s%s%s" % [q.has("stop"), q.has("box"), q.has("ring"), q.has("flat")]
+	if not _kinds.has(kind): _kinds[kind] = m
 	var quad := QuadMesh.new()
 	quad.material = q.get("material", _smoke_mat)
 	p.draw_pass_1 = quad
@@ -175,6 +178,7 @@ func _sparks(at: Vector3, dir: Vector3, n: int, speed: float, spread: float, lif
 	m.lifetime_randomness = 0.7
 	m.color_ramp = _fade(Color.WHITE, [Vector2(0, 1.0), Vector2(0.5, 0.8), Vector2(1, 0.0)])
 	p.process_material = m
+	if not _kinds.has("sparks"): _kinds.sparks = m
 	var q := QuadMesh.new()
 	q.size = Vector2(0.018, 0.42)
 	q.material = _spark_mat
@@ -502,6 +506,32 @@ func _process(dt: float) -> void:
 func _solid(m: Mesh) -> TriangleMesh:
 	if not _faces.has(m): _faces[m] = m.generate_triangle_mesh()
 	return _faces[m]
+
+
+## Show one of everything before the eye, for as long as the loading sheet hides it: the card
+## makes its programs now and not in the middle of the first shot.
+func rehearse(cam: Camera3D) -> void:
+	var had := get_children()
+	var ahead := -cam.global_basis.z
+	var at := cam.global_position + ahead * 5.0
+	shot(at, ahead, 88.0, true)
+	mg_shot(at, ahead)
+	_burst(at, Vector3.UP, 0.3, false)
+	_dirt(at, Vector3.UP, 0.3)
+	barrel_smoke(self, at, 1.0)
+	breech_smoke(self, at)
+	var fire := burn(self, at, false)
+	var trace := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.material = _tracer_mat
+	trace.mesh = quad
+	add_child(trace)
+	trace.global_position = at
+	for i in 6: await get_tree().process_frame
+	fire.queue_free()
+	for o: Node in get_children(): if not had.has(o): o.queue_free()
+	_blast.w = 9.0
+	RenderingServer.global_shader_parameter_set("land_blast", _blast)
 
 
 ## Make the plates of a tank ready to be struck: half a second better spent while loading.
