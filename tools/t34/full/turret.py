@@ -108,8 +108,8 @@ def drape(o,W,axis,off=.0007):
 def flatmark(name,poly,M,mat,edge=.012):
     """thin sheet cut to a 2D outline, meshed finely enough to be draped"""
     bm=bmesh.new();vs=[bm.verts.new(M@Vector((a,0,b))) for a,b in poly];bm.faces.new(vs);bmesh.ops.triangulate(bm,faces=bm.faces);o=obj(name,bm,mat);o['lo']=0;return o
-def digits(name,s,M,size,mat,W,axis,width=None,font=None,edge=.02,depth=.0004):
-    o=text(name,s,M,size,mat,depth,font if os.path.exists(font) else None,width=width);bm=bmesh.new();bm.from_mesh(o.data);n=(M.to_3x3()@Vector((0,1,0))).normalized();bm.normal_update()
+def digits(name,s,M,size,mat,W,axis,width=None,edge=.02,depth=.0004):      # FREESANS: where FreeSans Bold (or its three figures) lies on this computer
+    o=text(name,s,M,size,mat,depth,os.environ.get('FREESANS','/usr/share/fonts/truetype/freefont/FreeSansBold.ttf'),width=width);bm=bmesh.new();bm.from_mesh(o.data);n=(M.to_3x3()@Vector((0,1,0))).normalized();bm.normal_update()
     bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.normal.dot(n)<.5],context='FACES')
     for _ in range(7):
         e=[x for x in bm.edges if x.calc_length()>edge]
