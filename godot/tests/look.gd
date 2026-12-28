@@ -24,7 +24,7 @@ func _run() -> void:
 	b.manned = false
 	m.hud.help = what == "help"
 	var t := b.tiger
-	var far := {"sight": 420.0, "outside": 170.0, "marks": 16.0, "shot": 300.0, "driver": 200.0, "commander": 200.0, "help": 200.0, "gunner": 200.0, "burst": 60.0, "zoom": 420.0, "end": 60.0}
+	var far := {"marks": 16.0, "burst": 60.0, "end": 60.0, "sight": 300.0, "lean": 300.0, "glass": 300.0}
 	# somewhere at that range that can be seen from the turret
 	var face := 2.4
 	var q := Vector3.ZERO
@@ -36,9 +36,9 @@ func _run() -> void:
 		home = Vector3(spot.x, b.world.ground.height(spot.x, spot.y), spot.y)
 		for i in 24:
 			var y := i * TAU / 24.0
-			var c := home + Vector3(sin(y), 0, cos(y)) * float(far[what])
+			var c := home + Vector3(sin(y), 0, cos(y)) * float(far.get(what, 200.0))
 			c.y = b.world.ground.height(c.x, c.z)
-			if maxf(absf(c.x), absf(c.z)) < 390.0 and b.sees(home + Vector3.UP * 2.4, c + Vector3.UP * 0.8) and b.world.scenery.wall_hit(c + Vector3(-6, 1, -6), c + Vector3(6, 1, 6)).is_empty():
+			if maxf(absf(c.x), absf(c.z)) < 390.0 and b.sees(home + Vector3.UP * 2.4, c + Vector3.UP * 0.4) and b.world.leaves(home + Vector3.UP * 2.4, c + Vector3.UP * 1.5) == 0.0 and b.world.scenery.wall_hit(c + Vector3(-6, 1, -6), c + Vector3(6, 1, 6)).is_empty():
 				q = c
 				face = y
 				break
@@ -47,31 +47,35 @@ func _run() -> void:
 	for i in 100:
 		await process_frame
 		if i % 20 == 0: print("settle ", i, " ", Time.get_ticks_msec() - z, " proc ", Performance.get_monitor(Performance.TIME_PROCESS), " phys ", Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
-	p.yaw = t.heading()
-	p.pitch = -0.1
-	match what:
-		"sight", "zoom", "shot":
-			p.sight = true
-			p.zoom = what == "zoom"
-			if what == "zoom": Input.action_press("zoom")
-		"driver": p.seat = Player.Seat.DRIVER
-		"gunner": p.seat = Player.Seat.GUNNER
-		"commander": p.seat = Player.Seat.COMMANDER
+	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1}
+	p.take(int(seats.get(what, 0)) as Player.Seat)
+	if what in ["gunner", "radio"]: p.sight = false
+	if what == "closed": p.open = false
+	if what in ["lean", "glass"]: Input.action_press("zoom")
 	var aim := Bot.middle(b.foe)
-	for i in 4:
-		await process_frame
-		var d := (aim - p.cam.global_position).normalized()
-		p.yaw = atan2(d.x, d.z)
-		p.pitch = asin(d.y)
-	b.manned = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	for i in 3: await process_frame
-	b.manned = false
-	t.orders.aim = p.target
+	t.orders.by_hand = false
 	t.orders.hold_gun = false
-	for i in 400:
+	p.hand = snappedf(t.position.distance_to(b.foe.position), 50.0)
+	b.crew.wrong = 0.0
+	for i in 700:
 		await physics_frame
 		t.orders.aim = aim
+	if what in ["commander", "glass", "closed"]:
+		for i in 4:
+			await process_frame
+			var d := (aim - p.cam.global_position).normalized()
+			p.yaw = atan2(d.x, d.z)
+			p.pitch = asin(d.y) - (0.05 if what == "commander" else 0.0)
+	# the gun as a gunner would have it: the tip of the triangle on the middle of the target
+	if p.sight and p.seat == Player.Seat.GUNNER:
+		for i in 60:
+			await physics_frame
+			await process_frame
+			var off := p.cam.unproject_position(aim) - p.cam.unproject_position(p.fall)
+			var per := root.get_visible_rect().size.y / deg_to_rad(p.cam.fov)
+			t.orders.by_hand = true
+			t.orders.lay = Vector2(t.turret_yaw, t.gun_pitch) + Vector2(-off.x, -off.y) / per
+			p.lay = t.orders.lay
 	match what:
 		"marks", "burst":
 			for k in 5:
@@ -108,7 +112,17 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	await process_frame
 	print("frame ", Time.get_ticks_msec() - t0, " ms, draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), ", tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
-	print("range %.0f, foe under the cross %s, target %s, foe %s, yaw err %.4f" % [p.range_now(), p.over_foe, p.target, b.foe.position, 0.0])
+	print("range set %.0f, true %.0f" % [p.hand, t.position.distance_to(b.foe.position)])
 	root.get_texture().get_image().save_png("%s/look_%s.png" % [a[0], what])
+	# where he is on it, and a close look there
+	var mid := Bot.middle(b.foe)
+	var at := p.cam.unproject_position(mid)
+	print("foe on screen %s, behind %s, sees %s, eye %s, foe %s" % [at, p.cam.is_position_behind(mid), b.sees(p.cam.global_position, mid), p.cam.global_position, mid])
+	at *= root.size.x / root.get_visible_rect().size.x
+	var near := Rect2i(Vector2i(at) - Vector2i(80, 45), Vector2i(160, 90)).intersection(Rect2i(Vector2i.ZERO, root.size))
+	if near.has_area():
+		var im := root.get_texture().get_image().get_region(near)
+		im.resize(near.size.x * 6, near.size.y * 6, Image.INTERPOLATE_NEAREST)
+		im.save_png("%s/near_%s.png" % [a[0], what])
 	print("done")
 	quit()

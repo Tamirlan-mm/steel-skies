@@ -1,6 +1,7 @@
 class_name Hud extends Control
-## Everything on the glass between the player and the fight, in Russian. It is drawn, not
-## built of widgets: one look at the state each frame, nothing to keep in step.
+## What the player reads, in Russian: the glasses of his seat, the instruments that hang
+## before it, and what the others call out. Nothing here a man in that seat could not know:
+## no mark on the enemy, no measured range, no seconds to the next round.
 
 const INK := Color(0.93, 0.92, 0.86)
 const DIM := Color(0.93, 0.92, 0.86, 0.78)
@@ -8,14 +9,30 @@ const GOOD := Color(0.66, 0.86, 0.5)
 const WARM := Color(1.0, 0.76, 0.3)
 const BAD := Color(1.0, 0.42, 0.32)
 const PLATE := Color(0.05, 0.055, 0.05, 0.62)
-const SHELLS := {"AP": ["1", "Pzgr. 39", "бронебойный"], "HE": ["2", "Sprgr.", "осколочно-фугасный"], "APCR": ["3", "Pzgr. 40", "подкалиберный"]}
-const SEATS := ["Вид снаружи", "Командир", "Наводчик", "Мехвод"]
+const SHELLS := {"AP": ["Z", "Pzgr. 39", "бронебойный"], "HE": ["X", "Sprgr.", "осколочный"], "APCR": ["V", "Pzgr. 40", "подкалиберный"]}
+const SEATS := ["Командир", "Наводчик", "Заряжающий", "Мехвод", "Радист"]
 const MEN := [["commander", "К"], ["gunner", "Н"], ["loader", "З"], ["driver", "М"], ["radio", "Р"]]
+## what the hands do in each seat, as shown on the top line
+const HANDS := [
+	"T или колёсико — показать цель наводчику   ·   левая кнопка — «Огонь!»   ·   правая — бинокль   ·   Q закрыть люк, E открыть",
+	"мышь — башня и орудие   ·   колесо — дальность   ·   левая кнопка — выстрел   ·   Пробел — пулемёт   ·   правая — ближе   ·   Shift — от прицела",
+	"Z бронебойный   ·   X осколочный   ·   V подкалиберный",
+	"W A S D — ехать   ·   E и Q — передача выше и ниже   ·   R — переключать сам",
+	"мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — ближе   ·   Shift — от прицела",
+]
 const HELP := [
-	["W A S D", "ехать и поворачивать"], ["Мышь", "куда смотришь, туда идёт орудие"], ["Левая кнопка", "выстрел"], ["Пробел", "спаренный пулемёт"],
-	["Shift", "прицел: включить и выключить"], ["Правая кнопка", "держать: приблизить"], ["Колесо в прицеле", "дальность вручную, шаг 50 м"],
-	["Z или колёсико", "вернуть дальность «авто»"], ["1  2  3", "снаряд: бронебойный, фугасный, подкалиберный"], ["C", "место: снаружи, командир, наводчик, мехвод"],
-	["Alt", "осмотреться, орудие стоит"], ["F", "огнетушитель"], ["H", "аптечка"], ["G", "дымовая завеса"], ["Стоять на месте", "экипаж сам чинит поломки"], ["F1", "эта подсказка"], ["Esc", "пауза"],
+	["1 2 3 4 5", "сесть: командир, наводчик, заряжающий, мехвод, радист"], ["C", "следующее место"], ["Остальные места", "делают своё дело без тебя"],
+	["W A S D", "ехать и поворачивать, с любого места"], ["", "мотор тяжёлый: разгон до 20 км/ч занимает 12 с"],
+	["Командир: T", "показать наводчику, куда навести"], ["левая кнопка", "«Огонь!»: он выстрелит, как наведёт"], ["правая кнопка", "бинокль, на шкале тысячные"], ["Q и E", "закрыть и открыть люк"],
+	["Наводчик: мышь", "педаль и маховики: башня идёт за рукой"], ["колесо", "дальность на прицеле, шаг 50 м"], ["левая кнопка", "выстрел, Пробел — пулемёт"], ["Shift", "оторваться от прицела и вернуться"],
+	["Мехвод: E, Q", "передача выше, ниже; R — переключать сам"], ["Z X V", "снаряд: бронебойный, осколочный, подкалиберный"],
+	["F  H  G", "огнетушитель, аптечка, дым"], ["F1, Esc", "эта подсказка, пауза"],
+]
+const RANGING := [
+	"Дальность меряют по треугольникам: от вершины до вершины 4 тысячных.",
+	"Т-34 шириной 3 м: занял 6 тысячных — 500 м, 4 — 750 м,",
+	"3 — 1000 м, 2 — 1500 м. Боком он вдвое длиннее, и цифры вдвое больше.",
+	"Поставь дальность колесом, наведи вершину большого треугольника.",
 ]
 
 var battle: Battle
@@ -42,7 +59,7 @@ func setup(b: Battle) -> Hud:
 
 
 func say(text: String, tone := "plain") -> void:
-	feed.push_front([text, {"good": GOOD, "bad": BAD}.get(tone, INK), 0.0])
+	feed.push_front([text, {"good": GOOD, "bad": BAD, "warn": WARM}.get(tone, INK), 0.0])
 	if feed.size() > 6: feed.pop_back()
 	if tone == "bad": _hurt = 1.0
 
@@ -75,8 +92,9 @@ func _draw() -> void:
 	if battle == null: return
 	_u = size.y / 1080.0
 	var t := battle.tiger
-	if player.sight: _sight(t)
-	elif t.alive() and not player.inside(): _cross(t)
+	if player.sight and player.seat == Player.Seat.GUNNER: _sight(t)
+	elif player.sight: _bow_sight()
+	elif player.glasses(): _field_glass()
 	if player.inside(): _haze(t)
 	if _hurt > 0.0:
 		var e := Color(0.6, 0.06, 0.02, _hurt * 0.4)
@@ -84,7 +102,7 @@ func _draw() -> void:
 		var w := size.x * 0.2
 		draw_polygon([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)], [e, no, no, e])
 		draw_polygon([Vector2(size.x - w, 0), Vector2(size.x, 0), size, Vector2(size.x - w, size.y)], [no, e, e, no])
-	_range(t)
+	if player.seat == Player.Seat.GUNNER and t.alive(): _range()
 	_state(t)
 	_ammo(t)
 	_feed()
@@ -96,101 +114,125 @@ func _draw() -> void:
 
 # ---- aiming
 
-func _ring(c: Vector2, r: float, share: float, col: Color, w: float) -> void:
-	draw_arc(c, r, 0, TAU, 48, Color(0, 0, 0, 0.4), w + 2.0 * _u, true)
-	draw_arc(c, r, -PI / 2, -PI / 2 + TAU * clampf(share, 0.0, 1.0), 48, col, w, true)
-
-
-func _load_share(t: Tank) -> float:
-	return 1.0 - t.reload / maxf(0.01, t.reload_total)
-
-
-## Outside: a small cross where he looks, and the ring where the round will really go.
-func _cross(t: Tank) -> void:
-	var c := size * 0.5
-	var near: Vector2 = _on_screen(player.target) if player.lays() else c
-	if player.lays() and near != Vector2.INF: c = c
-	var col := BAD if player.over_foe else INK
-	for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-		draw_line(c + d * 5 * _u, c + d * 13 * _u, Color(0, 0, 0, 0.6), 4 * _u)
-		draw_line(c + d * 5 * _u, c + d * 13 * _u, col, 2 * _u)
-	var p := _on_screen(player.predicted)
-	if p != Vector2.INF:
-		var r := maxf(9 * _u, tan(t.dispersion) / tan(deg_to_rad(player.cam.fov * 0.5)) * size.y * 0.5)
-		var ready := t.can_fire()
-		_ring(p, r, 1.0 if ready else _load_share(t), GOOD if ready else WARM, 2.5 * _u)
-		draw_circle(p, 2 * _u, INK)
-
-
-## The TZF 9b: a round picture in the dark, the great triangle with the small ones beside
-## it, four Strich apart, and the plate with the ranges turning round the rim.
 func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
 	draw_primitive(PackedVector2Array([a, b, c]), PackedColorArray([col, col, col]), PackedVector2Array())
 
 
+const BLACK := Color(0.004, 0.004, 0.004)
+const ENGRAVED := Color(0.02, 0.02, 0.02, 0.94)
+
+
+## Black all round a closed outline that can be seen whole from the middle of the screen.
+func _mask(ring: PackedVector2Array) -> void:
+	var c := size * 0.5
+	var far := size.length()
+	for i in ring.size():
+		var a := ring[i]
+		var b := ring[(i + 1) % ring.size()]
+		draw_primitive(PackedVector2Array([a, b, c + (b - c).normalized() * far, c + (a - c).normalized() * far]), PackedColorArray([BLACK, BLACK, BLACK, BLACK]), PackedVector2Array())
+
+
+func _tube(r: float) -> void:
+	var c := size * 0.5
+	var ring := PackedVector2Array()
+	for i in 96: ring.append(c + Vector2.from_angle(TAU * i / 96.0) * r)
+	_mask(ring)
+	for k in 14:
+		draw_arc(c, r - k * 2.4 * _u, 0, TAU, 96, Color(0, 0, 0, 0.42 * pow(1.0 - k / 14.0, 1.6)), 3.4 * _u, true)
+
+
+## Pixels to a thousandth (Strich, 6400 to the circle).
+func _strich() -> float:
+	return (TAU / 6400.0) / tan(deg_to_rad(player.cam.fov * 0.5)) * size.y * 0.5
+
+
+## The TZF 9b: a round picture in the dark, the great triangle with the small ones beside
+## it, four Strich apart, and the plate with the ranges turning round the rim.
 func _sight(t: Tank) -> void:
 	var c := size * 0.5
 	var r := size.y * 0.485
-	var dark := Color(0.004, 0.004, 0.004)
-	var ring := PackedVector2Array()
-	for i in 97: ring.append(c + Vector2.from_angle(TAU * i / 96.0) * r)
-	var far := size.length()
-	for i in 96: draw_primitive(PackedVector2Array([ring[i], ring[i + 1], c + (ring[i + 1] - c).normalized() * far, c + (ring[i] - c).normalized() * far]), PackedColorArray([dark, dark, dark, dark]), PackedVector2Array())
-	for k in 14:
-		draw_arc(c, r - k * 2.4 * _u, 0, TAU, 96, Color(0, 0, 0, 0.42 * pow(1.0 - k / 14.0, 1.6)), 3.4 * _u, true)
-	var strich := (TAU / 6400.0) / tan(deg_to_rad(player.cam.fov * 0.5)) * size.y * 0.5
-	var p := _on_screen(player.predicted)
-	var ink := Color(0.02, 0.02, 0.02, 0.94)
+	var strich := _strich()
+	var p := _on_screen(player.fall)
 	if p != Vector2.INF and p.distance_to(c) < r:
 		var h := 4.0 * strich
 		var w := h * 0.5
-		_tri(p, p + Vector2(w, h), p + Vector2(-w, h), ink)
-		for k in range(1, 9):
+		_tri(p, p + Vector2(w, h), p + Vector2(-w, h), ENGRAVED)
+		for k in range(1, 7):
 			for s: float in [-1.0, 1.0]:
 				var q := p + Vector2(s * k * 4.0 * strich, 0)
 				if q.distance_to(c) > r * 0.86: continue
 				var g := 2.0 * strich
-				_tri(q, q + Vector2(g * 0.5, g), q + Vector2(-g * 0.5, g), ink)
-		# the round's own scatter round the tip
-		draw_arc(p, maxf(4 * _u, t.dispersion / (TAU / 6400.0) * strich), 0, TAU, 40, Color(0.02, 0.02, 0.02, 0.35), 1.5 * _u, true)
+				_tri(q, q + Vector2(g * 0.5, g), q + Vector2(-g * 0.5, g), ENGRAVED)
+	_tube(r)
 	# the plate: hundreds of metres, the one in use at the top against the index
-	var rng := player.range_now()
 	var rr := r * 0.93
 	var per := deg_to_rad(9.0)
 	for h in range(1, 41):
-		var a := -PI / 2 + (h * 100.0 - rng) / 100.0 * per
+		var a := -PI / 2 + (h * 100.0 - player.hand) / 100.0 * per
 		if absf(a + PI / 2) > 1.9: continue
 		var d := Vector2.from_angle(a)
 		var big := h % 2 == 0
-		draw_line(c + d * rr, c + d * (rr - (16 if big else 9) * _u), ink, 2.2 * _u, true)
+		draw_line(c + d * rr, c + d * (rr - (16 if big else 9) * _u), ENGRAVED, 2.2 * _u, true)
 		if big:
 			var at := c + d * (rr - 32 * _u)
 			draw_set_transform(at, a + PI / 2)
 			var s := str(h)
 			var px := int(21 * _u)
 			var w := _b.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-			draw_string(_b, Vector2(-w * 0.5, 7 * _u), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
+			draw_string(_b, Vector2(-w * 0.5, 7 * _u), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ENGRAVED)
 			draw_set_transform(Vector2.ZERO, 0.0)
 	var top := c + Vector2(0, -r)
-	_tri(top + Vector2(-9, 2) * _u, top + Vector2(9, 2) * _u, top + Vector2(0, 26) * _u, WARM if not player.auto_range else ink)
-	var ready := t.can_fire()
-	_ring(c + Vector2(r + 48 * _u, 0), 22 * _u, 1.0 if ready else _load_share(t), GOOD if ready else WARM, 5 * _u)
-	_text(c + Vector2(r + 48 * _u, 54 * _u), "готово" if ready else "%.1f с" % t.reload, 20, GOOD if ready else WARM, true, 1)
+	_tri(top + Vector2(-9, 2) * _u, top + Vector2(9, 2) * _u, top + Vector2(0, 26) * _u, ENGRAVED)
+	# how far the pedal is down: the turret still has this way to go
+	var off := wrapf(player.lay.x - t.turret_yaw, -PI, PI)
+	if absf(off) > 0.006:
+		var way := -signf(off)
+		for k in 1 + int(absf(off) / Player.LEAD * 3.99):
+			var at := c + Vector2(way * (r + (26 + k * 20) * _u), 0)
+			_tri(at + Vector2(way * 13, 0) * _u, at + Vector2(0, -13) * _u, at + Vector2(0, 13) * _u, WARM)
 
 
-func _range(t: Tank) -> void:
-	if not player.lays() or not t.alive(): return
-	var y := size.y - 54 * _u
+## The KZF 2 of the bow gun: a small round picture and one triangle.
+func _bow_sight() -> void:
+	var c := size * 0.5
+	var s := _strich()
+	_tri(c, c + Vector2(4, 12) * s, c + Vector2(-4, 12) * s, ENGRAVED)
+	draw_line(c + Vector2(-40 * s, 0), c + Vector2(-14 * s, 0), ENGRAVED, 2.0 * _u)
+	draw_line(c + Vector2(14 * s, 0), c + Vector2(40 * s, 0), ENGRAVED, 2.0 * _u)
+	_tube(size.y * 0.485)
+
+
+## The 6 x 30 field glass: two fields run into one, and a scale of thousandths.
+func _field_glass() -> void:
+	var c := size * 0.5
+	var r := size.y * 0.5
+	var apart := r * 0.42
+	var a := acos(-apart / r)
+	var ring := PackedVector2Array()
+	for i in 49: ring.append(c + Vector2(apart, 0) + Vector2.from_angle(lerpf(-a, a, i / 48.0)) * r)
+	for i in 49: ring.append(c - Vector2(apart, 0) + Vector2.from_angle(lerpf(PI - a, PI + a, i / 48.0)) * r)
+	var s := _strich()
+	for k in range(-8, 9):
+		var x := c.x + k * 5.0 * s
+		var big := k % 2 == 0
+		draw_line(Vector2(x, c.y), Vector2(x, c.y - (4.0 if big else 2.2) * s), ENGRAVED, 2.0 * _u, true)
+		if big and k != 0:
+			var px := int(20 * _u)
+			var word := str(absi(k) * 5)
+			draw_string(_b, Vector2(x - _b.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x * 0.5, c.y - 5.0 * s), word, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ENGRAVED)
+	draw_line(Vector2(c.x - 40 * s, c.y), Vector2(c.x + 40 * s, c.y), ENGRAVED, 2.0 * _u, true)
+	_mask(ring)
+
+
+func _range() -> void:
+	var y := size.y - 60 * _u
 	var c := size.x * 0.5
-	var m := player.range_now()
-	var how := "авто" if player.auto_range else "вручную"
-	var s := "Дальность: %s %d м" % [how, int(roundf(m / 10.0) * 10.0)]
-	if player.auto_range and m > 1750.0: s = "Дальность: авто, далеко"
+	var s := "На прицеле %d м" % int(player.hand)
 	var w := _b.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(30 * _u)).x
 	draw_rect(Rect2(c - w * 0.5 - 16 * _u, y - 31 * _u, w + 32 * _u, 42 * _u), PLATE)
-	_text(Vector2(c, y), s, 30, INK if player.auto_range else WARM, true, 1)
-	var tip := "Z — вернуть авто   ·   колесо — ±50 м" if not player.auto_range else ("колесо — поставить вручную" if player.sight else "")
-	if tip != "": _text(Vector2(c, y + 34 * _u), tip, 18, DIM, false, 1)
+	_text(Vector2(c, y), s, 30, INK, true, 1)
+	draw_rect(Rect2(c - 330 * _u, y + 14 * _u, 660 * _u, 34 * _u), PLATE)
+	_text(Vector2(c, y + 38 * _u), "Т-34 шириной 3 м:  6 тысячных — 500 м   ·   4 — 750   ·   3 — 1000   ·   2 — 1500", 18, DIM, false, 1)
 
 
 # ---- the tank
@@ -200,12 +242,16 @@ func _state(t: Tank) -> void:
 	var y := size.y - 196 * _u
 	var v := t.vitals
 	draw_rect(Rect2(x - 10 * _u, y - 34 * _u, 318 * _u, 208 * _u), PLATE)
-	_text(Vector2(x, y), "%d км/ч" % int(roundf(absf(t.speed) * 3.6)), 32, INK, true)
-	var gear := "нейтраль" if t.gear == 0 else ("%d передача" % t.gear if t.gear > 0 else "задний ход")
-	_text(Vector2(x + 118 * _u, y - 2 * _u), gear, 20, DIM)
-	# revolutions
-	draw_rect(Rect2(x, y + 12 * _u, 296 * _u, 5 * _u), Color(1, 1, 1, 0.14))
-	draw_rect(Rect2(x, y + 12 * _u, 296 * _u * clampf(t.rpm, 0, 1), 5 * _u), WARM if t.rpm > 0.93 else INK)
+	if player.seat == Player.Seat.DRIVER:
+		# the dials hang before the driver and nobody else
+		_text(Vector2(x, y), "%d км/ч" % int(roundf(absf(t.speed) * 3.6)), 32, INK, true)
+		var gear := "нейтраль" if t.gear == 0 else ("%d-я" % t.gear if t.gear > 0 else "назад %d-я" % -t.gear)
+		if t.orders.gear > 0: gear += ", рычаг на %d" % t.orders.gear
+		_text(Vector2(x + 118 * _u, y - 2 * _u), gear, 20, DIM)
+		draw_rect(Rect2(x, y + 12 * _u, 200 * _u, 5 * _u), Color(1, 1, 1, 0.14))
+		draw_rect(Rect2(x, y + 12 * _u, 200 * _u * clampf(t.rpm, 0, 1), 5 * _u), BAD if t.revs > 2650.0 else INK)
+		_text(Vector2(x + 210 * _u, y + 20 * _u), "%d об" % int(snappedf(t.revs, 50.0)), 18, BAD if t.revs > 2650.0 else DIM)
+	else: _text(Vector2(x, y), SEATS[player.seat], 30, INK, true)
 	# the crew
 	for i in MEN.size():
 		var role: String = MEN[i][0]
@@ -233,7 +279,8 @@ func _state(t: Tank) -> void:
 		var names := PackedStringArray(b.map(func(k: String) -> String: return Battle.PARTS.get(k, k)))
 		_text(Vector2(x, line), "Сломано: " + ", ".join(names).left(38), 20, BAD)
 		line += 25 * _u
-		_text(Vector2(x, line), "Чинит экипаж: %d с" % int(ceil(v.repair_seconds())) if v.repairing != "" else "Остановись: экипаж починит", 20, WARM)
+		var mend := b.any(func(k: String) -> bool: return Vitals.REPAIR[k] < INF)
+		_text(Vector2(x, line), "Чиним, ещё около %d с" % int(snappedf(v.repair_seconds() + 4.0, 10.0)) if v.repairing != "" else "Встань: устраним сами" if mend else "В бою это не починить", 20, WARM)
 	elif t.fumes.toll(0.0).warn and t.alive():
 		_text(Vector2(x, line), "Угарный газ %d ppm: экипаж слабеет" % int(t.fumes.co), 20, BAD)
 	elif t.fumes.co > 300.0 and t.alive():
@@ -258,18 +305,16 @@ func _ammo(t: Tank) -> void:
 		_text(at + Vector2(24, -3) * _u, SHELLS[k][2], 20, col, on)
 		_text(at + Vector2(w, 0), str(n), 24, col if n > 0 else BAD, true, 2)
 		i += 1
-	var by := y + 104 * _u
+	var by := y + 100 * _u
 	var ready := t.can_fire()
-	draw_rect(Rect2(x, by, w, 8 * _u), Color(1, 1, 1, 0.14))
-	draw_rect(Rect2(x, by, w * clampf(_load_share(t), 0, 1), 8 * _u), GOOD if ready else WARM)
-	var why := "Готово к выстрелу"
+	var why := "Заряжено"
 	if not ready:
 		if not t.vitals.ok.breech: why = "Затвор сломан"
 		elif not t.vitals.staffed("gunner"): why = "Наводчика нет"
 		elif t.ammo.get(t.shell, 0) <= 0: why = "Снаряды этого вида кончились"
-		else: why = "Заряжаю: %.1f с" % t.reload
+		else: why = "Заряжаю…"
 	_text(Vector2(x, by + 32 * _u), why, 21, GOOD if ready else WARM, true)
-	_text(Vector2(x, by + 56 * _u), "Пробел — пулемёт, %d патронов" % t.mg_ammo, 17, DIM)
+	_text(Vector2(x, by + 58 * _u), "Патронов к пулемётам %d" % t.mg_ammo, 17, DIM)
 
 
 func _feed() -> void:
@@ -282,10 +327,16 @@ func _feed() -> void:
 
 
 func _top() -> void:
-	if player.seat != Player.Seat.OUTSIDE or player.sight:
-		_text(Vector2(28 * _u, 44 * _u), ("Прицел наводчика, TZF 9b" if player.sight else SEATS[player.seat]), 22, DIM, true)
-		_text(Vector2(28 * _u, 70 * _u), "Shift — выйти из прицела" if player.sight else "C — следующее место   ·   Shift — прицел", 18, DIM)
-	if show_fps: _text(Vector2(size.x * 0.5, 30 * _u), "%d кадров/с" % int(roundf(fps)), 18, DIM, false, 1)
+	var x := 28.0 * _u
+	for i in 5:
+		var on := i == player.seat
+		var alive: float = battle.tiger.vitals.crew.get(MEN[i][0], 1.0)
+		var col := BAD if alive <= 0.0 else INK if on else DIM
+		x += _text(Vector2(x, 42 * _u), "%d %s" % [i + 1, SEATS[i]], 23, col, on) + 26 * _u
+	if not help:
+		var rows: PackedStringArray = HANDS[player.seat].split("·")
+		for i in rows.size(): _text(Vector2(28 * _u, (74 + i * 25) * _u), rows[i].strip_edges(), 19, DIM)
+	if show_fps: _text(Vector2(size.x - 28 * _u, (70 if not help else 24) * _u), "%d кадров/с" % int(roundf(fps)), 18, DIM, false, 2)
 
 
 func _haze(t: Tank) -> void:
@@ -294,17 +345,18 @@ func _haze(t: Tank) -> void:
 
 
 func _help() -> void:
-	var w := 610.0 * _u
+	var w := 690.0 * _u
 	var row := 31.0 * _u
-	var h := (HELP.size() + 2.4) * row
+	var h := (HELP.size() + RANGING.size() + 3.2) * row
 	var o := Vector2(size.x - w - 28 * _u, 28 * _u)
-	draw_rect(Rect2(o, Vector2(w, h)), Color(0.04, 0.045, 0.04, 0.84))
+	draw_rect(Rect2(o, Vector2(w, h)), Color(0.04, 0.045, 0.04, 0.88))
 	_text(o + Vector2(22 * _u, row * 1.2), "Управление", 26, WARM, true)
 	_text(o + Vector2(w - 22 * _u, row * 1.2), "F1 — скрыть", 19, DIM, false, 2)
 	for i in HELP.size():
 		var y := o.y + (i + 2.35) * row
 		_text(Vector2(o.x + 22 * _u, y), HELP[i][0], 21, INK, true)
-		_text(Vector2(o.x + 200 * _u, y), HELP[i][1], 20, INK)
+		_text(Vector2(o.x + 208 * _u, y), HELP[i][1], 20, INK)
+	for i in RANGING.size(): _text(Vector2(o.x + 22 * _u, o.y + (HELP.size() + i + 2.9) * row), RANGING[i], 19, DIM if i else WARM)
 
 
 func _end() -> void:

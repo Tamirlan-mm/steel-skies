@@ -13,7 +13,11 @@ class Pen extends Node2D:
 	var spots: Array = []
 	var soft: Texture2D
 	func _draw() -> void:
-		for s: Array in strokes: draw_colored_polygon(s[0], s[1])
+		for s: Array in strokes:
+			# two triangles by hand: a tank that hardly moves leaves a sliver no polygon can be made of
+			var c := PackedColorArray([s[1], s[1], s[1]])
+			draw_primitive(PackedVector2Array([s[0][0], s[0][1], s[0][2]]), c, PackedVector2Array())
+			draw_primitive(PackedVector2Array([s[0][0], s[0][2], s[0][3]]), c, PackedVector2Array())
 		for s: Array in spots: draw_texture_rect(soft, Rect2(s[0] - Vector2.ONE * s[1], Vector2.ONE * s[1] * 2.0), false, s[2])
 		strokes.clear()
 		spots.clear()

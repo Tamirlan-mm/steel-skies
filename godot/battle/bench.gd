@@ -5,8 +5,7 @@ class_name Bench extends Node
 
 const STAY := 12.0
 const WARM := 2.5            ## s left out after every change of place
-const LOOKS := [["снаружи", Player.Seat.OUTSIDE, false], ["прицел", Player.Seat.GUNNER, true], ["командир", Player.Seat.COMMANDER, false],
-	["наводчик", Player.Seat.GUNNER, false], ["мехвод", Player.Seat.DRIVER, false]]
+const LOOKS := [["командир", Player.Seat.COMMANDER], ["прицел", Player.Seat.GUNNER], ["заряжающий", Player.Seat.LOADER], ["мехвод", Player.Seat.DRIVER], ["радист", Player.Seat.RADIO]]
 
 var main: Node
 var mine: Bot
@@ -55,8 +54,7 @@ func _next() -> void:
 		print(text)
 		get_tree().quit()
 		return
-	main.battle.player.seat = LOOKS[_i][1]
-	main.battle.player.sight = LOOKS[_i][2]
+	main.battle.player.take(LOOKS[_i][1])
 
 
 func _physics_process(dt: float) -> void:

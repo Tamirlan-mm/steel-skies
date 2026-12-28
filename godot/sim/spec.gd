@@ -1,5 +1,7 @@
 class_name Spec
-## The numbers a tank runs on (data/tanks.json, written out of the old game).
+## The numbers a tank runs on: shapes, plates and rounds out of the old game
+## (data/tanks.json), and how it drives, lays and loads out of documents (data/real.json,
+## each with its source).
 
 static var _all: Dictionary = {}
 
@@ -7,6 +9,10 @@ static var _all: Dictionary = {}
 static func all() -> Dictionary:
 	if _all.is_empty():
 		_all = JSON.parse_string(FileAccess.get_file_as_string("res://data/tanks.json"))
+		var real: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/real.json"))
+		for id: String in ["tiger", "t34"]:
+			_all[id].merge(real[id], true)
+			for k: String in real[id].counts: _all[id].shells[k].count = real[id].counts[k]
 	return _all
 
 
@@ -26,11 +32,12 @@ static func num(d: Dictionary, key: String, other: float) -> float:
 	return float(d[key]) if d.has(key) and d[key] != null else other
 
 
-## What the ground gives the tracks: grip, top speed, steering, rolling resistance.
+## What the ground gives the tracks: grip (share of the weight they can pull), how much of
+## the weight it takes to roll, and the drag of slewing the tracks sideways.
 const SURFACES := {
-	"firm": [1.0, 1.0, 1.0, 1.0],
-	"meadow": [1.0, 1.0, 1.0, 1.0],
-	"dirt": [0.92, 0.97, 0.95, 1.12],
-	"mud": [0.6, 0.7, 0.65, 1.6],
-	"rock": [1.05, 0.95, 1.05, 1.15],
+	"firm": [0.9, 0.045, 0.6],
+	"meadow": [0.85, 0.08, 0.7],
+	"dirt": [0.82, 0.05, 0.62],
+	"mud": [0.5, 0.15, 0.5],
+	"rock": [0.75, 0.055, 0.65],
 }

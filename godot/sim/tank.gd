@@ -1,8 +1,8 @@
 class_name Tank extends RigidBody3D
 ## One tank as a body with weight: springs, tracks, turret, gun and its machine guns.
 ## It obeys `orders` and does not know whether a person, the network or the AI wrote
-## them. The laws of driving and laying are the old game's; what was a drawn attitude
-## there is a real mass on real springs here.
+## them. A real mass on real springs, driven, laid and loaded by the figures of the
+## documents in data/real.json.
 ## Frame: +z ahead, +x left, +y up, origin on the ground under the middle.
 
 signal fired(round: Dictionary)
@@ -14,16 +14,11 @@ const G := 9.8
 const SAG := 0.11           ## m the springs give under the tank's own weight (about 1.5 Hz)
 const DAMPING := 0.4        ## of critical: torsion bars with dampers at the ends only
 const TRAVEL := 0.22        ## m of wheel travel before the stops
-const HOLD := 1.15          ## what a track pulls on firm ground, share of the weight
-const SIDE_HOLD := 1.6      ## what it holds sideways: the grousers bite into the soil
-const GEAR_HOLD := 0.6      ## s a gear is kept before the lever may go the other way
+const SIDE_HOLD := 1.25     ## what a track holds sideways against its pull: the grousers bite in
+const GEAR_HOLD := 1.1      ## s a gear is kept before the driver touches the lever again
+const RPM := 60.0 / TAU
 const DECK_LIFT := 0.6
-const BASE_DISPERSION := 0.0012
-const DISP_MOVE := 0.005
-const DISP_SLEW := 0.0024
-const DISP_PITCH := 0.005
-const DISP_SHAKE := 0.0018
-const DISP_SHAKE_DECAY := 0.0028
+const BASE_DISPERSION := 0.0002
 const MIL := TAU / 6400.0
 
 var id := ""
@@ -42,8 +37,14 @@ var bound := 420.0      ## the edge of the map; the tests take it away
 var speed := 0.0
 var accel_now := 0.0
 var slope := 0.0
+var floor_ := Vector3.UP    ## which way the ground under it faces
 var gear := 0               ## -2 .. 8, 0 = neutral
-var rpm := 0.0              ## 0..1
+var revs := 0.0             ## of the engine, a minute
+var rpm := 0.0              ## the same, 0..1
+var running := true         ## the engine turns
+var wheel := 0.0            ## -1 .. 1, how far the driver has the wheel over
+var gauge := 2.8            ## m between the middles of the tracks
+var call_revs := 0.0        ## 0..1: the turret needs oil, the driver gives revolutions
 var engine_heat := 0.0
 var stalled := false
 var run_l := 0.0            ## m each track has run
@@ -52,8 +53,8 @@ var belt_l := 0.0           ## the same, but a broken track lies still
 var belt_r := 0.0
 var wheels: Array = []      ## {x, z, d}: how far each wheel stands below its place
 var bearing := 0.0          ## share of the weight that stands on the tracks
-var _gear_dir := 0
-var _gear_i := 0
+var _next_gear := 0
+var _gear_was := 0
 var _shift := 0.0
 var _kept := 0.0
 var _throttle_was := 0.0
@@ -66,7 +67,9 @@ var _bumpers: Array = []    ## sprocket and idler, which strike before the wheel
 # gun
 var turret_yaw := 0.0
 var gun_pitch := 0.0
+var turret_vel := 0.0       ## rad/s, to the left
 var turret_rate := 0.0
+var _asked := INF
 var dispersion := 0.0
 var shake := 0.0
 var recoil_z := 0.0
@@ -77,6 +80,8 @@ var mg_ammo := 0
 var reload := 1.5
 var reload_total := 1.5
 var _breech := 0.0          ## seconds until the breech opens on the last round
+var fired_n := 0
+var open_hatches := 0
 var _holes := 0
 var _coax_t := 0.0
 var _bow_t := 0.0
@@ -94,7 +99,10 @@ func setup(tank_id: String, land: Ground, seed_n := 0) -> Tank:
 	vitals.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	for s: String in spec.shells: ammo[s] = int(spec.shells[s].count)
 	mg_ammo = int(spec.mg.ammo)
-	reload_total = spec.reload
+	vitals.load_time = _load_seconds()
+	reload = 1.5
+	revs = spec.engine.idle
+	gauge = Spec.num(spec, "trackGauge", spec.hull.w - spec.chassis.trackW)
 	dispersion = Spec.num(spec, "dispersion", BASE_DISPERSION)
 	radius = spec.hull.len * 0.5
 	_build_body()
@@ -105,6 +113,11 @@ func _build_body() -> void:
 	mass = spec.mass * 1000.0
 	can_sleep = false
 	continuous_cd = false
+	# the engine's own "air" would hold the tank back like a parachute
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
+	angular_damp = 0.05
 	collision_layer = 2
 	collision_mask = 1 | 2 | 4
 	var ch: Dictionary = spec.chassis
@@ -126,7 +139,6 @@ func _build_body() -> void:
 	_add_box(at + Vector3(tlo.x, 0, tlo.x), at + Vector3(thi.x, thi.y, thi.x))
 	# springs: one to a wheel, both sides
 	var n := int(road.count)
-	var gauge := Spec.num(spec, "trackGauge", spec.hull.w - ch.trackW)
 	for side: float in [1.0, -1.0]:
 		for i in n:
 			wheels.append({"x": side * gauge * 0.5, "z": lerpf(road.from, road.to, float(i) / (n - 1)), "d": 0.0, "was": 0.0})
@@ -200,13 +212,17 @@ func _physics_process(dt: float) -> void:
 	_drive(dt, surf)
 	if not alive(): return
 	_lay_gun(dt)
-	_settle_sight(dt)
+	shake = maxf(0.0, shake - dt)
+	dispersion = float(spec.dispersion) * (1.0 if vitals.ok.barrel else 8.0)
 	_recoil(dt)
-	reload = maxf(0.0, reload - dt)
+	if reload > 0.0:
+		reload = maxf(0.0, reload - dt)
+		if reload == 0.0 and ammo.get(shell, 0) > 0: event.emit("loaded", {"shell": shell})
 	if orders.shell != shell and ammo.get(orders.shell, 0) > 0:
+		# the round in the breech has to come out first
 		shell = orders.shell
-		reload = maxf(reload, vitals.reload_time * 0.7)
-		reload_total = maxf(reload_total, reload)
+		reload = vitals.reload_time + (2.0 if reload <= 0.0 else 0.0)
+		reload_total = reload
 	if orders.fire: try_fire()
 	_machine_guns(dt)
 
@@ -216,10 +232,10 @@ func _air(dt: float) -> void:
 	if _breech > 0.0:
 		_breech -= dt
 		if _breech <= 0.0: fumes.shot(spec.shells[shell].caliber)
-	fumes.fan = vitals.ok.engine and vitals.alive
+	fumes.fan = running
 	fumes.speed = speed
 	fumes.burning = vitals.burning
-	fumes.hatches = _holes + (1 if vitals.burning else 0)
+	fumes.hatches = _holes + open_hatches + (1 if vitals.burning else 0)
 	fumes.step(dt)
 	var t := fumes.toll(dt)
 	vitals.hands = t.hands
@@ -236,6 +252,8 @@ func _springs() -> void:
 	var up := t.basis.y
 	var com := t * center_of_mass
 	var sum := 0.0
+	# the ground pushes square to itself, not along the leaning hull
+	floor_ = ground.normal(position.x, position.z, 2.5)
 	for w: Dictionary in wheels:
 		var p: Vector3 = t * Vector3(w.x, 0, w.z)
 		var d := _reach(p, up)
@@ -248,14 +266,15 @@ func _springs() -> void:
 		if x <= 0.0 or f <= 0.0: continue
 		f = minf(f, mass * G)
 		sum += f
-		apply_force(up * f, p - t.origin)
+		apply_force(floor_ * f, p - t.origin)
 	for b: Vector3 in _bumpers:
 		var p := t * Vector3(b.x, 0, b.z)
 		var x: float = _reach(p, up) - b.y
 		if x <= 0.0: continue
 		var v := (linear_velocity + angular_velocity.cross(p - com)).dot(up)
 		var f := clampf(_k * 5.0 * x - _c * 2.0 * v, 0.0, mass * G * 2.0)
-		apply_force(up * f, p - t.origin)
+		sum += f
+		apply_force(floor_ * f, p - t.origin)
 	bearing = clampf(sum / (mass * G), 0.0, 1.3)
 
 
@@ -270,123 +289,218 @@ func _reach(p: Vector3, up: Vector3) -> float:
 
 # ---- engine, gearbox, tracks
 
+## The engine turns a shaft, the shaft a gear, the gear the tracks: nothing here knows how
+## fast the tank "should" go. The figures are in data/real.json with their documents.
 func _drive(dt: float, surf: Array) -> void:
-	var gb: Dictionary = spec.gearbox
 	var ok := vitals.ok
-	var on := bool(ok.tracks) and vitals.can_drive
+	var e: Dictionary = spec.engine
+	var g: Dictionary = spec.gears
+	var on := alive() and bool(ok.tracks) and vitals.can_drive
 	var throttle := clampf(orders.throttle, -1, 1) if on else 0.0
 	if not ok.radiator: engine_heat = minf(1.0, engine_heat + dt * 0.045 * (0.3 + absf(throttle)))
 	else: engine_heat = maxf(0.0, engine_heat - dt * 0.09)
-	var power: float = (1.0 if ok.engine else 0.25) * (1.0 if ok.transmission else 0.4) * (1.0 - 0.45 * engine_heat) * vitals.drive * vitals.command
-	var grip: float = surf[0]
-	var fwd := basis.z
+	running = alive() and bool(ok.engine)
+	var health := (1.0 - 0.45 * engine_heat) * vitals.drive if running and ok.transmission else 0.0
+	# the tracks pull along the ground, however the hull squats on its springs
+	slope = _lie(position.x, position.z, basis.z).slope
+	var fwd := Vector3(basis.z.x, 0, basis.z.z).normalized() * cos(slope) + Vector3.UP * sin(slope)
 	speed = linear_velocity.dot(fwd)
-	slope = _lie(position.x, position.z, fwd).slope
-	var before := speed
-	var next := _next_speed(dt, throttle, power, grip, surf[1], surf[3], gb)
+	var v := absf(speed)
+	var weight := mass * G
+	if absf(position.x) > bound and position.x * fwd.x * throttle > 0.0 or absf(position.z) > bound and position.z * fwd.z * throttle > 0.0: throttle = 0.0
 
-	# steering: what the driver may ask of the tracks at this speed
-	var w_want := 0.0
-	var steer := clampf(orders.steer, -1, 1)
-	if on and absf(steer) > 0.05:
-		var v := absf(speed)
-		var rate := 0.0
-		var top: float = spec.maxSpeed
-		if spec.neutralSteer and v < 0.8: rate = spec.turnRate * 0.62 * power
-		else: rate = spec.turnRate * clampf(v / maxf(1.0, top * 0.28), 0, 1) * (1.0 - 0.32 * v / maxf(1.0, top)) * power
-		w_want = steer * rate * surf[2]
-		next -= next * clampf(absf(steer) * (0.3 + 0.45 * (1.0 - grip)) * dt, 0.0, 0.5)
-	if absf(position.x) > bound and position.x * fwd.x * next > 0.0 or absf(position.z) > bound and position.z * fwd.z * next > 0.0: next = 0.0
+	# the wheel goes over in the driver's hands, so a turn begins wide and then tightens
+	var ask := clampf(orders.steer, -1, 1) if on else 0.0
+	wheel = move_toward(wheel, ask, dt * (1.5 if absf(ask) > absf(wheel) and ask * wheel >= 0.0 else 4.0))
+	var regen: bool = spec.steer.kind == "regenerative"
+	var pivot := absf(wheel) > 0.05 and absf(throttle) < 0.05 and v < (0.5 if regen else 3.0) and health > 0.0
+	if pivot and not regen: throttle = 0.8      # one track held, the other pulls it round
+
+	# where he wants to go, and whether he has to stop first
+	var want := 1 if throttle > 0.05 else -1 if throttle < -0.05 else 0
+	var rolling := int(signf(speed)) if v > 0.4 else 0
+	var braking := want != 0 and (rolling != 0 and want != rolling or speed * want < -0.03)
+	var way := want if want != 0 and not braking else rolling if rolling != 0 else 1
+	var arc := _arc(regen, pivot, v)            # {w: rad/s round, r: metres of the arc}
+	var twist_drag := float(surf[2]) * weight * float(spec.steer.contact) * 0.25 / (0.925 + 0.15 * float(arc.r) / gauge)
+	var roll: float = surf[1] * weight * cos(slope)
+	var hill := weight * fwd.y * way            # what the slope takes, going the way he goes
+	var turning := 0.0                          # N at the tracks a clutch-and-brake turn costs
+	if not regen and arc.w > 0.0: turning = (1.0 if pivot else 1.25) * twist_drag / float(arc.r)
+	var outer := 1.0 if regen or arc.w == 0.0 else 1.0 + gauge * 0.5 / float(arc.r)
+
+	_choose_gear(dt, want if not braking else 0, absf(throttle), roll + hill + turning, health, v, outer)
+	var k := _ratio(gear) * outer               # rad/s of the engine for each m/s of the tank
+	var turned := v * k * RPM
+	var clutch := gear != 0 and _shift <= 0.0
+	var pull := 0.0
+	var drag := roll + turning
+	var idle: float = e.idle
+	var steer_load := 0.0
+	if regen and arc.w > 0.0: steer_load = twist_drag * float(arc.w) / (_eff(v) * maxf(idle, revs) / RPM)
+	var goal := idle
+	if clutch and want != 0 and not braking:
+		var slip := turned < float(e.launch)
+		goal = lerpf(idle, e.launch, absf(throttle)) if slip else turned
+		var t := absf(throttle) * health * torque(maxf(goal, e.launch if slip else 0.0)) - steer_load
+		pull = maxf(0.0, t) * _eff(v) * k
+	elif clutch and turned > idle:
+		goal = turned                           # foot off: the engine holds the tank back
+		drag += 0.16 * torque(e.launch) * (turned / float(e.max)) * k / _eff(v)
+	elif gear != 0 and _shift > 0.0: goal = maxf(idle, turned)
+	elif regen and pivot: goal = lerpf(idle, e.calm, absf(wheel))
+	if gear == 0 or not clutch: goal = maxf(goal, lerpf(idle, e.calm, call_revs))    # the gunner asks for revolutions
+	if not running: goal = 0.0
+	revs = move_toward(revs, goal, dt * (4000.0 if goal > revs else 2600.0))
+	rpm = revs / float(e.max)
+	# brakes locked on while he stands, and on a hill until the clutch has bitten
+	if v < 0.6 and (want == 0 and not pivot or want != 0 and not clutch): drag += 9.0 * mass
+	elif braking or not bool(ok.tracks) or regen and pivot: drag += float(spec.brake) * mass
+	var before := speed
+	var heavy: float = mass * 1.12 + (float(e.flywheel) * k * k if clutch and turned > float(e.launch) else 0.0)
+	var next := speed + (pull * signf(want) - weight * fwd.y) / heavy * dt
+	next = move_toward(next, 0.0, drag / heavy * dt)
+	stalled = want != 0 and pull < absf(hill) + roll and v < 0.1
 
 	# the tracks give that much, as far as they hold
-	var hold := mass * G * HOLD * bearing
-	var pull := mass * ((next - speed) / dt + G * fwd.y)
-	pull = clampf(pull, -hold * maxf(0.75, grip), hold * maxf(0.75, grip))
+	var hold: float = weight * bearing * float(surf[0])
+	var push := clampf(mass * ((next - speed) / dt + G * fwd.y), -hold, hold)
 	# the tracks pull at the ground, not at the middle of the tank: that offset IS the
 	# squat under power and the dive under the brakes, so nothing else has to fake it
-	apply_force(fwd * pull, basis * Vector3(0, 0, center_of_mass.z))
+	apply_force(fwd * push, basis * Vector3(0, 0, center_of_mass.z))
 	accel_now = lerpf(accel_now, clampf((next - before) / dt, -14, 14), minf(1.0, dt * 40.0))
-	var side := basis.x
-	var slip := linear_velocity.dot(side)
-	var side_hold := mass * G * SIDE_HOLD * bearing * maxf(0.75, grip)
-	apply_central_force(side * clampf(mass * (G * side.y - slip * 0.5 / dt), -side_hold, side_hold))
+	var side := floor_.cross(fwd).normalized()
+	var slide := linear_velocity.dot(side)
+	var side_hold := weight * SIDE_HOLD * bearing * float(surf[0])
+	apply_central_force(side * clampf(mass * (G * side.y - slide * 0.5 / dt), -side_hold, side_hold))
 	var spin := angular_velocity.dot(basis.y)
-	var twist: float = side_hold * float(spec.hull.len) * 0.42
-	apply_torque(basis.y * clampf(inertia.y * (w_want - spin) * minf(1.0 / dt, 14.0), -twist, twist))
+	var w_want := signf(wheel) * float(arc.w)
+	var grip := side_hold * float(spec.steer.contact) * 0.5
+	apply_torque(basis.y * clampf(inertia.y * (w_want - spin) * minf(1.0 / dt, 14.0), -grip, grip))
 
-	var half: float = Spec.num(spec, "trackGauge", spec.hull.w - spec.chassis.trackW) * 0.5 * spin
+	var half := gauge * 0.5 * spin
 	run_l = fmod(run_l + (speed - half) * dt, 500.0)
 	run_r = fmod(run_r + (speed + half) * dt, 500.0)
 	if ok.tracks:
 		belt_l = fmod(belt_l + (speed - half) * dt, 500.0)
 		belt_r = fmod(belt_r + (speed + half) * dt, 500.0)
+	_coughs(dt, throttle)
 
 
-## The speed the engine, the gears, the hill and the brakes leave after `dt`.
-func _next_speed(dt: float, throttle: float, power: float, grip: float, top: float, roll: float, gb: Dictionary) -> float:
-	var v := speed
-	var sp := absf(v)
-	var max_r := Spec.num(spec, "maxReverse", spec.maxSpeed * 0.32)
-	var want := 1 if throttle > 0.05 else -1 if throttle < -0.05 else 0
-	var rolling := int(signf(v)) if sp > 0.4 else 0
-	var turning := want != 0 and rolling != 0 and want != rolling
-	if want != 0 and not turning:
-		if _gear_dir != want:
-			_gear_dir = want
-			_gear_i = 0
-			_shift = gb.shift
-		_gear_i = mini(_gear_i, (gb.forward if want > 0 else gb.reverse).size() - 1)
-	elif want == 0 and sp < 0.2:
-		_gear_dir = 0
-		_gear_i = 0
-	var way := want if want != 0 else rolling if rolling != 0 else 1
-	var grade := slope * way
-	var limit := Spec.num(spec, "climbMax", 0.58) * (0.6 + 0.4 * grip)
-	stalled = want != 0 and grade > limit and power > 0.0
-	var loss := 0.0 if stalled else clampf(1.0 - grade / maxf(0.05, limit) * 0.55, 0.2, 1.1)
-	var gears: Array = gb.reverse if _gear_dir < 0 else gb.forward
-	var ceiling: float = max_r if _gear_dir < 0 else spec.maxSpeed
-	var gear_top := maxf(0.5, ceiling * gears[_gear_i])
-	var deliver := maxf(0.4, gear_top * power * top * loss)
-	var revs := clampf(sp / gear_top, 0, 1.05)
+## How fast the hull comes round and on what arc.
+## Tiger: a shaft straight from the engine turns the suns of both epicyclics, at one of two
+## speeds, so the rate goes with the revolutions alone and the arc widens with the gear.
+## T-34: one clutch let go, then that track braked; the arc is what the driver makes of it.
+func _arc(regen: bool, pivot: bool, v: float) -> Dictionary:
+	var a := absf(wheel)
+	if a < 0.05 or not running and v < 0.3 or not vitals.can_drive: return {"w": 0.0, "r": 1e6}
+	if regen:
+		var top: float = revs / float(spec.engine.max)
+		var wide := _gear_speed(8) / float(spec.steer.wide) * top
+		var tight := _gear_speed(1) / float(spec.steer.tight) * top
+		var w := wide * smoothstep(0.05, 0.4, a) + (tight - wide) * smoothstep(0.45, 0.85, a)
+		if not pivot and v < 0.05: w = 0.0
+		return {"w": w, "r": 0.0 if pivot else v / maxf(1e-4, w)}
+	var near := lerpf(gauge * 0.5, 13.0, clampf((v - 1.8) / 7.0, 0.0, 1.0))
+	var r := lerpf(near * 3.0 + 5.0, near, smoothstep(0.35, 0.85, a))
+	if pivot: r = gauge * 0.5
+	return {"w": v / r * smoothstep(0.05, 0.2, a), "r": r}
+
+
+## Torque in N·m the engine gives at these revolutions with the pedal down; nothing past the governor.
+func torque(n: float) -> float:
+	var t: Array = spec.engine.torque
+	var top: float = spec.engine.max
+	if n > top: return maxf(0.0, float(t[-1][1]) * (1.0 - (n - top) / (top * 0.03)))
+	for i in range(1, t.size()):
+		if n <= t[i][0]: return remap(maxf(n, t[i - 1][0]), t[i - 1][0], t[i][0], t[i - 1][1], t[i][1])
+	return t[-1][1]
+
+
+## m/s in a gear at the engine's top revolutions.
+func _gear_speed(i: int) -> float:
+	var g: Dictionary = spec.gears
+	var list: Array = g.forward if i > 0 else g.reverse
+	return float(list[absi(i) - 1]) / 3.6 * float(spec.engine.max) / float(g.at)
+
+
+func _ratio(i: int) -> float:
+	return 0.0 if i == 0 else float(spec.engine.max) / RPM / _gear_speed(i)
+
+
+## N at the tracks with the pedal down in that gear at that speed.
+func _pull_in(i: int, v: float, health: float, outer := 1.0) -> float:
+	var k := _ratio(i) * outer
+	return torque(maxf(v * k * RPM, spec.engine.launch)) * health * _eff(v) * k
+
+
+## What of the engine's work reaches the ground: the tracks eat more the faster they run.
+func _eff(v: float) -> float:
+	return maxf(0.4, float(spec.gears.eff) - 0.012 * v)
+
+
+## The driver's head: which gear. `orders.gear` is what a person at the lever has set
+## (0: the driver sees to it himself).
+func _choose_gear(dt: float, want: int, pedal: float, load_n: float, health: float, v: float, outer: float) -> void:
 	_kept = maxf(0.0, _kept - dt)
-	if _shift > 0.0: _shift -= dt
-	elif _gear_dir != 0:
-		# A gear just taken is held for a moment, the way a driver holds one. Without
-		# that, a hill makes the lever hunt: the torque cut of the shift itself drops
-		# the speed below the gear's own floor and it comes straight back down.
-		if not stalled and sp / deliver > 0.95 and _gear_i < gears.size() - 1:
-			_gear_i += 1
-			_shift = gb.shift
-			_kept = GEAR_HOLD
-		elif revs < 0.35 and _gear_i > 0 and _kept <= 0.0:
-			_gear_i -= 1
-			_shift = gb.shift * 0.6
-			_kept = GEAR_HOLD
-	var shifting := _shift > 0.0
-	var blip := 0.3 * absf(throttle) if absf(throttle) > 0.05 and revs < 0.15 else 0.0
-	rpm = clampf(0.1 + 0.85 * revs + blip - (0.3 if shifting else 0.0), 0, 1)
-	var was := gear
-	gear = _gear_dir * (_gear_i + 1)
+	if _shift > 0.0:
+		_shift -= dt
+		if _shift <= 0.0: gear = _next_gear
+		return
+	var g: Dictionary = spec.gears
+	if want == 0:
+		if v < 0.4: gear = 0
+		return
+	var n: int = (g.forward if want > 0 else g.reverse).size()
+	var set_ := clampi(orders.gear, 0, n)
+	if gear == 0 or signi(gear) != want:
+		var first := set_
+		if first == 0:
+			first = 1
+			for i in range(mini(g.start, n), 0, -1):
+				if _pull_in(i * want, v, health, outer) > load_n + mass * 0.7:
+					first = i
+					break
+		_shift_to(first * want, g.shift * 0.5)
+		return
+	var i := absi(gear)
+	if set_ > 0:
+		if set_ != i: _shift_to((i + signi(set_ - i)) * want, g.shift)
+		return
+	if _kept > 0.0: return
+	var e: Dictionary = spec.engine
+	var turned := v * _ratio(gear) * outer * RPM
+	# while the clutch is out the hill and the ground go on taking speed: he allows for it
+	var after := maxf(0.0, v - load_n / (mass * 1.12) * float(g.shift))
+	var up := lerpf(float(e.down) * 1.25, e.up, sqrt(pedal))
+	if i < n and turned > up:
+		var sped := after * _ratio((i + 1) * want) * outer * RPM
+		if sped > float(e.launch) * 0.75 and _pull_in((i + 1) * want, after, health, outer) * maxf(0.5, pedal) > load_n * 1.05: _shift_to((i + 1) * want, g.shift)
+	elif i > 1 and accel_now * want < 0.04 and turned < float(e.up) * 0.95 and (turned < float(e.down) or _pull_in(gear, v, health, outer) < load_n):
+		# down to the first that will pull him, over more than one if need be
+		for j in range(i - 1, 0, -1):
+			if after * _ratio(j * want) * outer * RPM > float(e.max) * 0.97: break
+			if j == 1 or _pull_in(j * want, after, health, outer) > load_n + mass * 0.12:
+				_shift_to(j * want, g.shift * 0.8)
+				break
+
+
+func _shift_to(i: int, secs: float) -> void:
+	_next_gear = i
+	_shift = secs
+	_kept = secs + GEAR_HOLD
+
+
+## The exhaust coughs when the pedal goes down hard or the gear goes in.
+func _coughs(dt: float, throttle: float) -> void:
 	_cough -= dt
 	if _cough <= 0.0:
 		var stab := absf(throttle) - _throttle_was > 0.35 and absf(throttle) > 0.5
-		if stab or gear != was and gear != 0:
+		if stab or gear != _gear_was and gear != 0:
 			_cough = 1.5
 			event.emit("throttle" if stab else "shift", {})
+	_gear_was = gear
 	_throttle_was = absf(throttle)
-
-	var pull := clampf(0.62 / maxf(0.1, gears[_gear_i]), 0.85, 2.6)
-	var a: float = spec.accel * pull * (0.55 + 0.85 * rpm - 0.5 * rpm * rpm) * power * grip
-	if shifting: a *= 0.05
-	var target := 0.0
-	if turning: a = spec.accel * 1.6 * power
-	elif not stalled and want != 0: target = want * deliver
-	v = move_toward(v, target, maxf(0.5, a) * dt)
-	v -= G * sin(slope) * 0.42 * dt
-	if want == 0: v = move_toward(v, 0.0, spec.accel * 0.55 * roll * dt)
-	var over := (max_r if _gear_dir < 0 else float(spec.maxSpeed)) * 1.3
-	return clampf(v, -over, over)
 
 
 # ---- turret and gun
@@ -405,7 +519,7 @@ func muzzle() -> Vector3:
 
 
 func elev_min(yaw: float) -> float:
-	var least := -0.14
+	var least := Spec.num(spec, "elevMin", -0.14)
 	if not spec.has("gunElevOver"): return least
 	var a := absf(rad_to_deg(wrapf(yaw, -PI, PI)))
 	var t: Array = spec.gunElevOver
@@ -441,32 +555,59 @@ func lay_solution(point: Vector3, v0: float, port := Vector3.ZERO) -> Dictionary
 		time = maxf(0.0, reach - at.z) / v0
 		lift = 0.5 * G * time * time
 	yaw = wrapf(yaw, -PI, PI)
-	return {"yaw": yaw, "pitch": clampf(pitch, elev_min(yaw), Spec.num(spec, "elevMax", 0.38)), "time": time}
+	var can := clampf(pitch, elev_min(yaw), Spec.num(spec, "elevMax", 0.38))
+	return {"yaw": yaw, "pitch": can, "time": time, "short": pitch - can}      # short: what the gun lacks to get there, below or above
+
+
+## How fast the turret can come round now, rad/s. The Tiger's oil gear hangs on the main
+## engine and goes with its revolutions; the T-34's electric motor does not. With no
+## engine there is the handwheel, some seven hundred turns of it for a circle.
+func traverse_top() -> float:
+	var l: Dictionary = spec.lay
+	var deg: float = l.hand
+	if running: deg = maxf(deg, float(l.deg_per_1000) * revs / 1000.0 if l.kind == "hydraulic" else float(l.deg))
+	return deg_to_rad(deg) * vitals.traverse
 
 
 func _lay_gun(dt: float) -> void:
-	var was := turret_yaw
 	var want := {"yaw": turret_yaw, "pitch": gun_pitch}
-	if not orders.hold_gun: want = lay_solution(orders.aim, spec.shells[shell].speed)
-	turret_yaw = wrapf(rotate_toward(turret_yaw, want.yaw, vitals.traverse * dt), -PI, PI)
-	turret_rate = absf(wrapf(turret_yaw - was, -PI, PI)) / dt
+	var lead := 0.0
+	if orders.by_hand: want = {"yaw": orders.lay.x, "pitch": orders.lay.y}
+	elif not orders.hold_gun:
+		want = lay_solution(orders.aim, spec.shells[shell].speed)
+		if _asked != INF: lead = clampf(wrapf(want.yaw - _asked, -PI, PI) / dt, -0.4, 0.4)
+	_asked = want.yaw if not orders.by_hand and not orders.hold_gun else INF
+	var off := wrapf(want.yaw - turret_yaw, -PI, PI)
+	var top := traverse_top()
+	var push := deg_to_rad(spec.lay.accel)
+	var goal := signf(off) * minf(absf(off) * 5.0, sqrt(absf(off) * push * 1.2)) + lead
+	if absf(off) < 2e-5 and lead == 0.0: goal = 0.0
+	turret_vel = move_toward(turret_vel, clampf(goal, -top, top), push * dt * (1.0 if top > 0.0 else 4.0))
+	turret_yaw = wrapf(turret_yaw + turret_vel * dt, -PI, PI)
+	turret_rate = absf(turret_vel)
+	call_revs = move_toward(call_revs, 1.0 if absf(off) > 0.12 and spec.lay.kind == "hydraulic" else 0.0, dt * 1.5)
 	var least := elev_min(turret_yaw)
-	var rate := maxf(vitals.pitch_speed, DECK_LIFT) if gun_pitch < least else vitals.pitch_speed
-	gun_pitch = move_toward(gun_pitch, maxf(want.pitch, least), rate * dt)
+	var turn: float = deg_to_rad(spec.lay.elev) * vitals.pitch_speed
+	var rate := maxf(turn, DECK_LIFT) if gun_pitch < least else turn
+	gun_pitch = move_toward(gun_pitch, clampf(want.pitch, least, spec.elevMax), rate * dt)
 
 
-func _settle_sight(dt: float) -> void:
-	var rock := absf(angular_velocity.dot(basis.x))
-	var stir: float = absf(speed) / maxf(1.0, spec.maxSpeed) * DISP_MOVE + turret_rate * DISP_SLEW + rock * DISP_PITCH + shake
-	var g := vitals.seat_health("gunner")
-	var hands := 1.0 + (1.0 - g) * 0.8 if g > 0.0 else 2.1
-	var target := minf(0.04, (Spec.num(spec, "dispersion", BASE_DISPERSION) + stir) * hands * (1.0 if vitals.ok.barrel else 8.0))
-	dispersion += (target - dispersion) * minf(1.0, (10.0 if target > dispersion else 1.6) * dt)
-	shake = maxf(0.0, shake - dt * DISP_SHAKE_DECAY)
+## The gun lies still enough to fire: turret, hull and springs have come to rest.
+func steady() -> bool:
+	return absf(speed) < 0.35 and turret_rate < 0.012 and absf(angular_velocity.dot(basis.x)) < 0.006 and absf(angular_velocity.dot(basis.y)) < 0.02
+
+
+## Seconds for the next round: British trials found six to sixteen, by the way the turret
+## stands and the bin it has to come from.
+func _load_seconds() -> float:
+	var l: Dictionary = spec.load
+	var s: float = l.quick + float(l.spread) * rng.randf() + float(l.across) * pow(sin(turret_yaw), 2.0)
+	if fired_n >= int(l.ready): s += l.later
+	return s
 
 
 func add_shake(amount: float) -> void:
-	shake = minf(0.02, shake + DISP_SHAKE * amount)
+	shake = minf(3.0, shake + amount)
 
 
 func _recoil(dt: float) -> void:
@@ -494,30 +635,29 @@ func can_fire() -> bool:
 
 func try_fire() -> bool:
 	if not can_fire(): return false
+	ammo[shell] -= 1
+	fired_n += 1
+	vitals.load_time = _load_seconds()
+	vitals.recount()
 	reload = vitals.reload_time
 	reload_total = reload
-	ammo[shell] -= 1
 	var g := gun_transform()
-	var spread := dispersion
 	var round := {
-		"pos": muzzle(), "dir": Tank.scatter(rng, g.basis.z, spread), "shell": spec.shells[shell], "type": shell,
+		"pos": muzzle(), "dir": Tank.scatter(rng, g.basis.z, dispersion), "shell": spec.shells[shell], "type": shell,
 		"shooter": self, "bore": g.basis.z,
 	}
 	kick()
 	_breech = 0.5 + 0.08 * rng.randf()
-	shake = minf(0.02, shake + spread * 0.35)
 	fired.emit(round)
 	return true
 
 
-## A direction somewhere inside the cone, denser towards the middle.
+## A direction a little off the bore: a bell curve either way, `spread` its sigma in radians.
 static func scatter(r: RandomNumberGenerator, dir: Vector3, spread: float) -> Vector3:
 	if spread <= 0.0: return dir.normalized()
 	var a := dir.cross(Vector3.RIGHT if absf(dir.y) > 0.9 else Vector3.UP).normalized()
 	var b := dir.cross(a).normalized()
-	var m := tan(spread) * sqrt(r.randf()) * (0.55 + r.randf() * 0.6)
-	var t := r.randf() * TAU
-	return (dir + a * cos(t) * m + b * sin(t) * m).normalized()
+	return (dir + a * r.randfn(0.0, spread) + b * r.randfn(0.0, spread)).normalized()
 
 
 # ---- machine guns

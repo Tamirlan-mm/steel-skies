@@ -1,49 +1,66 @@
 class_name Player extends Node3D
-## The person: the eye, the hands and the range. It writes the tank's `Orders` and says
-## what the screen has to show; it never touches the tank itself.
+## The person in one of the five seats of Tiger 131: his eye, his hands and what stands on
+## his instruments. There is no eye outside the tank. He writes the tank's `Orders`; the
+## men in the other seats are Battle's business.
 
-enum Seat { OUTSIDE, COMMANDER, GUNNER, DRIVER }
+enum Seat { COMMANDER, GUNNER, LOADER, DRIVER, RADIO }
 const SIGHT := Vector3(0.44, 0.068, 1.15)        ## the TZF 9b's window in the mantlet, gun frame
-const EYES := {Seat.COMMANDER: Vector3(0.545, 1.52, -0.42), Seat.GUNNER: Vector3(0.52, 0.54, 0.218), Seat.DRIVER: Vector3(0.505, 1.577, 2.251)}
+## eye, frame, field of view, which way he faces when he sits down
+const EYES := {
+	Seat.COMMANDER: [Vector3(0.545, 0.9395, -0.422), "turret", 70.0, 0.0], Seat.GUNNER: [Vector3(0.52, 0.54, 0.218), "turret", 72.0, 0.3],
+	Seat.LOADER: [Vector3(-0.62, 0.57, -0.382), "turret", 72.0, 0.8], Seat.DRIVER: [Vector3(0.505, 1.577, 2.251), "hull", 66.0, 0.0],
+	Seat.RADIO: [Vector3(-0.39, 1.577, 1.94), "hull", 70.0, 0.0],
+}
+const STANDING := Vector3(0.545, 1.52, -0.42)    ## the commander, head out of the cupola
 const STEP := 50.0
 const NEAR := 100.0
-const FAR := 2500.0
+const FAR := 4000.0
+## The glasses. Fields of view as built; "leaning in" shows the middle of the picture as
+## large as the eye at the eyepiece had it, on a screen half a metre away.
+const TZF := [24.0, 12.0]        ## TZF 9b: 2.5 times, 24 degrees
+const KZF := 18.0                ## KZF 2: 1.8 times, 18 degrees
+const FIELD_GLASS := 8.5         ## 6 x 30
+const LEAD := 0.30               ## rad the hand may run ahead of the turret: the pedal at its stop
 
 var tank: Tank
 var view: Node3D
 var battle: Battle
 var cam := Camera3D.new()
-var seat := Seat.OUTSIDE
-var sight := false          ## the eye is at the telescope
-var zoom := false
+var seat := Seat.COMMANDER
+var sight := false          ## the eye is at the telescope (gunner, radio operator)
+var zoom := false           ## leaning in, or the field glasses
+var open := true            ## the commander's hatch
 var yaw := 0.0
-var pitch := -0.08
-var free := false           ## Alt: look round, the gun stays
-var dist := 13.0
-var auto_range := true
-var hand := 600.0           ## the range set by hand
-var measured := 600.0       ## what lies under the cross
-var target := Vector3.ZERO  ## the point asked of the gun
-var predicted := Vector3.ZERO   ## where a round fired now would pass, at the range in use
-var over_foe := false
+var pitch := -0.04
+var hand := 600.0           ## the range set on the sight's plate
+var shown := Vector3.INF    ## the place the commander has shown his gunner
+var lay := Vector2.ZERO     ## where the gunner wants turret and gun, against the hull
+var bow := Vector2.ZERO     ## the bow gun in its ball
+var fall := Vector3.ZERO    ## where the round passes at the range that is set: the triangle's tip
 var sens := 1.0
 var shake := 0.0
 var _fov := 55.0
 var _kick := Vector2.ZERO
 var _kick_v := Vector2.ZERO
-var _glance := 0.0
+var _facing := 0.0
+var _focus := CameraAttributesPractical.new()
 
 
 func setup(t: Tank, v: Node3D, b: Battle) -> Player:
 	tank = t
 	view = v
 	battle = b
-	cam.near = 0.06
+	cam.near = 0.04
 	cam.far = 7000.0
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(cam)
 	cam.current = true
+	# a telescope is focused far off: what is near, the gun's own muzzle, swims
+	_focus.dof_blur_near_enabled = true
+	_focus.dof_blur_near_distance = 14.0
+	_focus.dof_blur_near_transition = 12.0
+	_focus.dof_blur_amount = 0.12
 	yaw = t.heading()
 	t.fired.connect(_on_fired)
 	return self
@@ -52,8 +69,9 @@ func setup(t: Tank, v: Node3D, b: Battle) -> Player:
 static func bind() -> void:
 	var keys := {
 		"ahead": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "coax": [KEY_SPACE], "sight": [KEY_SHIFT],
-		"auto": [KEY_Z], "ap": [KEY_1], "he": [KEY_2], "apcr": [KEY_3], "repair": [KEY_R], "extinguish": [KEY_F], "aid": [KEY_H], "smoke": [KEY_G], "seat": [KEY_C],
-		"help": [KEY_F1], "free": [KEY_ALT], "again": [KEY_ENTER, KEY_KP_ENTER],
+		"ap": [KEY_Z], "he": [KEY_X], "apcr": [KEY_V], "extinguish": [KEY_F], "aid": [KEY_H], "smoke": [KEY_G], "seat": [KEY_C],
+		"seat_0": [KEY_1], "seat_1": [KEY_2], "seat_2": [KEY_3], "seat_3": [KEY_4], "seat_4": [KEY_5],
+		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "own_gear": [KEY_R], "help": [KEY_F1], "again": [KEY_ENTER, KEY_KP_ENTER],
 	}
 	for a: String in keys:
 		if InputMap.has_action(a): continue
@@ -62,46 +80,72 @@ static func bind() -> void:
 			var e := InputEventKey.new()
 			e.physical_keycode = k
 			InputMap.action_add_event(a, e)
-	for a: Array in [["fire", MOUSE_BUTTON_LEFT], ["zoom", MOUSE_BUTTON_RIGHT], ["auto", MOUSE_BUTTON_MIDDLE], ["farther", MOUSE_BUTTON_WHEEL_UP], ["nearer", MOUSE_BUTTON_WHEEL_DOWN]]:
+	for a: Array in [["fire", MOUSE_BUTTON_LEFT], ["zoom", MOUSE_BUTTON_RIGHT], ["show", MOUSE_BUTTON_MIDDLE], ["farther", MOUSE_BUTTON_WHEEL_UP], ["nearer", MOUSE_BUTTON_WHEEL_DOWN]]:
 		if not InputMap.has_action(a[0]): InputMap.add_action(a[0])
 		var e := InputEventMouseButton.new()
 		e.button_index = a[1]
 		if not InputMap.action_has_event(a[0], e): InputMap.action_add_event(a[0], e)
 
 
-func range_now() -> float:
-	return measured if auto_range else hand
-
-
+## The eye is behind armour and not at a telescope.
 func inside() -> bool:
-	return not sight and (seat == Seat.GUNNER or seat == Seat.DRIVER)
+	return not sight and not (seat == Seat.COMMANDER and open)
 
 
-## Does the mouse lay the gun, or only turn the head?
-func lays() -> bool:
-	return (sight or seat == Seat.OUTSIDE or seat == Seat.COMMANDER) and not free
+func glasses() -> bool:
+	return seat == Seat.COMMANDER and zoom and open
 
 
 func look_dir() -> Vector3:
 	return Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 
 
+func take(s: Seat) -> void:
+	seat = s
+	sight = s == Seat.GUNNER or s == Seat.RADIO
+	zoom = false
+	_facing = _frame_yaw()
+	yaw = wrapf(_facing + float(EYES[s][3]), -PI, PI)
+	pitch = -0.04
+	if s == Seat.GUNNER: lay = Vector2(tank.turret_yaw, tank.gun_pitch)
+	else: tank.orders.by_hand = false
+	if s != Seat.DRIVER: tank.orders.gear = 0
+	_fov = 60.0
+
+
 func input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var k := 0.0021 * sens * (_fov / 55.0)
-		yaw = wrapf(yaw - e.relative.x * k, -PI, PI)
-		pitch = clampf(pitch - e.relative.y * k, -0.9 if seat == Seat.OUTSIDE and not sight else -1.1, 0.7)
-	elif e.is_action_pressed("sight"):
+		var by := Vector2(-e.relative.x, -e.relative.y) * k
+		if sight and seat == Seat.GUNNER: lay += by
+		elif sight and seat == Seat.RADIO: bow += by
+		else:
+			yaw = wrapf(yaw + by.x, -PI, PI)
+			pitch = clampf(pitch + by.y, -1.2, 1.1)
+		return
+	for i in 5:
+		if e.is_action_pressed("seat_%d" % i):
+			take(i as Seat)
+			return
+	if e.is_action_pressed("seat"): take(((seat + 1) % 5) as Seat)
+	elif e.is_action_pressed("sight") and seat in [Seat.GUNNER, Seat.RADIO]:
 		sight = not sight
-		if sight: _enter_sight()
-	elif e.is_action_pressed("seat"):
-		sight = false
-		seat = ((seat + 1) % 4) as Seat
-		if inside() and seat == Seat.DRIVER: yaw = tank.heading()
-	elif e.is_action_pressed("farther"): _wheel(1.0)
-	elif e.is_action_pressed("nearer"): _wheel(-1.0)
-	elif e.is_action_pressed("auto"):
-		auto_range = true
+		if sight and seat == Seat.GUNNER: lay = Vector2(tank.turret_yaw, tank.gun_pitch)
+	elif e.is_action_pressed("farther") or e.is_action_pressed("nearer"):
+		if seat == Seat.GUNNER: hand = clampf(hand + (STEP if e.is_action_pressed("farther") else -STEP), NEAR, FAR)
+	elif e.is_action_pressed("up") or e.is_action_pressed("down"):
+		var way := 1 if e.is_action_pressed("up") else -1
+		if seat == Seat.COMMANDER: open = way > 0
+		elif seat == Seat.DRIVER: _lever(way)
+	elif e.is_action_pressed("own_gear"): tank.orders.gear = 0
+	elif e.is_action_pressed("show") and seat == Seat.COMMANDER:
+		shown = _looked_at()
+		battle.show_place(shown)
+	elif e.is_action_pressed("fire") and seat == Seat.COMMANDER:
+		if shown == Vector3.INF:
+			shown = _looked_at()
+			battle.show_place(shown)
+		battle.order_fire()
 	elif e.is_action_pressed("ap"): tank.orders.shell = "AP"
 	elif e.is_action_pressed("he"): tank.orders.shell = "HE"
 	elif e.is_action_pressed("apcr"): tank.orders.shell = "APCR"
@@ -110,31 +154,22 @@ func input(e: InputEvent) -> void:
 	elif e.is_action_pressed("smoke"): tank.orders.smoke = true
 
 
-## Into the glass: carry on looking at the very point that was under the cross outside.
-func _enter_sight() -> void:
-	var d := (target - _sight_eye()).normalized()
-	if target != Vector3.ZERO and d.length() > 0.5:
-		yaw = atan2(d.x, d.z)
-		pitch = asin(clampf(d.y, -1, 1))
+## The selector of the Olvar gearbox: a step up or down from what is in.
+func _lever(way: int) -> void:
+	var o := tank.orders
+	var now := o.gear if o.gear > 0 else absi(tank.gear)
+	o.gear = clampi(now + way, 1, tank.spec.gears.forward.size())
 
 
-func _wheel(way: float) -> void:
-	if sight:
-		if auto_range:
-			hand = snappedf(clampf(measured, NEAR, FAR), STEP)
-			auto_range = false
-		else: hand = clampf(hand + way * STEP, NEAR, FAR)
-	elif seat == Seat.OUTSIDE: dist = clampf(dist - way * 1.6, 7.0, 26.0)
-
-
-func _sight_eye() -> Vector3:
-	return view.frames.gun.global_transform * SIGHT
+func _looked_at() -> Vector3:
+	var eye := cam.global_position
+	return eye + look_dir() * float(battle.under(eye, look_dir(), 3.0, tank).dist)
 
 
 func _on_fired(r: Dictionary) -> void:
 	var k: float = r.shell.caliber / 88.0
 	shake = 1.0 * k
-	_kick_v += Vector2(randf_range(-0.05, 0.05), 0.55 * k) * (0.5 if sight else 0.3)
+	_kick_v += Vector2(randf_range(-0.05, 0.05), 0.55 * k) * (0.2 if sight else 0.3)
 
 
 ## Before the physics step: what the hands do.
@@ -143,80 +178,89 @@ func command() -> void:
 	var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	o.throttle = Input.get_axis("back", "ahead") if live else 0.0
 	o.steer = Input.get_axis("right", "left") if live else 0.0
-	o.fire = live and Input.is_action_pressed("fire") and not free
-	o.coax = live and Input.is_action_pressed("coax")
-	o.hold_gun = not lays()
-	if lays(): o.aim = target
+	o.fire = false
+	o.coax = false
+	o.bow = false
+	if seat == Seat.GUNNER:
+		# the pedal and the two wheels: the mouse says where the gun should lie against the
+		# hull, and the turret follows as fast as the oil drive goes
+		var off := clampf(wrapf(lay.x - tank.turret_yaw, -PI, PI), -LEAD, LEAD)
+		lay.x = tank.turret_yaw + off
+		lay.y = clampf(lay.y, maxf(tank.elev_min(tank.turret_yaw), tank.gun_pitch - 0.08), minf(tank.spec.elevMax, tank.gun_pitch + 0.08))
+		o.by_hand = true
+		o.lay = lay
+		o.fire = live and sight and Input.is_action_pressed("fire")
+		o.coax = live and Input.is_action_pressed("coax")
+	elif seat == Seat.RADIO:
+		var m: Dictionary = tank.spec.mgMounts.hull
+		bow = Vector2(clampf(bow.x, -m.yaw, m.yaw), clampf(bow.y, -m.down, m.up))
+		o.bow = live and sight and (Input.is_action_pressed("fire") or Input.is_action_pressed("coax"))
+		o.bow_aim = tank.transform * Spec.v3(m) + tank.basis * _bow_dir() * 300.0
+
+
+func _bow_dir() -> Vector3:
+	return Vector3(sin(bow.x) * cos(bow.y), sin(bow.y), cos(bow.x) * cos(bow.y))
+
+
+func _frame_yaw() -> float:
+	var z: Vector3 = view.frames[EYES[seat][1]].global_transform.basis.z
+	return atan2(z.x, z.z)
 
 
 func _process(dt: float) -> void:
-	free = Input.is_action_pressed("free") and not sight
 	zoom = Input.is_action_pressed("zoom")
 	shake = maxf(0.0, shake - dt * 2.6)
 	_kick_v += (-_kick * 520.0 - _kick_v * 22.0) * dt
 	_kick += _kick_v * dt
 	var hull: Transform3D = tank.get_global_transform_interpolated()
-	var want := 55.0
+	var want: float
 	var eye: Vector3
-	var d := look_dir()
+	var d: Vector3
 	var up := Vector3.UP
 	if sight:
-		_hold_near_gun(hull)
-		d = look_dir()
-		eye = _sight_eye()
-		want = 5.6 if zoom else 13.5
-	elif seat == Seat.OUTSIDE:
-		var pivot := hull.origin + Vector3.UP * 3.9
-		eye = pivot - d * dist
-		var low := battle.world.ground.height(eye.x, eye.z) + 0.6
-		if eye.y < low: eye.y = low
-		want = 26.0 if zoom else 55.0
-	elif seat == Seat.COMMANDER:
-		eye = view.frames.turret.global_transform * EYES[Seat.COMMANDER]
-		want = 9.0 if zoom else 62.0
-	elif seat == Seat.GUNNER:
-		eye = view.frames.turret.global_transform * EYES[Seat.GUNNER]
-		want = 40.0 if zoom else 72.0
+		# the glass is bolted to the gun: the picture goes where the bore goes, and rocks with it
+		var g: Transform3D
+		if seat == Seat.GUNNER:
+			g = view.frames.gun.global_transform
+			eye = g * SIGHT
+			d = g.basis.z
+			want = TZF[1] if zoom else TZF[0]
+		else:
+			g = hull
+			eye = hull * (Spec.v3(tank.spec.mgMounts.hull) + Vector3(0.06, 0.05, 0.12))
+			d = hull.basis * _bow_dir()
+			want = KZF * 0.55 if zoom else KZF
+		up = g.basis.y
+		want *= 1.03          # the round picture leaves a dark rim
 	else:
-		eye = view.frames.hull.global_transform * EYES[Seat.DRIVER]
-		want = 34.0 if zoom else 66.0
-	_fov = lerpf(_fov, want, minf(1.0, dt * 14.0))
+		var s: Array = EYES[seat]
+		var f: Transform3D = view.frames[s[1]].global_transform
+		if inside():
+			# behind the armour his body turns with the seat, and his head with it
+			var now := _frame_yaw()
+			yaw = wrapf(yaw + wrapf(now - _facing, -PI, PI), -PI, PI)
+			_facing = now
+		else: _facing = _frame_yaw()
+		eye = f * (STANDING if seat == Seat.COMMANDER and open else s[0])
+		d = look_dir()
+		want = FIELD_GLASS if glasses() else 38.0 if zoom else s[2]
+	_fov = lerpf(_fov, want, minf(1.0, dt * 14.0)) if absf(_fov - want) > 0.02 else want
 	cam.fov = _fov
-	var j := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * shake * (0.02 if sight else 0.10)
-	var q := Basis.looking_at(d.rotated(Vector3.UP.cross(d).normalized(), -_kick.y * (0.12 if sight else 0.05)), up)
-	if inside() or sight:
-		# he is strapped to nothing: his head goes with the tank
-		var lean := hull.basis.x.y
-		q = q.rotated(d.normalized(), clampf(-lean, -0.4, 0.4) * (d.dot(hull.basis.z)))
+	cam.attributes = _focus if sight or glasses() else null
+	var j := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * shake * (0.01 if sight else 0.05)
+	var q := Basis.looking_at(d.rotated(up.cross(d).normalized(), -_kick.y * (0.05 if sight or glasses() else 0.05)), up)
+	if inside():
+		# his head goes with the tank
+		q = q.rotated(d.normalized(), clampf(-hull.basis.x.y, -0.4, 0.4) * (d.dot(hull.basis.z)))
 	cam.global_transform = Transform3D(q, eye + j)
-	_aim(eye, d)
+	if seat == Seat.GUNNER: _triangle(eye)
 
 
-## The mouse may run ahead of the gun, but not out of the glass's world.
-func _hold_near_gun(hull: Transform3D) -> void:
-	var g: Vector3 = view.frames.gun.global_transform.basis.z
-	var gy := atan2(g.x, g.z)
-	var off := wrapf(yaw - gy, -PI, PI)
-	yaw = wrapf(gy + clampf(off, -0.9, 0.9), -PI, PI)
-	pitch = clampf(pitch, -0.35, 0.42)
-
-
-func _aim(eye: Vector3, d: Vector3) -> void:
-	var skip := dist + 4.0 if not sight and seat == Seat.OUTSIDE else 3.0
-	var hit := battle.under(eye, d, skip, tank)
-	_glance -= get_process_delta_time()
-	if not hit.foe: over_foe = false
-	elif _glance <= 0.0:
-		# the cross only turns red on what a man could really see
-		_glance = 0.15
-		over_foe = battle.sees(eye, eye + d * (float(hit.dist) - 2.0))
-	if lays():
-		measured = lerpf(measured, hit.dist, 0.35) if absf(measured - hit.dist) < 60.0 else hit.dist
-		var r: float = hit.dist if auto_range else hand
-		target = eye + d * r
+## The plate turns the triangle down from the bore by what this round drops on its way to
+## the range that is set. The point its tip covers is where the round will be.
+func _triangle(eye: Vector3) -> void:
 	var s: Dictionary = tank.spec.shells[tank.shell]
 	var gun: Transform3D = view.frames.gun.global_transform
 	var from := gun * Spec.v3(tank.spec.at.muzzle)
-	var far := maxf(20.0, eye.distance_to(target) - (dist if seat == Seat.OUTSIDE and not sight else 0.0))
-	var t: float = far / float(s.speed)
-	predicted = from + gun.basis.z * float(s.speed) * t + Vector3.DOWN * 0.5 * 9.8 * t * t
+	var t := (hand - from.distance_to(eye)) / float(s.speed)
+	fall = from + gun.basis.z * float(s.speed) * t + Vector3.DOWN * 0.5 * 9.8 * t * t

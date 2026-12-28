@@ -524,6 +524,41 @@ func hedge_at(p: Vector3) -> bool:
 	return false
 
 
+## Metres of hedge between two points, bush by bush. What grows within `free` metres of the
+## eye does not count: a crew parts the twigs in front of its glass.
+func hedged(a: Vector3, b: Vector3, free := 5.0) -> float:
+	const R := 1.9
+	var flat := Vector2(b.x - a.x, b.z - a.z)
+	var far := flat.length()
+	if far < 1.0: return 0.0
+	var n := flat / far
+	var got := 0.0
+	var done := {}
+	for i in int(far / 3.0) + 1:
+		var p := a.lerp(b, minf(1.0, i * 3.0 / far))
+		var c := Vector2i(floori(p.x / 4.0), floori(p.z / 4.0))
+		if done.has(c): continue
+		done[c] = true
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				var k := c + Vector2i(dx, dz)
+				if done.get(k) == false: continue
+				if not done.has(k): done[k] = false          # looked at, but not yet stepped through
+				elif done[k] == true and k != c: continue
+				for q: Dictionary in _bushes.get(k, []):
+					if not q.up: continue
+					var o := Vector2(q.at.origin.x - a.x, q.at.origin.z - a.z)
+					var along := o.dot(n)
+					if along < free or along > far: continue
+					var off := absf(o.dot(Vector2(n.y, -n.x)))
+					if off >= R: continue
+					# the coarser clumps drawn far off stand higher than the near ones
+					var tall := 1.0 if along < 60.0 else 1.15 if along < 220.0 else 1.3
+					if lerpf(a.y, b.y, along / far) > q.at.origin.y + float(q.h) * tall: continue
+					got += 2.0 * sqrt(R * R - off * off)
+	return got
+
+
 ## Metres of leaves between two points: the crowns are taken as eggs.
 func leaves(a: Vector3, b: Vector3) -> float:
 	var d := b - a

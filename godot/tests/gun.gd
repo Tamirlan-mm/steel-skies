@@ -1,7 +1,6 @@
 extends SceneTree
-## The gun against the old game's numbers: how tight it shoots, how fast the turret
-## comes round, how long the sight takes to settle, the recoil, and where the round
-## falls over range.
+## The gun against the old game's numbers where they still hold: the recoil, the rock of the
+## hull and where the round falls over range. Laying, scatter and loading are in trials.gd.
 ## godot --headless --path godot --fixed-fps 120 --script res://tests/gun.gd
 
 const DT := 1.0 / 120.0
@@ -21,28 +20,7 @@ func _all() -> void:
 		print("== %s ==" % id)
 		var t := await make(id)
 
-		# standing still, gun laid on a far target
 		t.orders.hold_gun = false
-		t.orders.aim = Vector3(0, 2, 900)
-		await hold(int(6.0 / DT))
-		var still := t.dispersion
-		cmp("рассеивание стоя, мрад", still * 1000.0, w.dispersionStill, 0.15)
-		cmp("перезарядка, с", t.vitals.reload_time, w.reload, 0.3)
-
-		# a quarter turn of the turret, and the sight settling after it
-		t.orders.aim = _around(t, PI * 0.5)
-		var turn := 0.0
-		while absf(wrapf(t.turret_yaw - PI * 0.5, -PI, PI)) > 0.01 and turn < 10.0:
-			await physics_frame
-			turn += DT
-		cmp("четверть оборота башни, с", turn, w.quarterTurn, 0.2)
-		cmp("рассеивание в повороте, мрад", t.dispersion * 1000.0, w.dispersionTurning, 0.9)
-		var settle := 0.0
-		while t.dispersion > still * 1.1 and settle < 10.0:
-			await physics_frame
-			settle += DT
-		cmp("прицел успокаивается, с", settle, w.settle, 0.2)
-
 		# firing: how far the gun goes back, how long it takes to come home, and how
 		# much the hull rocks on its springs
 		t.orders.aim = Vector3(0, 2, 900)
@@ -66,10 +44,6 @@ func _all() -> void:
 		cmp("возврат ствола, с", home, w.recoilHome, 0.25)
 		cmp("качок корпуса, °", rad_to_deg(rock), w.rockDeg, 0.9)
 
-		# at speed
-		t.orders.throttle = 1.0
-		await hold(int(25.0 / DT))
-		cmp("рассеивание на ходу, мрад", t.dispersion * 1000.0, w.dispersionMoving, 1.2)
 		t.free()
 
 		# where the round falls: fired flat, how far it has dropped at each range
@@ -100,11 +74,6 @@ func _drop(id: String, shell: String, range: float) -> float:
 		s.step(DT)
 	var f: float = 0.0 if is_equal_approx(r.pos.z, last.z) else (range - last.z) / (r.pos.z - last.z)
 	return 1000.0 - lerpf(last.y, r.pos.y, f)
-
-
-## A point the gun has to turn `by` radians to reach.
-func _around(t: Tank, by: float) -> Vector3:
-	return t.position + Vector3(sin(by), 0, cos(by)) * 900.0 + Vector3.UP * 2.0
 
 
 func make(id: String) -> Tank:

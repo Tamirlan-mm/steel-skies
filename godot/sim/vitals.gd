@@ -5,7 +5,8 @@ class_name Vitals extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const REPAIR := {"tracks": 8.0, "engine": 14.0, "transmission": 16.0, "breech": 9.0, "barrel": 24.0, "traverse": 15.0, "elevation": 13.0, "radiator": 11.0}
+## seconds; INF is work for the workshop, not for a crew under fire
+const REPAIR := {"tracks": INF, "engine": INF, "transmission": INF, "breech": 40.0, "barrel": INF, "traverse": 60.0, "elevation": 60.0, "radiator": INF}
 const REPAIR_ORDER := ["tracks", "breech", "engine", "transmission", "traverse", "elevation", "radiator", "barrel"]
 const BY_IMPORTANCE := ["driver", "gunner", "loader", "commander", "radio"]
 const HEAL_CAP := 0.7
@@ -18,6 +19,7 @@ const BLAST_PEN := 9.0
 var spec: Dictionary
 var rng: RandomNumberGenerator
 var alive := true
+var holes := 0             ## rounds that came through
 var exploded := false
 var crew := {}          ## role -> 0..1
 var roles: Array
@@ -35,8 +37,9 @@ var hands := 1.0        ## how well the men can work: fouled air takes it down
 
 # what the crew and the machinery leave of the tank's abilities
 var command := 1.0
-var traverse := 0.0
-var pitch_speed := 0.0
+var traverse := 0.0     ## 0..1 of what the drive gives
+var pitch_speed := 0.0  ## 0..1 of what a fit gunner winds
+var load_time := 8.0    ## s this round takes a fit loader
 var reload_time := 0.0
 var can_drive := true
 var drive := 1.0
@@ -91,12 +94,12 @@ func recount() -> void:
 	command = (1.0 - 0.2 * (1.0 - seat_health("commander"))) * hands
 	if staffed("gunner"):
 		var g: float = crew.gunner
-		traverse = spec.traverse * (0.55 + 0.45 * g) * command * (1.0 if ok.traverse else 0.0)
-		pitch_speed = Spec.num(spec, "pitchSpeed", 1.4) * (0.6 + 0.4 * g) * command * (1.0 if ok.elevation else 0.15)
+		traverse = (0.55 + 0.45 * g) * command * (1.0 if ok.traverse else 0.0)
+		pitch_speed = (0.6 + 0.4 * g) * command * (1.0 if ok.elevation else 0.15)
 	else:
 		traverse = 0.0
 		pitch_speed = 0.0
-	reload_time = spec.reload / maxf(0.5, hands) * (1.0 / (0.55 + 0.45 * crew.get("loader", 1.0)) if staffed("loader") else 2.0)
+	reload_time = load_time / maxf(0.5, hands) * (1.0 / (0.55 + 0.45 * crew.get("loader", 1.0)) if staffed("loader") else 2.0)
 	can_drive = alive and staffed("driver")
 	drive = 0.62 + 0.38 * crew.driver if can_drive else 0.0
 
@@ -150,7 +153,7 @@ func kill_man(role: String) -> bool:
 	if not role in roles or crew[role] <= 0.0: return false
 	crew[role] = 0.0
 	event.emit("killed", {"role": role})
-	if men() <= 1:
+	if men() <= 2:          # two men cannot fight a tank: they get out
 		destroy(false)
 		return true
 	_plan_swaps()
@@ -172,6 +175,13 @@ func destroy(blown: bool) -> void:
 	swaps.clear()
 	recount()
 	event.emit("destroyed", {"exploded": blown})
+
+
+## Another round has come in. A crew that is hit through and through and cannot move does
+## not sit and wait for the next one.
+func pierced() -> void:
+	holes += 1
+	if holes >= 3 and not (ok.tracks and ok.engine and ok.transmission): destroy(false)
 
 
 func break_module(key: String) -> void:
@@ -203,7 +213,7 @@ func _step_repair(dt: float) -> void:
 		if repairing != "": repairing = ""
 		return
 	if repairing == "":
-		var b := broken()
+		var b := broken().filter(func(k: String) -> bool: return REPAIR[k] < INF)
 		if b.is_empty(): return
 		repairing = b[0]
 		left[repairing] = REPAIR[repairing]

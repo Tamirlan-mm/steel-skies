@@ -1,5 +1,6 @@
 class_name Battle extends Node3D
-## One fight: Tiger 131 against a T-34-85 on the Bocage map.
+## One fight: Tiger 131 against a T-34-85 on the Bocage map. It tells the player only what
+## a crew could see, hear or feel; what happened inside the enemy he has to guess.
 
 signal said(text: String, tone: String)
 signal ended(won: bool)
@@ -14,6 +15,7 @@ var tiger_view: TigerView
 var foe_view: T34View
 var player: Player
 var bot: Bot
+var crew: Crew              ## the men of the Tiger whose seats are empty
 var manned := true          ## a person is at the keys; the tests take the chair away
 var over := false
 var won := false
@@ -25,12 +27,19 @@ var _step_at := {}
 var _smokes: Array = []     ## [point, seconds left]
 var _bullets: Array = []
 var _inside_was := false
+var crews: Array = []       ## every Crew at work, each correcting by the fall of its own rounds
+var _masked := -100.0
+var _told := -100.0         ## when the commander last called the enemy out
+var _told_hour := 0
+var _had := false
+var _fire_order := 0.0      ## s an order to fire stands
 
 const PLACES := [[Vector2(-300, -20), Vector2(300, 30)], [Vector2(-250, 170), Vector2(290, -160)], [Vector2(-60, -300), Vector2(120, 290)], [Vector2(-320, 90), Vector2(250, 150)]]
 const PARTS := {
 	"engine": "двигатель", "transmission": "трансмиссия", "radiator": "радиатор", "breech": "затвор", "barrel": "ствол", "traverse": "поворот башни",
 	"elevation": "наводка вверх-вниз", "tracks": "гусеница", "ammoRack": "боеукладка",
 }
+const HOURS := ["12 часов", "1 час", "2 часа", "3 часа", "4 часа", "5 часов", "6 часов", "7 часов", "8 часов", "9 часов", "10 часов", "11 часов"]
 const MEN := {"commander": "командир", "gunner": "наводчик", "loader": "заряжающий", "driver": "мехвод", "radio": "радист"}
 
 
@@ -71,6 +80,7 @@ func setup(w: World, seed_n := 0) -> Battle:
 	player = Player.new().setup(tiger, tiger_view, self)
 	add_child(player)
 	bot = Bot.new(foe, tiger, self)
+	crew = Crew.new(tiger, foe, self)
 	return self
 
 
@@ -111,21 +121,20 @@ func sees(a: Vector3, b: Vector3) -> bool:
 	var n := d / far
 	if world.ground.look(a, n, far) < far - 1.0: return false
 	if world.scenery.blocked(a, b): return false
-	var wood := 0.0
-	var steps := int(far / 3.0)
-	for i in steps:
-		var p := a + n * (i + 0.5) * 3.0
-		if world.hedge_at(p) and i > 1: wood += 1.0
-		for s: Array in _smokes: if p.distance_to(s[0]) < 9.0: return false
-		if wood >= 1.0: return false
-	return world.leaves(a, b) < 3.0
+	for s: Array in _smokes:
+		if Geometry3D.get_closest_point_to_segment(s[0], a, b).distance_to(s[0]) < 9.0: return false
+	return world.hedged(a, b) < 1.2 and world.leaves(a, b) < 3.0
 
 
 func clear_shot(t: Tank, at: Vector3) -> bool:
 	var a := t.muzzle()
 	var d := (at - a).normalized()
 	var far := a.distance_to(at)
-	return world.ground.look(a, d, far) > far - 6.0 and world.scenery.wall_hit(a, at).is_empty()
+	if world.ground.look(a, d, far) < far - 2.0 or not world.scenery.wall_hit(a, at).is_empty(): return false
+	# and where the bore points now, while the round still flies flat
+	var bore := t.gun_transform().basis.z
+	var flat := minf(far - 4.0, 250.0)
+	return flat < 5.0 or world.ground.look(a, bore, flat) >= flat
 
 
 ## What lies under a look: metres to it, and whether it is the enemy.
@@ -170,11 +179,79 @@ func clear_behind(t: Tank) -> bool:
 	return world.scenery.wall_hit(a, a - t.basis.z * 12.0).is_empty()
 
 
+# ---- the rest of the Tiger's crew
+
+## The bearing of a place as the crew calls it: the hull is the clock face, its bow twelve.
+func hour(at: Vector3) -> int:
+	var d := at - tiger.position
+	return posmod(roundi(-wrapf(atan2(d.x, d.z) - tiger.heading(), -PI, PI) / (PI / 6.0)), 12)
+
+
+## What the men do whose seats the player has not taken.
+func _mates(dt: float) -> void:
+	if over or not tiger.alive(): return
+	var seat := player.seat
+	var v := tiger.vitals
+	_fire_order = maxf(0.0, _fire_order - dt)
+	# the commander looks out unless the player does; buttoned up he sees half as well
+	crew.watch(dt, 1.0 if v.staffed("commander") else 0.35)
+	var commands := seat == Player.Seat.COMMANDER
+	if not commands and v.staffed("commander"):
+		if crew.knows():
+			var h := hour(foe.position)
+			var turned := mini(posmod(h - _told_hour, 12), posmod(_told_hour - h, 12))
+			if not _had or clock - _told > 14.0 and turned >= 2:
+				said.emit("%s! На %s, метров %d" % ["Танк" if not _had else "Цель", HOURS[h], crew.called()], "warn")
+				_told = clock
+				_told_hour = h
+			_had = true
+		elif _had and crew.noticed <= 0.0:
+			_had = false
+			said.emit("Потерял его из виду", "plain")
+	if seat == Player.Seat.GUNNER: return
+	# the gunner lays on what he is shown; he fires on the commander's word
+	var o := tiger.orders
+	o.fire = false
+	if not v.staffed("gunner"): return
+	var shown: Vector3 = player.shown
+	var on_him := crew.knows()
+	if commands:
+		on_him = on_him and shown != Vector3.INF and _off(shown, foe.position) < 0.2
+	if on_him:
+		var ready := crew.lay(dt)
+		if ready and (not commands or _fire_order > 0.0):
+			o.fire = true
+			_fire_order = 0.0
+		if crew.masked > 2.0 and clock - _masked > 12.0:
+			_masked = clock
+			said.emit("Наводчик: орудием не достаю, смени место", "warn")
+	elif shown != Vector3.INF and commands: crew.point(shown)
+	else: o.hold_gun = true
+
+
+func _off(a: Vector3, b: Vector3) -> float:
+	var p := a - tiger.position
+	var q := b - tiger.position
+	return absf(wrapf(atan2(p.x, p.z) - atan2(q.x, q.z), -PI, PI))
+
+
+## The commander shows the gunner where to lay.
+func show_place(at: Vector3) -> void:
+	said.emit("Наводчик, на %s!" % HOURS[hour(at)], "plain")
+
+
+func order_fire() -> void:
+	if _fire_order <= 0.0: said.emit("Огонь!", "plain")
+	_fire_order = 8.0
+
+
 # ---- the step
 
 func _physics_process(dt: float) -> void:
 	clock += dt
-	if manned: player.command()
+	if manned:
+		player.command()
+		_mates(dt)
 	if bot and not over: bot.step(dt)
 	for t: Tank in [tiger, foe]: _brush(t, dt)
 	shells.listener = player.cam.global_position
@@ -236,8 +313,10 @@ func _process(dt: float) -> void:
 		_inside_was = in_
 		tiger_view.set_inside(in_)
 	sound.muffle(in_ or player.sight)
-	tiger_view.set_lid("cupola_lid", 1.0 if player.seat == Player.Seat.COMMANDER else 0.0)
-	if in_: tiger_view.light_inside(1.0, 0.0, tiger.fumes.haze)
+	var up := player.open and player.seat == Player.Seat.COMMANDER
+	tiger_view.set_lid("cupola_lid", 1.0 if player.open else 0.0)
+	tiger.open_hatches = 1 if player.open else 0
+	if in_ or up: tiger_view.light_inside(1.0, 1.0 if player.open else 0.0, tiger.fumes.haze)
 	for r: Dictionary in running:
 		var t: Tank = r.tank
 		var alive := t.alive()
@@ -304,6 +383,9 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 	effects.impact(kind, info)
 	var at: Vector3 = info.point
 	var s: Dictionary = info.shell
+	for c: Crew in crews:
+		if c.me == s.shooter and c.seen and (kind == "tank" or kind in ["ground", "wall"] and s.bounces == 0): c.fell(kind == "tank")
+	if s.shooter == tiger and kind in ["ground", "wall"] and s.bounces == 0: _fall(at)
 	if kind == "ground" or kind == "wall":
 		sound.play("explosion" if s.kind == "HE" else "bomb", at, 4.0 if s.kind == "HE" else -8.0, 1.0 if s.kind == "HE" else 1.5, 1800.0)
 		if s.kind == "HE": world.scenery.blast(at, 5.0, 60.0)
@@ -326,21 +408,40 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 		if r == "pen" or r == "kill": tally.pens += 1
 		if bot: bot.struck(r)
 	_tell(t, r, info.result.events, s.type)
+	if r == "pen": t.vitals.pierced()
+
+
+## Where our round came down beside the enemy, for whoever is laying.
+func _fall(at: Vector3) -> void:
+	if over or not crew.seen: return
+	var to := foe.position - tiger.position
+	var far := Vector2(to.x, to.z).length()
+	var n := Vector3(to.x, 0, to.z) / far
+	var d := at - foe.position
+	var along := d.dot(n)
+	var aside := d.dot(Vector3(n.z, 0, -n.x))       # to the left, as he looks
+	if _off(at, foe.position) > 0.12: return
+	var words: PackedStringArray = []
+	if along < -6.0: words.append("недолёт")
+	elif along > 6.0: words.append("перелёт")
+	if absf(aside) * far / maxf(20.0, far + along) > 2.5: words.append("левее" if aside > 0.0 else "правее")
+	if words.is_empty(): words.append("рядом")
+	var text := ", ".join(words)
+	said.emit(text.left(1).to_upper() + text.substr(1), "plain")
 
 
 func _tell(t: Tank, r: String, ev: Array, _type: String) -> void:
-	var mine := t == tiger
-	var what: String = {"ricochet": "Рикошет", "nonpen": "Не пробил", "pen": "Пробитие", "kill": "Уничтожен"}.get(r, "Попадание")
+	if t != tiger:
+		# from here one sees a flash and the round flying off, not what it did inside
+		if not crew.seen: return
+		said.emit("Рикошет!" if r == "ricochet" else "Попадание!", "plain")
+		return
 	var bits: Array = []
-	for e: String in ev:
-		if PARTS.has(e): bits.append(PARTS[e])
-		elif e == "man_killed": bits.append("член экипажа убит")
-		elif e == "man_wounded": bits.append("член экипажа ранен")
-		elif e == "fire": bits.append("пожар")
-		elif e == "rack": bits.append("взрыв боеукладки")
-		elif e == "rack_hit": bits.append("задета боеукладка")
-	var text := ("По нам: " if mine else "") + (what.to_lower() if mine else what) + (" · " + ", ".join(PackedStringArray(bits)) if bits else "")
-	said.emit(text, "bad" if mine and (r == "pen" or r == "kill") else "good" if not mine and (r == "pen" or r == "kill") else "plain")
+	for e: String in ev: if PARTS.has(e): bits.append(PARTS[e])
+	match r:
+		"ricochet": said.emit("По нам! Срикошетил", "plain")
+		"nonpen": said.emit("По нам! Броня выдержала" + (". Повреждено: " + ", ".join(PackedStringArray(bits)) if bits else ""), "plain")
+		_: said.emit("Пробили!" + (" Повреждено: " + ", ".join(PackedStringArray(bits)) if bits else ""), "bad")
 
 
 func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
@@ -348,19 +449,21 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 		"destroyed": _dies(t, data.exploded)
 		"fire":
 			if not fires.has(t): fires[t] = effects.burn(_view(t).frames.hull, Vector3(0, 1.75, -1.6), false)
+			if t != tiger and crew.seen: said.emit("Горит!", "good")
 		"fire_out":
 			if fires.has(t) and t.alive():
 				fires[t].queue_free()
 				fires.erase(t)
 	if t != tiger: return
 	match kind:
+		"loaded":
+			if not over: said.emit("%s готов!" % {"AP": "Бронебойный", "HE": "Осколочный", "APCR": "Подкалиберный"}.get(data.shell, "Снаряд"), "plain")
 		"repaired": said.emit("Починили: %s" % PARTS.get(data.module, data.module), "good")
-		"fire": said.emit("Пожар! F — огнетушитель", "bad")
+		"fire": said.emit("Горим! F — огнетушитель", "bad")
 		"fire_out": said.emit("Пожар потушен", "good")
 		"killed": said.emit("Убит %s" % MEN.get(data.role, data.role), "bad")
 		"swap": said.emit("%s пересаживается на место: %s" % [String(MEN.get(data.from, "")).capitalize(), MEN.get(data.to, "")], "plain")
 		"healed": said.emit("%s снова в строю" % String(MEN.get(data.role, "")).capitalize(), "good")
-		"throttle", "shift": pass
 
 
 func _dies(t: Tank, blown: bool) -> void:
@@ -373,4 +476,6 @@ func _dies(t: Tank, blown: bool) -> void:
 	if over: return
 	over = true
 	won = t == foe
+	if not won and not blown: said.emit("Экипаж покидает машину", "bad")
+	if won and crew.seen: said.emit("Готов! Экипаж бросает машину" if not blown else "Взорвался!", "good")
 	get_tree().create_timer(3.2).timeout.connect(func() -> void: ended.emit(won))
