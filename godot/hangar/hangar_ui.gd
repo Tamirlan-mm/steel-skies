@@ -1,0 +1,260 @@
+class_name HangarUi extends Control
+## What stands beside the tank: whose seat this is, what the documents say of it, and the
+## way out to the fight. The page is as wide as the battle's: 1920 units.
+
+signal fight
+signal menu
+
+const INK := Color(0.93, 0.92, 0.87)
+const DIM := Color(0.70, 0.70, 0.64)
+const WARM := Color(1.0, 0.80, 0.42)
+const PLATE := Color(0.045, 0.05, 0.045, 0.80)
+## Every figure here stands in data/real.json with its source, or is counted there.
+const TIGER := [
+	["Масса", "57 т"], ["Скорость", "45,4 км/ч на восьмой передаче"], ["Коробка", "8 передач вперёд, 4 назад"], ["Поворот", "радиус 3,4 м на первой, 165 м на восьмой"],
+	["Подъём", "35°"], ["Башня", "полный круг за 19 с при 2000 об/мин"], ["Орудие", "8,8 см, вниз 6,5°, вверх 17°"], ["Заряжание", "6–16 с, по британским испытаниям"], ["Экипаж", "5 человек"],
+]
+const T34 := [
+	["Масса", "32 т"], ["Скорость", "48,3 км/ч на пятой передаче"], ["Коробка", "5 передач вперёд, 1 назад"], ["Подъём", "30°"], ["Башня", "до 25–30° в секунду, электропривод"], ["Орудие", "85 мм, вниз 5°, вверх 22°"], ["Экипаж", "5 человек"],
+	["Внутри", "пока пусто: его модель ещё впереди"],
+]
+const SEATS := [
+	["Командир", "Сидит в башенке за наводчиком. Из закрытого танка видит только через пять щелей с толстым стеклом, поэтому обычно стоит в открытом люке.", "Ищет цель, показывает её наводчику и командует «Огонь!»."],
+	["Наводчик", "Прицел TZF 9b приближает в 2,5 раза, дальность ставится рукой. Педаль крутит башню от мотора, маховики доводят точно: на полный круг около 700 оборотов.", "Без мотора башню поворачивают только руками."],
+	["Заряжающий", "Стоит справа от орудия, патрон длиной 87 см достаёт из ниш по бортам. Чем дальше укладка и чем неудобнее стоит башня, тем дольше заряжание.", "Выбирает снаряд: бронебойный, осколочный или подкалиберный."],
+	["Мехвод", "Правит штурвалом, смотрит вперёд через щель. Мотор тяжёлый, скорость набирается передачами.", "Его люк откидывается вверх и держит ствол: башня в него упрётся."],
+	["Радист", "Стреляет из курсового пулемёта через прицел KZF 2 и держит связь.", "Его люк тоже не даёт стволу пройти, пока открыт."],
+]
+
+var hangar: Hangar
+var _seats: Array[Button] = []
+var _lids: Button
+var _out: Button
+var _other: Button
+var _title: Label
+var _under: Label
+var _rows: GridContainer
+var _text: Label
+var _note: Label
+var _keys: Label
+var _tell: Label
+var _tell_t := 0.0
+
+
+func setup(h: Hangar) -> HangarUi:
+	hangar = h
+	h.said.connect(func(t: String) -> void:
+		_tell.text = t
+		_tell_t = 4.0)
+	return self
+
+
+func _plate(c: Color, edge := 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = c
+	s.set_corner_radius_all(3)
+	s.content_margin_left = 20
+	s.content_margin_right = 20
+	s.content_margin_top = 10
+	s.content_margin_bottom = 10
+	if edge:
+		s.border_width_bottom = edge
+		s.border_color = WARM
+	return s
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)      # in the tree already: without the offsets it stays a point
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var skin := Theme.new()
+	skin.default_font = load("res://ui/PTSansNarrow-Regular.ttf")
+	skin.default_font_size = 25
+	skin.set_stylebox("normal", "Button", _plate(PLATE))
+	skin.set_stylebox("hover", "Button", _plate(Color(0.16, 0.16, 0.13, 0.9)))
+	skin.set_stylebox("pressed", "Button", _plate(Color(0.19, 0.165, 0.10, 0.92), 3))
+	skin.set_stylebox("hover_pressed", "Button", _plate(Color(0.22, 0.19, 0.115, 0.94), 3))
+	skin.set_stylebox("disabled", "Button", _plate(Color(0.045, 0.05, 0.045, 0.45)))
+	skin.set_color("font_color", "Button", INK)
+	skin.set_color("font_disabled_color", "Button", Color(0.6, 0.6, 0.56, 0.6))
+	skin.set_color("font_pressed_color", "Button", WARM)
+	skin.set_color("font_hover_pressed_color", "Button", WARM)
+	skin.set_color("font_color", "Label", INK)
+	theme = skin
+	var bold: Font = load("res://ui/PTSansNarrow-Bold.ttf")
+
+	# the card
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _card())
+	card.position = Vector2(40, 40)
+	card.custom_minimum_size.x = 500
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(box)
+	_title = _label(box, 46, INK)
+	_title.add_theme_font_override("font", bold)
+	_under = _label(box, 23, DIM)
+	_rows = GridContainer.new()
+	_rows.columns = 2
+	_rows.add_theme_constant_override("h_separation", 18)
+	_rows.add_theme_constant_override("v_separation", 5)
+	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_rows)
+	_text = _label(box, 25, INK)
+	_note = _label(box, 25, WARM)
+	_keys = _label(box, 22, DIM)
+
+	# the seats along the foot
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	foot.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	foot.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	foot.offset_bottom = -76
+	foot.offset_top = -76
+	add_child(foot)
+	var group := ButtonGroup.new()
+	for i in 6:
+		var b := _button(foot, "0  Снаружи" if i == 0 else "%d  %s" % [i, SEATS[i - 1][0]], go.bind(i - 1))
+		b.toggle_mode = true
+		b.button_group = group
+		_seats.append(b)
+	_seats[0].button_pressed = true
+	var tip := Label.new()
+	tip.text = "Мышь с нажатой кнопкой — смотреть   ·   колесо — ближе и дальше   ·   Q E — башня   ·   R F — ствол   ·   Esc — настройки"
+	tip.add_theme_font_size_override("font_size", 21)
+	tip.add_theme_color_override("font_color", Color(0.82, 0.82, 0.77))
+	tip.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tip.offset_bottom = -30
+	tip.offset_top = -30
+	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(tip)
+
+	# what can be done
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 8)
+	side.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	side.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	side.offset_left = -340
+	side.offset_right = -40
+	side.offset_top = 40
+	add_child(side)
+	var go_ := _button(side, "В бой", func() -> void: fight.emit())
+	go_.add_theme_font_override("font", bold)
+	go_.add_theme_font_size_override("font_size", 40)
+	go_.add_theme_color_override("font_color", Color(0.10, 0.075, 0.03))
+	go_.add_theme_color_override("font_hover_color", Color(0.10, 0.075, 0.03))
+	go_.add_theme_color_override("font_pressed_color", Color(0.10, 0.075, 0.03))
+	go_.add_theme_stylebox_override("normal", _plate(Color(0.93, 0.70, 0.30, 0.96)))
+	go_.add_theme_stylebox_override("hover", _plate(Color(1.0, 0.79, 0.40, 1.0)))
+	go_.add_theme_stylebox_override("pressed", _plate(Color(0.80, 0.58, 0.22, 1.0)))
+	_lids = _button(side, "", func() -> void: hangar.open_lids(not hangar.lids))
+	_out = _button(side, "", func() -> void: hangar.look_out(not hangar.up))
+	_other = _button(side, "", func() -> void:
+		hangar.stand("t34" if hangar.kind == "tiger" else "tiger")
+		_seats[0].button_pressed = true
+		_card_for())
+	_button(side, "Настройки", func() -> void: menu.emit())
+
+	_tell = Label.new()
+	_tell.add_theme_font_size_override("font_size", 30)
+	_tell.add_theme_color_override("font_color", WARM)
+	_tell.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	_tell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tell.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_tell.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_tell.offset_bottom = -160
+	_tell.offset_top = -160
+	_tell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_tell)
+	_card_for()
+
+
+func _card() -> StyleBoxFlat:
+	var s := _plate(PLATE)
+	s.content_margin_left = 26
+	s.content_margin_right = 26
+	s.content_margin_top = 18
+	s.content_margin_bottom = 22
+	return s
+
+
+func _label(box: Control, px: int, c: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", px)
+	l.add_theme_color_override("font_color", c)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(l)
+	return l
+
+
+func _button(box: Control, text: String, what: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(what)
+	box.add_child(b)
+	return b
+
+
+func go(s: int) -> void:
+	hangar.go(s)
+	_seats[s + 1].button_pressed = true
+	_card_for()
+
+
+func _card_for() -> void:
+	var s := hangar.seat
+	for c in _rows.get_children(): c.queue_free()
+	_rows.visible = s < 0
+	_text.visible = s >= 0
+	_note.visible = s >= 0
+	if s < 0:
+		_title.text = "Tiger 131" if hangar.kind == "tiger" else "Т-34-85"
+		_under.text = "Числа из документов и отчётов об испытаниях" if hangar.kind == "tiger" else "Противник. Числа из руководства по матчасти"
+		for q: Array in TIGER if hangar.kind == "tiger" else T34:
+			for i in 2:
+				var l := Label.new()
+				l.text = q[i]
+				l.add_theme_font_size_override("font_size", 23)
+				l.add_theme_color_override("font_color", INK if i else DIM)
+				l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				_rows.add_child(l)
+		_keys.visible = false
+	else:
+		_title.text = SEATS[s][0]
+		_under.text = "Место %d" % (s + 1)
+		_text.text = SEATS[s][1]
+		_note.text = SEATS[s][2]
+		_keys.visible = true
+		_keys.text = "В бою:\n" + "\n".join(Array(Hud.HANDS[s].split("·")).map(func(x: String) -> String: return x.strip_edges()))
+
+
+func _process(dt: float) -> void:
+	var tiger := hangar.kind == "tiger"
+	_lids.text = "L  Закрыть люки" if hangar.lids else "L  Открыть люки"
+	_lids.disabled = not tiger
+	_out.visible = hangar.can_look_out()
+	_out.text = "O  Сесть вниз" if hangar.up else "O  Высунуться из люка"
+	_other.text = "T  Показать Т-34-85" if tiger else "T  Вернуть Tiger 131"
+	_tell_t = maxf(0.0, _tell_t - dt)
+	_tell.modulate.a = minf(1.0, _tell_t)
+
+
+func input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.is_pressed() and not e.is_echo()):
+		hangar.input(e)
+		return
+	var k := (e as InputEventKey).physical_keycode
+	match k:
+		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: go(k - KEY_1)
+		KEY_L: if not _lids.disabled: _lids.pressed.emit()
+		KEY_O: if _out.visible: _out.pressed.emit()
+		KEY_T: _other.pressed.emit()
+		KEY_ENTER, KEY_KP_ENTER: fight.emit()

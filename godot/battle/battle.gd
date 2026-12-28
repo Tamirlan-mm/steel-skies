@@ -26,7 +26,7 @@ var running: Array = []     ## per tank: dust, exhaust, motor
 var _step_at := {}
 var _smokes: Array = []     ## [point, seconds left]
 var _bullets: Array = []
-var _inside_was := false
+var _inside_was := 0        ## 2: behind the armour, 1: head out of a hatch
 var crews: Array = []       ## every Crew at work, each correcting by the fall of its own rounds
 var _masked := -100.0
 var _told := -100.0         ## when the commander last called the enemy out
@@ -39,6 +39,7 @@ const PARTS := {
 	"engine": "двигатель", "transmission": "трансмиссия", "radiator": "радиатор", "breech": "затвор", "barrel": "ствол", "traverse": "поворот башни",
 	"elevation": "наводка вверх-вниз", "tracks": "гусеница", "ammoRack": "боеукладка",
 }
+const OWNER := {"lid_driver": "мехвода", "lid_radio": "радиста", "loader_lid": "заряжающего", "cupola_lid": "командира", "deck_hatch": "моторного отделения"}
 const HOURS := ["12 часов", "1 час", "2 часа", "3 часа", "4 часа", "5 часов", "6 часов", "7 часов", "8 часов", "9 часов", "10 часов", "11 часов"]
 const MEN := {"commander": "командир", "gunner": "наводчик", "loader": "заряжающий", "driver": "мехвод", "radio": "радист"}
 
@@ -309,14 +310,13 @@ func _process(dt: float) -> void:
 	sound.ears = eye
 	world.follow(eye)
 	var in_ := player.inside()
-	if in_ != _inside_was:
-		_inside_was = in_
-		tiger_view.set_inside(in_)
+	var how := 2 if in_ else 1 if player.head_out() else 0
+	if how != _inside_was:
+		_inside_was = how
+		if how == 1: tiger_view.open_up(true)
+		else: tiger_view.set_inside(in_)
 	sound.muffle(in_ or player.sight)
-	var up := player.open and player.seat == Player.Seat.COMMANDER
-	tiger_view.set_lid("cupola_lid", 1.0 if player.open else 0.0)
-	tiger.open_hatches = 1 if player.open else 0
-	if in_ or up: tiger_view.light_inside(1.0, 1.0 if player.open else 0.0, tiger.fumes.haze)
+	if how: tiger_view.light_inside(1.0, minf(1.0, tiger.hatches.count() * 0.7), tiger.fumes.haze)
 	for r: Dictionary in running:
 		var t: Tank = r.tank
 		var alive := t.alive()
@@ -411,6 +411,13 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 	if r == "pen": t.vitals.pierced()
 
 
+## Why the turret does not go on.
+static func blocked(by: String) -> String:
+	if by == "deck_hatch": return "Ствол упёрся в открытую крышку моторного отделения"
+	if by.begins_with("lid"): return "Ствол упёрся в открытый люк %s: закрой люк" % OWNER[by]
+	return "Башня стоит: %s высунулся из люка" % MEN[by]
+
+
 ## Where our round came down beside the enemy, for whoever is laying.
 func _fall(at: Vector3) -> void:
 	if over or not crew.seen: return
@@ -456,6 +463,9 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 				fires.erase(t)
 	if t != tiger: return
 	match kind:
+		"in_the_way":
+			if data.gun != "": said.emit(blocked(data.gun), "warn")
+			else: said.emit("Люк %s не открывается: над ним ствол" % OWNER.get(data.lid, ""), "warn")
 		"loaded":
 			if not over: said.emit("%s готов!" % {"AP": "Бронебойный", "HE": "Осколочный", "APCR": "Подкалиберный"}.get(data.shell, "Снаряд"), "plain")
 		"repaired": said.emit("Починили: %s" % PARTS.get(data.module, data.module), "good")

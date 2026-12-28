@@ -1,12 +1,15 @@
 extends Node
-## Opens the map once, then one fight after another on it.
+## The hangar first, then one fight after another, and back.
 
 var world: World
 var battle: Battle
 var hud: Hud
+var hangar: Hangar
+var desk: HangarUi
 var menu := Menu.new()
 var glass := CanvasLayer.new()
 var wait: Label
+var _busy := false
 var measuring := OS.get_cmdline_user_args().has("--bench")
 
 
@@ -37,25 +40,60 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(glass)
 	wait = Label.new()
-	wait.text = "Tiger 131\nЗагружаю карту…"
 	wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	wait.set_anchors_preset(Control.PRESET_FULL_RECT)
 	wait.add_theme_font_override("font", load("res://ui/PTSansNarrow-Bold.ttf"))
 	wait.add_theme_font_size_override("font_size", 44)
 	glass.add_child(wait)
+	glass.add_child(menu)
+	menu.visible = false
+	menu.go_on.connect(pause.bind(false))
+	menu.again.connect(begin)
+	menu.home.connect(enter)
+	menu.changed.connect(settle)
+	if measuring: begin()
+	else: enter()
+
+
+## Clear away what was there and say what is being got ready.
+func _clear(text: String) -> void:
+	_busy = true
+	get_tree().paused = false
+	menu.visible = false
+	for o: Node in [battle, hud, world, desk, hangar]: if o: o.queue_free()
+	battle = null
+	hud = null
+	world = null
+	desk = null
+	hangar = null
+	wait.text = "Tiger 131\n" + text
+	wait.visible = true
 	for i in 3: await get_tree().process_frame
-	begin()
+
+
+func enter() -> void:
+	if _busy: return
+	await _clear("Открываю ангар…")
+	hangar = Hangar.new()
+	hangar.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(hangar)
+	hangar.setup()
+	desk = HangarUi.new().setup(hangar)
+	desk.process_mode = Node.PROCESS_MODE_PAUSABLE
+	glass.add_child(desk)
+	desk.fight.connect(begin)
+	desk.menu.connect(pause.bind(true))
+	glass.move_child(menu, -1)
+	wait.visible = false
+	settle()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_busy = false
 
 
 func begin() -> void:
-	get_tree().paused = false
-	if battle: battle.queue_free()
-	if hud: hud.queue_free()
-	if world: world.queue_free()
-	wait.visible = true
-	await get_tree().process_frame
-	await get_tree().process_frame
+	if _busy: return
+	await _clear("Загружаю карту…")
 	world = World.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -67,18 +105,12 @@ func begin() -> void:
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
 	battle.ended.connect(func(won: bool) -> void: hud.result = "Победа" if won else "Танк потерян")
-	if menu.get_parent() == null:
-		glass.add_child(menu)
-		menu.visible = false
-		menu.go_on.connect(pause.bind(false))
-		menu.again.connect(begin)
-		menu.changed.connect(settle)
 	glass.move_child(menu, -1)
-	menu.visible = false
 	wait.visible = false
 	settle()
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.say("Найди и подбей Т-34-85", "plain")
+	_busy = false
 	if measuring and get_node_or_null("bench") == null:
 		var m := Bench.new()
 		m.name = "bench"
@@ -97,13 +129,15 @@ func settle() -> void:
 	if world and world.env:
 		world.env.ssao_enabled = menu.quality > 0
 		world.env.glow_enabled = true
+	if hangar: hangar.hall.settle(menu.quality)
 
 
 func pause(on: bool) -> void:
-	if battle == null: return
+	if _busy or (battle == null and hangar == null): return
 	get_tree().paused = on
+	menu.show_for(battle != null)
 	menu.visible = on
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on or hangar else Input.MOUSE_MODE_CAPTURED
 
 
 func _notification(what: int) -> void:
@@ -111,9 +145,10 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if battle == null: return
+	if _busy or (battle == null and hangar == null): return
 	if e.is_action_pressed("ui_cancel"): pause(not get_tree().paused)
 	elif get_tree().paused: return
+	elif hangar: desk.input(e)
 	elif e.is_action_pressed("help"): hud.help = not hud.help
 	elif e.is_action_pressed("again") and battle.over: begin()
 	else: battle.player.input(e)

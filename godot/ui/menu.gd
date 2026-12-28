@@ -3,6 +3,7 @@ class_name Menu extends Control
 
 signal go_on
 signal again
+signal home
 signal changed
 
 const FILE := "user://settings.cfg"
@@ -10,6 +11,9 @@ var sens := 1.0
 var sound := 0.8
 var quality := 2            ## 0 fast, 1 middle, 2 best
 var show_fps := true
+var _head: Label
+var _again: Button
+var _home: Button
 
 
 func _init() -> void:
@@ -32,7 +36,7 @@ func save() -> void:
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)      # in the tree already: without the offsets it stays a point
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var skin := Theme.new()
 	skin.default_font = load("res://ui/PTSansNarrow-Regular.ttf")
@@ -50,12 +54,13 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 16)
 	mid.add_child(box)
 	var head := Label.new()
-	head.text = "Пауза"
+	_head = head
 	head.add_theme_font_override("font", load("res://ui/PTSansNarrow-Bold.ttf"))
 	head.add_theme_font_size_override("font_size", 48)
 	box.add_child(head)
 	_button(box, "Продолжить", func() -> void: go_on.emit())
-	_button(box, "Новый бой", func() -> void: again.emit())
+	_again = _button(box, "Новый бой", func() -> void: again.emit())
+	_home = _button(box, "В ангар", func() -> void: home.emit())
 	_slider(box, "Чувствительность мыши", 0.2, 3.0, sens, func(v: float) -> void: sens = v)
 	_slider(box, "Громкость", 0.0, 1.0, sound, func(v: float) -> void: sound = v)
 	var row := HBoxContainer.new()
@@ -81,12 +86,20 @@ func _ready() -> void:
 	_button(box, "Выйти из игры", func() -> void: get_tree().quit())
 
 
-func _button(box: Control, text: String, what: Callable) -> void:
+## In a fight it is a pause; in the hangar there is nothing to go back to but the hangar.
+func show_for(fight: bool) -> void:
+	_head.text = "Пауза" if fight else "Настройки"
+	_again.visible = fight
+	_home.visible = fight
+
+
+func _button(box: Control, text: String, what: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size.y = 52
 	b.pressed.connect(what)
 	box.add_child(b)
+	return b
 
 
 func _slider(box: Control, text: String, lo: float, hi: float, now: float, what: Callable) -> void:

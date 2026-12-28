@@ -1,0 +1,57 @@
+extends SceneTree
+## Pictures of the hangar. godot --path godot --fixed-fps 60 --script res://tests/hall.gd -- <folder> <look> ...
+func _initialize() -> void: _run()
+
+func _run() -> void:
+	var a := OS.get_cmdline_user_args()
+	root.disable_3d = true          # nothing is drawn until the picture is set; needs --fixed-fps
+	await process_frame
+	Player.bind()
+	var h := Hangar.new()
+	root.add_child(h)
+	h.setup()
+	root.msaa_3d = Viewport.MSAA_2X
+	h.touched = true
+	h.hall.settle(2 if a.size() > 2 and a[2] != "nofog" else 1)
+	var page := HangarUi.new().setup(h)
+	var glass := CanvasLayer.new()
+	root.add_child(glass)
+	glass.add_child(page)
+	var what: String = a[1]
+	match what:
+		"back": h.yaw = 3.6; h.pitch = -0.35; h.away = 6.0
+		"side": h.yaw = 1.62; h.pitch = -0.05; h.away = 6.5
+		"near": h.yaw = 0.35; h.pitch = -0.2; h.away = 1.2; h.aim = Vector3(0.4, 1.6, 2.0)
+		"jam":
+			h.yaw = 0.9
+			h.pitch = -0.5
+			h.away = 2.0
+			h.aim = Vector3(0.5, 2.0, 1.2)
+			h.open_lids(true)
+		"open": h.yaw = 2.2; h.pitch = -0.75; h.away = 2.2; h.aim = Vector3(0, 2.4, 0); h.open_lids(true)
+		"gate": h.yaw = 3.14; h.pitch = -0.02; h.away = 5.0
+		"rounds": h.yaw = 1.2; h.pitch = -0.25; h.away = 0.4; h.aim = Vector3(1.8, 1.0, 1.0)
+		"t34":
+			h.stand("t34")
+			page._card_for()
+		"commander": page.go(0)
+		"gunner": page.go(1)
+		"slit", "slit0":
+			page.go(0)
+			h._look.y = 0.0
+			h._want_fov = 26.0
+			if what == "slit0": for q: Array in (h.view as TigerView).slits: for c: Node3D in q[0].get_children(): c.visible = false
+		"loader": page.go(2)
+		"driver": page.go(3)
+		"radio": page.go(4)
+		"out": page.go(0); h.look_out(true)
+		"driver_out": page.go(3); h.look_out(true)
+	if a.size() > 2: h.hall.env.volumetric_fog_enabled = a[2] != "nofog"
+	for i in 120:
+		if what == "jam" and i > 50: h.turn_gun(1.0 / 60.0, 0.0)
+		await process_frame
+	root.disable_3d = false
+	for i in (5 if a.size() < 4 else int(a[3])): await process_frame
+	root.get_texture().get_image().save_png("%s/hall_%s.png" % [a[0], what])
+	print("done ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	quit()

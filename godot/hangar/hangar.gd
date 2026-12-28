@@ -1,0 +1,220 @@
+class_name Hangar extends Node3D
+## The tank on its stand, to be walked round, climbed into and looked out of. Nothing here
+## is a fight: the turret and the gun turn at the pace of the machine itself.
+
+const OUTSIDE := -1
+signal said(text: String)
+
+const TURN := deg_to_rad(18.4)      ## rad/s, the oil drive at 2000 revolutions
+const LIFT := deg_to_rad(4.0)
+
+var hall: Hall
+var tank: Tank
+var view: Node3D
+var kind := "tiger"
+var cam := Camera3D.new()
+var seat := OUTSIDE
+var up := false             ## he means to have his head out of the hatch
+var lids := false           ## all the lids are to stand open
+var _how := -1
+var _said := 0.0
+var touched := false        ## until then the camera walks round by itself
+var yaw := 0.40
+var pitch := -0.16
+var away := 5.4             ## m from the tank's side to the eye
+var aim := Vector3(0, 1.35, 0.3)
+var lean := Vector3.ZERO
+var _away := 5.4
+var _aim := Vector3(0, 1.35, 0.3)
+var _fov := 50.0
+var _want_fov := 50.0
+var _look := Vector2.ZERO
+var _dir := Vector2(0.40, -0.16)
+var _facing := 0.0
+
+
+func setup() -> Hangar:
+	hall = Hall.new().build()
+	add_child(hall)
+	cam.near = 0.03
+	cam.far = 1500.0
+	add_child(cam)
+	cam.current = true
+	stand("tiger")
+	return self
+
+
+## Put one or the other tank on the stand.
+func stand(k: String) -> void:
+	kind = k
+	if view: view.queue_free()
+	if tank: tank.queue_free()
+	tank = Tank.new().setup(k, Ground.flat(0.0), 1)
+	tank.freeze = true
+	add_child(tank)
+	tank.place(0, 0, 0)
+	tank.set_physics_process(false)
+	view = TigerView.new().setup(tank) if k == "tiger" else T34View.new().setup(tank)
+	tank.add_child(view)
+	seat = OUTSIDE
+	up = false
+	lids = false
+	_how = -1
+
+
+## Sit down in a seat, or step out of the tank.
+func go(s: int) -> void:
+	if s != OUTSIDE and kind != "tiger": stand("tiger")
+	_duck()
+	seat = s
+	lean = Vector3.ZERO
+	touched = true
+	if s == OUTSIDE: _dir = Vector2(yaw, pitch)
+	else:
+		_facing = _frame_yaw()
+		_look = Vector2(_facing + float(Player.EYES[s][3]), -0.12)
+	_want_fov = 50.0 if s == OUTSIDE else 68.0
+
+
+func open_lids(on: bool) -> void:
+	lids = on
+	if not on: _duck()
+	for l: String in Hatches.LIDS: tank.hatches.want[l] = 1.0 if on else 0.0
+
+
+func can_look_out() -> bool:
+	return Player.OUT.has(seat)
+
+
+func look_out(on: bool) -> void:
+	if not can_look_out(): return
+	if not on:
+		_duck()
+		return
+	up = true
+	tank.hatches.open(Player.ROLES[seat], true)
+	_look.y = -0.1
+
+
+## The head goes in; the lid is pulled shut unless all of them were left open.
+func _duck() -> void:
+	if up and can_look_out():
+		tank.hatches.open(Player.ROLES[seat], false)
+		if lids: tank.hatches.want[Hatches.OF[Player.ROLES[seat]]] = 1.0
+	up = false
+	lean = Vector3.ZERO
+
+
+func head_out() -> bool:
+	return can_look_out() and tank.hatches.up(Player.ROLES[seat])
+
+
+## The lids swing, the inside is drawn when it can be seen.
+func _show(dt: float) -> void:
+	if kind != "tiger": return
+	var h := tank.hatches
+	h.step(dt, tank.turret_yaw, tank.gun_pitch)
+	if up: h.climb(Player.ROLES[seat], tank.turret_yaw, tank.gun_pitch)
+	if h.stuck != "": say("Люк %s не открывается: над ним ствол. Отведи башню" % Battle.OWNER[h.stuck])
+	var some := h.k.values().any(func(x: float) -> bool: return x > 0.0)
+	var how := 2 if seat != OUTSIDE and not head_out() else 1 if some else 0
+	if how != _how:
+		_how = how
+		var v := view as TigerView
+		if how == 2: v.set_inside(true)
+		else: v.open_up(how == 1)
+	(view as TigerView).light_inside(0.9, minf(1.0, h.count() * 0.45), 0.0, 1.7)      # a hand lamp hung up for the visitor
+
+
+func say(text: String) -> void:
+	if _said > 0.0: return
+	_said = 4.0
+	said.emit(text)
+
+
+func _frame_yaw() -> float:
+	var z: Vector3 = view.frames[Player.EYES[seat][1]].global_transform.basis.z
+	return atan2(z.x, z.z)
+
+
+func input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion:
+		var m := e as InputEventMouseMotion
+		if m.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			touched = true
+			if seat == OUTSIDE:
+				yaw -= m.relative.x * 0.0052
+				pitch = clampf(pitch - m.relative.y * 0.0042, -1.45, 0.22)
+			else:
+				_look.x = wrapf(_look.x - m.relative.x * 0.0026 * _fov / 60.0, -PI, PI)
+				_look.y = clampf(_look.y - m.relative.y * 0.0026 * _fov / 60.0, -1.45, 1.35)
+		elif m.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE) and seat == OUTSIDE:
+			touched = true
+			var b := cam.global_basis
+			aim -= (b.x * m.relative.x - b.y * m.relative.y) * 0.0016 * (away + 1.5)
+			aim = aim.clamp(Vector3(-1.8, 0.2, -3.2), Vector3(1.8, 2.9, 5.0))
+	elif e is InputEventMouseButton and e.is_pressed():
+		var k := 0.0
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP: k = -1.0
+		if e.button_index == MOUSE_BUTTON_WHEEL_DOWN: k = 1.0
+		if k == 0.0: return
+		touched = true
+		if seat == OUTSIDE: away = clampf(away * pow(1.16, k), 0.35, 11.0)
+		else: _want_fov = clampf(_want_fov + k * 6.0, 22.0, 84.0)
+
+
+## How far a ray from inside the tank's own box runs before it leaves it.
+func _shell(d: Vector3) -> float:
+	var lo := Vector3(-1.95, 0.0, -3.5)
+	var hi := Vector3(1.95, 3.05, 3.4)
+	var far := INF
+	for i in 3:
+		if absf(d[i]) > 1e-5: far = minf(far, ((hi[i] if d[i] > 0.0 else lo[i]) - _aim[i]) / d[i])
+	return maxf(0.0, far)
+
+
+func _process(dt: float) -> void:
+	var g := view.frames as Dictionary
+	_said = maxf(0.0, _said - dt)
+	_show(dt)
+	# the turret and the gun, by the keys
+	var typing := get_viewport().gui_get_focus_owner() != null
+	if not typing:
+		var t := float(Input.is_physical_key_pressed(KEY_Q)) - float(Input.is_physical_key_pressed(KEY_E))
+		var u := float(Input.is_physical_key_pressed(KEY_R)) - float(Input.is_physical_key_pressed(KEY_F))
+		if t != 0.0 or u != 0.0: turn_gun(t * dt, u * dt)
+	if seat == OUTSIDE:
+		if not touched: yaw += dt * 0.07
+		var k := 1.0 - exp(-dt * 12.0)
+		_dir = _dir.lerp(Vector2(yaw, pitch), k)
+		_away = lerpf(_away, away, k)
+		_aim = _aim.lerp(aim, k)
+		var back := Vector3(sin(_dir.x) * cos(_dir.y), -sin(_dir.y), cos(_dir.x) * cos(_dir.y))
+		var eye := _aim + back * (_shell(back) + _away)
+		# inside the walls and off the floor; out by the gates is allowed
+		var z1 := 30.0 if absf(eye.x) < Hall.GATE.x - 0.6 else Hall.L - 0.7
+		eye = Vector3(clampf(eye.x, -Hall.W + 0.9, Hall.W - 0.9), clampf(eye.y, 0.22, Hall.EAVE - 1.3), clampf(eye.z, -Hall.L + 0.6, z1))
+		cam.global_transform = Transform3D(Basis.looking_at(_aim - eye, Vector3.UP), eye)
+		cam.h_offset = -0.11 * eye.distance_to(_aim)      # clear of the card on the left
+	else:
+		cam.h_offset = 0.0
+		var way := Vector3(float(Input.is_physical_key_pressed(KEY_A)) - float(Input.is_physical_key_pressed(KEY_D)), float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_CTRL)), float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
+		lean = lean.move_toward((Basis(Vector3.UP, _look.x - _frame_yaw()) * way).limit_length(1.0) * Vector3(0.12, 0.08, 0.14), dt * 0.4)
+		var s: Array = Player.EYES[seat]
+		var place: Vector3 = Player.OUT[seat][1] if head_out() else s[0]
+		var now := _frame_yaw()
+		if not head_out(): _look.x = wrapf(_look.x + wrapf(now - _facing, -PI, PI), -PI, PI)
+		_facing = now
+		var f: Transform3D = g[s[1]].global_transform
+		var d := Vector3(sin(_look.x) * cos(_look.y), sin(_look.y), cos(_look.x) * cos(_look.y))
+		cam.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), f * (place + lean))
+	_fov = lerpf(_fov, _want_fov, 1.0 - exp(-dt * 10.0))
+	cam.fov = _fov
+
+
+func turn_gun(round_: float, lift: float) -> void:
+	var yaw_ := wrapf(tank.turret_yaw + round_ * TURN, -PI, PI)
+	var got := tank.hatches.pass_(tank.turret_yaw, tank.gun_pitch, yaw_, clampf(tank.gun_pitch + lift * LIFT, tank.elev_min(yaw_), tank.spec.elevMax))
+	if tank.hatches.jam != "": say(Battle.blocked(tank.hatches.jam))
+	tank.turret_yaw = got[0]
+	tank.gun_pitch = maxf(got[1], tank.elev_min(tank.turret_yaw))

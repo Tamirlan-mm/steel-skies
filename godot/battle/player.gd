@@ -11,7 +11,12 @@ const EYES := {
 	Seat.LOADER: [Vector3(-0.62, 0.57, -0.382), "turret", 72.0, 0.8], Seat.DRIVER: [Vector3(0.505, 1.577, 2.251), "hull", 66.0, 0.0],
 	Seat.RADIO: [Vector3(-0.39, 1.577, 1.94), "hull", 70.0, 0.0],
 }
-const STANDING := Vector3(0.545, 1.52, -0.42)    ## the commander, head out of the cupola
+const ROLES := ["commander", "gunner", "loader", "driver", "radio"]
+## the eye with the head out of the hatch: frame, place
+const OUT := {
+	Seat.COMMANDER: ["turret", Vector3(0.545, 1.52, -0.42)], Seat.LOADER: ["turret", Vector3(-0.653, 1.4, -0.098)],
+	Seat.DRIVER: ["hull", Vector3(0.9, 2.36, 1.916)], Seat.RADIO: ["hull", Vector3(-0.9, 2.36, 1.916)],
+}
 const STEP := 50.0
 const NEAR := 100.0
 const FAR := 4000.0
@@ -29,7 +34,7 @@ var cam := Camera3D.new()
 var seat := Seat.COMMANDER
 var sight := false          ## the eye is at the telescope (gunner, radio operator)
 var zoom := false           ## leaning in, or the field glasses
-var open := true            ## the commander's hatch
+var up := true              ## he means to have his head out of the hatch
 var yaw := 0.0
 var pitch := -0.04
 var hand := 600.0           ## the range set on the sight's plate
@@ -62,6 +67,9 @@ func setup(t: Tank, v: Node3D, b: Battle) -> Player:
 	_focus.dof_blur_near_transition = 12.0
 	_focus.dof_blur_amount = 0.12
 	yaw = t.heading()
+	t.hatches.open("commander", true)
+	t.hatches.k.cupola_lid = 1.0
+	t.hatches.climb("commander", 0.0, 0.0)
 	t.fired.connect(_on_fired)
 	return self
 
@@ -71,7 +79,7 @@ static func bind() -> void:
 		"ahead": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "coax": [KEY_SPACE], "sight": [KEY_SHIFT],
 		"ap": [KEY_Z], "he": [KEY_X], "apcr": [KEY_V], "extinguish": [KEY_F], "aid": [KEY_H], "smoke": [KEY_G], "seat": [KEY_C],
 		"seat_0": [KEY_1], "seat_1": [KEY_2], "seat_2": [KEY_3], "seat_3": [KEY_4], "seat_4": [KEY_5],
-		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "own_gear": [KEY_R], "help": [KEY_F1], "again": [KEY_ENTER, KEY_KP_ENTER],
+		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "own_gear": [KEY_R], "help": [KEY_F1], "again": [KEY_ENTER, KEY_KP_ENTER],
 	}
 	for a: String in keys:
 		if InputMap.has_action(a): continue
@@ -89,11 +97,16 @@ static func bind() -> void:
 
 ## The eye is behind armour and not at a telescope.
 func inside() -> bool:
-	return not sight and not (seat == Seat.COMMANDER and open)
+	return not sight and not head_out()
+
+
+## He stands in his hatch and looks over the top of it.
+func head_out() -> bool:
+	return OUT.has(seat) and tank.hatches.up(ROLES[seat])
 
 
 func glasses() -> bool:
-	return seat == Seat.COMMANDER and zoom and open
+	return seat == Seat.COMMANDER and zoom and head_out()
 
 
 func look_dir() -> Vector3:
@@ -101,7 +114,10 @@ func look_dir() -> Vector3:
 
 
 func take(s: Seat) -> void:
+	# he ducks and pulls his lid shut behind him; the commander's place is taken by the next man
+	if s != seat and seat != Seat.COMMANDER and OUT.has(seat): tank.hatches.open(ROLES[seat], false)
 	seat = s
+	up = OUT.has(s) and float(tank.hatches.want[Hatches.OF[ROLES[s]]]) > 0.5
 	sight = s == Seat.GUNNER or s == Seat.RADIO
 	zoom = false
 	_facing = _frame_yaw()
@@ -135,8 +151,11 @@ func input(e: InputEvent) -> void:
 		if seat == Seat.GUNNER: hand = clampf(hand + (STEP if e.is_action_pressed("farther") else -STEP), NEAR, FAR)
 	elif e.is_action_pressed("up") or e.is_action_pressed("down"):
 		var way := 1 if e.is_action_pressed("up") else -1
-		if seat == Seat.COMMANDER: open = way > 0
-		elif seat == Seat.DRIVER: _lever(way)
+		if seat == Seat.DRIVER: _lever(way)
+	elif e.is_action_pressed("hatch") and OUT.has(seat):
+		up = not up
+		sight = false
+		tank.hatches.open(ROLES[seat], up)
 	elif e.is_action_pressed("own_gear"): tank.orders.gear = 0
 	elif e.is_action_pressed("show") and seat == Seat.COMMANDER:
 		shown = _looked_at()
@@ -181,6 +200,7 @@ func command() -> void:
 	o.fire = false
 	o.coax = false
 	o.bow = false
+	if up and OUT.has(seat): tank.hatches.climb(ROLES[seat], tank.turret_yaw, tank.gun_pitch)
 	if seat == Seat.GUNNER:
 		# the pedal and the two wheels: the mouse says where the gun should lie against the
 		# hull, and the turret follows as fast as the oil drive goes
@@ -216,7 +236,7 @@ func _process(dt: float) -> void:
 	var want: float
 	var eye: Vector3
 	var d: Vector3
-	var up := Vector3.UP
+	var top := Vector3.UP
 	if sight:
 		# the glass is bolted to the gun: the picture goes where the bore goes, and rocks with it
 		var g: Transform3D
@@ -230,7 +250,7 @@ func _process(dt: float) -> void:
 			eye = hull * (Spec.v3(tank.spec.mgMounts.hull) + Vector3(0.06, 0.05, 0.12))
 			d = hull.basis * _bow_dir()
 			want = KZF * 0.55 if zoom else KZF
-		up = g.basis.y
+		top = g.basis.y
 		want *= 1.03          # the round picture leaves a dark rim
 	else:
 		var s: Array = EYES[seat]
@@ -241,14 +261,14 @@ func _process(dt: float) -> void:
 			yaw = wrapf(yaw + wrapf(now - _facing, -PI, PI), -PI, PI)
 			_facing = now
 		else: _facing = _frame_yaw()
-		eye = f * (STANDING if seat == Seat.COMMANDER and open else s[0])
+		eye = f * (OUT[seat][1] if head_out() else s[0])
 		d = look_dir()
 		want = FIELD_GLASS if glasses() else 38.0 if zoom else s[2]
 	_fov = lerpf(_fov, want, minf(1.0, dt * 14.0)) if absf(_fov - want) > 0.02 else want
 	cam.fov = _fov
 	cam.attributes = _focus if sight or glasses() else null
 	var j := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * shake * (0.01 if sight else 0.05)
-	var q := Basis.looking_at(d.rotated(up.cross(d).normalized(), -_kick.y * (0.05 if sight or glasses() else 0.05)), up)
+	var q := Basis.looking_at(d.rotated(top.cross(d).normalized(), -_kick.y * 0.05), top)
 	if inside():
 		# his head goes with the tank
 		q = q.rotated(d.normalized(), clampf(-hull.basis.x.y, -0.4, 0.4) * (d.dot(hull.basis.z)))

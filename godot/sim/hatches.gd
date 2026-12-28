@@ -1,0 +1,145 @@
+class_name Hatches extends RefCounted
+## The lids that can stand in the way of the barrel, and the men in them. The driver's and
+## the radio operator's lids swing up on hinges by the hull's sides and stand higher than the
+## barrel lies; the engine deck's opens towards the rear. Sizes measured on the model
+## (tests/hatches.gd holds them against it).
+
+const SWING := 0.7        ## s from shut to open
+## hinge, axis, angle shut and open, the plate: middle, half sizes, round or not. Hull frame.
+const PLATES := {
+	"lid_driver": {"p": Vector3(1.192, 1.832, 1.916), "a": Vector3(0, 0, -1), "open": 100.0, "mid": Vector3(0.905, 1.86, 1.982), "half": Vector2(0.285, 0.346), "round": true},
+	"lid_radio": {"p": Vector3(-1.192, 1.832, 1.916), "a": Vector3(0, 0, 1), "open": 100.0, "mid": Vector3(-0.905, 1.86, 1.982), "half": Vector2(0.285, 0.346), "round": true},
+	"deck_hatch": {"p": Vector3(0, 1.828, -2.125), "a": Vector3(1, 0, 0), "open": -72.0, "mid": Vector3(0, 1.86, -1.555), "half": Vector2(0.53, 0.57), "round": false},
+}
+const LIDS := ["cupola_lid", "loader_lid", "lid_driver", "lid_radio", "deck_hatch"]
+const OF := {"commander": "cupola_lid", "loader": "loader_lid", "driver": "lid_driver", "radio": "lid_radio"}
+const THICK := 0.035      ## half of what a plate and its ribs take
+## A man with his head and shoulders out: from, to, how wide. Those in the turret turn with it.
+const MEN := {"driver": [Vector3(0.9, 1.9, 1.94), Vector3(0.9, 2.42, 1.94), 0.19], "radio": [Vector3(-0.9, 1.9, 1.94), Vector3(-0.9, 2.42, 1.94), 0.19]}
+## The gun as it sweeps, in its own frame: from, to, radius (sleeve, barrel, muzzle brake).
+const GUN := [[0.35, 1.2, 0.20], [1.2, 3.7, 0.115], [3.7, 4.14, 0.142]]
+
+var k := {}               ## lid -> 0 shut .. 1 open
+var want := {}
+var out := {}             ## role -> his head is out
+var stuck := ""           ## the lid the barrel holds down
+var jam := ""             ## what the gun has run up against
+var _turret := Vector3.ZERO
+var _gun := Vector3.ZERO
+var _rim := {}
+var works := false
+
+
+func _init(spec: Dictionary, id: String) -> void:
+	for l: String in LIDS:
+		k[l] = 0.0
+		want[l] = 0.0
+	works = id == "tiger"
+	_turret = Spec.v3(spec.at.turret)
+	_gun = Spec.v3(spec.at.gun)
+	for l: String in PLATES:
+		var q: Dictionary = PLATES[l]
+		var pts: Array = []
+		for i in 20:
+			var u := Vector2.from_angle(TAU * i / 20.0)
+			if not q.round: u /= maxf(absf(u.x), absf(u.y))
+			for r: float in [1.0, 0.5]: pts.append(q.mid + Vector3(u.x * q.half.x, 0, u.y * q.half.y) * r)
+		_rim[l] = pts
+
+
+func _barrel(yaw: float, pitch: float) -> Transform3D:
+	var t := Transform3D(Basis(Vector3.UP, yaw), _turret)
+	return t * Transform3D(Basis(Vector3.RIGHT, -pitch), _gun)
+
+
+## How deep the gun would lie in a lid that is open by `share` (metres, 0: clear).
+func _in_lid(g: Transform3D, l: String, share: float) -> float:
+	var q: Dictionary = PLATES[l]
+	var turn := Basis(q.a, deg_to_rad(q.open) * smoothstep(0.0, 1.0, share))
+	var inv := g.affine_inverse()
+	var deep := 0.0
+	for p: Vector3 in _rim[l]:
+		var w: Vector3 = inv * (turn * (p - q.p) + q.p)
+		for s: Array in GUN:
+			if w.z < s[0] - 0.05 or w.z > s[1] + 0.05: continue
+			deep = maxf(deep, float(s[2]) + THICK - Vector2(w.x, w.y).length())
+	return deep
+
+
+func _in_man(g: Transform3D, role: String) -> float:
+	var m: Array = MEN[role]
+	var deep := 0.0
+	for s: Array in GUN:
+		var c := Geometry3D.get_closest_points_between_segments(g * Vector3(0, 0, s[0]), g * Vector3(0, 0, s[1]), m[0], m[1])
+		deep = maxf(deep, float(s[2]) + float(m[2]) - c[0].distance_to(c[1]))
+	return deep
+
+
+## What the gun would strike lying so: [name, how deep], or ["", 0].
+func strikes(yaw: float, pitch: float) -> Array:
+	var worst := ["", 0.0]
+	if not works: return worst
+	var g := _barrel(yaw, pitch)
+	for l: String in PLATES:
+		if k[l] <= 0.02: continue
+		var d := _in_lid(g, l, k[l])
+		if d > worst[1]: worst = [l, d]
+	for r: String in MEN:
+		if not out.get(r, false): continue
+		var d := _in_man(g, r)
+		if d > worst[1]: worst = [r, d]
+	return worst
+
+
+## Where the gun gets to on its way from one lay to the next: it stops at what it meets,
+## but may always back away from it.
+func pass_(yaw: float, pitch: float, to_yaw: float, to_pitch: float) -> Array:
+	jam = ""
+	if not works: return [to_yaw, to_pitch]
+	var busy := out.values().has(true)
+	for l: String in PLATES: busy = busy or k[l] > 0.02
+	if not busy: return [to_yaw, to_pitch]
+	var now: float = strikes(yaw, pitch)[1]
+	var got := [yaw, pitch]          # not a Vector2: that would round the angles off
+	var a := strikes(to_yaw, pitch)
+	if a[1] <= maxf(0.0, now - 1e-6): got[0] = to_yaw
+	else: jam = a[0]
+	var b := strikes(got[0], to_pitch)
+	if b[1] <= maxf(0.0, float(strikes(got[0], pitch)[1]) - 1e-6): got[1] = to_pitch
+	elif jam == "": jam = b[0]
+	return got
+
+
+## Swing the lids; one that comes up under the barrel goes no further than that.
+func step(dt: float, yaw: float, pitch: float) -> void:
+	stuck = ""
+	for l: String in LIDS:
+		var to := move_toward(k[l], want[l], dt / SWING)
+		if to > k[l] and works and PLATES.has(l) and _in_lid(_barrel(yaw, pitch), l, to) > 0.0:
+			stuck = l
+			continue
+		k[l] = to
+
+
+## Can he put his head out, and has he?
+func up(role: String) -> bool:
+	return out.get(role, false) and float(k[OF[role]]) > 0.85
+
+
+## Ask for a lid; the man goes out once it stands open.
+func open(role: String, on: bool) -> void:
+	want[OF[role]] = 1.0 if on else 0.0
+	if not on: out[role] = false
+
+
+## The man follows his lid out, unless the barrel lies where his head would be.
+func climb(role: String, yaw: float, pitch: float) -> void:
+	if float(k[OF[role]]) < 0.85 or out.get(role, false): return
+	if MEN.has(role) and works and _in_man(_barrel(yaw, pitch), role) > 0.0:
+		stuck = OF[role]
+		return
+	out[role] = true
+
+
+func count() -> int:
+	return LIDS.filter(func(l: String) -> bool: return l != "deck_hatch" and k[l] > 0.5).size()

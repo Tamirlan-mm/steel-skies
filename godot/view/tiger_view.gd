@@ -133,7 +133,7 @@ func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
 		parts[name_] = o
 		if meta.lids.has(name_) and q.has("hinge"):
 			var l: Array = meta.lids[name_]
-			lids[name_] = {"node": o, "p": Spec.v3(q.hinge[0]), "a": Spec.v3(q.hinge[1]).normalized(), "shut": deg_to_rad(l[0]), "open": deg_to_rad(l[1]), "want": 0.0, "k": -1.0}
+			lids[name_] = {"node": o, "p": Spec.v3(q.hinge[0]), "a": Spec.v3(q.hinge[1]).normalized(), "shut": deg_to_rad(l[0]), "open": deg_to_rad(l[1]), "k": -1.0}
 	scene.free()
 
 
@@ -252,16 +252,13 @@ func _floor() -> void:
 		parts["plug_" + String(e[0])] = o
 
 
-func set_lid(k: String, open: float) -> void:
-	if lids.has(k): lids[k].want = open
-
-
 func _add_slits() -> void:
 	for i in SLITS.size():
 		var q: Array = SLITS[i]
 		var o := Node3D.new()
 		frames[q[0]].add_child(o)
 		o.transform = Transform3D(Basis.from_euler(Vector3(-q[3], q[2], 0)), q[1])
+		if i < 5: o.position -= o.basis.z * 0.018      # the cupola's glass stands that much nearer to the eye
 		o.visible = false
 		var w: float = q[4]
 		var h: float = q[5]
@@ -317,9 +314,16 @@ func set_inside(on: bool) -> void:
 	parts.plug_hull.visible = not on
 
 
-func light_inside(day: float, open: float, haze: float) -> void:
+## Seen from outside with a lid open: what is behind it has to be there too.
+func open_up(on: bool) -> void:
+	set_inside(on)
+	for s: Array in slits: s[0].visible = false
+	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 0.0)
+
+
+func light_inside(day: float, open: float, haze: float, lamp := 0.9) -> void:
 	for m: ShaderMaterial in inside_mats:
-		m.set_shader_parameter("lamps", Vector3(1.0, 0.86, 0.66) * 0.9)
+		m.set_shader_parameter("lamps", Vector3(1.0, 0.86, 0.66) * lamp)
 		m.set_shader_parameter("shut", Vector3(0.92, 0.97, 1.0) * 2.6 * day)
 		m.set_shader_parameter("open", Vector3(0.95, 0.98, 1.0) * 2.4 * open * day)
 		m.set_shader_parameter("haze", haze)
@@ -377,8 +381,8 @@ func _process(dt: float) -> void:
 				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin))
 	for k: String in lids:
 		var o: Dictionary = lids[k]
-		if o.k == o.want: continue
-		o.k = o.want if o.k < 0.0 else move_toward(o.k, o.want, dt / 0.7)
+		if o.k == tank.hatches.k[k]: continue
+		o.k = tank.hatches.k[k]
 		var turn := Basis(o.a, lerpf(o.shut, o.open, smoothstep(0.0, 1.0, o.k)))
 		o.node.transform = Transform3D(turn, o.p - turn * o.p)
 	_aerial()

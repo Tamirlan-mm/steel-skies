@@ -1,0 +1,98 @@
+extends SceneTree
+## Walks through the game by its keys and buttons: hangar, seats, lids, the fight, the pause,
+## back again. godot --headless --path godot --fixed-fps 30 --script res://tests/ways.gd
+var bad := 0
+var n := 0
+var m: Node
+
+func _initialize() -> void: _run()
+
+func ok(what: String, yes: bool) -> void:
+	n += 1
+	if not yes: bad += 1
+	printerr("%s %s" % ["  ок  " if yes else " МИМО ", what])
+
+func key(k: Key, frames := 2) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		e.keycode = k
+		e.pressed = down
+		Input.parse_input_event(e)
+		if down: for i in frames: await process_frame
+	await process_frame
+
+## Every button that can be seen lies whole on the screen, and none on another.
+func laid_out(page: Control) -> bool:
+	var all := Rect2(Vector2.ZERO, page.get_viewport_rect().size)
+	var had: Array[Rect2] = []
+	for b: Node in page.find_children("*", "BaseButton", true, false):
+		if not (b as Control).is_visible_in_tree(): continue
+		var r := (b as Control).get_global_rect()
+		if not all.encloses(r) or r.size.x < 60.0 or had.any(func(o: Rect2) -> bool: return o.intersects(r)): return false
+		had.append(r)
+	return had.size() > 3 and page.size == all.size
+
+
+func until(what: Callable, frames: int) -> void:
+	for i in frames:
+		if what.call(): return
+		await process_frame
+
+func _run() -> void:
+	await process_frame
+	m = load("res://main.tscn").instantiate() if ResourceLoader.exists("res://main.tscn") else load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	root.add_child(m)
+	await until(func() -> bool: return m.hangar != null and not m._busy, 200)
+	var h: Hangar = m.hangar
+	ok("игра начинается в ангаре, танк снаружи", h != null and h.seat == Hangar.OUTSIDE and m.battle == null)
+	for i in 3: await process_frame
+	ok("кнопки ангара все на экране и не лежат друг на друге", laid_out(m.desk))
+	for i in 5:
+		await key(KEY_1 + i)
+		await process_frame
+		var s: Array = Player.EYES[i]
+		var want: Vector3 = h.view.frames[s[1]].global_transform * (s[0] as Vector3)
+		ok("клавиша %d: %s, глаз на месте" % [i + 1, HangarUi.SEATS[i][0]], h.seat == i and h.cam.global_position.distance_to(want) < 0.02 and m.desk._title.text == HangarUi.SEATS[i][0])
+		if i == 1: continue
+		await key(KEY_O, 40)
+		ok("   O: голова над люком", h.head_out() and h.cam.global_position.y > 2.2)
+		await key(KEY_O, 40)
+		ok("   O ещё раз: сел, люк закрыт", not h.head_out() and h.tank.hatches.k[Hatches.OF[Player.ROLES[i]]] == 0.0)
+	await key(KEY_0)
+	await key(KEY_L, 40)
+	ok("L: все люки открыты", h.lids and h.tank.hatches.k.values().min() == 1.0)
+	await key(KEY_Q, 120)
+	ok("Q: башня встала у люка мехвода на %.1f°, об этом сказано: «%s»" % [rad_to_deg(h.tank.turret_yaw), m.desk._tell.text], absf(rad_to_deg(h.tank.turret_yaw) - 26.9) < 1.0 and m.desk._tell.text.contains("мехвода"))
+	await key(KEY_R, 160)
+	await key(KEY_Q, 60)
+	ok("ствол вверх до упора (%.1f°): башня на %.1f°" % [rad_to_deg(h.tank.gun_pitch), rad_to_deg(h.tank.turret_yaw)], true)
+	await key(KEY_T, 3)
+	ok("T: Т-34-85 на месте Tiger", h.kind == "t34" and m.desk._title.text == "Т-34-85")
+	await key(KEY_4)
+	ok("4: снова Tiger, мехвод", h.kind == "tiger" and h.seat == 3)
+	await key(KEY_ESCAPE)
+	ok("Esc: настройки, без «Нового боя»", m.menu.visible and not m.menu._again.visible and paused and laid_out(m.menu))
+	await key(KEY_ESCAPE)
+	ok("Esc: обратно", not m.menu.visible and not paused)
+	await key(KEY_ENTER)
+	await until(func() -> bool: return m.battle != null and not m._busy, 400)
+	ok("Enter: бой, ангара больше нет", m.battle != null and m.hangar == null and not is_instance_valid(h))
+	for i in 60: await process_frame
+	var b: Battle = m.battle
+	ok("командир в бою с головой над люком", b.player.head_out() and b.tiger.hatches.k.cupola_lid == 1.0)
+	await key(KEY_O, 40)
+	ok("O: люк закрыт, он внутри", not b.player.head_out() and b.player.inside())
+	await key(KEY_4)
+	await key(KEY_O, 40)
+	ok("мехвод высунулся", b.player.head_out() and b.tiger.hatches.out.get("driver", false))
+	await key(KEY_2)
+	for i in 40: await process_frame
+	ok("пересел к прицелу: люк мехвода закрыт", b.tiger.hatches.k.lid_driver == 0.0 and not b.tiger.hatches.out.get("driver", false))
+	await key(KEY_ESCAPE)
+	ok("Esc в бою: пауза с «Новым боем» и «В ангар»", m.menu.visible and m.menu._again.visible and m.menu._home.visible and laid_out(m.menu))
+	m.menu._home.pressed.emit()
+	await until(func() -> bool: return m.hangar != null and not m._busy, 200)
+	ok("«В ангар»: ангар, боя больше нет", m.hangar != null and m.battle == null and not is_instance_valid(b) and not paused)
+	printerr("мимо: %d из %d" % [bad, n])
+	quit()

@@ -50,7 +50,8 @@ func _run() -> void:
 	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1}
 	p.take(int(seats.get(what, 0)) as Player.Seat)
 	if what in ["gunner", "radio"]: p.sight = false
-	if what == "closed": p.open = false
+	if what == "closed": b.tiger.hatches.open("commander", false)
+	if what == "closed": p.up = false
 	if what in ["lean", "glass"]: Input.action_press("zoom")
 	var aim := Bot.middle(b.foe)
 	t.orders.by_hand = false

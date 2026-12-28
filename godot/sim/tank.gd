@@ -81,7 +81,8 @@ var reload := 1.5
 var reload_total := 1.5
 var _breech := 0.0          ## seconds until the breech opens on the last round
 var fired_n := 0
-var open_hatches := 0
+var hatches: Hatches
+var _said := -100.0         ## when something in the gun's way was last called out
 var _holes := 0
 var _coax_t := 0.0
 var _bow_t := 0.0
@@ -96,6 +97,7 @@ func setup(tank_id: String, land: Ground, seed_n := 0) -> Tank:
 	if seed_n: rng.seed = seed_n
 	else: rng.randomize()
 	vitals = Vitals.new(spec, rng)
+	hatches = Hatches.new(spec, id)
 	vitals.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	for s: String in spec.shells: ammo[s] = int(spec.shells[s].count)
 	mg_ammo = int(spec.mg.ammo)
@@ -210,7 +212,9 @@ func _physics_process(dt: float) -> void:
 	var surf := ground.surface(position.x, position.z)
 	_springs()
 	_drive(dt, surf)
-	if not alive(): return
+	if not alive():
+		_leave(dt)
+		return
 	_lay_gun(dt)
 	shake = maxf(0.0, shake - dt)
 	dispersion = float(spec.dispersion) * (1.0 if vitals.ok.barrel else 8.0)
@@ -227,6 +231,13 @@ func _physics_process(dt: float) -> void:
 	_machine_guns(dt)
 
 
+## The living get out, each by his own hatch, unless the barrel holds it down.
+func _leave(dt: float) -> void:
+	for r: String in vitals.roles:
+		if vitals.crew[r] > 0.0 and Hatches.OF.has(r): hatches.want[Hatches.OF[r]] = 1.0
+	hatches.step(dt, turret_yaw, gun_pitch)
+
+
 ## The air the crew breathe: what the gun put into it, what the fan and the hatches take out.
 func _air(dt: float) -> void:
 	if _breech > 0.0:
@@ -235,7 +246,7 @@ func _air(dt: float) -> void:
 	fumes.fan = running
 	fumes.speed = speed
 	fumes.burning = vitals.burning
-	fumes.hatches = _holes + open_hatches + (1 if vitals.burning else 0)
+	fumes.hatches = _holes + hatches.count() + (1 if vitals.burning else 0)
 	fumes.step(dt)
 	var t := fumes.toll(dt)
 	vitals.hands = t.hands
@@ -583,13 +594,24 @@ func _lay_gun(dt: float) -> void:
 	var goal := signf(off) * minf(absf(off) * 5.0, sqrt(absf(off) * push * 1.2)) + lead
 	if absf(off) < 2e-5 and lead == 0.0: goal = 0.0
 	turret_vel = move_toward(turret_vel, clampf(goal, -top, top), push * dt * (1.0 if top > 0.0 else 4.0))
+	var was := turret_yaw
 	turret_yaw = wrapf(turret_yaw + turret_vel * dt, -PI, PI)
-	turret_rate = absf(turret_vel)
 	call_revs = move_toward(call_revs, 1.0 if absf(off) > 0.12 and spec.lay.kind == "hydraulic" else 0.0, dt * 1.5)
 	var least := elev_min(turret_yaw)
 	var turn: float = deg_to_rad(spec.lay.elev) * vitals.pitch_speed
 	var rate := maxf(turn, DECK_LIFT) if gun_pitch < least else turn
-	gun_pitch = move_toward(gun_pitch, clampf(want.pitch, least, spec.elevMax), rate * dt)
+	var up := move_toward(gun_pitch, clampf(want.pitch, least, spec.elevMax), rate * dt)
+	# an open lid or a man's head stops the barrel
+	var got := hatches.pass_(was, gun_pitch, turret_yaw, up)
+	if got[0] != turret_yaw: turret_vel = 0.0
+	turret_yaw = got[0]
+	gun_pitch = got[1]
+	turret_rate = absf(turret_vel)
+	hatches.step(dt, turret_yaw, gun_pitch)
+	_said += dt
+	if _said > 5.0 and (hatches.jam != "" or hatches.stuck != ""):
+		_said = 0.0
+		vitals.event.emit("in_the_way", {"gun": hatches.jam, "lid": hatches.stuck})
 
 
 ## The gun lies still enough to fire: turret, hull and springs have come to rest.
