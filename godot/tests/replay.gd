@@ -57,8 +57,11 @@ func _go() -> void:
 			var before: Dictionary = v.crew.duplicate()
 			var fine: Dictionary = v.ok.duplicate()
 			var res := t.take(hit, shell, s.vel.normalized())
+			var had: Variant = b.reel[-1] if not b.reel.is_empty() else null
 			b._on_impact("tank", {"shell": s, "target": t, "hit": hit, "result": res, "point": hit.point, "normal": hit.normal, "dir": s.vel.normalized()})
-			if b.reel.is_empty() or b.reel[-1].target != t: continue
+			if b.reel.is_empty() or is_same(b.reel[-1], had):
+				print("  фильма нет: ", hit.get("part", ""), " ", res.get("kind", res.get("result", res)))
+				continue
 			var f: Dictionary = b.reel[-1]
 			m.replay.by_hand = true
 			m.roll(b.reel.size() - 1)

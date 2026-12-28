@@ -117,6 +117,7 @@ func _run() -> void:
 	row("обороты, на ходу", read("needle_revs"), t.revs, 120.0)
 	row("вольты, на ходу", read("needle_volt"), 27.5, 0.4)
 	print("газ ", String.num(turned("pedal_gas"), 1), "° при тяге ", String.num(t.effort, 2))
+	await shot("drive", v.nodes.hull, Vector3(0.30, 1.40, 1.45), Vector3(0.42, 1.03, 2.05), 78.0)
 	t.orders.steer = 1.0
 	await wait(0.8)
 	row("левый рычаг при повороте влево", turned("lever_l"), 38.0 * t.wheel, 4.0)
@@ -143,6 +144,7 @@ func _run() -> void:
 		await process_frame
 		most = maxf(most, -v.frames.recoil.position.z)
 		wide = maxf(wide, -(v.parts.breech_wedge as Node3D).position.y)
+	await shot("breech", v.nodes.gun, Vector3(-0.50, 2.42, -0.10), Vector3(0.02, 2.02, 0.72), 70.0)
 	row("откат, м", most, 0.300, 0.004)
 	row("указатель отката, мм", 240.0 - (v.parts.recoil_pointer as Node3D).position.z * 1000.0, most * 1000.0, 1.0)
 	row("клин вниз, м", wide, 0.130, 0.001)
@@ -166,3 +168,24 @@ func _knob() -> Vector2:
 	var b: Basis = (v.parts.gear_lever as Node3D).basis
 	var up := b.y
 	return Vector2(-rad_to_deg(atan2(up.z, up.y)), -rad_to_deg(atan2(up.x, up.y)))
+
+
+## With a folder named and a screen to draw on: what the men see of it.
+func shot(what: String, on: Node3D, from: Vector3, to: Vector3, wide: float) -> void:
+	var a := OS.get_cmdline_user_args()
+	if a.is_empty() or DisplayServer.get_name() == "headless": return
+	var c := Camera3D.new()
+	c.near = 0.03
+	c.fov = wide
+	root.add_child(c)
+	c.global_position = on.global_transform * from
+	c.look_at(on.global_transform * to, on.global_basis.y)
+	c.make_current()
+	v.light_inside(0.9, 0.0, 0.0)
+	for i in 3:
+		await process_frame
+		c.global_position = on.global_transform * from
+		c.look_at(on.global_transform * to, on.global_basis.y)
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/t34_%s.png" % [a[0], what])
+	c.queue_free()

@@ -1,12 +1,14 @@
 extends SceneTree
 ## The engine out of films: do its loops keep step while the revolutions go up and down, and is
-## the note where it belongs. Real time: godot --headless --path . -s tests/motor.gd -- <folder that holds motor/> [tiger|t34]
+## the note where it belongs. Real time: godot --headless --path . -s tests/motor.gd -- <folder that holds motor/> [tiger|t34] [extra.pck]
 
 func _initialize() -> void: _go()
 
 
 func _go() -> void:
 	Sound.homes = [OS.get_cmdline_user_args()[0]]
+	# a project without the raw files (the workshop on another computer): out of the finished game
+	if OS.get_cmdline_user_args().size() > 2: ProjectSettings.load_resource_pack(OS.get_cmdline_user_args()[2])
 	var s := Sound.new()
 	root.add_child(s)
 	var ears := AudioListener3D.new()
