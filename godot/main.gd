@@ -10,19 +10,27 @@ var wait: Label
 var measuring := OS.get_cmdline_user_args().has("--bench")
 
 
-## The models, land and sounds come in packs of their own beside the program, so that a new
-## version of the game is a small file.
+## The models, land and sounds come in packs of their own, so that a new version of the
+## game is a small file. They lie in data beside the program, or in data of a folder beside
+## its own (two archives unpacked each to a place of its own).
 func _init() -> void:
-	var dir := OS.get_executable_path().get_base_dir().path_join("data")
-	for a in OS.get_cmdline_user_args(): if a.begins_with("--data="): dir = a.trim_prefix("--data=")
-	if not DirAccess.dir_exists_absolute(dir): return
-	for f: String in DirAccess.get_files_at(dir):
-		if f.ends_with(".pck"): ProjectSettings.load_resource_pack(dir.path_join(f), false)
+	var home := OS.get_executable_path().get_base_dir()
+	var dirs := [home.path_join("data")]
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--data="): dirs = [a.trim_prefix("--data=")]
+	var up := home.get_base_dir()
+	for d: String in DirAccess.get_directories_at(up):
+		if d.begins_with("Tiger131"): dirs.append(up.path_join(d).path_join("data"))
+	var had := {}
+	for dir: String in dirs:
+		if not DirAccess.dir_exists_absolute(dir): continue
+		for f: String in DirAccess.get_files_at(dir):
+			if f.ends_with(".pck") and not had.has(f): had[f] = ProjectSettings.load_resource_pack(dir.path_join(f), false)
 
 
 func _ready() -> void:
-	if not ResourceLoader.exists("res://assets/tiger/hull.glb"):
-		OS.alert("Рядом с программой нет папки data с моделями и картой.\nРаспакуй архив целиком и запусти игру из распакованной папки.", "Tiger 131")
+	var lack := ["res://assets/map/houses.glb", "res://assets/tiger/hull.glb", "res://assets/tiger/bay.glb"].filter(func(f: String) -> bool: return not ResourceLoader.exists(f))
+	if not lack.is_empty():
+		OS.alert("Не нахожу модели или карту.\nРаспакуй оба архива целиком, лучше в одну папку, и запусти игру снова.", "Tiger 131")
 		get_tree().quit()
 		return
 	Player.bind()
