@@ -3,14 +3,14 @@ class_name Effects extends Node3D
 
 const DUST := Color(0.46, 0.38, 0.27)
 const EARTH := Color(0.17, 0.125, 0.085)
-const POWDER := Color(0.47, 0.47, 0.475)
+const POWDER := Color(0.475, 0.46, 0.435)
 const SPAN := {"pen": Vector2(4.4, 4.4), "nonpen": Vector2(3.6, 3.6), "ricochet": Vector2(6.0, 2.4), "mg": Vector2(4.0, 4.0), "blast": Vector2(16.0, 16.0)}
 
 var world: World
 var _smoke_mat: ShaderMaterial
 var _fire_mat: ShaderMaterial
 var _spark_mat: StandardMaterial3D
-var _flash_mat: StandardMaterial3D
+var _flame_mat: ShaderMaterial
 var _tracer_mat: StandardMaterial3D
 var _indoor_mat: ShaderMaterial
 var _curves := {}
@@ -18,6 +18,7 @@ var _tracers := {}          ## shell id -> MeshInstance3D
 var _streaks: Array = []
 var _lights: Array = []
 var _marks := {}
+var _blast := Vector4(0, 0, 0, 9)      ## where the last muzzle blast struck the ground, how far it reaches, how old it is
 static var _faces := {}     ## Mesh -> TriangleMesh; kept from one fight to the next
 
 
@@ -29,10 +30,9 @@ func setup(w: World) -> Effects:
 	_fire_mat = _smoke_mat.duplicate()
 	_fire_mat.set_shader_parameter("heat", 1.6)
 	_spark_mat = _glow(Color(1.0, 0.62, 0.25), 14.0, null)
-	_flash_mat = _glow(Color(1.0, 0.72, 0.38), 16.0, load("res://assets/marks/flash.png"))
-	_flash_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	_flash_mat.particles_anim_h_frames = 1
-	_flash_mat.particles_anim_v_frames = 1
+	_flame_mat = ShaderMaterial.new()
+	_flame_mat.shader = load("res://shaders/flame.gdshader")
+	for k: String in ["puff_a", "puff_b"]: _flame_mat.set_shader_parameter(k, raw_picture(k))
 	_tracer_mat = _glow(Color(1.0, 0.5, 0.2), 18.0, null)
 	for k: String in SPAN:
 		_marks[k] = []
@@ -109,6 +109,15 @@ func _cloud(q: Dictionary) -> GPUParticles3D:
 	m.scale_curve = _curve(q.get("grow", [Vector2(0, 0.35), Vector2(0.25, 0.8), Vector2(1, 1.6)]))
 	m.damping_min = q.get("damp", 2.0)
 	m.damping_max = q.get("damp", 2.0) * 1.4
+	if q.has("stop"):       # gas out of a gun stops in the first hundredths of a second, then only the wind has it
+		m.damping_curve = _curve([Vector2(0, 1.0), Vector2(q.stop, 1.0), Vector2(q.stop * 1.3, 0.0), Vector2(1, 0.0)])
+		m.turbulence_enabled = true
+		m.turbulence_noise_strength = 1.6
+		m.turbulence_noise_scale = 2.4
+		m.turbulence_noise_speed_random = 0.6
+		m.turbulence_influence_min = 0.03
+		m.turbulence_influence_max = 0.10
+		m.turbulence_influence_over_life = _curve([Vector2(0, 0.0), Vector2(q.stop * 1.3, 0.0), Vector2(q.stop * 2.0, 1.0), Vector2(1, 1.0)])
 	m.gravity = Vector3(0.7, q.get("g", 0.4), 0.4)
 	m.angle_min = 0.0
 	m.angle_max = 360.0
@@ -128,6 +137,7 @@ func _cloud(q: Dictionary) -> GPUParticles3D:
 		m.emission_ring_height = 0.2
 		m.radial_velocity_min = q.out[0]
 		m.radial_velocity_max = q.out[1]
+	if q.has("flat"): m.flatness = 1.0
 	p.process_material = m
 	var quad := QuadMesh.new()
 	quad.material = q.get("material", _smoke_mat)
@@ -173,8 +183,12 @@ func _sparks(at: Vector3, dir: Vector3, n: int, speed: float, spread: float, lif
 
 
 func _flash(at: Vector3, size: float, life := 0.07) -> void:
-	var p := _cloud({"n": 3, "life": life, "speed": [0.0, 0.5], "size": [size * 0.7, size], "colour": Color.WHITE, "alpha": 1.0, "grow": [Vector2(0, 0.7), Vector2(1, 1.25)], "fade": [Vector2(0, 1.0), Vector2(1, 0.0)], "material": _flash_mat, "g": 0.0})
-	_once(p, at)
+	_once(_cloud({"n": 5, "life": life, "dir": Vector3.UP, "spread": 180.0, "speed": [0.0, size * 0.18 / life], "size": [size * 0.35, size * 0.65], "colour": Color.WHITE, "grow": [Vector2(0, 0.55), Vector2(1, 1.3)], "fade": [Vector2(0, 1.0), Vector2(0.4, 0.8), Vector2(1, 0.0)], "material": _flame_mat, "g": 0.0, "damp": 0.0}), at)
+
+
+## A tongue of burning gas out of a hole, `far` metres long.
+func _tongue(at: Vector3, dir: Vector3, far: float, wide: float, n := 14, life := 0.055) -> void:
+	_once(_cloud({"n": n, "life": life, "dir": dir, "spread": 7.0, "speed": [0.0, far / life], "size": [wide * 0.6, wide], "colour": Color.WHITE, "grow": [Vector2(0, 0.35), Vector2(0.3, 0.9), Vector2(1, 1.5)], "fade": [Vector2(0, 1.0), Vector2(0.35, 0.75), Vector2(1, 0.0)], "material": _flame_mat, "g": 0.0, "damp": 0.0}), at)
 
 
 func light(at: Vector3, energy: float, reach: float, life: float, c := Color(1.0, 0.72, 0.42)) -> void:
@@ -190,26 +204,31 @@ func light(at: Vector3, energy: float, reach: float, life: float, c := Color(1.0
 
 # ---- the gun
 
-## The brake of the 88 throws part of the gas to both sides; the rest goes ahead, and the
-## blast lifts the dust off the ground under the muzzle.
+## As wartime film shows it by day: hardly any fire, and it is gone within a frame; by the next
+## frame a pale cloud as high as the tank stands before the muzzle, the dust is off the ground
+## and the grass lies flat. The brake of the 88 throws part of the gas to both sides.
 func shot(at: Vector3, dir: Vector3, caliber: float, brake: bool) -> void:
 	var k := caliber / 88.0
 	var side := dir.cross(Vector3.UP).normalized()
-	_flash(at + dir * 0.4 * k, 3.4 * k)
-	light(at + dir * 0.6, 26.0 * k, 24.0, 0.09)
-	_once(_cloud({"n": 46, "life": 4.2, "dir": dir, "spread": 8.0, "speed": [2.0, 46.0], "size": [1.3 * k, 2.6 * k], "damp": 15.0, "alpha": 0.40, "colour": POWDER, "g": 0.18, "grow": [Vector2(0, 0.3), Vector2(0.06, 0.8), Vector2(0.2, 1.25), Vector2(1, 2.9)], "fade": [Vector2(0, 0.55), Vector2(0.1, 0.42), Vector2(0.45, 0.17), Vector2(1, 0.0)]}), at)
+	var fade := [Vector2(0, 0.62), Vector2(0.05, 0.48), Vector2(0.25, 0.20), Vector2(0.55, 0.07), Vector2(1, 0.0)]
+	_tongue(at + dir * 0.15, dir, 2.2 * k, 0.8 * k)
+	light(at + dir * 0.6, 26.0 * k, 24.0, 0.06)
+	_once(_cloud({"n": 52, "life": 4.4, "dir": dir, "spread": 13.0, "speed": [4.0, 120.0 * k], "size": [1.2 * k, 2.4 * k], "damp": 900.0, "stop": 0.05, "colour": POWDER, "g": 0.10, "grow": [Vector2(0, 0.35), Vector2(0.01, 0.85), Vector2(0.06, 1.15), Vector2(1, 2.7)], "fade": fade}), at)
 	if brake:
 		for s: float in [1.0, -1.0]:
-			_flash(at - dir * 0.28 + side * s * 0.7, 2.0 * k)
-			_once(_cloud({"n": 34, "life": 3.6, "dir": (side * s - dir * 0.22).normalized(), "spread": 12.0, "speed": [2.0, 34.0], "size": [1.1 * k, 2.2 * k], "damp": 13.0, "alpha": 0.4, "colour": POWDER, "g": 0.18, "grow": [Vector2(0, 0.3), Vector2(0.06, 0.8), Vector2(0.2, 1.25), Vector2(1, 2.8)], "fade": [Vector2(0, 0.55), Vector2(0.1, 0.40), Vector2(0.45, 0.16), Vector2(1, 0.0)]}), at - dir * 0.28)
+			var out_ := (side * s - dir * 0.22).normalized()
+			_tongue(at - dir * 0.28 + side * s * 0.12, out_, 1.3 * k, 0.55 * k, 10)
+			_once(_cloud({"n": 30, "life": 3.8, "dir": out_, "spread": 15.0, "speed": [4.0, 88.0 * k], "size": [1.0 * k, 2.0 * k], "damp": 900.0, "stop": 0.04, "colour": POWDER, "g": 0.10, "grow": [Vector2(0, 0.35), Vector2(0.01, 0.85), Vector2(0.06, 1.15), Vector2(1, 2.7)], "fade": fade}), at - dir * 0.28)
 	var y := world.ground.height(at.x, at.z)
 	var high := at.y - y
 	if high < 6.0:
-		_once(_cloud({"n": 64, "life": 4.8, "ring": 1.8, "out": [1.5, 13.0], "speed": [0.0, 1.2], "size": [1.7 * k, 3.4 * k], "damp": 5.0, "alpha": 0.30 * (1.0 - high / 8.0), "colour": DUST, "g": 0.05, "grow": [Vector2(0, 0.3), Vector2(0.15, 0.9), Vector2(1, 2.6)], "fade": [Vector2(0, 0.0), Vector2(0.05, 0.30 * (1.0 - high / 8.0)), Vector2(0.4, 0.15 * (1.0 - high / 8.0)), Vector2(1, 0.0)]}), Vector3(at.x, y + 0.5, at.z) + dir * 1.2)
+		var a := 0.34 * (1.0 - high / 8.0)
+		_once(_cloud({"n": 64, "life": 5.0, "box": Vector3(0.9, 0.15, 0.9), "dir": Vector3.RIGHT, "spread": 180.0, "flat": true, "speed": [3.0, 66.0], "size": [1.6 * k, 3.2 * k], "damp": 420.0, "stop": 0.05, "colour": DUST, "g": 0.05, "grow": [Vector2(0, 0.25), Vector2(0.03, 0.75), Vector2(0.12, 1.1), Vector2(1, 2.6)], "fade": [Vector2(0, 0.0), Vector2(0.012, a), Vector2(0.35, a * 0.5), Vector2(1, 0.0)]}), Vector3(at.x, y + 0.45, at.z) + dir * 1.6)
+		_blast = Vector4(at.x + dir.x * 1.5, 9.0 * k * (1.0 - high / 8.0), at.z + dir.z * 1.5, 0.0)
 
 
 func mg_shot(at: Vector3, dir: Vector3) -> void:
-	_flash(at + dir * 0.12, 0.5, 0.04)
+	_tongue(at, dir, 0.42, 0.13, 6, 0.03)
 
 
 # ---- where it lands
@@ -451,6 +470,9 @@ func streak(a: Vector3, b: Vector3, speed: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if _blast.w < 3.0:
+		_blast.w += dt
+		RenderingServer.global_shader_parameter_set("land_blast", _blast)
 	for i in range(_lights.size() - 1, -1, -1):
 		var l: Array = _lights[i]
 		if not is_instance_valid(l[0]):

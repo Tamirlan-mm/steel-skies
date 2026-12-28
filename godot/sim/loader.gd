@@ -10,6 +10,9 @@ const SEAT := 0.252                            ## the base of a chambered round 
 const TAKE := 0.9                              ## s to draw a round out of its place
 const RAM := 0.5
 const ROUND := 0.87
+const HANDED := 4.0                            ## s the driver needs to draw one out, turn and hold it back (a guess)
+const STAND := Vector3(-0.55, 1.75, 0.10)      ## where he works, gun ahead
+const PASS := Vector3(0.06, 1.43, 0.66)        ## the base of the round the driver holds out, over the gearbox
 
 var tank: Tank
 var racks: Stowage
@@ -23,6 +26,8 @@ var taking := 0.0           ## 1 when it has just been touched, 0 when it is in 
 var ram := -1.0             ## 0..1 on its way into the chamber
 var spent := INF            ## s since the empty case flew out
 var next: Stowage.Cell
+var passing: Stowage.Cell   ## the place by the driver a round is coming from
+var passed := 0.0           ## 0..1 on its way back to the loader
 var _ready := 0.0
 var _step := 0
 
@@ -65,6 +70,55 @@ func take(c: Stowage.Cell) -> bool:
 	taking = 1.0
 	did.emit("take", c.at.origin)
 	return true
+
+
+func driver_free() -> bool:
+	return tank.vitals.staffed("driver") and absf(tank.speed) < 0.4
+
+
+## The driver draws a round out of the box beside him and holds it back over the gearbox.
+func ask() -> bool:
+	if passing != null or hands != "" or busy() or not driver_free(): return false
+	for c: Stowage.Cell in racks.cells:
+		if c.bin == "k" and c.kind != "" and racks.loose(c) and (passing == null or c.row > passing.row): passing = c
+	if passing == null: return false
+	passed = 0.0
+	did.emit("ask", STAND)
+	return true
+
+
+func _handing(dt: float) -> void:
+	if passing == null: return
+	if passing.kind == "":
+		passing = null
+		return
+	if passed < 1.0:
+		if driver_free(): passed = minf(1.0, passed + dt / HANDED)
+		return
+	if not by_hand or hands != "" or busy(): return       # he holds it until the loader's arms are free
+	hands = passing.kind
+	passing.kind = ""
+	from = Stowage.Cell.new()
+	from.bin = "pass"
+	from.at = Transform3D(Basis.IDENTITY, PASS)
+	passing = null
+	racks.version += 1
+	taking = 1.0
+	did.emit("pass", PASS)
+
+
+## Seconds more than from the racks beside him: across the gun his mates pass it, under the
+## floor there is a hatch to lift, and the driver needs both hands. The times are guesses.
+func extra(c: Stowage.Cell) -> float:
+	if c.bin == "k": return HANDED + 1.0 if driver_free() else 14.0
+	var g := Stowage.grip(c)
+	if c.bin == "floor": return 3.5 if Stowage.under(g, tank.turret_yaw) else 12.0
+	var man := Stowage.MIDDLE + Basis(Vector3.UP, tank.turret_yaw) * (STAND - Stowage.MIDDLE)
+	return maxf(0.0, Vector2(g.x - man.x, g.z - man.z).length() - 1.25) * 3.0
+
+
+func _cost(c: Stowage.Cell) -> float:
+	return extra(c) + Stowage.grip(c).distance_to(mouth(0.5)) * 0.3
 
 
 func put_back(c: Stowage.Cell) -> bool:
@@ -112,6 +166,7 @@ func sit(person: bool) -> void:
 func step(dt: float) -> void:
 	var v := tank.vitals
 	racks.step(dt)
+	_handing(dt)
 	spent += dt
 	wedge = move_toward(wedge, 1.0 if shut else 0.0, dt / 0.09)
 	if not v.staffed("loader"): dt *= 0.5
@@ -150,7 +205,7 @@ func _man() -> void:
 			if hands != "": chamber = hands
 			elif next != null and next.kind == tank.shell: chamber = _out(next)
 			else:
-				var c := racks.nearest(tank.shell, mouth(0.5))
+				var c := racks.nearest(tank.shell, _cost)
 				chamber = tank.shell if c == null else _out(c)
 			hands = ""
 			ram = -1.0
@@ -173,24 +228,28 @@ func _man() -> void:
 		0:
 			if gone > maxf(0.8, tank.reload_total * 0.12):
 				_step = 1
-				next = racks.nearest(tank.shell, mouth(0.5))
-				if next != null and racks.bins[next.bin].want < 1.0:
+				next = racks.nearest(tank.shell, _cost)
+				if next == null: return
+				if racks.bins[next.bin].want < 1.0:
 					racks.open(next.bin, true)
 					did.emit("open", next.at.origin)
+				var more := extra(next)
+				if more > 0.3:
+					tank.reload += more
+					tank.reload_total += more
 		1:
 			if gone > tank.reload_total * 0.35:
 				_step = 2
-				if next == null or next.kind != tank.shell or not racks.loose(next): next = racks.nearest(tank.shell, mouth(0.5))
+				if next == null or next.kind != tank.shell or not racks.loose(next): next = racks.nearest(tank.shell, _cost)
 				if next == null or not take(next): hands = tank.shell
 		2:
 			if tank.reload < RAM + 0.1 and taking <= 0.0 and ram < 0.0:
-				_step = 3
 				shut = false
-				load_gun()
+				if load_gun(): _step = 3         # else the block is still on its way down
 
 
 func _away(kind: String) -> void:
-	for b: String in ["rf", "rr", "lr", "lf", "bf", "br", "floor", "gf", "gr", "k"]:
+	for b: String in ["rf", "rr", "lr", "lf", "bf", "br", "gf", "gr", "floor", "k"]:
 		var c := racks.room(b, kind)
 		if c == null: continue
 		c.kind = kind

@@ -8,6 +8,7 @@ uniform float reach = 27.0;
 uniform float fade_in = 0.0;
 uniform float broad = 1.0;
 global uniform vec4 land_eye;
+global uniform vec4 land_blast;      // where a gun has struck the ground with its breath: x, reach, z, seconds ago
 varying vec3 shade;
 varying float up;
 
@@ -51,6 +52,14 @@ void vertex() {
 	float h = VERTEX.y * tall * s;
 	vec2 wind = vec2(0.8, 0.45) * (sin(TIME * 1.7 + p.x * 0.35 + p.y * 0.22) * 0.5 + sin(TIME * 3.9 + p.x * 1.3 - p.y * 0.9) * 0.22 + 0.35);
 	vec2 q = p + v * broad * mix(0.55, 1.0, tall) * step(0.001, s) + wind * up * up * tall * 0.28 * (1.0 - stiff * 0.7);
+	// the blast lays the grass away from it; it springs back and swings once or twice
+	vec2 from = p - land_blast.xz;
+	float gone = land_blast.w - length(from) / 340.0;
+	if (gone > 0.0 && gone < 2.5 && land_blast.y > 0.0) {
+		float hit = exp(-length(from) / land_blast.y * 1.6) * (gone < 0.12 ? smoothstep(0.0, 0.03, gone) : exp(-(gone - 0.12) * 2.6) * cos((gone - 0.12) * 9.0));
+		q += from / max(length(from), 0.3) * hit * up * tall * 0.95;
+		h *= 1.0 - 0.75 * abs(hit) * up;
+	}
 	float y = land_y(q);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(q.x, y + h - 0.02, q.y, 1.0)).xyz;
 	vec3 gn = land_normal(p, 1.5);

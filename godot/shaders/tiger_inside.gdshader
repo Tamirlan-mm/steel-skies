@@ -30,8 +30,10 @@ uniform float from_outside = 0.0;
 // the covers of the racks: every corner of the mesh knows by its number which one it is part of
 uniform int lids = 0;
 uniform sampler2D lid_ids : filter_nearest, repeat_disable;
-uniform mat4 lid_move[10];
+uniform mat4 lid_move[20];
 uniform vec4 bin_open = vec4(0.0);     // right front rack, right rear rack, front box, rear box
+uniform vec4 bin_left = vec4(1.0, 1.0, 0.0, 0.0);     // the same on the left
+uniform vec3 hatch = vec3(0.0, 1.0, 0.0);             // the hatch in the turret floor: how far open, and where the turret looks
 uniform float black_nose = 0.0;
 // what moves about in here: 1 the rounds in their places, 2 one thing on the move
 uniform int loose = 0;
@@ -45,10 +47,14 @@ void vertex() {
 	turned = 0.0;
 	if (lids > 0) {
 		int id = int(texelFetch(lid_ids, ivec2(VERTEX_ID & 1023, VERTEX_ID >> 10), 0).r * 255.0 + 0.5);
-		if (id > 0 && lids == 2) VERTEX = (lid_move[0] * vec4(VERTEX, 1.0)).xyz;
+		if (id > 0 && lids == 2) {
+			VERTEX = (lid_move[0] * vec4(VERTEX, 1.0)).xyz;
+			turned = bin_open.x;
+		}
 		else if (id > 0) {
 			VERTEX = (lid_move[id - 1] * vec4(VERTEX, 1.0)).xyz;
-			turned = id <= 4 ? bin_open.x : id <= 8 ? bin_open.y : id == 9 ? bin_open.z : bin_open.w;
+			turned = id <= 4 ? bin_open.x : id <= 8 ? bin_open.y : id == 9 ? bin_open.z : id == 10 ? bin_open.w :
+				id <= 14 ? 1.0 - bin_left.x : id <= 18 ? 1.0 - bin_left.y : id == 19 ? bin_left.z : bin_left.w;
 		}
 	}
 	in_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -74,16 +80,22 @@ void fragment() {
 	l = max(l, 0.0);
 	if (loose == 1) l = vec3(fill, 0.1 * fill, 0.35 * fill);
 	else if (loose == 2) l = max(l, vec3(fill, 0.1 * fill, 0.35 * fill));
+	l.x = max(l.x, turned * (lids == 1 ? 0.52 : 0.34));
 	if (lids == 1) {
-		// baked with every cover shut. What an open one lets in was measured on the left side,
-		// where they stand open: it is gone within the first two rounds
-		l.x = max(l.x, turned * 0.52);
+		// baked with these covers shut. What an open one lets in was measured on the left side,
+		// where the racks stand open: it is gone within the first two rounds
 		if (own.x < -0.983 && own.y > 1.24) {
 			float k = own.z > 0.385 ? bin_open.x : bin_open.y;
 			l.x = max(l.x, k * (0.46 * exp((own.x + 0.985) / 0.075) + 0.03));
-		} else if (own.x < -0.742 && own.x > -0.90 && own.y > 0.75 && own.y < 1.235) {
+		} else if (abs(own.x) > 0.742 && abs(own.x) < 0.90 && own.y > 0.75 && own.y < 1.235) {
 			bool ahead = own.z > 0.325;
-			l.x = max(l.x, (ahead ? bin_open.z : bin_open.w) * 0.42 * exp((own.y - (ahead ? 1.23 : 1.19)) / 0.16));
+			vec4 bins = own.x < 0.0 ? bin_open : bin_left;
+			l.x = max(l.x, (ahead ? bins.z : bins.w) * 0.42 * exp((own.y - (ahead ? 1.23 : 1.19)) / 0.16));
+		} else if (hatch.x > 0.0 && own.y > 0.69 && own.y < 1.0 && own.x > -0.72 && own.x < -0.32) {
+			// under the floor: what stands below the open hatch
+			vec2 p = own.xz - vec2(0.0, 0.282);
+			p = vec2(hatch.y * p.x - hatch.z * p.y, hatch.z * p.x + hatch.y * p.y);
+			l.x = max(l.x, hatch.x * smoothstep(-0.18, -0.30, p.x) * (1.0 - smoothstep(0.60, 0.78, length(p))) * 0.40 * exp((own.y - 0.96) / 0.30));
 		}
 	}
 	l = l * l * layers;

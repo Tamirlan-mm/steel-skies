@@ -48,7 +48,7 @@ func _run() -> void:
 	for i in 100:
 		await process_frame
 		if i % 20 == 0: print("settle ", i, " ", Time.get_ticks_msec() - z, " proc ", Performance.get_monitor(Performance.TIME_PROCESS), " phys ", Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
-	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1, "ride": 1, "near": 1, "fumes": 0, "candle": 0, "bush": 2, "hedge": 0, "inwards": 2}
+	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1, "ride": 1, "near": 1, "fumes": 0, "candle": 0, "bush": 2, "hedge": 0, "inwards": 2, "blast": 0, "help": 2}
 	p.take(int(seats.get(what, 0)) as Player.Seat)
 	if what in ["gunner", "radio"]: p.sight = false
 	if what == "closed": b.tiger.hatches.open("commander", false)
@@ -152,7 +152,7 @@ func _run() -> void:
 				p.set_process(false)
 				p.cam.fov = 40
 				p.cam.look_at_from_position(b.foe.position + b.foe.basis * Vector3(6.0, 2.2, 1.0), b.foe.position + Vector3.UP * 1.3)
-		"shot":
+		"shot", "blast":
 			t.reload = 0.0
 			t.try_fire()
 			for i in 6: await physics_frame

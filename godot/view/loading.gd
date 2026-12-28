@@ -3,7 +3,8 @@ class_name Loading extends Node
 ## block that falls, the case that flies out, the round in his arms and on its way in.
 
 const DROP := 0.150           ## m the block goes down
-const LIDS := [["rf", 0], ["rf", 1], ["rf", 2], ["rf", 3], ["rr", 0], ["rr", 1], ["rr", 2], ["rr", 3], ["bf", 0], ["br", 0]]
+const LIDS := [["rf", 0], ["rf", 1], ["rf", 2], ["rf", 3], ["rr", 0], ["rr", 1], ["rr", 2], ["rr", 3], ["bf", 0], ["br", 0],
+	["lf", 0], ["lf", 1], ["lf", 2], ["lf", 3], ["lr", 0], ["lr", 1], ["lr", 2], ["lr", 3], ["gf", 0], ["gr", 0]]
 const PITCHES := Stowage.PITCH
 const IN_ARMS := 0.40         ## from the base to where he holds it, near its middle of weight
 
@@ -16,8 +17,11 @@ var _racks := {}              ## kind -> MultiMesh
 var _one := {}                ## kind -> MeshInstance3D: the round on the way
 var _case: MeshInstance3D
 var _drawn := -1
+var _coming: Stowage.Cell
 var _k := []
 var _seat: ShaderMaterial
+var _hatch: ShaderMaterial
+var _given: MeshInstance3D       ## the round in the driver's hands
 var _swung := -1.0
 var _wedge: ShaderMaterial
 var _from := Transform3D.IDENTITY
@@ -39,6 +43,15 @@ func setup(v: TigerView, l: Loader) -> Loading:
 	_seat = _own(view.parts.turret_in)
 	_seat.set_shader_parameter("lids", 2)
 	_seat.set_shader_parameter("lid_ids", _table("seat"))
+	_hatch = _own(view.parts.platform)
+	_hatch.set_shader_parameter("lids", 2)
+	_hatch.set_shader_parameter("lid_ids", _table("hatch"))
+	# the rounds beside the driver are drawn from the count, so the model's own four go
+	var front := _own(view.parts.front_in)
+	front.set_shader_parameter("lids", 2)
+	front.set_shader_parameter("lid_ids", _table("given"))
+	var none: Array[Projection] = [Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4(0, 0, 0, 1))]
+	front.set_shader_parameter("lid_move", none)
 	_wedge = _own(view.parts.breech_wedge)
 	_wedge.set_shader_parameter("loose", 2)
 	var paint := {}
@@ -76,6 +89,10 @@ func setup(v: TigerView, l: Loader) -> Loading:
 		view.inner.append(o)
 		_racks[k] = mm
 		_one[k] = single
+	_given = _one.AP.duplicate()
+	_given.material_override = paint.AP[1].duplicate()
+	view.inside_mats.append(_given.material_override)
+	view.nodes.hull.add_child(_given)
 	for n: String in ["round_ap", "round_he"]:
 		view.inner.erase(view.parts[n])
 		view.parts[n].visible = false
@@ -127,17 +144,18 @@ func _brass() -> ArrayMesh:
 
 
 func _process(dt: float) -> void:
-	if _covers() or _drawn != man.racks.version:
+	if _covers() or _drawn != man.racks.version or _coming != man.passing:
 		_drawn = man.racks.version
+		_coming = man.passing
 		var n := {"AP": 0, "HE": 0, "APCR": 0}
 		for c: Stowage.Cell in man.racks.cells:
-			if c.kind == "" or Stowage.FAR.has(c.bin): continue
+			if c.kind == "" or c == man.passing: continue
 			var mm: MultiMesh = _racks[c.kind]
 			mm.set_instance_transform(n[c.kind], c.at)
-			var out := Vector3(0, 1, 0) if not Stowage.RACKS.has(c.bin) else Vector3(-signf(c.at.origin.x), 0, 0)
-			var deep := 0.10 + PITCHES * c.col if Stowage.RACKS.has(c.bin) else 0.09 + 0.1045 * (3 - c.row)
+			var out := Vector3(-signf(c.at.origin.x), 0, 0) if Stowage.across(c.bin) else Vector3(0, 1, 0)
+			var deep := 0.10 + PITCHES * c.col if Stowage.across(c.bin) else 0.09 + (0.1045 * (3 - c.row) if c.bin != "floor" else 0.1125 * (1 - c.row))
 			out = c.at.basis.inverse() * out
-			mm.set_instance_custom_data(n[c.kind], Color(man.racks.bins[c.bin].k if c.bin != "floor" else 0.25, deep, out.x, out.y))
+			mm.set_instance_custom_data(n[c.kind], Color(man.racks.bins[c.bin].k, deep, out.x, out.y))
 			n[c.kind] += 1
 		for k: String in n: (_racks[k] as MultiMesh).visible_instance_count = n[k]
 	view.parts.breech_wedge.position.y = -DROP * (1.0 - smoothstep(0.0, 1.0, man.wedge))
@@ -150,7 +168,10 @@ func _process(dt: float) -> void:
 		var turn_ := Basis(Vector3.UP, -PI * 0.5 * smoothstep(0.0, 1.0, swung))
 		var list: Array[Projection] = [Projection(Transform3D(turn_, pipe - turn_ * pipe))]
 		_seat.set_shader_parameter("lid_move", list)
+	var door: float = man.racks.bins.floor.k
+	if door > 0.0: _bay.set_shader_parameter("hatch", Vector3(door, cos(man.tank.turret_yaw), sin(man.tank.turret_yaw)))
 	_round(dt)
+	_hand_over()
 	# the case leaves the breech at a few metres a second and drops into the bag
 	var s := man.spent
 	_case.visible = view.within and s < 0.42
@@ -161,14 +182,32 @@ func _process(dt: float) -> void:
 
 func _covers() -> bool:
 	var now := []
-	for b: String in ["rf", "rr", "bf", "br"]: now.append(man.racks.bins[b].k)
+	for b: String in ["rf", "rr", "bf", "br", "lf", "lr", "gf", "gr", "floor"]: now.append(man.racks.bins[b].k)
 	if now == _k: return false
 	_k = now
 	var list: Array[Projection] = []
 	for l: Array in LIDS: list.append(Projection(Stowage.leaf(l[0], l[1], man.racks.bins[l[0]].k)))
 	_bay.set_shader_parameter("lid_move", list)
 	_bay.set_shader_parameter("bin_open", Vector4(now[0], now[1], now[2], now[3]))
+	_bay.set_shader_parameter("bin_left", Vector4(now[4], now[5], now[6], now[7]))
+	_bay.set_shader_parameter("hatch", Vector3(now[8], cos(man.tank.turret_yaw), sin(man.tank.turret_yaw)))
+	var door: Array[Projection] = [Projection(Stowage.leaf("floor", 0, now[8]))]
+	_hatch.set_shader_parameter("lid_move", door)
+	_hatch.set_shader_parameter("bin_open", Vector4(now[8], 0, 0, 0))
 	return true
+
+
+## Out of the box, past his seat and back over the gearbox, as the driver would swing it.
+func _hand_over() -> void:
+	_given.visible = view.within and man.passing != null and man.passed > 0.12
+	if not _given.visible: return
+	var from := man.passing.at.origin
+	var way: Array[Vector3] = [from, Vector3(0.95, from.y + 0.02, 1.50), Vector3(0.66, 1.52, 1.02), Loader.PASS]
+	var t := (man.passed - 0.12) / 0.88 * 3.0
+	var i := mini(int(t), 2)
+	var at := way[i].lerp(way[i + 1], smoothstep(0.0, 1.0, t - i))
+	_given.global_transform = (view.nodes.hull.global_transform as Transform3D) * Transform3D(man.passing.at.basis, at)
+	(_given.material_override as ShaderMaterial).set_shader_parameter("lift", 0.42)
 
 
 ## The round that is in nobody's place: drawn out of its cell, carried, thrust in.
@@ -198,7 +237,7 @@ func _round(dt: float) -> void:
 			if man.from == null: at = bore.call(lerpf(lies, 0.281 - Loader.ROUND, minf(1.0, t * 1.8)))
 			else:
 				var side := -signf(man.from.at.origin.x)
-				var lift := Vector3(0, 0.10, 0) if Stowage.BOXES.has(man.from.bin) else Vector3(side * 0.10 * (man.from.col + 1), 0.01, 0)
+				var lift := Vector3(0, 0.10, 0) if not Stowage.RACKS.has(man.from.bin) else Vector3(side * 0.10 * (man.from.col + 1), 0.01, 0)
 				at = Transform3D(out.basis, out.origin + hull.basis * lift * smoothstep(0.0, 0.45, t))
 			at = at.interpolate_with(_arms_at, smoothstep(0.35, 1.0, t))
 		else: at = _arms_at

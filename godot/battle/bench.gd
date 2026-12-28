@@ -1,7 +1,7 @@
 class_name Bench extends Node
 ## Measures the game on the computer it runs on: "Tiger 131.exe" --disable-vsync -- --bench
 ## A second bot fights in the Tiger while the eye moves from seat to seat, twelve seconds
-## in each; bench.txt appears beside the program and the game closes.
+## in each; bench.txt and a picture from every seat appear beside the program and the game closes.
 
 const STAY := 12.0
 const WARM := 2.5            ## s left out after every change of place
@@ -30,8 +30,18 @@ func setup(m: Node) -> Bench:
 	return self
 
 
+## What was on the screen, so that the picture of that very card can be looked at later.
+func _photo(name_: String) -> void:
+	if DisplayServer.get_name() == "headless": return
+	var p := main.get_viewport().get_texture().get_image()
+	if p == null: return
+	if p.get_width() > 1920: p.resize(1920, 1920 * p.get_height() / p.get_width(), Image.INTERPOLATE_LANCZOS)
+	p.save_jpg(OS.get_executable_path().get_base_dir().path_join("bench_%s.jpg" % name_), 0.9)
+
+
 func _next() -> void:
 	if _i >= 0 and _ms.size() > 0:
+		_photo(["commander", "sight", "loader", "driver", "radio"][_i])
 		var s := _ms.duplicate()
 		s.sort()
 		var sum := 0.0

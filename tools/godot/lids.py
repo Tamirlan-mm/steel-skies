@@ -1,6 +1,7 @@
-"""Which corner of the Tiger's stowage belongs to which cover. The covers of the right-hand
-racks and the lids of the two side boxes are part of one big mesh, and so is his seat; this finds them as joined
-pieces and writes their corners' places, for lids.gd to turn into a table by corner number.
+"""Which corner of the Tiger's stowage belongs to which cover. The covers of the racks and
+the lids of the four side boxes are part of one big mesh, and so are his seat, the hatch in the turret floor and the
+rounds beside the driver; this finds them as joined pieces and writes their corners' places, for lids.gd to turn into
+a table by corner number.
 usage: python3 -I tools/godot/lids.py godot/assets/tiger <out.json>"""
 import json, struct, sys
 import numpy as np
@@ -48,6 +49,33 @@ for q in pieces(sys.argv[1] + '/bay.glb', 'bay_in', lambda P: (P[:, 0] < -.70) &
         if lo[0] > -.906 and f0 < lo[2] and hi[2] < f1 and hi[2] - lo[2] > .8 and lo[1] > top - .042 and hi[1] < top + .012: who = 9 + j      # the lip along the edge
     if who:
         out.setdefault(who, []).append(q); seen.append((who, len(q), lo.round(4).tolist(), hi.round(4).tolist()))
+# the left side: its rack covers stand open in the model, four leaves folded into a stack on the sill
+STACK = {'lf': (.423, 1.22, (1.3090, 1.3172, 1.3279, 1.3362)), 'lr': (-.697, .100, (1.2544, 1.2626, 1.2735, 1.2815))}
+for q in pieces(sys.argv[1] + '/bay.glb', 'bay_in', lambda P: (P[:, 0] > .70) & (P[:, 1] > 1.1) & (P[:, 1] < 1.4)):
+    lo, hi = q.min(0), q.max(0); mid = (lo + hi) / 2; who = 0
+    for j, (f0, f1, ys) in enumerate(STACK.values()):
+        if lo[0] > .838 and hi[0] < .9885 and lo[2] > f0 - .004 and hi[2] < f1 + .004 and lo[1] > ys[0] - .012 and hi[1] < ys[3] + .022:
+            if mid[0] > .972 and mid[1] < ys[0] + .0035: continue        # the hinge at the wall stays
+            who = 11 + 4 * j + int(np.argmin([abs(mid[1] - y) for y in ys]))
+    for j, (f0, f1, top) in enumerate(((.385, 1.326, 1.230), (-.682, .306, 1.190))):
+        if lo[0] > .733 and hi[0] < .906 and lo[2] > f0 and hi[2] < f1 and lo[1] > top - .030 and hi[1] < top + .012 and hi[1] > top - .0045: who = 19 + j
+        if hi[0] < .906 and lo[0] > .70 and f0 < lo[2] and hi[2] < f1 and hi[2] - lo[2] > .8 and lo[1] > top - .042 and hi[1] < top + .012: who = 19 + j
+    if who:
+        out.setdefault(who, []).append(q); seen.append((who, len(q), lo.round(4).tolist(), hi.round(4).tolist()))
+# the hatch in the turret floor, on the loader's side: everything west of its hinge line and inside the rim
+hatch = []
+for q in pieces(sys.argv[1] + '/turin.glb', 'platform', lambda P: P[:, 0] < -.22):
+    lo, hi = q.min(0), q.max(0)
+    if hi[0] < -.2325 and lo[1] > 1.008 and hi[1] < 1.062 and np.hypot(q[:, 0], q[:, 2] - .282).max() < .6955: hatch.append(q); seen.append((98, len(q), lo.round(4).tolist(), hi.round(4).tolist()))
+print('hatch', sum(map(len, hatch)), 'corners in', len(hatch), 'pieces')
+# the rounds beside the driver: the game draws its own there
+given = []
+for q in pieces(sys.argv[1] + '/front.glb', 'front_in', lambda P: (P[:, 0] > 1.2) & (P[:, 2] > 1.5) & (P[:, 1] > 1.4)):
+    lo, hi = q.min(0), q.max(0)
+    for x in (1.296, 1.420):
+        for y in (1.542, 1.651):
+            if np.hypot(q[:, 0] - x, q[:, 1] - y).max() < .0575 and lo[2] > 1.55 and hi[2] < 2.46 and (hi[0] - lo[0] > .05): given.append(q); seen.append((97, len(q), lo.round(4).tolist(), hi.round(4).tolist()))
+print('beside the driver', sum(map(len, given)), 'corners in', len(given), 'pieces')
 # the loader's seat hangs on a pipe and swings aside about it
 seat = []
 for q in pieces(sys.argv[1] + '/turin.glb', 'turret_in', lambda P: (P[:, 0] < -.36) & (P[:, 0] > -.80) & (P[:, 1] > 1.44) & (P[:, 1] < 1.96)):
@@ -59,4 +87,4 @@ for w in sorted(out): print(w, sum(map(len, out[w])), 'corners in', len(out[w]),
 if '-v' in sys.argv:
     for r in sorted(seen, key=lambda r: (r[0], -r[1])): print(*r)
 flat = lambda v: np.vstack(v).round(5).ravel().tolist()
-json.dump({'bay bay_in lids': {str(k): flat(v) for k, v in out.items()}, 'turin turret_in seat': {'1': flat(seat)}}, open(sys.argv[2], 'w'))
+json.dump({'bay bay_in lids': {str(k): flat(v) for k, v in out.items()}, 'turin turret_in seat': {'1': flat(seat)}, 'turin platform hatch': {'1': flat(hatch)}, 'front front_in given': {'1': flat(given)}}, open(sys.argv[2], 'w'))

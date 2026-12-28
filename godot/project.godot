@@ -73,6 +73,10 @@ tank_turret_b={
 "type": "mat4",
 "value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 }
+land_blast={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 9)
+}
 land_eye={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

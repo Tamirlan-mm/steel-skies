@@ -2,11 +2,11 @@
 by Piper with voices trained on recordings their speakers gave to the public domain (CC0:
 Thorsten Mueller's emotional set; Dmitri and Denis of RHVoice/Piper), then sent through the
 intercom: 300 to 4300 Hz and a carbon microphone that clips.
-usage: python tools/godot/voices.py <folder with the .onnx voices> <out folder> [wav folder]"""
+usage: python tools/godot/voices.py <folder with the .onnx voices> <out folder> [wav folder] [only these lines...]"""
 import os, subprocess, sys
 import numpy as np
 from piper import PiperVoice, SynthesisConfig
-M, OUT = sys.argv[1:3]; WAV = sys.argv[3] if len(sys.argv) > 3 else None
+M, OUT = sys.argv[1:3]; WAV = sys.argv[3] if len(sys.argv) > 3 else None; ONLY = sys.argv[4:]
 UHR = ['ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf']
 CHAS = ['на час', 'на два часа', 'на три часа', 'на четыре часа', 'на пять часов', 'на шесть часов', 'на семь часов', 'на восемь часов', 'на девять часов', 'на десять часов', 'на одиннадцать часов', 'на двенадцать часов']
 HDE = ['einhundert', 'zweihundert', 'dreihundert', 'vierhundert', 'fünfhundert', 'sechshundert', 'siebenhundert', 'achthundert', 'neunhundert', 'eintausend']
@@ -25,6 +25,7 @@ L = {
  'barrel': ('g', 'Das Rohr ist beschädigt!', 'Ствол повреждён!'), 'traverse': ('g', 'Turmantrieb ausgefallen!', 'Башня не крутится!'), 'elevation': ('g', 'Höhenrichtwerk ausgefallen!', 'Орудие не поднимается!'), 'fixed': ('d', 'Repariert!', 'Починили!'),
  'no_commander': ('g', 'Der Kommandant ist tot!', 'Командир убит!'), 'no_gunner': ('l', 'Der Richtschütze ist tot!', 'Наводчик убит!'), 'no_loader': ('g', 'Der Ladeschütze ist tot!', 'Заряжающий убит!'), 'no_driver': ('r', 'Der Fahrer ist tot!', 'Мехвод убит!'), 'no_radio': ('d', 'Der Funker ist tot!', 'Радист убит!'),
  'swap': ('l', 'Ich übernehme!', 'Я на его место!'), 'back': ('g', 'Wieder einsatzbereit!', 'Снова в строю!'), 'bail': ('c', 'Ausbooten! Alle raus!', 'Всем покинуть машину!'),
+ 'pass': ('d', 'Hier, Panzergranate!', 'Держи, бронебойный!'),
  'blocked': ('g', 'Turm blockiert!', 'Башня упёрлась!'), 'smoke': ('c', 'Nebelkerzen los!', 'Дымы!'), 'begin': ('c', 'Achtung! Feindlicher Panzer in der Nähe!', 'Внимание! Рядом вражеский танк!'),
 }
 for i in range(12): L[f'h{i + 1}'] = ('c', UHR[i] + ' Uhr!', CHAS[i] + '!')
@@ -36,6 +37,7 @@ V = {k: PiperVoice.load(f'{M}/{k}.onnx') for k in ('de', 'dmitri', 'denis')}
 os.makedirs(OUT, exist_ok=True); total = 0
 for lang, at in (('de', 1), ('ru', 2)):
     for key, line in L.items():
+        if ONLY and key not in ONLY: continue
         name, spk, pitch, pace = MEN[lang][line[0]]; v = V[name]
         c = SynthesisConfig(speaker_id=spk, length_scale=pace * pitch, noise_scale=.5, noise_w_scale=.4)
         x = np.concatenate([a.audio_float_array for a in v.synthesize(line[at], c)]).astype(float); r = v.config.sample_rate
@@ -48,5 +50,5 @@ for lang, at in (('de', 1), ('ru', 2)):
         raw = y.astype(np.float32).tobytes(); cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(r), '-ac', '1', '-i', '-']
         p = f'{OUT}/say_{lang}_{key}.bin'; subprocess.run(cmd + ['-ar', '22050', '-b:a', '40k', '-f', 'mp3', p], input=raw, check=True); total += os.path.getsize(p)
         if WAV: subprocess.run(cmd + ['-ar', '16000', f'{WAV}/{lang}_{key}.wav'], input=raw, check=True)
-print(2 * len(L), 'lines,', total // 1024, 'KB')
+print(2 * len(ONLY or L), 'lines,', total // 1024, 'KB')
 if WAV: import json; json.dump({k: v for k, v in L.items()}, open(f'{WAV}/lines.json', 'w'), ensure_ascii=False)

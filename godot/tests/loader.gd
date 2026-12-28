@@ -25,6 +25,7 @@ func _run() -> void:
 	t.set_physics_process(false)
 	var l := t.loader
 	var log_: Array = []
+	t.event.connect(func(w: String, q: Dictionary) -> void: if w not in ["loaded"]: print("     event ", w, " ", q))
 	l.did.connect(func(w: String, _at: Vector3) -> void: log_.append(w))
 	var run := func(s: float) -> void:
 		for i in int(s * 120.0): t._physics_process(1.0 / 120.0)
@@ -47,7 +48,7 @@ func _run() -> void:
 	t.try_fire()
 	run.call(3.0)
 	ok("no round in by itself", not t.can_fire() and l.chamber == "" and l.wedge == 0.0)
-	var c := l.racks.nearest("APCR", Vector3(-0.9, 1.4, 0.2))
+	var c := l.racks.nearest("APCR", l._cost)
 	l.racks.open(c.bin, true)
 	run.call(1.6)
 	ok("cover open", l.racks.bins[c.bin].k == 1.0, c.bin)
@@ -63,17 +64,61 @@ func _run() -> void:
 	run.call(2.4)
 	ok("the man finishes it", t.can_fire(), l.chamber)
 	same(t, "after the man")
-	# all of them
+	# the far places by hand: the left box, the box under the floor, the driver's
+	l.sit(true)
+	run.call(0.5)
+	ok("out for the next", l.unload())
+	run.call(1.2)
+	ok("back in its place", l.put_back(l.racks.room("rr", l.hands)) or l.put_back(l.racks.room("rf", l.hands)))
+	run.call(0.5)
+	l.racks.open("gf", true)
+	run.call(0.6)
+	ok("the cover makes way first", l.racks.bins.lf.k < 0.5 and l.racks.bins.gf.k < 0.4, "%.2f %.2f" % [l.racks.bins.lf.k, l.racks.bins.gf.k])
+	run.call(1.5)
+	ok("left box open", l.racks.bins.gf.k == 1.0 and l.racks.bins.lf.k == 0.0)
+	var beside := l.racks.count("k")
+	ok("asked", l.ask() and not l.ask(), "%d" % beside)
+	run.call(Loader.HANDED + 1.2)
+	ok("handed", l.hands == "AP" and l.racks.count("k") == beside - 1)
+	same(t, "from the driver")
+	ok("only with free hands", not l.ask())
+	ok("rammed", l.load_gun())
+	run.call(1.2)
+	ok("out again", l.unload())
+	run.call(1.2)
+	ok("into the left box", not l.put_back(null) and l.racks.room("gf", l.hands) == null and l.put_back(l.racks.room("bf", l.hands)) == false)
+	ok("left in the gun", l.load_gun())
+	run.call(1.2)
+	t.speed = 3.0
+	ok("not on the move", not l.ask())
+	t.speed = 0.0
+	ok("standing again", l.driver_free() and l.chamber == "AP")
+	for deg: int in [0, 20, 45, 90, 180, -20, -45]:
+		var n_ := 0
+		for q: Stowage.Cell in l.racks.cells: if q.bin == "floor" and Stowage.under(Stowage.grip(q), deg_to_rad(deg)): n_ += 1
+		ok("hatch at %d" % deg, (n_ > 0) == (absi(deg) <= 45), "%d of 6 under it" % n_)
+	l.sit(false)
+	run.call(1.0)
+	# all of them, with the hatches open: shut in with the gas of eighty rounds the crew dies
+	for who: String in ["commander", "loader"]: t.hatches.open(who, true)
 	var shots := 0
+	var longest := [0.0, "", 0]
 	while shots < 95:
 		var k := ""
 		for s: String in t.ammo: if int(t.ammo[s]) > 0: k = s
 		if k == "": break
 		t.orders.shell = k
-		run.call(0.1)
-		run.call(t.reload + 0.1)
+		var took := 0.0
+		while took < 40.0 and not t.can_fire():
+			run.call(0.1)
+			took += 0.1
+		if took > longest[0]: longest = [took, k, shots]
 		if not t.try_fire(): break
 		shots += 1
 	ok("fired to the last round", t.ammo.values().max() == 0 and l.racks.total("AP") + l.racks.total("HE") + l.racks.total("APCR") == 0, "%d shots" % shots)
+	var left := []
+	for q: Stowage.Cell in l.racks.cells: if q.kind != "": left.append([q.bin, q.row, q.col, q.kind, snappedf(l.extra(q), 0.1)])
+	print("     left ", left, " ammo ", t.ammo, " hands '", l.hands, "' chamber '", l.chamber, "' step ", l._step, " reload ", t.reload, " passing ", l.passing, " ram ", l.ram, " wedge ", l.wedge, " taking ", l.taking, " alive ", t.alive(), " at ", t.position)
+	print("     the longest wait %.1f s, %s, shot %d" % longest)
 	print("BAD: %d" % bad if bad else "all good")
 	quit(bad)

@@ -66,13 +66,13 @@ func _run() -> void:
 			for i in 110:
 				x.breathe(1.0 / 60.0, 0.22, 0.0, true)
 				await process_frame
-			if a[1] == "gun":
+			if a[1] in ["gun", "flash"]:
 				e.shot(Vector3(0, 2.2, 5.8), Vector3(0, 0, 1), 88.0, true)
 				e.barrel_smoke(body, Vector3(0, 2.2, 5.8), 1.0)
-				pics = [12, 60, 200]
+				pics = [12, 60, 200] if a[1] == "gun" else [1, 3, 5]
 			else: pics = [2, 40, 120]
 			for i in 201:
-				x.breathe(1.0 / 60.0, 0.22 + (0.6 * minf(1.0, i / 80.0) if a[1] != "gun" else 0.0), 1.0 if a[1] != "gun" else 0.0, true)
+				x.breathe(1.0 / 60.0, 0.22 + (0.6 * minf(1.0, i / 80.0) if not a[1] in ["gun", "flash"] else 0.0), 1.0 if not a[1] in ["gun", "flash"] else 0.0, true)
 				await process_frame
 				if i in pics: root.get_texture().get_image().save_png("%s/smoke_%s_%d.png" % [a[0], a[1], i])
 			quit()

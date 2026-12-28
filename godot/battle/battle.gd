@@ -205,6 +205,9 @@ func _on_loader(what: String, at: Vector3) -> void:
 		"breech_open": sound.near("breech_open", on, at, -1.0)
 		"block": sound.near("shut", on, at, 1.0)
 		"take": sound.near("round_out", on, at, -5.0)
+		"pass":
+			sound.near("round_out", on, at, -5.0)
+			voices.say(["pass"])
 		"back": sound.near("round_back", on, at, -6.0)
 		"ram": sound.near("ram", on, at, -2.0)
 		"open": sound.near("lid_open", on, at, -5.0)
