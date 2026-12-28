@@ -1,10 +1,11 @@
 class_name Bench extends Node
 ## Measures the game on the computer it runs on: "Tiger 131.exe" --disable-vsync -- --bench
 ## A second bot fights in the Tiger while the eye moves from seat to seat, twelve seconds
-## in each; bench.txt and a picture from every seat appear beside the program and the game closes.
+## in each, with a shot from the gun at every one; bench.txt and a picture from every seat appear beside the program and the game closes.
 
 const STAY := 12.0
 const WARM := 2.5            ## s left out after every change of place
+const FIGHT := 5              ## the same fight every time, or two runs cannot be compared
 const LOOKS := [["командир", Player.Seat.COMMANDER], ["прицел", Player.Seat.GUNNER], ["заряжающий", Player.Seat.LOADER], ["мехвод", Player.Seat.DRIVER], ["радист", Player.Seat.RADIO]]
 
 var main: Node
@@ -16,6 +17,7 @@ var _ms: PackedFloat32Array = []
 var _gpu := 0.0
 var _cpu := 0.0
 var _last := 0
+var _shots := 0
 
 
 func setup(m: Node) -> Bench:
@@ -23,6 +25,7 @@ func setup(m: Node) -> Bench:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var b: Battle = m.battle
 	b.manned = false
+	m.hud.help = false
 	mine = Bot.new(b.tiger, b.foe, b)
 	RenderingServer.viewport_set_measure_render_time(m.get_viewport().get_viewport_rid(), true)
 	lines.append("%s, %s, картинка %s, качество %d" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(), m.get_viewport().get_visible_rect().size if DisplayServer.get_name() == "headless" else Vector2(DisplayServer.window_get_size()), m.menu.quality])
@@ -47,11 +50,12 @@ func _next() -> void:
 		var sum := 0.0
 		for v in s: sum += v
 		var n := s.size()
-		lines.append("%-9s  в среднем %4.0f к/с   худший 1 %% %4.0f к/с   самый долгий кадр %5.1f мс   видеокарта %5.2f мс   процессор %5.2f мс   вызовов %d   треугольников %.1f млн" % [
+		lines.append("%-9s  в среднем %4.0f к/с   худший 1 %% %4.0f к/с   самый долгий кадр %5.1f мс   видеокарта %5.2f мс   процессор %5.2f мс   вызовов %d   треугольников %.1f млн   выстрел %s" % [
 			LOOKS[_i][0], 1000.0 * n / sum, 1000.0 / s[int(n * 0.99)], s[n - 1], _gpu / n, _cpu / n,
-			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6])
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, "был" if _shots else "не был"])
 	_i += 1
 	_t = 0.0
+	_shots = 0
 	_ms.clear()
 	_gpu = 0.0
 	_cpu = 0.0
@@ -69,6 +73,8 @@ func _next() -> void:
 
 func _physics_process(dt: float) -> void:
 	if not main.battle.over: mine.step(dt)
+	# the smoke of a shot is a good part of the load, and the bot may not find its target in this minute
+	if _t > WARM + 1.5 and _shots == 0 and main.battle.tiger.try_fire(): _shots = 1
 
 
 func _process(_dt: float) -> void:

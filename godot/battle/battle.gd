@@ -25,6 +25,7 @@ var fires := {}
 var running: Array = []     ## per tank: dust, exhaust, motor
 var _step_at := {}
 var _vents: Array = []
+var indoor: Indoor
 var _smokes: Array = []     ## [point, seconds left]
 var _bullets: Array = []
 var _inside_was := 0        ## 2: behind the armour, 1: head out of a hatch
@@ -88,6 +89,7 @@ func setup(w: World, seed_n := 0) -> Battle:
 	effects.warm(tiger_view)
 	effects.warm(foe_view)
 	player = Player.new().setup(tiger, tiger_view, self)
+	indoor = Indoor.new().setup(player.cam)
 	add_child(player)
 	bot = Bot.new(foe, tiger, self)
 	crew = Crew.new(tiger, foe, self)
@@ -365,9 +367,10 @@ func _process(dt: float) -> void:
 		if _lids.has(l) and _lids[l] != k and (k <= 0.0 or k >= 1.0):
 			sound.near("hatch", tiger_view.frames.hull, tiger_view.frames.hull.to_local(tiger_view.frames.turret.global_position) if l in ["cupola_lid", "loader_lid"] else Hatches.PLATES[l].mid if Hatches.PLATES.has(l) else Vector3(0, 1.8, 0), -3.0 if k <= 0.0 else -8.0)
 		_lids[l] = k
-	if how: tiger_view.light_inside(1.0, minf(1.0, tiger.hatches.count() * 0.7), tiger.fumes.haze)
+	if how: tiger_view.light_inside(1.0, minf(1.0, tiger.hatches.count() * 0.7), 0.0 if in_ else tiger.fumes.haze)
+	indoor.step(dt, in_, tiger, tiger_view)
 	World.stand([[tiger_view.frames, TigerView.BOX_HULL, TigerView.BOX_TURRET], [foe_view.frames, T34View.BOX_HULL, T34View.BOX_TURRET]])
-	var fume := tiger.fumes.haze
+	var fume := tiger.fumes.haze + tiger.fumes.plume
 	for i in 3:
 		var open_ := 1.0 if i == 0 and tiger.fumes.fan else float(tiger.hatches.k["cupola_lid" if i == 1 else "loader_lid"]) if i > 0 else 0.0
 		_vents[i].emitting = fume * open_ > 0.03

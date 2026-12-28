@@ -95,7 +95,6 @@ func _draw() -> void:
 	_u = size.y / 1080.0
 	var t := battle.tiger
 	if player.sight and player.seat == Player.Seat.GUNNER: _pedal(t)
-	if player.inside(): _haze(t)
 	if _hurt > 0.0:
 		var e := Color(0.6, 0.06, 0.02, _hurt * 0.4)
 		var no := Color(e.r, e.g, e.b, 0)
@@ -262,11 +261,6 @@ func _top() -> void:
 		var rows: PackedStringArray = HANDS[player.seat].split("·")
 		for i in rows.size(): _text(Vector2(28 * _u, (74 + i * 25) * _u), rows[i].strip_edges(), 19, DIM)
 	if show_fps: _text(Vector2(size.x - 28 * _u, (70 if not help else 24) * _u), "%d кадров/с" % int(roundf(fps)), 18, DIM, false, 2)
-
-
-func _haze(t: Tank) -> void:
-	var h := t.fumes.haze
-	if h > 0.01: draw_rect(Rect2(Vector2.ZERO, size), Color(0.5, 0.5, 0.48, h * 0.5))
 
 
 func _help() -> void:

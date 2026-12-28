@@ -104,7 +104,8 @@ func begin() -> void:
 	battle = Battle.new()
 	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(battle)
-	battle.setup(world)
+	if measuring: seed(Bench.FIGHT)
+	battle.setup(world, Bench.FIGHT if measuring else 0)
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
 	battle.ended.connect(func(won: bool) -> void: hud.result = "Победа" if won else "Танк потерян")

@@ -18,7 +18,8 @@ class_name Fumes extends RefCounted
 ## hatches shut and the fan out is a casualty. The air clears in seconds; the blood
 ## takes hours.
 ##
-## `co` is parts per million by volume; `haze` is only for the eye, 0..1.
+## `co` is parts per million by volume; `haze` and `plume` are only for the eye: what hangs
+## in the whole room, 0..1, and what of the last round still rolls about as one cloud.
 
 const VOLUME := 7.0          ## m³ of the fighting compartment
 const BORE_CO := 0.004       ## m³ of CO back through the breech, one round of 88 mm
@@ -39,6 +40,8 @@ const DOWN := 40.0
 var co := OUTSIDE            ## ppm
 var load := 0.0              ## per cent of the blood carrying carbon monoxide
 var haze := 0.0              ## 0..1, what hangs between the eye and the far wall
+var plume := 0.0
+var since := 99.0            ## s since the breech last let it in
 var fan := true              ## the roof ventilator turns
 var hatches := 0             ## how many are open
 var cases := 0.0             ## spent cases still smoking in the bag (they cool)
@@ -51,7 +54,9 @@ func shot(caliber: float) -> void:
 	var share := pow(caliber / 88.0, 3.0)
 	co += BORE_CO * share / VOLUME * 1e6
 	cases += share
-	haze = minf(1.0, haze + 0.26 * share)
+	haze = minf(1.0, haze + plume)
+	plume = 0.26 * share
+	since = 0.0
 
 
 func mg_round() -> void:
@@ -77,6 +82,11 @@ func step(dt: float) -> void:
 	var minutes := dt / 60.0
 	load += maxf(0.0, co - OUTSIDE) * UPTAKE * minutes
 	load *= pow(0.5, minutes / CLEAR)
+	since += dt
+	plume *= 1.0 - swap
+	var mixed := plume * minf(1.0, dt / 4.5)
+	plume -= mixed
+	haze = minf(1.0, haze + mixed)
 	haze = lerpf(haze, clampf((co - OUTSIDE) / 2500.0, 0.0, 0.35) + (0.25 if burning else 0.0), minf(1.0, swap * 1.6 + dt * 0.12))
 
 
