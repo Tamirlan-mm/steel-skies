@@ -1,0 +1,282 @@
+class_name Page extends SubViewport
+## A sheet of paper with something on it. The content is a tree of Controls laid out in mm of the real
+## sheet and drawn only when it changes; Desk lays the page on the table, flat() shows it without one.
+## x and y of every call are mm from the left upper corner; y is the line the letters stand on.
+
+signal back                                  ## Esc, or whatever means: put it away
+signal drawn                                 ## it looks different now
+signal knocked(at: Vector2, force: float)    ## something came down on it, units
+signal heard(what: String)                   ## for whoever has sounds: "pencil", "stamp", "paper"
+
+const U := Mark.U
+const A4 := Vector2(210, 297)
+const A5 := Vector2(148, 210)
+const A5_LYING := Vector2(210, 148)
+const RU := Vector2(203, 288)                ## the sheet of Soviet staffs
+const RU_HALF := Vector2(144, 203)
+const DENSE := 11.0                          ## px in a mm
+
+## The kinds of paper: its colour, which sheet's wear it has (tex/sheet_*), how much of it, the holes at the left (mm from
+## the upper edge), how ragged its rim is and how much it has curled, mm.
+const PAPERS := {
+	"de": {"tint": Color("ead6b6"), "wear": "sheet_a", "worn": 1.0, "holes": [], "ragged": 0.35, "curl": 5.0},
+	"de_grey": {"tint": Color("d9d5c4"), "wear": "sheet_c", "worn": 0.9, "holes": [], "ragged": 0.3, "curl": 4.0},
+	"de_form": {"tint": Color("e0d6bc"), "wear": "sheet_d", "worn": 0.9, "holes": [], "ragged": 0.2, "curl": 3.5},
+	"ru": {"tint": Color("d9c69f"), "wear": "sheet_b", "worn": 1.0, "holes": [], "ragged": 0.45, "curl": 5.5},
+	"ru_form": {"tint": Color("d9cca9"), "wear": "sheet_c", "worn": 1.0, "holes": [], "ragged": 0.35, "curl": 4.0},
+	"ru_grey": {"tint": Color("cbc5a9"), "wear": "sheet_d", "worn": 1.0, "holes": [], "ragged": 0.35, "curl": 4.0},
+	"telegram": {"tint": Color("ecd79b"), "wear": "sheet_d", "worn": 1.0, "holes": [], "ragged": 0.4, "curl": 3.0},
+}
+
+var mm := A5
+var paper := {}
+var side := "de"
+var pitch := 2.54                            ## mm, the letters of the machine this page was typed on
+var face: Texture2D                          ## what was printed on the whole of it before: a map
+var relief: Texture2D                        ## and the folds of that
+var body := Control.new()
+var _over: Mark
+
+
+## `size_mm`: the real sheet; `kind`: one of PAPERS, or such a dictionary; `machine`: "de" or "ru".
+func _init(size_mm := A5, kind: Variant = "de", machine := "") -> void:
+	mm = size_mm
+	paper = PAPERS[kind].duplicate() if kind is String else kind
+	side = machine if machine != "" else "ru" if kind is String and (kind as String).begins_with("ru") else "de"
+	name = "Page"
+	disable_3d = true
+	transparent_bg = true
+	size_2d_override = Vector2i(mm * U)
+	size_2d_override_stretch = true
+	dense(DENSE)
+	render_target_update_mode = SubViewport.UPDATE_ONCE
+	canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	body.size = mm * U
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(body)
+
+
+## Px in a mm of this sheet: more for a small one that is held close, less for a map.
+func dense(px: float) -> void: size = Vector2i(mm * px)
+
+
+func stir() -> void:
+	render_target_update_mode = SubViewport.UPDATE_ONCE
+	drawn.emit()
+
+
+# ---- what the hand of the time can do; every call gives back the piece, so that it can be changed later
+
+func put(m: Control, x: float, y: float) -> Control:
+	if m is Mark: (m as Mark).page = self
+	m.position = Vector2(x, y) * U - Vector2(0, m.get("rise") if "rise" in m else 0.0)
+	body.add_child(m)
+	stir()
+	return m
+
+
+## Typed words, any number of lines. `under`: with typed underscores.
+func typed(x: float, y: float, text: String, under := false, step := 4.25, wide := 0.0) -> Pieces.Typed:
+	var t := Pieces.Typed.new(text, side, wide if wide > 0.0 else pitch, step)
+	if under:
+		t.under = true
+		t._type()
+	return put(t, x, y) as Pieces.Typed
+
+
+## The same in the middle of the sheet, or of the stretch from x0 to x1.
+func middle(y: float, text: String, under := false, wide := 0.0, x0 := 0.0, x1 := 0.0) -> Pieces.Typed:
+	var w := wide if wide > 0.0 else pitch
+	var n := 0
+	for l: String in text.split("\n"): n = maxi(n, l.length())
+	return typed(((x0 + x1 if x1 > 0.0 else mm.x) - n * w) * 0.5, y, text, under, 4.25, w)
+
+
+## The head of a German letter: who writes, his part of it, a row of "="; place and date at the right end `x1`.
+func head(x: float, y: float, who: String, part: String, when: String, x1 := 0.0) -> void:
+	if x1 <= 0.0: x1 = mm.x - x
+	var n := who.length()
+	typed(x, y, who + "\n" + " ".repeat(maxi(0, (n - part.length()) / 2)) + part + "\n" + "=".repeat(n), false, pitch * 1.68)
+	var far := 0
+	for l: String in when.split("\n"): far = maxi(far, l.length())
+	typed(x1 - far * pitch, y, when, false, pitch * 1.68)
+
+
+## A line that can be chosen: words, dots, words. It reaches from x to x1 and calls `then` a moment after the click.
+func choice(x: float, y: float, left: String, right: String, then: Callable, x1 := 0.0, step := 8.7, dots := ".", wide := 0.0) -> Pieces.Choice:
+	var w := wide if wide > 0.0 else pitch
+	var c := Pieces.Choice.new(left, right, int(((x1 if x1 > 0.0 else mm.x - x) - x) / w + 0.01), side, w, step, dots)
+	c.used.connect(then)
+	return put(c, x, y) as Pieces.Choice
+
+
+## Some words of which one holds, the rest are struck out. `then` gets its place in the list.
+func strike(x: float, y: float, words: PackedStringArray, now: int, then: Callable) -> Pieces.Strike:
+	var s := Pieces.Strike.new(words, now, side, pitch)
+	s.changed.connect(then)
+	return put(s, x, y) as Pieces.Strike
+
+
+## Squares to tick. One of them (`then` gets its place) or, with `many`, any of them (`then` gets a list of yes and no).
+func boxes(x: float, y: float, words: PackedStringArray, now: Array, then: Callable, many := false, gap := 6.0) -> Pieces.Boxes:
+	var b := Pieces.Boxes.new(words, now, many, side, pitch, gap)
+	b.changed.connect(then)
+	return put(b, x, y) as Pieces.Boxes
+
+
+## A printed scale with a pencil mark on it. `then` gets the number.
+func scale(x: float, y: float, lo: float, hi: float, now: float, then: Callable, notch := 0.05, long := 60.0) -> Pieces.Scale:
+	var s := Pieces.Scale.new(lo, hi, now, notch, long)
+	s.changed.connect(then)
+	return put(s, x, y) as Pieces.Scale
+
+
+## A number in pencil: the left button adds, the right one takes away. `then` gets it.
+func number(x: float, y: float, now: int, lo: int, hi: int, then: Callable, room := 16.0) -> Pieces.Number:
+	var n := Pieces.Number.new(now, lo, hi, room)
+	n.changed.connect(then)
+	return put(n, x, y) as Pieces.Number
+
+
+## THE button of a page. `then` is called when it has struck.
+func stamp(x: float, y: float, text: String, then: Callable, tall := 9.0, colour := Mark.RED, tilt := -5.0) -> Pieces.Stamp:
+	var s := Pieces.Stamp.new(text, tall, colour, tilt)
+	s.used.connect(then)
+	return put(s, x, y) as Pieces.Stamp
+
+
+## Only the ink of an office, nothing to press.
+func seal(x: float, y: float, text: String, tall := 4.0, colour := Mark.VIOLET, tilt := -2.0, framed := false) -> Pieces.Stamp:
+	return put(Pieces.Stamp.new(text, tall, colour, tilt, false, framed), x, y) as Pieces.Stamp
+
+
+func sign(x: float, y: float, who := 1, wide := 42.0, ink := Mark.NAVY, tilt := -6.0) -> Pieces.Sign:
+	return put(Pieces.Sign.new(who, wide, ink, tilt), x, y) as Pieces.Sign
+
+
+func note(x: float, y: float, text: String, tall := 6.0, ink := Mark.LEAD, tilt := -3.0, hand := "hand") -> Pieces.Note:
+	return put(Pieces.Note.new(text, tall, ink, tilt, hand), x, y) as Pieces.Note
+
+
+## Printed words of a form: face "book", "book_bold", "book_slant", "title", "form" or "block".
+func printed(x: float, y: float, text: String, tall := 3.6, kind := "book", room := 0.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> Pieces.Printed:
+	return put(Pieces.Printed.new(text, tall, kind, room, align), x, y) as Pieces.Printed
+
+
+## Printed rules, y is the upper edge. The writing in the fields is put down by the other calls.
+func table(x: float, y: float, columns: PackedFloat32Array, rows: PackedFloat32Array, lines := "", frame := true, upright := true) -> Pieces.Ruled:
+	return put(Pieces.Ruled.new(columns, rows, lines, frame, upright), x, y) as Pieces.Ruled
+
+
+func photo(x: float, y: float, what: Texture2D, wide := 60.0, tilt := 1.5) -> Pieces.Glued:
+	return put(Pieces.Glued.new(what, wide, tilt), x, y) as Pieces.Glued
+
+
+func tape(x: float, y: float, text: String, tilt := -0.6) -> Pieces.Tape:
+	return put(Pieces.Tape.new(text, side, pitch, tilt), x, y) as Pieces.Tape
+
+
+## A free line with crayon ("crayon"), pencil ("lead") or ink ("pen") through points in mm. With `time` it is drawn before your eyes.
+func draw(points: PackedVector2Array, wide := 1.2, colour := Mark.RED, kind := "crayon", time := 0.0) -> Mark.Stroke:
+	if _over == null:
+		_over = Mark.new()
+		_over.page = self
+		body.add_child(_over)
+	var p := PackedVector2Array()
+	for q: Vector2 in points: p.append(q * U)
+	var s := _over.stroke(p, wide * U, colour, kind, 1.0 if time <= 0.0 else 0.0)
+	s.show_behind_parent = false
+	if time > 0.0: s.grow(1.0, time)
+	stir()
+	return s
+
+
+# ---- mouse and keys
+
+## The pointer over the sheet, `at` in mm. Whoever shows the page calls this.
+func mouse(e: InputEventMouse, at: Vector2) -> void:
+	notify_mouse_entered()
+	var m := e.duplicate() as InputEventMouse
+	m.position = at * U
+	m.global_position = m.position
+	push_input(m, true)
+
+
+func left() -> void: notify_mouse_exited()
+
+
+func key(e: InputEvent) -> void:
+	if e.is_action_pressed("ui_cancel"):
+		back.emit()
+		return
+	if gui_get_focus_owner() == null and _wants(e):
+		first()
+		return
+	push_input(e, true)
+
+
+func _wants(e: InputEvent) -> bool:
+	for a: String in ["ui_up", "ui_down", "ui_left", "ui_right", "ui_focus_next", "ui_focus_prev"]: if e.is_action_pressed(a): return true
+	return false
+
+
+## The keys go to the first thing that can be chosen.
+func first() -> void:
+	for m: Control in live():
+		m.grab_focus()
+		return
+
+
+## Everything that can be clicked, from the top.
+func live() -> Array[Control]:
+	var out: Array[Control] = []
+	for m: Node in body.get_children(): if m is Control and (m as Control).focus_mode == Control.FOCUS_ALL and (m as Control).visible: out.append(m)
+	out.sort_custom(func(a: Control, b: Control) -> bool: return a.position.y < b.position.y - 4.0 or absf(a.position.y - b.position.y) <= 4.0 and a.position.x < b.position.x)
+	return out
+
+
+# ---- without the table
+
+## The page as an ordinary Control lying flat on the screen, lit as on the table. Give it any size: the sheet keeps its shape.
+func flat() -> Control:
+	if get_parent(): get_parent().remove_child(self)
+	return Flat.new(self)
+
+
+class Flat extends Control:
+	var page: Page
+	var _shade: ShaderMaterial
+
+	func _init(p: Page) -> void:
+		page = p
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		focus_mode = Control.FOCUS_ALL
+		add_child(p)
+		_shade = ShaderMaterial.new()
+		_shade.shader = load("res://shaders/desk_flat.gdshader")
+		Sheet.dress(_shade, p)
+		material = _shade
+		p.drawn.connect(queue_redraw)
+		mouse_exited.connect(p.left)
+
+	func place() -> Rect2:
+		var k := minf(size.x / page.mm.x, size.y / page.mm.y)
+		return Rect2((size - page.mm * k) * 0.5, page.mm * k)
+
+	func _draw() -> void:
+		var r := place()
+		var k := r.size.x / page.mm.x
+		_shade.set_shader_parameter("rim", 14.0)
+		draw_rect(r.grow(14.0 * k), Color.WHITE)
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouse:
+			var r := place()
+			page.mouse(e as InputEventMouse, ((e as InputEventMouse).position - r.position) / r.size * page.mm)
+			accept_event()
+
+	func _unhandled_key_input(e: InputEvent) -> void:
+		if not is_visible_in_tree(): return
+		page.key(e)
+		get_viewport().set_input_as_handled()

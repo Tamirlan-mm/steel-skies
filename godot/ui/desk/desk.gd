@@ -1,0 +1,349 @@
+class_name Desk extends Control
+## The commander's table: a scene of its own with boards, a lamp and paper on it, that fills the screen and
+## can lie over the hangar or a fight that stands still. put() lays a Page on it, lay() a picture,
+## lean() bends over a sheet, rest() straightens up again. Places are mm from the middle of the
+## view: x to the right, y towards you. Nothing is drawn while nothing moves.
+
+signal back                       ## Esc on a page that knows no better
+signal heard(what: String)        ## for whoever has sounds: "pencil", "stamp", "paper"
+
+const MM := 0.01
+const SEEN := 239.0               ## mm of the table from the upper to the lower edge of the screen
+const FOV := 25.0
+const TIME := 0.5                 ## s to bend over a thing
+const TILT := 13.0                ## degrees the eye is off the plumb line
+
+var side := "de"
+var sheets: Array[Sheet] = []
+var view := SubViewport.new()
+var eye := Camera3D.new()
+var lamp := SpotLight3D.new()
+var on: Sheet = null              ## what he has bent over
+var _glass := TextureRect.new()
+var _keys: Sheet = null           ## whose page has the keys
+var _over: Sheet = null           ## whose page has the pointer
+var _from := [Vector3.ZERO, Vector3.ZERO, FOV]
+var _to := [Vector3.ZERO, Vector3.ZERO, FOV]
+var _now := [Vector3.ZERO, Vector3.ZERO, FOV]
+var _k := 1.0
+var _shake := 0.0
+var _slide := 0.0                 ## how far the view has gone down a sheet that is longer than the screen, mm
+var _fine := false
+var _stopped: Viewport = null
+
+
+func _init(whose := "de") -> void:
+	side = {"tiger": "de", "t34": "ru"}.get(whose, whose)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	focus_mode = Control.FOCUS_ALL
+	view.own_world_3d = true
+	view.world_3d = World3D.new()
+	view.msaa_3d = Viewport.MSAA_4X
+	view.positional_shadow_atlas_size = 8192
+	view.positional_shadow_atlas_16_bits = false
+	view.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	view.gui_disable_input = true
+	view.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(view)
+	_glass.texture = view.get_texture()
+	_glass.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glass.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_glass)
+	_room()
+	_to = _whole()
+	_now = _to.duplicate()
+	_from = _to.duplicate()
+	_look()
+
+
+func _room() -> void:
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.012, 0.009, 0.007)
+	var sky := Sky.new()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/desk_sky.gdshader")
+	sky.sky_material = m
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	e.sky = sky
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.55, 0.60, 0.70)
+	e.ambient_light_energy = 0.10
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_white = 4.0
+	eye.environment = e
+	eye.near = 0.2
+	eye.far = 60.0
+	view.add_child(eye)
+	lamp.light_color = Color(1.0, 0.90, 0.75)
+	lamp.light_energy = 26.0
+	lamp.light_size = 0.42
+	lamp.spot_range = 16.0
+	lamp.spot_angle = 56.0
+	lamp.spot_attenuation = 1.35
+	lamp.spot_angle_attenuation = 1.1
+	lamp.shadow_enabled = true
+	lamp.shadow_bias = 0.006
+	lamp.shadow_normal_bias = 0.4
+	lamp.shadow_blur = 1.0
+	view.add_child(lamp)
+	lamp.look_at_from_position(Vector3(2.7, 3.7, -2.5), Vector3(0.1, 0.0, 0.0), Vector3.FORWARD)
+	view.add_child(Things.boards(side))
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	resized.connect(_fit)
+	get_viewport().size_changed.connect(_fit)
+	visibility_changed.connect(_cover)
+	mouse_exited.connect(func() -> void: _leave(null))
+	_fit()
+	_cover()
+	grab_focus()
+
+
+## As many px as the screen really has, whatever the game's own units are.
+func _fit() -> void:
+	if not is_inside_tree(): return
+	var px := size * get_viewport().get_screen_transform().get_scale() * get_global_transform().get_scale()
+	view.size = Vector2i(px.round()).max(Vector2i(64, 64))
+	_to = _where(on) if on else _whole()
+	if _k >= 1.0: _now = _to.duplicate()
+	_look()
+
+
+## What lies behind the table need not be drawn while it is covered.
+func _cover() -> void:
+	var there := is_visible_in_tree()
+	# the lamp is near and its shadows are wide: with few samples they are a grille. The world outside gets its own back
+	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA if there else int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality")) as RenderingServer.ShadowQuality)
+	if there and _stopped == null and not get_viewport().disable_3d:
+		_stopped = get_viewport()
+		_stopped.disable_3d = true
+	elif not there and _stopped:
+		_stopped.disable_3d = false
+		_stopped = null
+	if there: stir()
+
+
+func _exit_tree() -> void:
+	if _stopped: _stopped.disable_3d = false
+	_stopped = null
+	RenderingServer.positional_soft_shadow_filter_set_quality(int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality")) as RenderingServer.ShadowQuality)
+
+
+func stir() -> void: view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+# ---- laying things on it
+
+## A page: its middle at `at`, turned by `turn` degrees, `high` sheets lie below it.
+func put(p: Page, at: Vector2, turn := 0.0, high := 0) -> Sheet:
+	if p.get_parent(): p.get_parent().remove_child(p)
+	view.add_child(p)                    # drawn before the table that shows it
+	p.drawn.connect(stir)
+	p.heard.connect(func(w: String) -> void: heard.emit(w))
+	p.knocked.connect(func(_a: Vector2, force: float) -> void: _shake = force)
+	p.back.connect(_back)
+	return _add(Sheet.of_page(p), at, turn, high)
+
+
+## A photograph, size in mm.
+func lay(what: Texture2D, mm: Vector2, at: Vector2, turn := 0.0, high := 0) -> Sheet:
+	return _add(Sheet.of_photo(what, mm, side == "de"), at, turn, high)
+
+
+## The map of the day with pencil on it. `marks` as in Chart, metres of the game; `large`: how much bigger than printed.
+## Null if there is no map to lay.
+func chart(at: Vector2, turn := 0.0, high := 0, marks: Array = [], large := 1.0) -> Sheet:
+	var t := Chart.picture(side, marks, 3040 if side == "de" else 3014)
+	if t == null: return null
+	var s := Chart.sheet(Chart.SIDE[side])
+	var p := Page.new(Vector2(s.mm[0], s.mm[1]) * large, {"tint": Color("d8d2c0"), "wear": "", "worn": 0.0, "holes": [], "ragged": 0.25, "curl": 3.0}, side)
+	p.dense(7.0)
+	p.face = t
+	var n := Chart.DIR + "chart_%s_n.png" % Chart.SIDE[side]
+	if ResourceLoader.exists(n): p.relief = load(n)
+	p.name = "Chart"
+	return put(p, at, turn, high)
+
+
+## Any other thing: a pencil, a clip, a round. `at` mm on the table, `up` mm above it.
+func set_down(o: Node3D, at: Vector2, turn := 0.0, up := 0.0) -> Node3D:
+	view.add_child(o)
+	o.position += Vector3(at.x, up, at.y) * MM
+	o.rotation_degrees.y = -turn
+	stir()
+	return o
+
+
+func _add(s: Sheet, at: Vector2, turn: float, high: int) -> Sheet:
+	view.add_child(s)
+	s.position = Vector3(at.x, high * 1.1, at.y) * MM
+	s.rotation_degrees.y = -turn
+	sheets.append(s)
+	stir()
+	return s
+
+
+func take_away(s: Sheet) -> void:
+	sheets.erase(s)
+	if on == s: rest()
+	if _keys == s: _keys = null
+	if _over == s: _over = null
+	if s.page: s.page.queue_free()
+	s.queue_free()
+	stir()
+
+
+# ---- the eye
+
+## Bends over a sheet. `close`: px of a screen 1080 high in one mm of it; nought: as near as the whole of it can be seen.
+func lean(s: Sheet, close := 0.0, at_once := false) -> void:
+	on = s
+	_slide = 0.0
+	if s: s.set_meta("close", close)
+	_go(at_once)
+	if s and s.page: keys(s)
+
+
+## Straightens up: the whole table.
+func rest(at_once := false) -> void:
+	on = null
+	_go(at_once)
+
+
+## The keys go to the page of this sheet.
+func keys(s: Sheet) -> void: _keys = s
+
+
+func _go(at_once: bool) -> void:
+	_from = _now.duplicate()
+	_to = _where(on) if on else _whole()
+	_k = 1.0 if at_once else 0.0
+	if at_once: _now = _to.duplicate()
+	_look()
+
+
+func _aim(at: Vector2, seen: float, tilt: float, fov: float) -> Array:
+	var far := seen * MM * 0.5 / tan(deg_to_rad(fov * 0.5))
+	var p := Vector3(at.x, 0.0, at.y) * MM
+	return [p + Vector3(0.0, cos(deg_to_rad(tilt)), sin(deg_to_rad(tilt))) * far, p, fov]
+
+
+func _whole() -> Array: return _aim(Vector2.ZERO, SEEN, TILT, FOV)
+
+
+func _where(s: Sheet) -> Array:
+	var shape := size.x / maxf(size.y, 1.0)
+	var a := absf(s.rotation.y)
+	var box := Vector2(s.mm.x * cos(a) + s.mm.y * sin(a), s.mm.y * cos(a) + s.mm.x * sin(a))
+	var seen := maxf(box.y * 1.07, box.x * 1.06 / shape)
+	var close: float = s.get_meta("close", 0.0)
+	if close > 0.0: seen = 1080.0 / close
+	var at := Vector2(s.position.x, s.position.z) / MM
+	var over := maxf(0.0, box.y * 1.05 - seen) * 0.5
+	_slide = clampf(_slide, 0.0, over * 2.0)
+	at.y += _slide - over
+	return _aim(at, seen, 7.0, FOV * 0.84)
+
+
+func _look() -> void:
+	eye.look_at_from_position(_now[0], _now[1], Vector3.FORWARD)
+	eye.fov = _now[2]
+	stir()
+
+
+func _process(dt: float) -> void:
+	var fine := _k >= 1.0 and _shake <= 0.0
+	if _k < 1.0:
+		_k = minf(1.0, _k + minf(dt, 0.05) / TIME)
+		var e := _k * _k * _k * (_k * (_k * 6.0 - 15.0) + 10.0)
+		for i in 2: _now[i] = (_from[i] as Vector3).lerp(_to[i], e)
+		_now[0] = (_now[0] as Vector3) + Vector3(0, 0.12 * sin(e * PI), 0)
+		_now[2] = lerpf(_from[2], _to[2], e)
+		_look()
+	if _shake > 0.0:
+		_shake = maxf(0.0, _shake - dt / 0.16)
+		eye.h_offset = 0.006 * _shake * sin(_shake * 31.0)
+		eye.v_offset = 0.010 * _shake * cos(_shake * 27.0)
+		stir()
+	if fine != _fine: _fine = fine
+
+
+## Is the eye on its way? A click then cuts it short.
+func moving() -> bool: return _k < 1.0
+
+
+# ---- the pointer and the keys
+
+func _ray(at: Vector2) -> Array:
+	var q := at / size * Vector2(view.size)
+	return [eye.project_ray_origin(q), eye.project_ray_normal(q)]
+
+
+## The uppermost sheet under a point of the screen and the place on it, mm; or an empty list.
+func under(at: Vector2) -> Array:
+	var r := _ray(at)
+	var out: Array = []
+	var best := INF
+	for s: Sheet in sheets:
+		var p := s.hit(r[0], r[1])
+		if p == Vector2.INF: continue
+		var d: float = (r[0] as Vector3).distance_to(s.at(p))
+		if d < best:
+			best = d
+			out = [s, p]
+	return out
+
+
+## Where a point of a sheet is on the screen.
+func on_screen(s: Sheet, p: Vector2) -> Vector2: return eye.unproject_position(s.at(p)) / Vector2(view.size) * size
+
+
+func _leave(to: Sheet) -> void:
+	if _over and _over != to and _over.page: _over.page.left()
+	_over = to
+
+
+func _gui_input(e: InputEvent) -> void:
+	if not e is InputEventMouse: return
+	accept_event()
+	var b := e as InputEventMouseButton
+	if b and b.pressed and moving() and b.button_index == MOUSE_BUTTON_LEFT:
+		_k = 1.0
+		_now = _to.duplicate()
+		_look()
+		return
+	var u := under((e as InputEventMouse).position)
+	var s: Sheet = u[0] if u.size() > 0 else null
+	_leave(s)
+	if s == null or s.page == null: return
+	s.page.mouse(e as InputEventMouse, u[1])
+	if b and b.pressed:
+		_keys = s
+		if on == s and b.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not s.page.is_input_handled(): slide(-24.0 if b.button_index == MOUSE_BUTTON_WHEEL_UP else 24.0)
+
+
+## Moves the view along a sheet that is longer than the screen.
+func slide(by: float) -> void:
+	if on == null: return
+	_slide += by
+	_from = _now.duplicate()
+	_to = _where(on)
+	_k = 0.45
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not is_visible_in_tree(): return
+	if _keys and _keys.page: _keys.page.key(e)
+	elif e.is_action_pressed("ui_cancel"): _back()
+	else: return
+	if is_inside_tree(): get_viewport().set_input_as_handled()
+
+
+func _back() -> void: back.emit()
