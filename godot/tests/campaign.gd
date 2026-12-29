@@ -155,6 +155,7 @@ func _run() -> void:
 	ok("ещё раз: с начала", m.chapter.end == "" and m.chapter.time < 2.0 and b.own.position.x < 700.0)
 	b.own.vitals.destroy(false)
 	await wait(4.0)
+	for i in 60: if not b.done(): await wait(0.1)      # if it was his own man who died, it is dark for five seconds first
 	ok("свой танк потерян, остальные дерутся", b.done() and not b.over and m.hud.next.begins_with("Enter"))
 	await press(KEY_ENTER)
 	await at("report")
