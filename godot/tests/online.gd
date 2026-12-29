@@ -7,6 +7,10 @@ extends SceneTree
 ## one: all in one tank. two: together, a tank for each. duel: against each other. late: one more comes after 15 s.
 ## drop: the first guest falls out in the middle. gone: the host does. junk: the first guest also sends rubbish and
 ## asks for what is not his. dead: with drop or gone, without a word: the plug is pulled. seats: he changes his place in the middle.
+## land: with all that grows and stands there; else on the bare land (tests/bare.gd), which is quicker and smaller.
+## kill: after 6 s the first tank of the other side is shot at point-blank until it is dead.
+## look: the first guest draws what he sees, a picture every few seconds into the folder (through xvfb, slow);
+## seat=1..5: where the guests want to sit.
 ## day (with tanks=3): as in the campaign, one tank comes later, one leaves the field, words and a task are sent. tanks=N: so many a side. dolls=N: so many more
 ## people who are nothing but a wire (a game takes two gigabytes): they sit down, say they are ready and move levers.
 var bad := 0
@@ -68,7 +72,8 @@ func _parent() -> void:
 
 
 func _start(args: Array) -> int:
-	var words: Array = [OS.get_executable_path(), "--headless", "--path", ProjectSettings.globalize_path("res://"), "--audio-driver", "Dummy", "--script", "res://tests/online.gd", "--"] + args
+	var draws: bool = "look" in flags and args[0] == "guest" and args[3] == "1"
+	var words: Array = [OS.get_executable_path()] + (["--resolution", "1280x720"] if draws else ["--headless"]) + ["--path", ProjectSettings.globalize_path("res://"), "--audio-driver", "Dummy", "--script", "res://tests/online.gd", "--"] + args
 	return OS.create_process("bash", ["-c", "exec %s > '%s.txt' 2>&1 < /dev/null" % [" ".join(words.map(func(w: String) -> String: return "'%s'" % w)), args[5]]])
 
 
@@ -205,6 +210,7 @@ func _leaves() -> void:
 func _game() -> void:
 	m = load("res://main.gd").new()
 	m.rehearsal = false
+	if not "land" in flags and not ("look" in flags and a[0] == "guest"): m.land = load("res://tests/bare.gd")
 	root.add_child(m)
 	await _wait_for(func() -> bool: return m.desk != null and not m._busy, 60.0)
 	net = m.net
@@ -222,10 +228,14 @@ func _index(t: Variant) -> int:
 ## Writes down everything this game sees.
 func _watch() -> void:
 	var b: Battle = m.battle
+	# before Battle hears of it: what it does then (the crew gives up) comes after the blow
+	var others := b.shells.impact.get_connections()
+	for q: Dictionary in others: b.shells.impact.disconnect(q.callable)
 	b.shells.impact.connect(func(kind: String, i: Dictionary) -> void:
 		var res: String = i.result.result if i.has("result") else ""
 		var film: Dictionary = i.target.vitals.film if i.has("target") else {}
 		_say(["n", floori(_tick()), "%s %d>%d %s %.1f %.1f %s %d/%d" % [kind, _index(i.shell.shooter), _index(i.get("target")), res, i.point.x, i.point.z, i.shell.type, film.get("rays", []).size(), film.get("hits", []).size()], -1]))
+	for q: Dictionary in others: b.shells.impact.connect(q.callable)
 	for t: Tank in b.tanks:
 		var n := _index(t)
 		t.fired.connect(func(r: Dictionary) -> void: _say(["n", floori(_tick()), "fired %d %s %.1f" % [n, r.type, r.pos.x], -1]))
@@ -255,6 +265,7 @@ func _watch() -> void:
 	b.move_child(hands, 0)
 
 
+var _seen := 0
 const PARTS_EVERY := 180
 var _looked := -1
 var _pulled := 0
@@ -283,7 +294,7 @@ func _hands(_dt: float) -> void:
 			b.order_fire()
 	if p.seat != Player.Seat.GUNNER: return
 	var s := b.own.lay_solution(Crew.middle(foe), b.own.spec.shells[b.own.shell].speed)
-	p.sight = true
+	p.sight = not "look" in flags or int(b.clock / 5.0) % 2 == 0
 	p.lay = Vector2(s.yaw, s.pitch)
 	if net.host != null:
 		o.by_hand = true
@@ -366,6 +377,12 @@ func _host() -> void:
 		if Time.get_ticks_msec() - t0 > sec * 500:
 			sec += 1
 			for id: int in net.link._peers: _note("wire", [Time.get_ticks_msec() - t0, id, net.link._peers[id].get_state(), net.link.trip(id).x, net.link._net.pop_statistic(ENetConnection.HOST_TOTAL_SENT_PACKETS), net.link._net.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA), net.link._net.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS)])
+		if "kill" in flags and b.sides[1][0].alive() and Time.get_ticks_msec() - t0 > 6000 + _seen * 700:
+			_seen += 1
+			var it: Tank = b.sides[1][0]
+			var at: Vector3 = Crew.middle(it) + it.basis.z * [-1.0, 0.5, 1.0, -1.6, 0.0][_seen % 5]
+			var from := at + it.basis.x * 7.0 + Vector3.UP
+			b.shells.fire({"pos": from, "dir": (at - from).normalized(), "shell": b.own.spec.shells[b.own.shell], "type": b.own.shell, "shooter": b.own})
 		if "gone" in flags and Time.get_ticks_msec() - t0 > secs * 500.0:
 			_stat("ticks", net.host.tick)
 			_leaves()
@@ -426,6 +443,7 @@ func _guest() -> void:
 	elif a[1] == "duel": tank = 1 if n % 2 else 0
 	if a[1] != "one": seat = Room.ORDER[(n + 1) / 2 if n % 2 == 0 else n / 2]
 	if a[1] == "duel" and n == 1: seat = Player.Seat.GUNNER
+	if _flag("seat"): seat = _flag("seat") - 1
 	if "comes_late" in flags: await _wait_for(func() -> bool: return net.room.phase == Room.Phase.FIGHT, 60.0)
 	net.sit(tank, seat)
 	if n == 1: for i in _flag("dolls"): _doll(i)
@@ -454,6 +472,9 @@ func _guest() -> void:
 		await process_frame
 		var gone_by := (Time.get_ticks_msec() - t0) / 1000.0
 		if net.guest == null: break
+		if n == 1 and "look" in flags and gone_by > _seen * 2.5:
+			_seen += 1
+			root.get_texture().get_image().save_png("%s_%02d.png" % [a[5], _seen])
 		if n == 1 and "junk" in " ".join(flags): _junk()
 		if n == 1 and "drop" in flags and gone_by > secs * 0.5:
 			_stat("to", floori(last))

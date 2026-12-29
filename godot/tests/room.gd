@@ -9,6 +9,7 @@ var dir := ""
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
 	dir = a[0]
+	await process_frame            # before that nothing is ready that is put into the tree
 	var net: Online
 	if "hangar" in a:
 		var m: Node = load("res://main.gd").new()

@@ -96,13 +96,13 @@ func _join() -> void:
 
 func draw_all() -> void:
 	var s := lobby.state()
-	_door.visible = s.page == "door"
-	_in.visible = s.page == "room" and s.has("sides")
+	_door.get_parent().visible = s.page == "door"
+	_in.get_parent().visible = s.page == "room" and s.has("sides")
 	for box: Control in [_found, _left, _right]: for c in box.get_children():
 		box.remove_child(c)
 		c.queue_free()
-	if _in.visible: _draw_room(s)
-	elif _door.visible: _draw_door(s)
+	if _in.is_visible_in_tree(): _draw_room(s)
+	elif s.page == "door": _draw_door(s)
 
 
 func _draw_door(s: Dictionary) -> void:
@@ -128,7 +128,6 @@ func _draw_room(s: Dictionary) -> void:
 	_text(_left, "Комната: %s" % s.owner, INK, 44)
 	_text(_left, {"room": "Выбери себе место в танке: пустые места займёт экипаж", "loading": "Бой загружается", "fight": "Бой уже идёт. Сядь на свободное место, и попадёшь прямо в него"}[s.phase], DIM)
 	for side in 2: _draw_side(s, side)
-	if s.host: _draw_way(s.way)
 	_text(_right, "Здесь %s" % people(s.people.size()), INK, 32)
 	for p: Dictionary in s.people:
 		var what := "хозяин" if p.host else "готов" if p.ready else "без места" if not p.seated else "не готов"
@@ -150,6 +149,7 @@ func _draw_room(s: Dictionary) -> void:
 	_button(_right, "Закрыть комнату" if s.host else "Выйти из комнаты", func() -> void:
 		lobby.leave()
 		open())
+	if s.host: _draw_way(s.way)
 
 
 func _draw_side(s: Dictionary, side: int) -> void:
@@ -165,7 +165,7 @@ func _draw_side(s: Dictionary, side: int) -> void:
 		line = _row(_left, 6)
 		var head := _button(line, t.name, lobby.next_kind.bind(t.index))
 		head.disabled = not s.set or t.kinds < 2
-		head.custom_minimum_size = Vector2(190, 66)
+		head.custom_minimum_size = Vector2(190, 60)
 		if t.lost or not t.open:
 			var l := _text(line, "Подбит" if t.lost else "Ведут боты", DIM)
 			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -173,32 +173,37 @@ func _draw_side(s: Dictionary, side: int) -> void:
 		for i in t.seats.size():
 			var p: Dictionary = t.seats[i]
 			var b := _button(line, "%s\n%s" % [seat(t.id, i), p.who if p.who != "" else "свободно"], lobby.stand if p.mine else lobby.sit.bind(t.index, i), p.mine)
-			b.custom_minimum_size = Vector2(210, 66)
+			b.custom_minimum_size = Vector2(210, 60)
 			b.clip_text = true
 			b.disabled = not p.free and not (p.mine and s.phase == "room")
 			if p.who != "": b.add_theme_color_override("font_disabled_color", GOOD if p.ready else INK)
 
 
 func _draw_way(w: Dictionary) -> void:
-	if w.state == "asking": _text(_left, "Прошу роутер впустить друзей из интернета…", DIM)
+	if w.state == "asking": _text(_right, "Прошу роутер впустить друзей из интернета…", DIM)
 	if w.code != "":
-		var line := _row(_left, 14)
-		_text(line, "Код для друзей из интернета:")
-		_text(line, w.code, WARM, 40)
+		_text(_right, "Код для друзей из интернета")
+		var line := _row(_right, 14)
+		_text(line, w.code, WARM, 36)
 		var b := _button(line, "Скопировать", func() -> void: DisplayServer.clipboard_set(w.code))
 		b.pressed.connect(func() -> void: b.text = "Скопировано")
 	if w.state == "shut":
-		_text(_left, "Через интернет пока не войти. %s." % w.why, BAD)
-		_text(_left, "Что делать: в настройках роутера открой порт UDP %d на этот компьютер (%s) и продиктуй друзьям %s. Или соедините компьютеры общей виртуальной сетью и дай её адрес." % [w.port, ", ".join(w.home) if not w.home.is_empty() else "его адрес в сети", "этот код" if w.code != "" else "свой внешний адрес с портом, вот так: адрес:%d" % w.port], DIM)
-	_text(_left, "В одной сети с тобой комната видна сама.%s" % (" Если нет, вот адрес: %s" % ", ".join(w.home.map(func(a: String) -> String: return "%s:%d" % [a, w.port])) if not w.home.is_empty() else ""), DIM)
+		_text(_right, "Через интернет пока не войти. %s." % w.why, BAD)
+		_text(_right, "Что делать: в настройках роутера открой порт UDP %d на этот компьютер (%s) и продиктуй друзьям %s. Или соедините компьютеры общей виртуальной сетью и дай её адрес." % [w.port, ", ".join(w.home) if not w.home.is_empty() else "его адрес в сети", "этот код" if w.code != "" else "свой внешний адрес с портом, вот так: адрес:%d" % w.port], DIM)
+	_text(_right, "В одной сети с тобой комната видна сама.%s" % (" Если нет, вот адрес: %s" % ", ".join(w.home.map(func(a: String) -> String: return "%s:%d" % [a, w.port])) if not w.home.is_empty() else ""), DIM)
 
 
 # ---- what it is made of
 
+## In the middle of the screen, or, where that is too small for it, to be rolled through.
 func _page() -> Control:
+	var roll := ScrollContainer.new()
+	roll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(roll)
 	var mid := CenterContainer.new()
-	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(mid)
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.add_child(mid)
 	return mid
 
 

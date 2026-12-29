@@ -222,9 +222,11 @@ func send_raw(id: int, p: PackedByteArray, way := Way.ORDER) -> void:
 	var flags := ENetPacketPeer.FLAG_RELIABLE
 	# news may overtake one another: whoever reads them sorts them by their tick
 	if way == Way.NEWS: flags = ENetPacketPeer.FLAG_UNSEQUENCED if p.size() <= FIT else ENetPacketPeer.FLAG_UNRELIABLE_FRAGMENT
-	sent_bytes += p.size()
 	_lock.lock()
-	(_peers[id] as ENetPacketPeer).send(way, p, flags)
+	var to: ENetPacketPeer = _peers[id]
+	if to.get_state() == ENetPacketPeer.STATE_CONNECTED:         # he may be gone, and the news of it still lies in the box
+		to.send(way, p, flags)
+		sent_bytes += p.size()
 	_lock.unlock()
 
 

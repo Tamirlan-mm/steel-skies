@@ -2,6 +2,7 @@ extends Node
 ## The hangar first, then one fight after another, and back.
 
 var world: World
+var land: GDScript = World  ## some tests stand on less
 var battle: Battle
 var hud: Hud
 var hangar: Hangar
@@ -260,7 +261,7 @@ func begin(r: Roster = null) -> void:
 	if r == null: net.leave()
 	if chapter != null: chapter = Chapter.new().setup(page.chapter, chapter.side)      # from the beginning again
 	await _clear("Загружаю карту…" if chapter == null else "Малиновка, 22 июля 1944 года", mine)
-	world = World.new()
+	world = land.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 	world.setup([0.35, 0.7, 1.0][menu.quality])
