@@ -46,6 +46,9 @@ const TITLES := {
 const LAY := {"bustle": "AP", "wall": "HE", "bow": "APHE", "back_r": "HE", "back_l": "APHE", "f1": "HE", "f2": "HE", "f3": "HE", "f4": "HE", "f5": "HE", "side": "APHE"}
 
 
+const HOLDS := {"ammoFloor": ["f1", "f2", "f3", "f4", "f5"], "ammoBox": ["side"], "ammoBow": ["bow"], "ammoWallL": ["back_r"], "ammoWallR": ["back_l"], "ammoTurret": ["bustle"], "ammoSide": ["wall"]}
+
+
 func _build(ammo: Dictionary, in_gun: String) -> void:
 	for b: String in TITLES:
 		var o := Bin.new()
@@ -115,6 +118,34 @@ func loose(c: Cell) -> bool:
 			if o.row > c.row and absf(o.at.origin.x - c.at.origin.x) < 0.08: return false
 		elif BOX.has(c.bin) and o.col == c.col and o.row > c.row: return false
 	return true
+
+
+func titles() -> Dictionary:
+	return TITLES
+
+
+func behind() -> Dictionary:
+	return HOLDS
+
+
+func fits(_b: String, _kind: String) -> bool:
+	return true
+
+
+func at_hand(kind: String) -> bool:
+	for c: Cell in cells: if c.turns and c.kind == kind: return true
+	return false
+
+
+## Only in the boxes of the floor do they lie on each other; the upper two of the side box in
+## the hollows between the lower three.
+func beneath(c: Cell) -> Array[Cell]:
+	var out: Array[Cell] = []
+	if c.row == 0 or not BOX.has(c.bin): return out
+	for o: Cell in cells:
+		if o.bin != c.bin or o.row != c.row - 1: continue
+		if absf(o.at.origin.x - c.at.origin.x) < 0.08 if c.bin == "side" else o.col == c.col: out.append(o)
+	return out
 
 
 ## The deepest empty place that can be reached: every round fits everywhere.

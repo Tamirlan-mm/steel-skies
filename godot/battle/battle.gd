@@ -66,7 +66,7 @@ func man(role: String) -> String:
 	return "пулемётчик" if role == "radio" and own.id == "t34" else String(MEN.get(role, role))
 
 
-func setup(w: World, seed_n := 0, many := 1, id := "tiger") -> Battle:
+func setup(w: World, seed_n := 0, many := 1, id := "tiger", rounds := {}) -> Battle:
 	world = w
 	effects = Effects.new().setup(w)
 	add_child(effects)
@@ -81,6 +81,7 @@ func setup(w: World, seed_n := 0, many := 1, id := "tiger") -> Battle:
 	var a := _clear_spot(pair[0])
 	var b := _clear_spot(pair[1])
 	own = _tank(id, a, b, rng.randi())
+	own.stow(rounds)
 	_taken = [a, b]
 	own_view = _dress(own)
 	own.team = 0

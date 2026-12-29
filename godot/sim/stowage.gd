@@ -28,12 +28,16 @@ const HATCH_Y := 1.0495
 const MIDDLE := Vector3(0, 0, 0.282)          ## the turret turns about this
 const NAMES := {"rf": "правая передняя укладка", "rr": "правая задняя укладка", "lf": "левая передняя укладка", "lr": "левая задняя укладка", "bf": "передний ящик", "br": "задний ящик", "floor": "короб под полом", "gf": "левый передний ящик", "gr": "левый задний ящик", "k": "короб у мехвода"}
 const SIDE := {"r": -1.0, "b": -1.0, "l": 1.0, "g": 1.0}      ## by the first letter of a bin
+## which bins stand behind which of the places a round can go through (data/real.json, `inside`)
+const BEHIND := {"ammoHullL": ["rf", "rr"], "ammoHullR": ["lf", "lr"], "ammoBinL": ["bf", "br"], "ammoBinR": ["gf", "gr"], "ammoFloor": ["floor"], "ammoDriver": ["k"]}
 ## what lies in which row, from the lowest; the rest of the 92 places are empty
 const PLAN := {
 	"rf": ["HE", "HE", "APCR", "AP"], "rr": ["HE", "HE", "APCR", "AP"], "lf": ["HE", "HE", "HE", "AP"], "lr": ["HE", "HE", "HE", "AP"],
 	"bf": ["AP", "AP", "AP", "AP"], "br": ["AP", "AP", "AP", "AP"], "floor": ["AP", "AP"],
 	"gf": ["AP", "AP", "AP", "AP"], "gr": ["AP", "AP", "AP", "AP"], "k": ["AP", "AP", "AP", "AP", "AP", "AP"],
 }
+
+const KINDS := ["AP", "HE", "APCR", "APHE"]
 
 class Cell:
 	var bin: String
@@ -116,9 +120,80 @@ func loose(c: Cell) -> bool:
 	return true
 
 
+func titles() -> Dictionary:
+	return NAMES
+
+
+func behind() -> Dictionary:
+	return BEHIND
+
+
+## 932 mm of high explosive: only the racks over the tracks are long enough for it.
+func fits(b: String, kind: String) -> bool:
+	return kind != "HE" or RACKS.has(b)
+
+
+## Whether a round of that kind lies where the turret takes it along.
+func at_hand(_kind: String) -> bool:
+	return true
+
+
+## What a round lies on: nothing, where each has a holder of its own.
+func beneath(c: Cell) -> Array[Cell]:
+	var out: Array[Cell] = []
+	if not across(c.bin): for o: Cell in cells: if o.bin == c.bin and o.col == c.col and o.row == c.row - 1: out.append(o)
+	return out
+
+
+## Nothing hangs in the air: what has lost the round under it sinks into its place.
+func sink(b: String) -> void:
+	for turn in 12:
+		var still := true
+		for c: Cell in cells:
+			if c.bin != b or c.kind == "": continue
+			for o: Cell in beneath(c):
+				if o.kind != "": continue
+				o.kind = c.kind
+				c.kind = ""
+				still = false
+				break
+		if still: break
+	version += 1
+
+
+## What lies where, a list for each bin in the order of its places, and the way back.
+func laid() -> Dictionary:
+	var out := {}
+	for c: Cell in cells:
+		if not out.has(c.bin): out[c.bin] = []
+		out[c.bin].append(c.kind)
+	return out
+
+
+func lay(plan: Dictionary) -> void:
+	var n := {}
+	for c: Cell in cells:
+		var i: int = n.get(c.bin, 0)
+		n[c.bin] = i + 1
+		var list: Variant = plan.get(c.bin)
+		var k := str(list[i]) if list is Array and i < (list as Array).size() else ""
+		c.kind = k if k in KINDS and fits(c.bin, k) else ""
+	for b: String in bins: sink(b)
+
+
+## How much of what stands behind that place is still full: 0 when there is nothing to hit.
+func share(key: String) -> float:
+	var n := 0
+	var full := 0
+	for c: Cell in cells: if c.bin in behind().get(key, []):
+		n += 1
+		if c.kind != "": full += 1
+	return float(full) / n if n > 0 else 1.0
+
+
 ## An empty place that can be reached: the deepest one in its row, with nothing before it.
 func room(b: String, kind: String) -> Cell:
-	if not RACKS.has(b) and kind == "HE": return null       # 932 mm: the box is too short for it
+	if not fits(b, kind): return null
 	var best: Cell = null
 	for c: Cell in cells:
 		if c.bin != b or c.kind != "" or not loose(c): continue

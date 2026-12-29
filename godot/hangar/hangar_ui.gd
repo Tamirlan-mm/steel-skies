@@ -5,6 +5,7 @@ class_name HangarUi extends Control
 signal fight
 signal menu
 signal foes_chosen(n: int)
+signal stowed(kind: String, plan: Dictionary)     ## he has filled the racks anew; an empty plan: as usual
 signal shown(kind: String)       ## the other tank has been put on the stand: the next fight is his who stands there
 
 const INK := Color(0.93, 0.92, 0.87)
@@ -37,6 +38,7 @@ const SEATS_T34 := [
 
 var hangar: Hangar
 var _seats: Array[Button] = []
+var board: StowBoard
 var _lids: Button
 var _out: Button
 var _other: Button
@@ -51,6 +53,7 @@ var _tell_t := 0.0
 var free := false:
 	get: return hangar.free
 var _plain: Array[Control] = []     ## what makes room while the eye flies
+var _beside: Array[Control] = []    ## and while the racks are being filled
 var _air: AirHint
 var _many: Label
 var _n := 1
@@ -62,6 +65,10 @@ func setup(h: Hangar) -> HangarUi:
 		_tell.text = t
 		_tell_t = 4.0)
 	return self
+
+
+static func short(k: String) -> String:
+	return {"AP": "Бронебойный", "HE": "Осколочный", "APCR": "Подкалиберный", "APHE": "Каморный", "": "Пусто"}[k]
 
 
 func _plate(c: Color, edge := 0) -> StyleBoxFlat:
@@ -159,7 +166,9 @@ func _ready() -> void:
 	side.offset_right = -40
 	side.offset_top = 40
 	add_child(side)
-	var go_ := _button(side, "В бой", func() -> void: fight.emit())
+	var go_ := _button(side, "В бой", func() -> void:
+		stow(false)
+		fight.emit())
 	go_.add_theme_font_override("font", bold)
 	go_.add_theme_font_size_override("font_size", 40)
 	go_.add_theme_color_override("font_color", Color(0.10, 0.075, 0.03))
@@ -181,6 +190,7 @@ func _ready() -> void:
 	row.add_child(_many)
 	_button(row, "+", func() -> void: foes_chosen.emit(_n + 1)).custom_minimum_size.x = 68
 	count(_n)
+	_button(side, "B  Боекомплект", func() -> void: stow(true))
 	_button(side, "P  Свободный полёт", func() -> void: fly(true))
 	_lids = _button(side, "", func() -> void: hangar.turn_lid())
 	_out = _button(side, "", func() -> void: hangar.look_out(not hangar.up))
@@ -188,7 +198,8 @@ func _ready() -> void:
 		hangar.stand("t34" if hangar.kind == "tiger" else "tiger")
 		shown.emit(hangar.kind)
 		_seats[0].button_pressed = true
-		_card_for())
+		_card_for()
+		if board.visible: board.fill())
 	_button(side, "Настройки", func() -> void: menu.emit())
 
 	_tell = Label.new()
@@ -203,6 +214,10 @@ func _ready() -> void:
 	_tell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_tell)
 	_plain = [card, foot, tip, side]
+	board = StowBoard.new().setup(self)
+	board.visible = false
+	add_child(board)
+	_beside = [card, foot, tip]
 	_air = AirHint.new().setup(hangar.wing, [["W A S D", "лететь, куда смотришь, и сквозь броню"], ["мышь", "смотреть"], ["Пробел, Ctrl", "вверх, вниз"], ["Shift", "быстрее"], ["колесо", ""], ["правая кнопка", "приблизить"],
 		["Q E   R F", "башня, ствол"], ["L", "открыть и закрыть люки"], ["T", "другой танк"], ["0–5", "сесть на место"], ["P или Esc", "вернуться"]])
 	_air.visible = false
@@ -244,8 +259,23 @@ func count(n: int) -> void:
 	if _many: _many.text = "Врагов: %d" % n
 
 
+## The page of the racks, with the tank looked into beside it.
+func stow(on: bool) -> void:
+	if on == board.visible: return
+	if on: fly(false)
+	board.visible = on
+	for c in _beside: c.visible = not on
+	if on: board.fill()
+	else:
+		board.done()
+		hangar.show_bin("")
+		_seats[0].button_pressed = true
+		_card_for()
+
+
 func fly(on: bool) -> void:
 	if on == hangar.free: return
+	if on: stow(false)
 	hangar.fly(on)
 	for c in _plain: c.visible = not on
 	_air.visible = on
@@ -257,6 +287,7 @@ func fly(on: bool) -> void:
 
 func go(s: int) -> void:
 	fly(false)
+	stow(false)
 	hangar.go(s)
 	_seats[s + 1].button_pressed = true
 	_card_for()
@@ -308,10 +339,12 @@ func _process(dt: float) -> void:
 
 func input(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.is_pressed() and not e.is_echo()):
-		hangar.input(e)
+		if not board.visible: hangar.input(e)
 		return
 	var k := (e as InputEventKey).physical_keycode
+	if board.visible and board.key(k): return
 	match k:
+		KEY_B: stow(not board.visible)
 		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: go(k - KEY_1)
 		KEY_P: fly(not hangar.free)
 		KEY_MINUS, KEY_KP_SUBTRACT: foes_chosen.emit(_n - 1)
@@ -319,4 +352,6 @@ func input(e: InputEvent) -> void:
 		KEY_L: if not _lids.disabled: _lids.pressed.emit()
 		KEY_O: if _out.visible: _out.pressed.emit()
 		KEY_T: _other.pressed.emit()
-		KEY_ENTER, KEY_KP_ENTER: fight.emit()
+		KEY_ENTER, KEY_KP_ENTER:
+			stow(false)
+			fight.emit()

@@ -73,7 +73,7 @@ func setup(v: TigerView, l: Loader) -> Loading:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		mm.mesh = old.multimesh.mesh
-		mm.instance_count = 80
+		mm.instance_count = 92
 		mm.custom_aabb = old.multimesh.custom_aabb
 		o.multimesh = mm
 		o.material_override = paint[k][0]

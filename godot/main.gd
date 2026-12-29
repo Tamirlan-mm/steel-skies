@@ -113,6 +113,7 @@ func enter() -> void:
 	hangar = Hangar.new()
 	hangar.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(hangar)
+	hangar.racks = menu.racks
 	hangar.setup(menu.tank)
 	desk = HangarUi.new().setup(hangar)
 	desk.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -120,6 +121,10 @@ func enter() -> void:
 	desk.fight.connect(begin)
 	desk.shown.connect(func(k: String) -> void:
 		menu.tank = k
+		menu.save())
+	desk.stowed.connect(func(k: String, plan: Dictionary) -> void:
+		if plan.is_empty(): menu.racks.erase(k)
+		else: menu.racks[k] = plan
 		menu.save())
 	desk.menu.connect(pause.bind(true))
 	desk.foes_chosen.connect(func(n: int) -> void: menu.choose_foes(n))
@@ -163,7 +168,7 @@ func begin() -> void:
 	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(battle)
 	if measuring: seed(Bench.FIGHT)
-	battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes, mine)
+	battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes, mine, {} if measuring else menu.racks.get(mine, {}))
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
 	battle.ended.connect(func(won: bool) -> void: if hud: hud.result = "Победа" if won else "Танк потерян")
@@ -310,6 +315,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif battle and e.is_action_pressed("free"): fly(true)
 	elif e.is_action_pressed("ui_cancel"):
 		if hangar and desk.free: desk.fly(false)
+		elif hangar and desk.board.visible: desk.stow(false)
 		else: pause(not get_tree().paused)
 	elif get_tree().paused: return
 	elif hangar: desk.input(e)

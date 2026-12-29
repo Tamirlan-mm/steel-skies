@@ -3,10 +3,19 @@ class_name Hangar extends Node3D
 ## is a fight: the turret and the gun turn at the pace of the machine itself.
 
 const OUTSIDE := -1
+const PAGE := 860.0         ## units of the screen that the page of the racks takes on the left
 signal said(text: String)
 
 ## here the driver sits back from his slit, to see the wheel and the dials; W brings him to it
 const BACK := {"tiger": {Player.Seat.DRIVER: Vector3(0.62, 1.68, 1.62)}, "t34": {Player.Seat.DRIVER: Vector3(0.245, 1.30, 1.36)}}
+## where to stand to see into each rack, hull frame, turret at twelve
+const LOOK := {
+	"tiger": {"rf": Vector3(-0.42, 1.62, 0.20), "rr": Vector3(-0.42, 1.62, 0.42), "bf": Vector3(-0.50, 1.80, 0.15), "br": Vector3(-0.50, 1.80, 0.40), "floor": Vector3(-0.42, 1.85, 0.0),
+		"lf": Vector3(0.70, 1.60, -0.10), "lr": Vector3(0.70, 1.60, 0.75), "gf": Vector3(0.70, 1.60, 1.20), "gr": Vector3(0.60, 1.60, -0.50), "k": Vector3(0.62, 1.75, 1.30)},
+	"t34": {"bustle": Vector3(-0.40, 2.25, 0.45), "wall": Vector3(-0.05, 2.18, 0.25), "bow": Vector3(-0.30, 1.45, 0.75), "back_r": Vector3(-0.35, 1.50, 0.55), "back_l": Vector3(-0.20, 1.35, 0.40),
+		"f1": Vector3(-0.46, 1.60, 0.55), "f2": Vector3(-0.46, 1.60, 0.35), "f3": Vector3(-0.46, 1.60, 0.05), "f4": Vector3(-0.46, 1.60, 0.35), "f5": Vector3(-0.46, 1.60, 0.35), "side": Vector3(-0.30, 1.62, 0.25)},
+}
+const LEFT_OPEN := {"tiger": ["lf", "lr"], "t34": []}
 const TURN := deg_to_rad(18.4)      ## rad/s, the oil drive at 2000 revolutions
 const LIFT := deg_to_rad(4.0)
 
@@ -24,6 +33,10 @@ var lids := false           ## all the lids are to stand open
 var free := false           ## the eye flies where it likes, in the tank as well
 var wing := Fly.new()
 var _how := -1
+var racks := {}             ## tank -> what he has put where, for those not filled as usual
+var bin := ""               ## the rack that is looked at while they are being filled
+var _bin_eye := Vector3.ZERO
+var _bin_aim := Vector3.FORWARD
 var probe_eye := Vector3.INF      ## set by tests/hall.gd to try a place for an eye
 var _said := 0.0
 var touched := false        ## until then the camera walks round by itself
@@ -64,6 +77,7 @@ func stand(k: String) -> void:
 	if tank: tank.queue_free()
 	tank = Tank.new().setup(k, Ground.flat(0.0), 1)
 	tank.freeze = true
+	tank.stow(racks.get(k, {}))
 	add_child(tank)
 	tank.place(0, 0, 0)
 	tank.set_physics_process(false)
@@ -72,6 +86,7 @@ func stand(k: String) -> void:
 	seat = OUTSIDE
 	up = false
 	lids = false
+	bin = ""
 	_how = -1
 
 
@@ -87,6 +102,36 @@ func fly(on: bool) -> void:
 	else: wing.stop()
 	free = on
 	if not on: _dir = Vector2(yaw, pitch)
+
+
+## Turn to one of the racks and open it; "" ends it. The turret goes to twelve for that:
+## the box under the floor opens in no other place, and every eye below is meant so.
+func show_bin(b: String) -> void:
+	if b == bin or not has_inside(): return
+	var r := tank.loader.racks
+	if b == "":
+		for q: String in r.bins: r.open(q, q in LEFT_OPEN[kind])
+		bin = ""
+		tank.loader.by_hand = false
+		go(OUTSIDE)
+		return
+	if bin == "":
+		go(OUTSIDE)
+		tank.turret_yaw = 0.0
+		tank.gun_pitch = 0.0
+	var to := Vector3.ZERO
+	var n := 0
+	for c: Stowage.Cell in r.cells: if c.bin == b:
+		to += c.at * Vector3(0, 0, 0.42)
+		n += 1
+	var first := bin == ""
+	bin = b
+	tank.loader.by_hand = true        # his seat is swung out of the way, as when he works
+	r.open(b, true)
+	_want_fov = 62.0
+	if first:
+		_bin_eye = LOOK[kind][b]
+		_bin_aim = to / n
 
 
 func eyes() -> Dictionary:
@@ -201,16 +246,17 @@ func _wheel(up_: bool) -> bool:
 func _show(dt: float) -> void:
 	var h := tank.hatches
 	h.step(dt, tank.turret_yaw, tank.gun_pitch)
+	if tank.loader != null: tank.loader.racks.step(dt)
 	_climb(dt)
 	if h.stuck != "": say("Люк %s не %s: мешает ствол. Отведи башню" % [Battle.OWNER[h.stuck], "закрывается" if h.shutting else "открывается"])
 	var some := h.k.values().any(func(x: float) -> bool: return x > 0.0)
-	var in_: bool = view.holds(cam.global_position) if free or head_out() else seat != OUTSIDE
+	var in_: bool = view.holds(cam.global_position) if free or head_out() else seat != OUTSIDE or bin != ""
 	var how := 2 if in_ else 1 if some else 0
 	if how != _how:
 		_how = how
 		if how == 2: view.set_inside(true)
 		else: view.open_up(how == 1)
-	view.light_inside(0.9, minf(1.0, h.count() * 0.45), 0.0, 1.7)      # a hand lamp hung up for the visitor
+	view.light_inside(0.9 if bin == "" else 1.5, minf(1.0, h.count() * 0.45), 0.0, 1.7)      # a hand lamp hung up for the visitor
 
 
 func say(text: String) -> void:
@@ -275,6 +321,11 @@ func _process(dt: float) -> void:
 		var u := float(Input.is_physical_key_pressed(KEY_R)) - float(Input.is_physical_key_pressed(KEY_F))
 		if t != 0.0 or u != 0.0: turn_gun(t * dt, u * dt)
 	if free: return
+	if bin != "":
+		_see_bin(dt)
+		_fov = lerpf(_fov, _want_fov, 1.0 - exp(-dt * 10.0))
+		cam.fov = _fov
+		return
 	if seat == OUTSIDE:
 		if not touched: yaw += dt * 0.07
 		var k := 1.0 - exp(-dt * 12.0)
@@ -305,6 +356,24 @@ func _process(dt: float) -> void:
 		cam.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), f * (place + lean))
 	_fov = lerpf(_fov, _want_fov, 1.0 - exp(-dt * 10.0))
 	cam.fov = _fov
+
+
+## The rack stands in the free part of the picture, to the right of the page.
+func _see_bin(dt: float) -> void:
+	var to := Vector3.ZERO
+	var n := 0
+	for c: Stowage.Cell in tank.loader.racks.cells: if c.bin == bin:
+		to += c.at * Vector3(0, 0, 0.42)
+		n += 1
+	var k := 1.0 - exp(-dt * 5.0)
+	_bin_eye = _bin_eye.lerp(LOOK[kind][bin] if probe_eye == Vector3.INF else probe_eye, k)
+	_bin_aim = _bin_aim.lerp(to / n, k)
+	cam.h_offset = 0.0
+	var size_ := get_viewport().get_visible_rect().size
+	var half := tan(deg_to_rad(_fov) * 0.5) * size_.x / size_.y
+	var aside := atan(half * PAGE / size_.x)
+	var at := Basis.looking_at(_bin_aim - _bin_eye, Vector3.UP)
+	cam.global_transform = tank.global_transform * Transform3D(at * Basis(Vector3.UP, aside), _bin_eye)
 
 
 func turn_gun(round_: float, lift: float) -> void:

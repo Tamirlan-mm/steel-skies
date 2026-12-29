@@ -407,6 +407,7 @@ func _overpressure(hit: Dictionary, shell: Dictionary, armor: float, ev: Array) 
 
 ## Is this place, in the hull's frame, still inside? (Set by the tank, which has the plates.)
 var within: Callable
+var stocked: Callable        ## how full the rack behind that place still is, 0 to 1
 
 func _behind_armour(p: Vector3, _yaw: float) -> bool:
 	return within.is_valid() and within.call(p)
@@ -505,6 +506,11 @@ func _wreck(hits: Array, ev: Array, kind: String) -> Dictionary:
 				fuel = true
 				for b: Internals.Box in Internals.build(spec): if b.key == h.key and b.pos.z > -0.55: seat = "room"
 			"ammo":
+				# through a rack three or four rounds deep: past the gaps where some are gone already
+				var gaps := 1.0 - float(stocked.call(h.key)) if stocked.is_valid() else 0.0
+				if gaps > 0.0 and rng.randf() < gaps * gaps * gaps:
+					mods.erase(h.key)
+					continue
 				if _rack(ev, kind, e): return {"result": "kill", "events": ev, "modules": mods}
 			"crew":
 				var role: String = h.key.substr(5)

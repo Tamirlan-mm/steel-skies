@@ -18,6 +18,7 @@ var foes := 1               ## how many stand against us there
 var shake := 1.0            ## how much of the jolts the eye is given
 var ring := 1.0             ## deafness and ringing after a hit: for those whose ears ring anyway
 var flash := true           ## the white flash of a round coming in
+var racks := {}             ## tank -> what lies where in it (Stowage.laid) and "gun"; a tank that is not in it is filled as usual
 var films := 0              ## the kill cam: after every tank, only at the end, never
 var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
 var _head: Label
@@ -41,6 +42,8 @@ func _init() -> void:
 		ring = c.get_value("a", "ring", ring)
 		flash = c.get_value("a", "flash", flash)
 		films = c.get_value("a", "films", films)
+		var r: Variant = c.get_value("a", "racks", {})
+		if r is Dictionary: racks = r
 
 
 func save() -> void:
@@ -56,6 +59,7 @@ func save() -> void:
 	c.set_value("a", "ring", ring)
 	c.set_value("a", "flash", flash)
 	c.set_value("a", "films", films)
+	c.set_value("a", "racks", racks)
 	c.save(FILE)
 	changed.emit()
 

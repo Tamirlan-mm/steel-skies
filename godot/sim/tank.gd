@@ -111,6 +111,7 @@ func setup(tank_id: String, land: Ground, seed_n := 0) -> Tank:
 	else: rng.randomize()
 	vitals = Vitals.new(spec, rng)
 	vitals.within = encloses
+	vitals.stocked = func(key: String) -> float: return loader.racks.share(key) if loader != null else 1.0
 	hatches = Hatches.new(spec, id)
 	vitals.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	for s: String in spec.shells: ammo[s] = int(spec.shells[s].count)
@@ -254,6 +255,8 @@ func _physics_process(dt: float) -> void:
 	if orders.shell != shell and ammo.get(orders.shell, 0) > 0 and not (loader != null and loader.by_hand) and not chambered():
 		# nothing is in the gun yet: he turns back to the racks for the other kind
 		shell = orders.shell
+		vitals.load_time = _load_seconds()
+		vitals.recount()
 		reload = vitals.reload_time + (Loader.TAKE if loader != null and loader.hands != "" else 0.0)
 		reload_total = reload
 		if loader != null: loader.other()
@@ -697,8 +700,28 @@ func steady() -> bool:
 func _load_seconds() -> float:
 	var l: Dictionary = spec.load
 	var s: float = l.quick + float(l.spread) * rng.randf()
-	if fired_n >= int(l.get("ready", 1000)): s += l.later
+	var k: String = orders.shell if int(ammo.get(orders.shell, 0)) > 0 else shell
+	if l.has("ready") and (not loader.racks.at_hand(k) if loader != null else fired_n >= int(l.ready)): s += l.later
 	return s
+
+
+## His own choice of rounds instead of the usual one: what lies where, and what is in the gun.
+## The one in the gun came out of its place, as it does by default.
+func stow(plan: Dictionary) -> void:
+	if loader == null or plan.is_empty(): return
+	loader.racks.lay(plan)
+	for k: String in ammo: ammo[k] = loader.racks.total(k)
+	loader.chamber = ""
+	loader.hands = ""
+	var first: String = plan.get("gun", "AP")
+	for k: String in [first] + Spec.rounds(id):
+		if int(ammo.get(k, 0)) <= 0: continue
+		loader.chamber = loader.lift(k)
+		shell = k
+		orders.shell = k
+		break
+	vitals.load_time = _load_seconds()
+	vitals.recount()
 
 
 func add_shake(amount: float) -> void:

@@ -285,6 +285,12 @@ func _away(kind: String) -> void:
 		return
 
 
+## The first round of the fight, put into the gun before it began.
+func lift(kind: String) -> String:
+	var c := racks.nearest(kind, _cost)
+	return _out(c) if c != null else ""
+
+
 func _out(c: Stowage.Cell) -> String:
 	var k := c.kind
 	c.kind = ""
