@@ -48,6 +48,7 @@ var _bullets: Array = []
 var _inside_was := 0        ## 2: behind the armour, 1: head out of a hatch
 var _visited: Node3D         ## the enemy whose inside a free camera has got into
 var _ahead := 0.0           ## s between the last tick and what is drawn
+var onward := "Enter — новый бой"      ## how it goes on from here: among several the host says it
 var filming := false        ## a film is shown while the fight goes on (among several nobody can stop it): it has the tank to itself
 var watcher: Camera3D       ## a free camera that is looked through instead of a man's eyes
 var crews: Array = []       ## every Crew at work, each correcting by the fall of its own rounds

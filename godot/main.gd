@@ -83,7 +83,12 @@ func _ready() -> void:
 	menu.visible = false
 	menu.go_on.connect(pause.bind(false))
 	menu.again.connect(begin)
-	menu.home.connect(enter)
+	menu.home.connect(func() -> void:
+		if net.room == null: enter()
+		elif net.hosting(): net.home()              # nobody can fight on without him
+		else:
+			net.leave()
+			enter())
 	menu.changed.connect(settle)
 	menu.free.connect(fly.bind(true))
 	menu.other.connect(_drive)
@@ -108,6 +113,7 @@ func _ready() -> void:
 		if net.room != null: begin(r))
 	net.go.connect(_goes)
 	net.back.connect(enter)
+	net.changed.connect(func() -> void: if net.battle != null and wait.visible: wait.text = wait.text.get_slice("\n", 0) + "\n" + net.waits())
 	net.closed.connect(func(_why: String) -> void: if battle != null or _busy: enter())
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--drill="): add_child(Drill.new().setup(self, a.trim_prefix("--drill=")))
 	if measuring or straight: begin()
@@ -221,7 +227,7 @@ func begin(r: Roster = null) -> void:
 	settle()
 	if rehearsal and DisplayServer.get_name() != "headless": await _rehearse()
 	if r != null:
-		wait.text = wait.text.get_slice("\n", 0) + "\nЖдём остальных…"
+		wait.text = wait.text.get_slice("\n", 0) + "\n" + net.waits()
 		_busy = false
 		net.stands()
 		return
@@ -243,6 +249,7 @@ func _goes() -> void:
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var foes := battle.foes.filter(func(t: Tank) -> bool: return t.alive()).size()
 	battle.tell("Ты %s. Противников: %d" % [battle.man(Player.ROLES[battle.player.seat]), foes], "plain", ["begin"])
+	if net.mates() != "": battle.tell("С тобой в танке: %s" % net.mates(), "plain")
 
 
 func settle() -> void:
@@ -351,7 +358,7 @@ func pause(on: bool) -> void:
 	if _busy or (battle == null and hangar == null): return
 	if wing.on: _land()
 	get_tree().paused = on and net.room == null
-	menu.show_for(battle != null, net.room != null)
+	menu.show_for(battle != null, net.room != null, net.hosting())
 	menu.visible = on
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on or hangar else Input.MOUSE_MODE_CAPTURED
 
@@ -383,7 +390,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("ui_cancel"):
 		if hangar and desk.free: desk.fly(false)
 		elif hangar and desk.board.visible: desk.stow(false)
-		elif hangar and lobby.visible: lobby.back()
+		elif hangar and lobby.visible and lobby.back(): pass
 		else: pause(not (menu.visible or get_tree().paused))
 	elif menu.visible or get_tree().paused: return
 	elif hangar: desk.input(e)

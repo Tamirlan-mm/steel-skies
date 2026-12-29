@@ -22,7 +22,7 @@ var mode := Mode.TOGETHER
 var phase := Phase.ROOM
 var bots := true             ## tanks without people are driven by the machine
 var nations := ["ger", "ussr"]          ## of the two sides
-var tanks: Array = []        ## {side, id}; those of the first side come first
+var tanks: Array = []        ## {side, id, lost}; those of the first side come first
 var people: Array[Person] = []
 static var _nations: Array = []
 
@@ -76,7 +76,7 @@ func set_many(side: int, n: int) -> void:
 	n = clampi(n, 1, MOST)
 	var own := [_of(0), _of(1)]
 	while own[side].size() > n: own[side].pop_back()
-	while own[side].size() < n: own[side].append({"side": side, "id": nation(nations[side]).tanks[0].id})
+	while own[side].size() < n: own[side].append({"side": side, "id": nation(nations[side]).tanks[0].id, "lost": false})
 	_replace(own[0] + own[1])
 
 
@@ -200,7 +200,7 @@ func out(w: Wire) -> void:
 	w.any(nations)
 	w.u8(tanks.size())
 	for t: Dictionary in tanks:
-		w.u8(t.side)
+		w.u8(int(t.side) | int(t.lost) << 1)
 		w.any(t.id)
 	w.u8(people.size())
 	for p in people:
@@ -219,7 +219,9 @@ static func read(r: Wire) -> Room:
 	var n := r.rlist()
 	if n.size() == 2 and n[0] is String and n[1] is String: o.nations = n
 	o.tanks = []
-	for i in mini(r.r8(), MOST * 2): o.tanks.append({"side": mini(r.r8(), 1), "id": str(r.rany())})
+	for i in mini(r.r8(), MOST * 2):
+		var side := r.r8()
+		o.tanks.append({"side": side & 1, "id": str(r.rany()), "lost": side & 2 != 0})
 	for i in mini(r.r8(), Link.MOST):
 		var p := Person.new()
 		p.id = r.r8()

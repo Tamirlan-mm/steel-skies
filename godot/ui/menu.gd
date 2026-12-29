@@ -148,12 +148,12 @@ func choose_foes(n: int) -> void:
 
 ## In a fight it is a pause; in the hangar there is nothing to go back to but the hangar.
 ## Among others it is no pause: they fight on.
-func show_for(fight: bool, others := false) -> void:
+func show_for(fight: bool, others := false, host := false) -> void:
 	_head.text = "Бой продолжается" if fight and others else "Пауза" if fight else "Настройки"
 	_again.visible = fight and not others
 	_free.visible = fight and not others
 	_home.visible = fight
-	_home.text = "Выйти из боя" if others else "В ангар"
+	_home.text = "Закончить бой для всех" if host else "Выйти из боя" if others else "В ангар"
 
 
 func _button(box: Control, text: String, what: Callable) -> Button:

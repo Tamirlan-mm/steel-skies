@@ -22,7 +22,6 @@ var why := ""                        ## why the last room was left
 var tries := false                   ## knocking at a door
 var _index := {}                     ## the room's tank -> its place in the fight
 var _loading := {}                   ## who is still loading the fight: number -> since when, ms
-var _started := 0
 var _plans := {}                     ## guests of the fight -> where they sit: [tank of the room, seat]
 var _built := false
 
@@ -213,7 +212,6 @@ func start() -> void:
 		p.here = false
 		if p.id == Link.HOST: continue
 		_plans[p.id] = [p.tank, p.seat]
-	link.patient(true)
 	_tell()
 	link.flush()
 	wanted.emit(r)
@@ -225,6 +223,7 @@ func takes(b: Battle) -> void:
 	if link.hosting: host = Host.new().setup(b, link)
 	else: guest = Guest.new().setup(b, link)
 	add_child(host if host != null else guest)
+	b.onward = "Enter — все в комнату" if host != null else "Хозяин вернёт всех в комнату"
 
 
 ## And it stands: nothing moves in it until everybody is there.
@@ -238,7 +237,6 @@ func stands() -> void:
 		return
 	host.seated.connect(_moved)
 	for id: int in _plans: _seat(id)
-	_started = Time.get_ticks_msec()
 	_tell()
 
 
@@ -255,7 +253,6 @@ func _seat(id: int) -> void:
 func _wait() -> void:
 	for id: int in _loading.keys(): if Time.get_ticks_msec() - int(_loading[id]) > WAIT: link.kick(id)
 	if not _loading.is_empty(): return
-	link.patient(false)
 	room.phase = Room.Phase.FIGHT
 	for p in room.people: if _plans.has(p.id): link.send(p.id, Link.Say.START, null)
 	_begin()
@@ -275,7 +272,6 @@ func _late(p: Room.Person, tank: int, seat: int) -> void:
 	p.seat = seat
 	p.here = false
 	_plans[p.id] = [tank, seat]
-	link.patient(true, p.id)
 	_seat(p.id)
 	if p.here: room._clear(p)
 	else:
@@ -292,13 +288,30 @@ func _moved() -> void:
 	_tell()
 
 
-## The host's own seat, which nobody tells of.
+## The host's own seat, which nobody tells of, and what is lost.
 func _physics_process(_dt: float) -> void:
 	if host == null or not host.on or battle == null: return
 	var s := -1 if battle.player.idle else int(battle.player.seat)
-	if me().seat != s:
-		me().seat = s
-		_tell()
+	var news := me().seat != s
+	me().seat = s
+	for i: int in _index:
+		if room.tanks[i].lost or battle.tanks[_index[i]].alive(): continue
+		room.tanks[i].lost = true
+		news = true
+	if news: _tell()
+
+
+## Whom the fight still waits for, as far as this game knows.
+func waits() -> String:
+	if not hosting() or _loading.is_empty(): return "Ждём остальных…"
+	return "Ждём: %s" % ", ".join(_loading.keys().map(func(id: int) -> String: return room.person(id).name))
+
+
+## The others in our tank: "Вася наводчик, Петя мехвод"; "" if there is nobody.
+func mates() -> String:
+	var own := me()
+	if own == null or battle == null: return ""
+	return ", ".join(room.crew(own.tank).filter(func(p: Room.Person) -> bool: return p != own and p.seat >= 0 and not p.here).map(func(p: Room.Person) -> String: return "%s — %s" % [p.name, battle.man(Player.ROLES[p.seat])]))
 
 
 ## Who else sits in that seat of our tank.
@@ -320,9 +333,9 @@ func home() -> void:
 
 func _home() -> void:
 	_part()
-	link.patient(false)
 	if hosting():
 		room.phase = Room.Phase.ROOM
+		for t: Dictionary in room.tanks: t.lost = false
 		for p in room.people:
 			p.here = true
 			p.ready = false
@@ -341,8 +354,8 @@ func _got(id: int, what: int, r: Wire) -> void:
 				if not _loading.has(id) or host == null or not host.guests.has(id): return
 				_loading.erase(id)
 				host.full(id)
+				changed.emit()
 				if host.on:
-					link.patient(false, id)
 					link.send(id, Link.Say.START, null)
 			_: if host != null: host.hear(id, what, r)
 		return
@@ -359,11 +372,9 @@ func _got(id: int, what: int, r: Wire) -> void:
 				leave()
 				_lost("Не понимаю, что прислал хозяин")
 				return
-			link.patient(true)
 			wanted.emit(plan)
 		Link.Say.START:
 			if guest == null: return
-			link.patient(false)
 			_begin()
 		Link.Say.BACK: _home()
 		_: if guest != null: guest.hear(what, r)

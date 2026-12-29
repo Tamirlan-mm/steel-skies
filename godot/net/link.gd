@@ -2,6 +2,10 @@ class_name Link extends RefCounted
 ## The wire itself: ENet over UDP between the game of the one who has made the room and the others. Whoever comes
 ## says first which game he has; another protocol, version or other data is turned away with a word why, for two
 ## different games would fight two different fights. It knows nothing of tanks.
+##
+## A thread of its own listens and answers, whatever the game does meanwhile. ENet sends again what was lost after as
+## long as the way took lately, and a game that built a map for ten seconds without a word made it believe in a way of
+## ten seconds: one packet lost after that, and it waited until it gave the other up.
 
 signal came(who: int, name: String)              ## at the host: he has said who he is, and is let in
 signal went(who: int, why: String)               ## he has left, or is not heard any more
@@ -18,14 +22,16 @@ const HOST := 1
 const NAME_LONG := 20
 const BUSY := 400                    ## packets a second from one of them: more is no player
 const BUSY_BYTES := 120000
-const PATIENCE := [32, 4000, 7000]   ## ENet's: when a silent one is given up, ms
-const LOADING := [32, 40000, 60000]  ## and while a map is being loaded on either side
+const PATIENCE := [32, 5000, 12000]  ## ENet's: when a silent one is given up, ms
 const FIT := 1150                    ## bytes that go into one datagram whatever the way
+const PULSE := 100                   ## ms between two beats that do nothing but measure the way
+const NAP := 1500                    ## us the thread sleeps between two looks
+const FULL_BOX := 6000               ## messages that may lie there unread
 
-enum Way { ORDER, NEWS, STATE }      ## channels: what must come in its order; what is only good while fresh; what must come but may come later
+enum Way { ORDER, NEWS, STATE, BEAT }      ## channels: what must come in its order; what is only good while fresh; what must come but may come later; the pulse
 ## HELLO .. BYE: the door. ROOM, ASK: the room and what somebody wants of it. PREPARE, READY, FULL, START, BACK: into the
 ## fight and out of it. LOG, PART, SNAP, SEAT: how the fight goes. WORK, HAND: what a guest does at his seat.
-enum Say { HELLO, WELCOME, REFUSE, BYE, ROOM, ASK, PREPARE, READY, FULL, START, BACK, LOG, PART, SNAP, SEAT, WORK, HAND }
+enum Say { HELLO, WELCOME, REFUSE, BYE, ROOM, ASK, PREPARE, READY, FULL, START, BACK, LOG, PART, SNAP, SEAT, WORK, HAND, BEAT }
 enum No { NONE, PROTOCOL, VERSION, DATA, FULL, KICKED, CLOSED }
 
 var hosting := false
@@ -46,6 +52,11 @@ var _count := {}             ## number -> [ms, packets, bytes, how often it was 
 var _next := HOST + 1
 var _name := ""
 var _until := 0              ## ms: how long an answer is waited for
+var _thread: Thread
+var _lock := Mutex.new()     ## everything of ENet's, _box and _alive are touched only under it
+var _box: Array = []         ## what has come and is not read yet: [kind, peer, bytes]
+var _alive: Array[ENetPacketPeer] = []       ## who gets the pulse
+var _stop := false
 
 
 ## What stands in the project: the version of the game.
@@ -68,13 +79,14 @@ func open(at := PORT) -> Error:
 	# the usual port, or the next free one after it
 	for i in 8:
 		var net := ENetConnection.new()
-		var e := net.create_host_bound("*", at + i, MOST - 1 + 4, 3)
+		var e := net.create_host_bound("*", at + i, MOST - 1 + 4, Way.size())
 		if e == OK:
 			_net = net
 			port = at + i
 			hosting = true
 			on = true
 			me = HOST
+			_listen()
 			return OK
 		if at == 0: break
 	return ERR_CANT_CREATE
@@ -83,35 +95,42 @@ func open(at := PORT) -> Error:
 func join(address: String, at: int, nick: String) -> Error:
 	close()
 	_net = ENetConnection.new()
-	var e := _net.create_host(1, 3)
-	if e != OK: return e
-	var p := _net.connect_to_host(address, at, 3)
-	if p == null: return ERR_CANT_CONNECT
+	var e := _net.create_host(1, Way.size())
+	var p: ENetPacketPeer = _net.connect_to_host(address, at, Way.size()) if e == OK else null
+	if p == null:
+		if e == OK: _net.destroy()
+		_net = null
+		return ERR_CANT_CONNECT
 	_name = clean(nick)
-	_take(p, HOST)
 	_until = Time.get_ticks_msec() + 8000
 	hosting = false
 	on = true
+	why_no = ""
+	_take(p, HOST)
+	_listen()
 	return OK
 
 
 func close(why := "") -> void:
 	if _net == null: return
+	_deaf()
 	if on:
 		if hosting: send_all(Say.BYE, _words(why))
 		for id: int in _peers: (_peers[id] as ENetPacketPeer).peer_disconnect_later()
 		_net.flush()
 		_net.service(0)
-	_net.destroy()
+	_end()
+
+
+func _end() -> void:
+	if _net != null: _net.destroy()
 	_net = null
 	on = false
 	hosting = false
 	me = 0
-	_peers.clear()
-	_who.clear()
-	_known.clear()
-	_since.clear()
-	_count.clear()
+	for d: Dictionary in [_peers, _who, _known, _since, _count]: d.clear()
+	_alive.clear()
+	_box.clear()
 	_next = HOST + 1
 
 
@@ -128,15 +147,12 @@ func _take(p: ENetPacketPeer, id: int) -> void:
 
 
 ## The other end has answered. Nothing is held back when the line gets slow: what is late is of no use, what is needed is small.
-func _tune(p: ENetPacketPeer, id: int) -> void:
+func _tune(p: ENetPacketPeer) -> void:
+	_lock.lock()
 	p.throttle_configure(5000, 32, 0)
-	patient(false, id)
-
-
-## While somebody loads a map nobody hears of him for a good while.
-func patient(yes: bool, id := 0) -> void:
-	var t: Array = LOADING if yes else PATIENCE
-	for k: int in _peers: if id == 0 or k == id: (_peers[k] as ENetPacketPeer).set_timeout(t[0], t[1], t[2])
+	p.set_timeout(PATIENCE[0], PATIENCE[1], PATIENCE[2])
+	_alive.append(p)
+	_lock.unlock()
 
 
 func others() -> Array:
@@ -147,11 +163,46 @@ func others() -> Array:
 func trip(id := HOST) -> Vector2:
 	if not _peers.has(id): return Vector2.ZERO
 	var p: ENetPacketPeer = _peers[id]
-	return Vector2(p.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME), p.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME_VARIANCE))
+	_lock.lock()
+	var out := Vector2(p.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME), p.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME_VARIANCE))
+	_lock.unlock()
+	return out
 
 
-func gone(id: int) -> float:
-	return (_peers[id] as ENetPacketPeer).get_statistic(ENetPacketPeer.PEER_PACKET_LOSS) / 65536.0 if _peers.has(id) else 0.0
+# ---- the thread
+
+func _listen() -> void:
+	_stop = false
+	_thread = Thread.new()
+	_thread.start(_ear)
+
+
+func _deaf() -> void:
+	if _thread == null: return
+	_stop = true
+	_thread.wait_to_finish()
+	_thread = null
+
+
+func _ear() -> void:
+	var beat := 0
+	while not _stop:
+		_lock.lock()
+		for i in 400:
+			var e := _net.service(0)
+			var kind: int = e[0]
+			if kind == ENetConnection.EVENT_NONE or kind == ENetConnection.EVENT_ERROR: break
+			var p: ENetPacketPeer = e[1]
+			if kind == ENetConnection.EVENT_DISCONNECT: _alive.erase(p)
+			var bytes := p.get_packet() if kind == ENetConnection.EVENT_RECEIVE else PackedByteArray()
+			if bytes.size() == 1 and bytes[0] == Say.BEAT: continue
+			if kind != ENetConnection.EVENT_RECEIVE or _box.size() < FULL_BOX: _box.append([kind, p, bytes])
+		var now := Time.get_ticks_msec()
+		if now >= beat:
+			beat = now + PULSE
+			for p in _alive: p.send(Way.BEAT, PackedByteArray([Say.BEAT]), ENetPacketPeer.FLAG_RELIABLE)
+		_lock.unlock()
+		OS.delay_usec(NAP)
 
 
 # ---- sending
@@ -172,7 +223,9 @@ func send_raw(id: int, p: PackedByteArray, way := Way.ORDER) -> void:
 	# news may overtake one another: whoever reads them sorts them by their tick
 	if way == Way.NEWS: flags = ENetPacketPeer.FLAG_UNSEQUENCED if p.size() <= FIT else ENetPacketPeer.FLAG_UNRELIABLE_FRAGMENT
 	sent_bytes += p.size()
+	_lock.lock()
 	(_peers[id] as ENetPacketPeer).send(way, p, flags)
+	_lock.unlock()
 
 
 func send_all(what: int, body: Wire, way := Way.ORDER) -> void:
@@ -182,23 +235,26 @@ func send_all(what: int, body: Wire, way := Way.ORDER) -> void:
 
 ## Out with it now, not at the next look.
 func flush() -> void:
-	if _net != null: _net.flush()
+	if _net == null: return
+	_lock.lock()
+	_net.flush()
+	_lock.unlock()
 
 
 # ---- listening
 
 func poll() -> void:
 	if _net == null: return
-	for i in 4000:
-		if _net == null: return
-		var e := _net.service(0)
-		match e[0]:
-			ENetConnection.EVENT_NONE: break
-			ENetConnection.EVENT_ERROR: break
-			ENetConnection.EVENT_CONNECT: _connected(e[1])
-			ENetConnection.EVENT_DISCONNECT: _disconnected(e[1])
-			ENetConnection.EVENT_RECEIVE: _received(e[1])
-	if _net == null: return
+	_lock.lock()
+	var box := _box
+	_box = []
+	_lock.unlock()
+	for q: Array in box:
+		match q[0]:
+			ENetConnection.EVENT_CONNECT: _connected(q[1])
+			ENetConnection.EVENT_DISCONNECT: _disconnected(q[1])
+			ENetConnection.EVENT_RECEIVE: _received(q[1], q[2])
+		if _net == null: return          # one of them was the end of it
 	var now := Time.get_ticks_msec()
 	if hosting:
 		# whoever knocks and does not say who he is
@@ -211,9 +267,9 @@ func _connected(p: ENetPacketPeer) -> void:
 		var id := _next
 		_next += 1
 		_take(p, id)
-		_tune(p, id)
+		_tune(p)
 		return
-	_tune(p, HOST)
+	_tune(p)
 	var w := Wire.new()
 	w.u32(MAGIC)
 	w.u16(PROTOCOL)
@@ -246,7 +302,10 @@ func _drop(id: int, no := No.NONE) -> void:
 	if no != No.NONE: send(id, Say.REFUSE, _refusal(no))
 	var known := _known.has(id)
 	_forget(id)
+	_lock.lock()
+	_alive.erase(p)
 	p.peer_disconnect_later()
+	_lock.unlock()
 	if known: went.emit(id, "")
 
 
@@ -265,17 +324,12 @@ func _refusal(no: int) -> Wire:
 
 
 func _fail(why: String) -> void:
-	var net := _net
-	_net = null
-	on = false
-	me = 0
-	_forget(HOST)
-	if net != null: net.destroy()
+	_deaf()
+	_end()
 	lost.emit(why)
 
 
-func _received(p: ENetPacketPeer) -> void:
-	var bytes := p.get_packet()
+func _received(p: ENetPacketPeer, bytes: PackedByteArray) -> void:
 	var id: int = _who.get(p.get_instance_id(), 0)
 	if id == 0 or bytes.is_empty(): return
 	got_bytes += bytes.size()

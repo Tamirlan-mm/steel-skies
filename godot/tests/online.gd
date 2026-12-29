@@ -55,7 +55,7 @@ func _parent() -> void:
 	var all := guests + (1 if "late" in flags else 0)
 	pids.append(_start(["host", a[0], str(port), str(guests), a[4], dir.path_join("0.log")] + Array(flags)))
 	for i in all:
-		pids.append(OS.create_process("python3", [ProjectSettings.globalize_path("res://tests/lossy.py"), str(port + 100 + i), str(port), a[1], a[2], a[3], str(secs + 140.0)]))
+		pids.append(OS.create_process("python3", [OS.get_environment("LOSSY") if OS.has_environment("LOSSY") else ProjectSettings.globalize_path("res://tests/lossy.py"), str(port + 100 + i), str(port), a[1], a[2], a[3], str(secs + 140.0)]))
 		pids.append(_start(["guest", a[0], str(port + 100 + i), str(i + 1), a[4], dir.path_join("%d.log" % (i + 1))] + Array(flags) + (["comes_late"] if i >= guests else [])))
 	print("%s: %s мс туда и обратно, ± %s, потери %s %%, гостей %d %s" % [a[0], a[1], a[2], a[3], all, " ".join(flags)])
 	await _wait_for(func() -> bool: return range(all + 1).all(func(i: int) -> bool: return FileAccess.file_exists(dir.path_join("%d.log.done" % i))), secs + 100.0)
@@ -293,11 +293,16 @@ func _host() -> void:
 	_watch()
 	if not await _wait_for(func() -> bool: return net.host.on, 80.0): _note("bad", "не дождался гостей")
 	b.own.fired.connect(_shot)
+	net.link.went.connect(func(who: int, why_: String) -> void: _note("went", [who, why_, Time.get_ticks_msec() - t0]))
 	t0 = Time.get_ticks_msec()
 	var u0 := net.link.sent_bytes
 	var slow := Engine.get_physics_frames()
+	var sec := 0
 	while Time.get_ticks_msec() - t0 < secs * 1000.0:
 		await process_frame
+		if Time.get_ticks_msec() - t0 > sec * 500:
+			sec += 1
+			for id: int in net.link._peers: _note("wire", [Time.get_ticks_msec() - t0, id, net.link._peers[id].get_state(), net.link.trip(id).x, net.link._net.pop_statistic(ENetConnection.HOST_TOTAL_SENT_PACKETS), net.link._net.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA), net.link._net.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS)])
 		if "gone" in flags and Time.get_ticks_msec() - t0 > secs * 500.0:
 			_stat("ticks", net.host.tick)
 			_done()
@@ -365,7 +370,7 @@ func _guest() -> void:
 		await process_frame
 		var gone_by := (Time.get_ticks_msec() - t0) / 1000.0
 		if net.guest == null: break
-		if n == 1 and "junk" in flags: _junk()
+		if n == 1 and "junk" in " ".join(flags): _junk()
 		if n == 1 and "drop" in flags and gone_by > secs * 0.5:
 			_stat("to", floori(last))
 			_done()
@@ -387,7 +392,7 @@ func _guest() -> void:
 		if net.why == "" or m.hangar == null: _note("bad", "хозяин пропал, а я не в ангаре: «%s»" % net.why)
 	else:
 		await _wait_for(func() -> bool: return m.hangar != null, 30.0)
-		if net.room == null or m.hangar == null: _note("bad", "не вернулся в комнату")
+		if net.room == null or m.hangar == null: _note("bad", "не вернулся в комнату: «%s»" % net.why)
 	_done()
 
 
@@ -398,7 +403,9 @@ var _late_stat := {}
 func _junk() -> void:
 	var g := net.guest
 	var w := Wire.new()
-	match randi() % 7:
+	var which := randi() % 7
+	for f in flags: if f.begins_with("junk="): which = int(f.get_slice("=", 1))
+	match which:
 		0: for i in randi() % 300: w.u8(randi())
 		1:
 			w.u32(g._word + 5)
@@ -434,13 +441,14 @@ func _junk() -> void:
 func _seats() -> void:
 	var p: Player = m.battle.player
 	var was := p.seat
-	var none: int = net.room.people[0].seat
-	net.guest.sit(none)
-	await create_timer(1.0).timeout
-	if int(p.seat) == none: _note("bad", "сел на чужое место")
+	for o in net.room.crew(net.me().tank):
+		if o.id == net.me().id: continue
+		net.guest.sit(o.seat)
+		await create_timer(1.0).timeout
+		if int(p.seat) == o.seat: _note("bad", "сел на чужое место")
 	var free_ := Player.Seat.COMMANDER
 	p.choose(free_)
-	await create_timer(1.0).timeout
+	await create_timer(1.5).timeout
 	if p.seat != free_: _note("bad", "не пересел: %d" % p.seat)
 	p.choose(was)
 	await create_timer(1.0).timeout

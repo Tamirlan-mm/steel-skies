@@ -6,7 +6,8 @@ class_name Host extends Node
 
 const EVERY := 2             ## ticks from one snap to the next
 const SAYS_AGAIN := 6        ## ticks a letter is repeated in the snaps
-const SHORT := 260           ## bytes: longer ones are not
+const SHORT := 260           ## bytes: longer ones go out by themselves once more, so many ticks later
+const TWICE := 4
 const BULLETS := 8           ## ticks a bullet is told of again
 const STILL := 30            ## snaps without a change after which a tank is only told of now and then
 const LOOK := 4              ## parts looked at every tick for something new
@@ -20,7 +21,8 @@ class Seat_:                 ## somebody at another machine who is in this fight
 	var man: FarMan
 	var on := false          ## he has loaded it and is told everything
 	var letter := 0          ## the number of the last one
-	var again: Array = []    ## [tick, number, bytes]
+	var again: Array = []    ## the short letters: [tick, bytes]
+	var twice: Array = []    ## the long ones: [tick at which they go out once more, bytes]
 
 
 var battle: Battle
@@ -70,6 +72,11 @@ func begin() -> void:
 		_flat.append(w.b)
 		_all.append([w.b, null]))
 	for t: Tank in battle.tanks: _watch(t)
+	battle.ended.connect(func(won: bool) -> void:
+		var w := Wire.new()
+		w.u8(Ev.END)
+		w.u8(battle.own.team if won else 1 - battle.own.team)
+		_all.append([w, null]))
 	_known = battle.tanks.size()
 	_coming = battle.coming.duplicate()
 	on = true
@@ -370,7 +377,10 @@ func _handles(m: FarMan, what: String, bin: String, cell: int) -> void:
 	h.cell = TankCode.cell_of(l, cell) if cell != TankCode.PASS else null
 	match what:
 		"open", "shut":
-			if not l.racks.bins.has(bin) or l is LoaderT34 and (not StowageT34.BOX.has(bin) or what == "open" and not (l as LoaderT34).near_box(bin)): return
+			if not l.racks.bins.has(bin): return
+			if l is LoaderT34:
+				if not StowageT34.BOX.has(bin) or what == "open" and not (l as LoaderT34).near_box(bin): return
+			elif bin != "floor" and not Stowage.COVER.has(bin) and not Stowage.LID.has(bin): return        # it has nothing to open
 		"take", "back":
 			if h.cell == null or (h.cell.kind == "") != (what == "back") or l.racks.bins[h.cell.bin].k < 0.6: return
 			if h.cell.bin == "floor" and l.racks.bins.has("floor") and not l is LoaderT34 and not Stowage.under(Stowage.grip(h.cell), m.tank.turret_yaw): return
@@ -392,6 +402,8 @@ func _after(_dt: float) -> void:
 	_news()
 	_looks()
 	_letter()
+	for g: Seat_ in guests.values():
+		while not g.twice.is_empty() and g.twice[0][0] <= tick: _send(g.id, Link.Say.LOG, g.twice.pop_front()[1], Link.Way.NEWS)
 	if tick % EVERY == 0: _snap()
 	link.flush()
 
@@ -526,6 +538,7 @@ func _letter() -> void:
 		w.b.append_array(body.b)
 		_send(g.id, Link.Say.LOG, w)
 		if w.b.size() <= SHORT: g.again.append([tick, w.b])
+		else: g.twice.append([tick + TWICE, w])
 
 
 func _snap() -> void:
