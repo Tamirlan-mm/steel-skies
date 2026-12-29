@@ -23,6 +23,8 @@ var manned := true          ## a person is at the keys; the tests take the chair
 var over := false
 var reel: Array = []         ## the last telling hit on every tank, for the kill cam (Replay)
 var _his := ""                ## the seat of the man who is played and has just been killed
+var _his_film := {}           ## and the hit that did it, whatever comes after
+var _telling := false         ## what is told of now came of the last hit itself, not of fire or blood later
 var won := false
 var clock := 0.0
 var tally := {"shots": 0, "hits": 0, "pens": 0, "taken": 0}
@@ -369,7 +371,7 @@ func order_fire() -> void:
 
 func _physics_process(dt: float) -> void:
 	clock += dt
-	if not _after.is_empty(): _tell_rest()
+	if not _after.is_empty(): _tell_rest()          # those of tanks we do not see
 	if manned:
 		player.command()
 		_mates(dt)
@@ -660,11 +662,11 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 func _film(via: String, info: Dictionary, hole: Breach = null) -> void:
 	var t: Tank = info.target
 	var s: Dictionary = info.shell
-	reel = reel.filter(func(f: Dictionary) -> bool: return f.target != t)
+	reel = reel.filter(func(f: Dictionary) -> bool: return f.target != t or is_same(f, _his_film))
 	var path: PackedVector3Array = s.path.duplicate()
 	path.append(info.point)
 	reel.append({"target": t, "film": t.vitals.film, "path": path, "dir": info.get("dir", s.vel.normalized()), "normal": info.get("normal", Vector3.UP), "via": via, "hole": hole,
-		"hit": info.get("hit", {}), "caliber": float(s.shell.caliber), "speed": s.vel.length(), "time": Shells.LIFE - float(s.life), "why": "", "shooter": s.shooter})
+		"hit": info.get("hit", {}), "caliber": float(s.shell.caliber), "speed": s.vel.length(), "time": Shells.LIFE - float(s.life), "why": t.vitals.why, "shooter": s.shooter})
 
 
 ## Why the turret does not go on.
@@ -711,6 +713,7 @@ func _tell(t: Tank, r: String, res: Dictionary) -> void:
 		# from here one sees a flash and the round flying off, not what it did inside
 		if not crew.sights[t].seen: return
 		tell("Рикошет!" if r == "ricochet" else "Попадание!", "plain", ["bounced" if r == "ricochet" else "hit"])
+		_tell_rest()
 		return
 	var keys: Array = [{"ricochet": "us_bounced", "nonpen": "us_held", "blast": "us_held"}.get(r, "us_pierced")]
 	for e: String in res.events: if PARTS.has(e) and keys.size() < 3: keys.append(e)
@@ -719,14 +722,19 @@ func _tell(t: Tank, r: String, res: Dictionary) -> void:
 		"ricochet": tell("По нам! Срикошетил", "plain", keys)
 		"nonpen": tell("По нам! Броня выдержала", "plain", keys)
 		"blast": tell("Разрыв рядом!", "plain", keys)
-		_: if v.alive: tell("Пробили!" + (" Никого не задело, всё цело" if v.alive and res.losses.is_empty() and v.film.get("men", {}).is_empty() else ""), "bad", keys)
+		_: if v.alive: tell("Пробили!" + (" Никого не задело, всё цело" if res.losses.is_empty() and v.film.get("men", {}).is_empty() and v.film.get("news", []).is_empty() and not v.burning and v.film.hits.is_empty() else ""), "bad", keys)
 	_tell_rest()
 	if not v.alive: return
+	var torn: int = v.film.hits.filter(func(h: Dictionary) -> bool: return h.kind == "ammo" and not h.get("lit", false)).size()
+	if torn > 0: said.emit("Побито снарядов в укладке: %d" % torn, "warn")
 	# who is hurt, then what does not work any more: the plate on the left keeps that, with what is left to do
+	var hurt_: PackedStringArray = []
 	for role: String in v.film.get("men", {}):
 		if v.film.men[role] != "wounded": continue
-		var mine_: bool = role == Player.ROLES[player.seat]
-		said.emit("%s: %s" % ["Тебя ранило" if mine_ else "Ранен %s" % man(role), v.ails(role)], "bad" if mine_ else "warn")
+		if role == Player.ROLES[player.seat]: said.emit("Тебя ранило: %s" % v.ails(role), "bad")
+		else: hurt_.append("%s: %s" % [man(role), v.ails(role)])
+	if hurt_.size() == 1: said.emit("Ранен " + hurt_[0], "warn")
+	elif hurt_.size() > 1: said.emit("Ранены " + "; ".join(hurt_), "warn")
 	_lost(res.losses)
 
 
@@ -734,23 +742,25 @@ func _tell(t: Tank, r: String, res: Dictionary) -> void:
 func _tell_rest() -> void:
 	var list := _after
 	_after = []
+	_telling = true
 	for q: Array in list:
-		var film: Dictionary = own.vitals.film
+		var film: Dictionary = q[2].vitals.film
 		if not film.has("after"): film.after = {}
-		_on_event(q[0], q[1], own)
+		_on_event(q[0], q[1], q[2])
 		if (film.after as Dictionary).is_empty(): film.erase("after")
+	_telling = false
 
 
 ## What has just stopped working, the worst first.
 func _lost(list: Array) -> void:
 	var worst := list.filter(func(l: Dictionary) -> bool: return l.bad > 0)
 	worst.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.bad > b.bad)
-	for l: Dictionary in worst.slice(0, 3): said.emit(l.text, "bad" if l.bad > 1 else "warn")
+	for l: Dictionary in worst.slice(0, 2): said.emit(l.text, "bad" if l.bad > 1 else "warn")
 
 
 func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
-	if t == own and kind in ["killed", "down", "broke", "fire", "cooks", "burst", "fled"] and not t.vitals.film.is_empty() and not t.vitals.film.has("after"):
-		_after.append([kind, data])          # the round comes first, then what it did
+	if kind in ["killed", "down", "broke", "fire", "cooks", "burst", "fled", "dazed", "burnt"] and not t.vitals.film.is_empty() and not t.vitals.film.has("after"):
+		_after.append([kind, data, t])       # the round comes first, then what it did
 		return
 	match kind:
 		"fled":           # comes with "destroyed", once it is known who got out
@@ -790,18 +800,27 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 		"cool": tell("Мотор остыл", "good", [])
 		"lost": _lost(data.losses)
 		"started": said.emit("Мотор снова работает", "good")
-		"broke": _broke(data.keys)
+		"broke": if t.alive(): _broke(data.keys)
 		"fitted": said.emit({"lamp": "Лампу заменили", "glass": "Стекло в смотровой щели заменили"}.get(data.what, ""), "good")
 		"repaired": tell("Починили: %s" % t.vitals.works.named_unit(data.unit), "good", ["fixed"])
 		"fire": tell("Горим! F — огнетушитель", "bad", ["fire_us"])
 		"fire_out": tell("Огнетушитель в моторном отделении потушил пожар" if data.get("auto", false) else "Пожар потушен", "good", ["fire_out"])
 		"fire_held": said.emit("Пламя сбили, но ещё горит", "warn")
-		"tied": said.emit("%s перевязали, кровь остановлена" % ("Тебя" if data.role == Player.ROLES[player.seat] else first_up(man(data.role)) + ":"), "good")
-		"bled": said.emit("Не выжил: %s, умер от ран" % man(data.role), "bad")
+		"tied": said.emit("%s, кровь остановлена" % ("Раненого перевязали" if data.lies else "Тебя перевязали" if data.role == Player.ROLES[player.seat] else first_up(man(data.role)) + ": перевязан"), "good")
+		"bled": said.emit("Раненый товарищ умер от ран" if t.vitals.crew.get(data.role, 0.0) > 0.0 else "Не выжил: %s, умер от ран" % man(data.role), "bad")
+		"dazed":
+			var others: Array = (data.roles as Array).filter(func(r: String) -> bool: return r != Player.ROLES[player.seat])
+			if others.size() < (data.roles as Array).size(): said.emit("Тебя контузило", "bad")
+			if not others.is_empty(): said.emit(("Контужен " if others.size() == 1 else "Контужены ") + ", ".join(PackedStringArray(others.map(func(r: String) -> String: return man(r)))), "warn")
+		"burnt":
+			if data.role == Player.ROLES[player.seat]: said.emit("Тебя сильно обожгло" if data.bad else "Тебя обожгло", "bad")
+			else: said.emit("%s %s" % ["Сильно обгорел" if data.bad else "Обгорел", man(data.role)], "warn")
 		"killed", "down":
 			if own.hatches.of.has(data.role): own.hatches.out[data.role] = false
 			if data.role == Player.ROLES[player.seat]:
 				_his = data.role
+				var i := _reel_of(own)
+				if i >= 0 and _telling and is_same(reel[i].film, own.vitals.film): _his_film = reel[i]
 				player.killed()
 				# his ears are dead for the first moment: the others are heard calling out after it
 				get_tree().create_timer(2.6, false).timeout.connect(func() -> void: voices.say(["no_" + String(data.role)], -1))
@@ -810,7 +829,9 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 		"swap_done":
 			tell("%s на месте" % first_up(man(data.to)), "good", [])
 			if data.from == Player.ROLES[player.seat]: player.arrive(Player.ROLES.find(data.to) as Player.Seat)
-		"healed": tell("%s: перевязан%s" % [first_up(man(data.role)), " и снова работает" if t.vitals.staffed(data.role) else ""], "good", ["back"] if t.vitals.staffed(data.role) else [])
+		"healed":
+			if data.lies: said.emit("Раненого перевязали, кровь остановлена. Работать он не сможет", "good")
+			else: tell("%s: перевязан и снова работает" % first_up(man(data.role)), "good", ["back"])
 
 
 ## What the men say is broken: nobody can miss that the light is out or the sight is black.
@@ -834,8 +855,14 @@ func pyre(t: Tank) -> Pyre:
 func _dies(t: Tank, data: Dictionary) -> void:
 	var blown: bool = data.blown
 	pyre(t)
-	if over: return
 	var dead := t == own and player.dead >= 0.0
+	var at := _reel_of(t)
+	if at >= 0: reel[at].why = t.vitals.why
+	if over:                                      # it was decided before
+		if t != own: return
+		tell("Экипаж покидает машину" if t.vitals.living() > 0 else "Экипаж погиб", "bad", [])
+		if not dead: get_tree().create_timer(3.0, false).timeout.connect(go_out)
+		return
 	get_tree().create_timer(1.5, false).timeout.connect(func() -> void:
 		var i := _reel_of(t)
 		if i < 0: return
@@ -851,7 +878,7 @@ func _dies(t: Tank, data: Dictionary) -> void:
 	won = t != own
 	if not won:
 		tell("Экипаж покидает машину" if t.vitals.living() > 0 else "Экипаж погиб", "bad", ["bail"] if t.vitals.living() > 0 else [])
-		if t.vitals.living() > 0 and not (data.dead as Array).is_empty(): said.emit("Не успели выбраться: %s" % ", ".join(PackedStringArray((data.dead as Array).map(func(r: String) -> String: return man(r)))), "bad")
+		if t.vitals.living() > 0 and not (data.dead + data.lay as Array).is_empty(): said.emit("Не успели выбраться: %s" % ", ".join(PackedStringArray((data.dead as Array).map(func(r: String) -> String: return man(r)) + (data.lay as Array).map(func(_r: String) -> String: return "раненый товарищ"))), "bad")
 	if won and crew.sights[t].seen: tell(("Готов!" if not blown else "Горит боеукладка!") + (" Экипаж бросает машину" if t.vitals.living() > 0 else ""), "good", ["dead"])
 	if dead: return                               # the rest when it has been dark long enough: passed()
 	if not won: get_tree().create_timer(3.0, false).timeout.connect(go_out)
@@ -859,7 +886,7 @@ func _dies(t: Tank, data: Dictionary) -> void:
 
 
 func _reel_of(t: Tank) -> int:
-	for i in reel.size(): if reel[i].target == t: return i
+	for i in range(reel.size() - 1, -1, -1): if reel[i].target == t: return i
 	return -1
 
 
@@ -867,10 +894,13 @@ func _reel_of(t: Tank) -> int:
 ## or, if the tank is lost, he looks at it from outside.
 func passed() -> void:
 	var i := _reel_of(own)
-	var his: String = _his
 	_his = ""
 	if not own.alive():
 		go_out()
-		get_tree().create_timer(0.4, false).timeout.connect(func() -> void: ended.emit(false))
-	elif i >= 0 and not (float(reel[i].film.before.crew.get(his, 0.0)) > 0.0 and float(reel[i].film.after.crew.get(his, 1.0)) <= 0.0): i = -1      # he died of the fire or of older wounds
+		if not won: get_tree().create_timer(0.4, false).timeout.connect(func() -> void: ended.emit(false))
+	elif _his_film.is_empty(): i = -1             # he died of the fire or of older wounds
+	if not _his_film.is_empty():
+		i = -1
+		for k in reel.size(): if is_same(reel[k], _his_film): i = k
+	_his_film = {}
 	if i >= 0: mourned.emit(i)

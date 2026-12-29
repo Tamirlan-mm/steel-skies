@@ -387,10 +387,22 @@ func _go_out() -> void:
 	if not view.OUT.has(seat):
 		battle.said.emit("Своего люка на этом месте нет", "plain")
 		return
+	if not up and _is_fast(): return
 	up = not up
 	sight = false
 	if up: rise[seat] = climb.mean
 	tank.hatches.open(ROLES[seat], up)
+
+
+## A blow has jammed his lid: it neither opens nor shuts.
+func _is_fast(any := false) -> bool:
+	var h := tank.hatches
+	var lid: String = h.of[ROLES[seat]]
+	if not lid in h.fast or not any and h.k[lid] > 0.85: return false
+	var w := tank.vitals.works
+	var beaten := w.state.keys().any(func(u: String) -> bool: return w.fn_of(u) == "lid" and w.state[u] == 1 and w.a.units[u].size() > 2 and w.a.units[u][2] == lid)
+	battle.said.emit("Люк %s заклинило: %s" % [Battle.OWNER[lid], "его выбивают ломом, подожди" if beaten else "выходить через другой"], "warn")
+	return true
 
 
 ## The lid alone: it is opened to the air and the light, or shut, and he stays in his seat. If
@@ -408,6 +420,7 @@ func _lid() -> void:
 	if there:
 		battle.said.emit("Голова внутри, люк %s открыт" % Battle.OWNER[lid], "plain")
 		return
+	if _is_fast(true): return
 	h.want[lid] = 0.0 if h.want[lid] > 0.5 else 1.0
 	battle.said.emit("Люк %s: %s" % [Battle.OWNER[lid], "открываю" if h.want[lid] > 0.5 else "закрываю"], "plain")
 

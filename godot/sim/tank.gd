@@ -58,6 +58,7 @@ var belt_l := 0.0           ## the same, but a broken track lies still
 var belt_r := 0.0
 var wheels: Array = []      ## {x, z, d}: how far each wheel stands below its place
 var bearing := 0.0          ## share of the weight that stands on the tracks
+var _spot := false          ## the clutch-and-brake turn on the spot
 var _next_gear := 0
 var _gear_was := 0
 var _shift := 0.0
@@ -232,6 +233,7 @@ func _lie(x: float, z: float, fwd: Vector3) -> Dictionary:
 
 func _physics_process(dt: float) -> void:
 	vitals.speed = speed
+	vitals.works.starter = alive() and vitals.staffed("driver")
 	vitals.works.step(dt, revs / float(spec.engine.max), running)
 	vitals.step(dt, orders)
 	hatches.fast = vitals.lids_fast() if vitals.works.by.has("lid") else []
@@ -395,13 +397,17 @@ func _drive(dt: float, surf: Array) -> void:
 	# the wheel goes over in the driver's hands, so a turn begins wide and then tightens
 	var ask := clampf(orders.steer, -1, 1) if on else 0.0
 	if ask != 0.0: ask *= float(w.turn[0 if ask > 0.0 else 1])
-	if dead_side != 0 and dead_side != 2:
+	var one := dead_side != 0 and dead_side != 2
+	var asks := absf(ask) >= 0.05 or throttle != 0.0
+	if one:
 		# one track pulls: the tank swings towards the other, and all it can do is go round on the spot
-		if v > 0.7 or absf(ask) < 0.05 and throttle != 0.0: ask = dead_side * (1.0 if v > 0.7 else signf(throttle))
+		if absf(ask) < 0.05 and throttle != 0.0: ask = dead_side * signf(throttle)
+		if v > 3.0 or not asks: ask = dead_side * signf(speed) if v > 0.7 else 0.0      # it only rolls on yet
 		throttle = 0.0
 	wheel = move_toward(wheel, ask, dt * vitals.hands * (1.5 if absf(ask) > absf(wheel) and ask * wheel >= 0.0 else 4.0))
 	var regen: bool = spec.steer.kind == "regenerative" and w.wheel_ok and dead_side == 0
-	var pivot := absf(wheel) > 0.05 and absf(throttle) < 0.05 and v < (0.5 if regen else 3.0) and health > 0.0
+	var levers: bool = not regen and spec.steer.kind == "regenerative" and dead_side == 0       # one brake pulls it round, but only on the move
+	var pivot := absf(wheel) > 0.05 and absf(throttle) < 0.05 and v < (0.5 if regen else 3.0) and health > 0.0 and not levers and (not one or asks)
 	if pivot and not regen: throttle = 0.8 * (1.0 if dead_side == 0 else signf(wheel) * dead_side)      # one track held, the other pulls it round
 
 	# where he wants to go, and whether he has to stop first
@@ -417,10 +423,13 @@ func _drive(dt: float, surf: Array) -> void:
 	if not regen and arc.w > 0.0: turning = (1.0 if pivot else 1.25) * twist_drag / float(arc.r)
 	var outer := 1.0 if regen or arc.w == 0.0 else 1.0 + gauge * 0.5 / float(arc.r)
 
+	_spot = pivot and not regen
 	_choose_gear(dt, want if not braking else 0, absf(throttle), roll + hill + turning, health, v, outer)
 	var k := _ratio(gear) * outer               # rad/s of the engine for each m/s of the tank
 	var turned := v * k * RPM
-	var clutch := gear != 0 and _shift <= 0.0
+	# with one gear left he keeps the clutch out till the tank has slowed down to it
+	var over_rev: bool = w.stuck > 0 and turned > float(e.max) * 1.05
+	var clutch := gear != 0 and _shift <= 0.0 and not over_rev
 	var pull := 0.0
 	var drag := roll + turning
 	var idle: float = e.idle
@@ -435,7 +444,7 @@ func _drive(dt: float, surf: Array) -> void:
 	elif clutch and turned > idle:
 		goal = turned                           # foot off: the engine holds the tank back
 		drag += 0.16 * torque(e.launch) * (turned / float(e.max)) * k / _eff(v)
-	elif gear != 0 and _shift > 0.0: goal = maxf(idle, turned)
+	elif gear != 0 and _shift > 0.0: goal = clampf(turned, idle, float(e.max))
 	elif regen and pivot: goal = lerpf(idle, e.calm, absf(wheel))
 	var work := steer_load / _peak()
 	if clutch and want != 0 and not braking: work += absf(throttle) * torque(maxf(goal, e.launch)) / _peak()
@@ -449,6 +458,7 @@ func _drive(dt: float, surf: Array) -> void:
 	if v < 0.6 and (want == 0 and not pivot or want != 0 and not clutch): drag += 9.0 * mass
 	elif braking or dead_side == 2 or regen and pivot: drag += float(spec.brake) * mass * w.brakes
 	elif dead_side != 0 and not pivot: drag += float(spec.brake) * mass * 0.4
+	elif over_rev: drag += float(spec.brake) * mass * w.brakes * 0.25
 	var before := speed
 	var heavy: float = mass * 1.12 + (float(e.flywheel) * k * k if clutch and turned > float(e.launch) else 0.0)
 	var next := speed + (pull * signf(want) - weight * fwd.y) / heavy * dt
@@ -496,6 +506,7 @@ func _arc(regen: bool, pivot: bool, v: float) -> Dictionary:
 	var near := lerpf(gauge * 0.5, 13.0, clampf((v - 1.8) / 7.0, 0.0, 1.0))
 	var r := lerpf(near * 3.0 + 5.0, near, smoothstep(0.35, 0.85, a))
 	if pivot: r = gauge * 0.5
+	elif spec.steer.kind == "regenerative" and vitals.works.side[0] and vitals.works.side[1]: r = maxf(r, 8.0)      # a Tiger on its brake levers
 	return {"w": v / r * smoothstep(0.05, 0.2, a), "r": r}
 
 
@@ -555,8 +566,8 @@ func _choose_gear(dt: float, want: int, pedal: float, load_n: float, health: flo
 	if gear == 0 or signi(gear) != want:
 		var first := set_
 		if first == 0:
-			first = 1
-			for i in range(mini(g.start, n), 0, -1):
+			first = 1               # with one track held only the lowest has the strength
+			for i in range(0 if _spot else mini(g.start, n), 0, -1):
 				if _pull_in(i * want, v, health, outer) > load_n + mass * 0.7:
 					first = i
 					break
@@ -672,6 +683,16 @@ func traverse_top() -> float:
 ## How far the turret still has to go to where the gunner wants it, rad to the left.
 func to_go() -> float:
 	return wrapf(_asked - turret_yaw, -PI, PI) if _asked != INF else 0.0
+
+
+## What the turret cannot do by itself any more: how far the hull has to come round for the gunner, rad to the left.
+func hull_owes() -> float:
+	if _asked == INF: return 0.0
+	var w := vitals.works
+	if w.jam == 2 or not w.trav_hand and not w.trav_power: return to_go()
+	if w.jam == 0: return 0.0
+	var off := wrapf(_asked - (w.sector.x + w.sector.y) * 0.5, -PI, PI)
+	return off if absf(off) > (w.sector.y - w.sector.x) * 0.5 else 0.0
 
 
 func _lay_gun(dt: float) -> void:

@@ -784,8 +784,12 @@ func outcome() -> String:
 	if film.why == "fire": return "Танк сгорел после этого попадания"
 	if film.why == "holes": return "Пробит трижды и обездвижен: экипаж бросил машину"
 	if film.why == "useless": return "Ни хода, ни пушки: экипаж бросил машину"
+	if film.why == "lame": return "Танк обездвижен: экипаж бросил машину"
+	if film.why == "mute": return "Остался без пушки, вышел из боя, и экипаж бросил машину"
 	if film.why == "men": return "Работать некому: уцелевшие покинули машину"
-	if film.why == "nerves": return "Экипаж бросил машину, хотя она ещё могла воевать"
+	if film.why == "nerves":
+		var fit: bool = f.after.ok.breech and f.after.ok.tracks and f.after.ok.engine and f.after.ok.transmission
+		return "Экипаж бросил машину, хотя она ещё могла воевать" if fit else "Экипаж не выдержал и бросил повреждённую машину"
 	if f.after.alive: return "Танк остался в строю"
 	var left := 0
 	for r: String in f.after.crew: if f.after.crew[r] > 0.0: left += 1

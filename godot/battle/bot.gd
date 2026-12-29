@@ -25,6 +25,8 @@ var _way_t := 0.0
 var _shaken := 0.0
 var _smoked := 0.0
 var _blind := 0.0
+var _refuge := Vector3.INF  ## where he hides without a gun
+var _dwell := 0.0           ## s he has gone on standing for a shot that does not come
 
 
 func _init(tank: Tank, enemies: Array, b: Battle) -> void:
@@ -62,6 +64,10 @@ func step(dt: float) -> void:
 	seen = crew.seen
 	var d := me.position.distance_to(foe.position)
 	o.shell = "AP"
+	for k: String in ["AP", "APHE", "APCR", "HE"]:
+		if int(me.ammo.get(k, 0)) > 0:
+			o.shell = k
+			break
 	if crew.knows(): o.fire = crew.lay(dt)
 	else: crew.point(crew.last_seen + Vector3.UP * 1.4)
 	_drive(dt, d)
@@ -71,10 +77,17 @@ func step(dt: float) -> void:
 	if _shaken > 3.0 and v.kit.smoke > 0 and _smoked <= 0.0 and v.fitness() < 0.7:
 		o.smoke = true
 		_smoked = 30.0
-	# a tank that cannot move and has nobody to shoot at is left
+	# a tank that cannot move and has nobody to shoot at is left; so is one that has got away without its gun
 	var lame: bool = not v.works.can_go()
-	_blind = _blind + dt if lame and (not seen or not v.works.gun_ok or crew.masked > 0.0) else 0.0
-	if _blind > 45.0: v.destroy(false)
+	var mute := toothless()
+	_blind = _blind + dt if v.works.job() == "" and (lame and (not seen or mute or crew.masked > 0.0 or absf(me.hull_owes()) > 0.05) or mute and not seen) else 0.0
+	if _blind > 45.0: v.give_up("lame" if lame else "mute")
+
+
+## There is nothing left in there that could hurt a tank.
+func toothless() -> bool:
+	var w := me.vitals.works
+	return not w.gun_ok or w.elev == 0.0 or int(me.ammo.get(me.orders.shell, 0)) <= 0
 
 
 func _drive(dt: float, d: float) -> void:
@@ -100,6 +113,9 @@ func _drive(dt: float, d: float) -> void:
 		o.throttle = 1.0
 		o.steer = 0.0
 		return
+	if toothless():
+		_leave(dt, known)
+		return
 	if known and _shaken > 0.0:
 		# back out of it with the bow towards him
 		o.throttle = -0.9 if battle.clear_behind(me) else 0.0
@@ -119,9 +135,14 @@ func _drive(dt: float, d: float) -> void:
 		o.steer = clampf(_steer(bear + _side * 0.42), -0.8, 0.8) if me.reload > 3.5 and absf(wrapf(bear + _side * 0.42 - me.heading(), -PI, PI)) > 0.2 else 0.0
 		# a turret that takes a minute for the circle wants the hull's help
 		var far := me.to_go()
-		if absf(far) > 0.3 and me.traverse_top() < 0.2: o.steer = clampf(far * 2.6, -1.0, 1.0)
-		if _halt < 0.5 and crew.on_target > 0.5 and me.can_fire(): _halt = 0.5
+		var w := v.works
+		if w.jam > 0 or not w.trav_hand and not w.trav_power: o.steer = _nudge(me.hull_owes(), 0.5 / maxf(d, 1.0))
+		elif absf(far) > 0.3 and me.traverse_top() < 0.2: o.steer = clampf(far * 2.6, -1.0, 1.0)
+		if _halt < 0.5 and (crew.on_target > 0.5 or w.jam > 0 and absf(me.hull_owes()) < 0.3) and me.can_fire() and _dwell < 12.0:
+			_halt = 0.5
+			_dwell += dt
 		return
+	_dwell = 0.0
 	# where to: towards where he was last, on a curve that comes out beside him
 	var to := last_seen
 	if d < 520.0 and known:
@@ -138,17 +159,76 @@ func _drive(dt: float, d: float) -> void:
 	o.steer = _steer(_way)
 	var off := absf(wrapf(_way - me.heading(), -PI, PI))
 	o.throttle = 1.0 if off < 0.5 else 0.45
-	if absf(me.speed) < 0.6 and o.throttle > 0.3: _stuck += dt
+	_wedged(dt)
+
+
+## Something stands in the way that he did not reckon with.
+func _wedged(dt: float) -> void:
+	var o := me.orders
+	if absf(me.speed) < 0.6 and absf(o.throttle) > 0.3: _stuck += dt
 	else: _stuck = maxf(0.0, _stuck - dt * 2.0)
-	if _stuck > 2.6:
-		_stuck = 0.0
-		# a trunk at his tail lets him neither back nor swing round: then straight out ahead
-		_tries = _tries + 1 if me.position.distance_to(_stuck_at) < 3.0 else 0
-		_stuck_at = me.position
-		if _tries % 3 == 1: _ahead = 3.0
-		else:
-			_back = 2.4
-			_turn = -_turn
+	if _stuck < 2.6: return
+	_stuck = 0.0
+	# a trunk at his tail lets him neither back nor swing round: then straight out ahead
+	_tries = _tries + 1 if me.position.distance_to(_stuck_at) < 3.0 else 0
+	_stuck_at = me.position
+	if _tries % 3 == 1 or o.throttle < 0.0 and _tries % 3 == 0: _ahead = 3.0
+	else:
+		_back = 2.4
+		_turn = -_turn
+
+
+## The whole tank laid like a gun: quickly at first, then by touches of the lever.
+func _nudge(off: float, near: float) -> float:
+	if absf(off) < near: return 0.0
+	# the Tiger's wheel turns it as slowly as he likes; the T-34's clutch and brake take hold or do not
+	var fine: bool = me.spec.steer.kind == "regenerative" and me.vitals.works.wheel_ok
+	return signf(off) * clampf((0.12 if fine else 0.09) + (absf(off) - absf(me.angular_velocity.dot(me.basis.y)) * 0.35) * (5.0 if fine else 1.6), 0.0, 1.0)
+
+
+## Out of the fight with a tank that has no gun: to the nearest place he cannot see, tail first if it
+## lies behind. Out of sight there he stays.
+func _leave(dt: float, known: bool) -> void:
+	var o := me.orders
+	_way_t -= dt
+	var there: bool = _refuge != Vector3.INF and me.position.distance_to(_refuge) < 6.0
+	if not seen and (there or not known and _refuge == Vector3.INF):
+		o.throttle = _brake()
+		o.steer = 0.0
+		return
+	if _refuge == Vector3.INF or there or seen and _way_t < -6.0:
+		_way_t = 0.0
+		_refuge = _cover()
+	var yaw := atan2(_refuge.x - me.position.x, _refuge.z - me.position.z)
+	if absf(wrapf(yaw - me.heading(), -PI, PI)) > 1.9 and battle.clear_behind(me):
+		o.throttle = -1.0
+		o.steer = _steer(yaw + PI)
+	else:
+		_way = battle.free_way(me, yaw, _side)
+		o.steer = _steer(_way)
+		o.throttle = 1.0 if absf(wrapf(_way - me.heading(), -PI, PI)) < 0.6 else 0.45
+	_wedged(dt)
+
+
+## The nearest spot hidden from him; if there is none, simply away from him.
+func _cover() -> Vector3:
+	var eye := foe.position + Vector3.UP * 2.6
+	var away := (me.position - foe.position).normalized()
+	var best := me.position + away * 200.0
+	var least := INF
+	for i in 48:
+		var far: float = [35.0, 75.0, 130.0][i / 16]
+		var p := me.position + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 16.0) * far
+		if absf(p.x) > 390.0 or absf(p.z) > 390.0: continue
+		p.y = battle.world.ground.height(p.x, p.z)
+		if battle.sees(eye, p + Vector3.UP * 2.2) or not battle.world.scenery.wall_hit(me.position + Vector3.UP, p + Vector3.UP).is_empty(): continue
+		var cost: float = far * (1.6 - (p - me.position).normalized().dot(away) * 0.6)
+		if cost < least:
+			least = cost
+			best = p
+	best.x = clampf(best.x, -390.0, 390.0)
+	best.z = clampf(best.z, -390.0, 390.0)
+	return best
 
 
 ## The foot on the brakes: with the pedal merely let go fifty tons roll on down any slope.

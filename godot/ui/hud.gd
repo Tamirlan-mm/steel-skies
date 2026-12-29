@@ -96,8 +96,11 @@ static func seat_name(id: String, s: int) -> String:
 
 
 func say(text: String, tone := "plain") -> void:
-	feed.push_front([text, {"good": GOOD, "bad": BAD, "warn": WARM}.get(tone, INK), 0.0])
-	if feed.size() > 6: feed.pop_back()
+	feed.push_front([text, {"good": GOOD, "bad": BAD, "warn": WARM}.get(tone, INK), 0.0, {"bad": 2, "warn": 1, "good": 1}.get(tone, 0)])
+	if feed.size() > 9:                       # the least weighty goes, of those alike the oldest
+		var drop := feed.size() - 1
+		for i in range(feed.size() - 1, 0, -1): if feed[i][3] < feed[drop][3]: drop = i
+		feed.remove_at(drop)
 	if tone == "bad": _hurt = 1.0
 
 
@@ -258,7 +261,7 @@ func _state(t: Tank) -> void:
 	if v.burning:
 		_text(Vector2(x, line), "Пожар! F — огнетушитель (%d)" % v.kit.fpe, 21, BAD, true)
 		line += 25 * _u
-	var lost: Array = v.works.losses().filter(func(l: Dictionary) -> bool: return l.bad > 0) if t.alive() else []
+	var lost: Array = v.works.losses() if t.alive() else []
 	_losses(lost, Vector2(x, y - 48 * _u))
 	if v.repairing != "": _text(Vector2(x, line), "Чиним: %s, ещё %d с" % [v.works.named_unit(v.repairing).left(24), int(snappedf(v.repair_seconds() + 2.0, 5.0))], 20, WARM)
 	elif not lost.is_empty(): _text(Vector2(x, line), "Повреждений: %d" % lost.size(), 20, BAD)
@@ -266,6 +269,7 @@ func _state(t: Tank) -> void:
 		_text(Vector2(x, line), "Дым и газы: экипаж работает на %d %% медленнее" % roundi((1.0 - t.fumes.toll(0.0).hands) * 100.0), 20, BAD)
 	elif t.fumes.co > 300.0 and t.alive():
 		_text(Vector2(x, line), "Пороховые газы: %d ppm" % int(t.fumes.co) + ("" if t.hatches.count() > 0 else ". Открой люк (L)"), 20, WARM)
+	elif not t.alive(): _text(Vector2(x, line), "Танк брошен", 20, BAD)
 	elif not v.burning: _text(Vector2(x, line), "Танк исправен", 20, DIM)
 	_text(Vector2(x, y + 160 * _u), "F огнетушитель %d · H аптечка %d · G дым %d" % [v.kit.fpe, v.kit.firstAid, v.kit.smoke], 17, DIM)
 
@@ -284,7 +288,7 @@ func _losses(lost: Array, from: Vector2) -> void:
 	draw_rect(Rect2(from.x - 10 * _u, from.y - h - 8 * _u, w + 24 * _u, h + 14 * _u), PLATE)
 	var y := from.y - h + 14 * _u
 	for l: Dictionary in rows:
-		_text(Vector2(from.x, y), l.text, 20, BAD if l.bad > 1 else WARM, true)
+		_text(Vector2(from.x, y), l.text, 20, BAD if l.bad > 1 else WARM if l.bad > 0 else DIM, true)
 		if l.do != "": _text(Vector2(from.x, y + 20 * _u), l.do, 17, INK)
 		y += (46.0 if l.do != "" else 26.0) * _u
 	if lost.size() > rows.size(): _text(Vector2(from.x, y), "и ещё %d" % (lost.size() - rows.size()), 17, DIM)

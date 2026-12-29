@@ -166,7 +166,9 @@ func lay(dt: float) -> bool:
 	# from the cupola one sees over a bank that the gun, half a metre lower, still points into
 	var free: bool = off > 0.03 or absf(want.short) < 0.0015 and battle.clear_shot(me, at)
 	masked = 0.0 if free else masked + dt
-	return free and off < 0.0011 and on_target > FIRST and me.can_fire() and me.steady()
+	# a turret that is stuck is laid by the driver with the whole tank: near enough has to do
+	var fine := 0.0011 if me.vitals.works.jam == 0 and (me.vitals.works.trav_hand or me.vitals.works.trav_power) else maxf(0.0011, 0.8 / maxf(far, 1.0))
+	return free and off < fine and on_target > FIRST and me.can_fire() and me.steady()
 
 
 ## Turn the gun towards a place without a target in it.

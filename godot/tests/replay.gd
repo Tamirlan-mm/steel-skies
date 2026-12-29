@@ -83,7 +83,7 @@ func _go() -> void:
 				root.get_texture().get_image().save_png("%s/reel_%s_%s_%s.png" % [a[0], id, a[2], what])
 				RenderingServer.render_loop_enabled = false
 				print("снято: ", what, " на ", (Time.get_ticks_msec() - z) / 1000, " с")
-	print("показано попаданий: %d, видов поражённого: %d, расхождений с расчётом: %d, пробоина от точки попадания не дальше %.0f мм" % [shown, kinds.size(), bad, worst * 1000.0])
+	print("показано попаданий: %d, видов поражённого: %d, расхождений с расчётом: %d, пробоина вдоль брони от точки попадания не дальше %.0f мм" % [shown, kinds.size(), bad, worst * 1000.0])
 	quit(1 if bad else 0)
 
 
@@ -105,10 +105,13 @@ func _check(r: Replay, f: Dictionary, before: Dictionary, v: Vitals, hit: Dictio
 			bad += 1
 			say.call("снаряд сошёл со своей прямой на %.1f мм" % (off * 1000.0))
 	if r._hole:
-		worst = maxf(worst, r._hole.global_position.distance_to(hit.point))
-		if r._hole.global_position.distance_to(hit.point) > 0.03:
+		# it sits on the steel that is seen: the casting of the T-34's turret is up to 45 mm off the plate reckoned with
+		var d: Vector3 = r._hole.global_position - hit.point
+		var deep := absf(d.dot(hit.normal))
+		worst = maxf(worst, d.slide(hit.normal).length())
+		if d.slide(hit.normal).length() > 0.03 or deep > 0.045:
 			bad += 1
-			say.call("пробоина в %.0f мм от точки попадания" % (r._hole.global_position.distance_to(hit.point) * 1000.0))
+			say.call("пробоина в %.0f мм от точки попадания, поперёк брони %.0f мм (%s, %s)" % [d.slide(hit.normal).length() * 1000.0, deep * 1000.0, f.target.id, hit.get("zone", "")])
 	# every splinter ends on or in what it is said to have struck
 	var stands: Dictionary = r._stand
 	var a := v.a

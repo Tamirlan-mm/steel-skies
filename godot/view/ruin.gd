@@ -8,7 +8,7 @@ const SPARKS := 25.0       ## s it goes on
 
 var view: Node3D
 var f: Fittings
-var _wires := {}           ## a scar -> [Node3D, s left]
+var _wires := {}           ## the seed of a scar -> [Node3D, s left]; the scar itself grows with a second hit
 var _glass := {}           ## key -> the material of the pane
 var _t := 0.0
 var _next := 0.0
@@ -39,10 +39,9 @@ func _process(dt: float) -> void:
 	for k: String in _glass: (_glass[k] as ShaderMaterial).set_shader_parameter("crazed", float(f.how(k)))
 	tell()
 	for s: Dictionary in f.scars:
-		if s.what in WIRED and not _wires.has(s): _wires[s] = [_loose(s), SPARKS]
+		if s.what in WIRED and not _wires.has(s.seed): _wires[s.seed] = [_loose(s), SPARKS]
 	_next -= dt
-	for s: Dictionary in _wires:
-		var w: Array = _wires[s]
+	for w: Array in _wires.values():
 		for i in (w[0] as Node3D).get_child_count():
 			var o := (w[0] as Node3D).get_child(i) as Node3D
 			o.rotation = Vector3(0.10 * sin(_t * 2.3 + i * 1.7), 0, 0.12 * sin(_t * 1.9 + i)) * (0.35 + minf(1.0, absf(view.tank.speed) * 0.3))

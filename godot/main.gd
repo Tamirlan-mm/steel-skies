@@ -262,7 +262,7 @@ func _land() -> void:
 
 
 func _filmed(i: int) -> void:
-	if measuring or menu.films == 2 or menu.films == 1 and not battle.over or wing.on or get_tree().paused: return
+	if measuring or menu.films == 2 or menu.films == 1 and not battle.over or wing.on or get_tree().paused or battle.player.dead >= 0.0: return      # not into the darkness; K shows it later
 	roll(i, not battle.over)
 
 

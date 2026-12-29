@@ -30,6 +30,8 @@ var litres := {}
 var line := LINE
 var seizing := 0.0           ## 0..1
 var stall := 0.0             ## s till the engine turns again
+var starter := true          ## somebody sits at the controls who can start it
+var fed := true              ## the batteries or the generator give something
 var dark := false            ## no current in the hull
 var dark_up := false         ## none in the turret
 var sector := Vector2.ZERO   ## from and to, when the ring lets the turret turn a little way only
@@ -121,7 +123,8 @@ func reckon() -> void:
 	var cells: bool = not is_out("battery") if tiger else not (is_out("battery") and is_out("battery_l"))
 	if tiger and is_out("battery"): cells = int(state.get("battery_l", 0)) < 2 or int(state.get("battery_r", 0)) < 2
 	var turns := engine_ok and stall <= 0.0
-	dark = is_out("mains") or int(by.get("mains", 0)) == 1 or not cells and (is_out("generator") or not turns)
+	fed = cells or not is_out("generator") and turns
+	dark = int(by.get("mains", 0)) >= 1 or not fed
 	dark_up = dark or int(by.get("slip", 0)) >= 1
 
 	# from there to the tracks
@@ -182,7 +185,7 @@ func step(dt: float, share: float, running: bool) -> void:
 	if (not some or is_out("feed")) and running and line > 0.0:
 		line -= dt * (0.4 + share)
 		if line <= 0.0: news.emit("starved", {})
-	if stall > 0.0 and engine_ok:
+	if stall > 0.0 and engine_ok and starter:
 		stall -= dt
 		if stall <= 0.0:
 			if can_start(): news.emit("started", {})
@@ -205,11 +208,11 @@ func knock_out() -> void:
 	reckon()
 
 
-## The ring is bent or a splinter sits in it. `yaw`: where the turret stands.
-func jam_ring(yaw: float, rng: RandomNumberGenerator, how: int) -> void:
+## The ring is bent or a splinter sits in it. `yaw`: where the turret stands; `unit`: what was struck.
+func jam_ring(yaw: float, rng: RandomNumberGenerator, how: int, unit := "") -> void:
 	if by.get("ring", 0): return
 	var units: Array = a.of.keys().filter(func(u: String) -> bool: return a.units[u][0] == "ring" and u != "trav_stopper")
-	smash(units[0], how)
+	smash(unit if unit != "" else units[0], how)
 	sector = Vector2.ZERO if rng.randf() < 0.5 else Vector2(yaw - rng.randf_range(0.02, SECTOR), yaw + rng.randf_range(0.02, SECTOR))
 
 
@@ -231,16 +234,22 @@ func losses() -> Array:
 	var out: Array = []
 	var say := func(key: String, text: String, who: String, do: String, bad: int) -> void:
 		out.append({"key": key, "text": text + (": " + who if who != "" else ""), "do": do, "bad": bad})
+	# what the crew are told to do instead has to be something this tank can still do
+	var pulls := engine_ok and stall != INF and drive_ok
+	var goes: bool = pulls and side[0] and side[1]
+	var comes_round: bool = pulls and (side[0] or side[1]) and (turn[0] > 0.0 or turn[1] > 0.0)
+	var by_hull := "Наводи корпусом" if comes_round else ""
+	var crank := "Мотор башни работает от аккумуляторов" if not tiger and trav_power and jam < 2 else "Башню крути вручную" if trav_hand and jam < 2 else ""
 	if not engine_ok:
 		var why := named(["engine", "inject"])
 		if why == "": why = "нет масла" if seizing >= 1.0 and oil < 0.08 else "перегрев" if seizing >= 1.0 else "нет топлива" if line <= 0.0 else named(["magneto_l", "heads_l"]) + " и " + named(["magneto_r", "heads_r"])
-		say.call("engine", "Двигатель встал", why, "Башню крути вручную" if tiger else "Мотор башни работает от аккумуляторов", 2)
-	elif stall == INF: say.call("engine", "Двигатель заглох, не завести", named(["starter", "battery", "mains"]), "Башню крути вручную" if tiger else "Мотор башни работает от аккумуляторов", 2)
+		say.call("engine", "Двигатель встал", why, crank, 2)
+	elif stall == INF: say.call("engine", "Двигатель заглох, не завести", named(["starter", "battery", "mains"]), crank, 2)
 	else:
-		if stall > 0.0: say.call("stall", "Двигатель заглох", "", "Мехвод заводит", 1)
+		if stall > 0.0: say.call("stall", "Двигатель заглох", "", "Мехвод заводит" if starter else "Завести некому: место мехвода пустое", 1)
 		if power < 0.96: say.call("power", "Двигатель тянет на %d %%" % roundi(power * 100.0), named(["heads_l", "heads_r", "magneto_l", "magneto_r", "carbs", "inject_pipes", "governor", "gas", "intake", "exhaust"]), "", 1)
-		if is_out("oil"): say.call("oil", "Уходит масло" if oil > 0.08 else "Масла нет", named(["oil"]), "Скоро мотор заклинит: уходи в укрытие сейчас", 2)
-		if is_out("water") or is_out("heads_l") or is_out("heads_r"): say.call("water", "Уходит вода" if water > 0.08 else "Воды нет", named(["water", "heads_l", "heads_r"]), "Не гони: мотор перегреется", 1)
+		if is_out("oil"): say.call("oil", "Уходит масло" if oil > 0.08 else "Масла нет", named(["oil"]), "Скоро мотор заклинит" + (": уходи в укрытие сейчас" if goes else ""), 2)
+		if is_out("water") or is_out("heads_l") or is_out("heads_r"): say.call("water", "Уходит вода" if water > 0.08 else "Воды нет", named(["water", "heads_l", "heads_r"]), "Не гони: мотор перегреется" if goes else "Мотор скоро перегреется", 1)
 		if cool < 0.9: say.call("fan", "Обдув слабее", named(["fan_l", "fan_r"]), "Следи за температурой воды", 1)
 		var holed: Array = litres.keys().filter(func(k: String) -> bool: return is_out(k))
 		if is_out("feed"): say.call("fuel", "Топливо не идёт к мотору", named(["feed"]), "Мотор вот-вот заглохнет", 2)
@@ -252,23 +261,24 @@ func losses() -> Array:
 		var l: String = "lr"[s]
 		var left_: String = ["Левая", "Правая"][s]
 		var track := is_out("track_" + l)
-		say.call("side_" + l, left_ + (" гусеница перебита" if track else " сторона не тянет"), "" if track else named(["final_" + l, "sprocket_" + l]), "Можно только разворачиваться на месте" if side[1 - s] else "Танк стоит", 2)
+		say.call("side_" + l, left_ + (" гусеница перебита" if track else " сторона не тянет"), "" if track else named(["final_" + l, "sprocket_" + l]), "Можно только разворачиваться на месте" if side[1 - s] and pulls else "Танк стоит", 2)
 	if engine_ok and drive_ok:
 		if stuck > 0: say.call("gear", "Осталась одна передача", named(["gear_oil", "clutch_link", "gear_lever"], 1), "Быстрее уже не поедешь", 1)
-		if tiger and not wheel_ok: say.call("steer", "Штурвал не поворачивает", named(["gear_oil", "steer_unit"]), "Поворачивай тормозами: только дугой, на месте не развернуться", 1)
+		if tiger and not wheel_ok: say.call("steer", "Штурвал не поворачивает", named(["gear_oil", "steer_unit"]), "Поворачивай тормозами: только на ходу, на месте не развернуться" if turn[0] > 0.0 or turn[1] > 0.0 else "Тормоза тоже разбиты: только прямо", 1)
 		for s in 2:
 			var l2: String = "lr"[s]
 			var to: String = ["Влево", "Вправо"][s]
-			if turn[s] == 0.0: say.call("turn_" + l2, to + " не поворачивает", named(["steer_" + l2, "brake_" + l2]), "Разворачивайся через другую сторону", 1)
+			if turn[s] == 0.0: say.call("turn_" + l2, to + " не поворачивает", named(["steer_" + l2, "brake_" + l2]), "Разворачивайся через другую сторону" if turn[1 - s] > 0.0 else "", 1)
 			elif turn[s] < 1.0: say.call("turn_" + l2, to + " только широкой дугой", named(["brake_" + l2]), "", 1)
-	if brakes < 0.7: say.call("brakes", "Тормоза держат слабо", named(["pedal_brake", "brake_l", "brake_r"]), "Тормози заранее", 1)
-	if not sunk.is_empty() or roll >= 0.05: say.call("wheels", "Ходовая побита", named(state.keys().map(func(u: String) -> String: return fn_of(u)).filter(func(f: String) -> bool: return f.begins_with("wheel_") or f.begins_with("station_") or f.begins_with("idler_")), 1), "Ехать можно, но тяжелее", 1)
-	if jam > 0: say.call("ring", "Башню заклинило" if jam == 2 else "Башня ходит только в узком секторе", "удар в погон", "Наводи корпусом", 2)
-	elif not trav_hand and not trav_power: say.call("ring", "Башня не поворачивается", named(["trav_gear", "trav_hand", "trav_power"], 1), "Наводи корпусом", 2)
+	if brakes < 0.7: say.call("brakes", "Тормоза держат слабо", named(["pedal_brake", "brake_l", "brake_r"]), "Тормози заранее" if goes else "", 1)
+	if not sunk.is_empty() or roll >= 0.05: say.call("wheels", "Ходовая побита", named(state.keys().map(func(u: String) -> String: return fn_of(u)).filter(func(f: String) -> bool: return f.begins_with("wheel_") or f.begins_with("station_") or f.begins_with("idler_")), 1), "Ехать можно, но тяжелее" if goes else "", 1)
+	if jam == 2: say.call("ring", "Башню заклинило", named(["ring"], 1), by_hull, 2)
+	elif not trav_hand and not trav_power: say.call("ring", "Башня не поворачивается", named(["trav_gear", "trav_hand", "trav_power"], 1), by_hull, 2)
+	elif jam == 1: say.call("ring", "Башня ходит только в узком секторе", named(["ring"], 1), by_hull, 2)
 	elif not trav_power and (not tiger or engine_ok and stall <= 0.0):
 		say.call("traverse", "Привод башни не работает", named(["trav_power", "shaft_rear", "slip", "mains", "battery", "battery_l"], 1), "Башню крутят вручную, медленно", 1)
 	elif not trav_hand: say.call("traverse_hand", "Ручной поворот башни сломан", named(["trav_hand"]), "Башню ведёт только привод", 1)
-	if elev == 0.0: say.call("elev", "Пушка не идёт вверх и вниз", named(["cradle", "elev"], 1), "Наводи ходом танка", 2)
+	if elev == 0.0: say.call("elev", "Пушка не идёт вверх и вниз", named(["cradle", "elev"], 1), "Наводи ходом танка" if goes else "", 2)
 	elif elev < 0.95: say.call("elev", "Пушка поднимается с трудом", named(["elev_wheel", "balance"]), "", 1)
 	if not gun_ok:
 		var who := named(["barrel", "cradle", "breech"], 1)
@@ -285,7 +295,7 @@ func losses() -> Array:
 	elif is_out("intercom"): say.call("talk", "Внутренняя связь молчит", named(["intercom"]), "Команды голосом и рукой", 1)
 	if is_out("antenna"): say.call("antenna", "Рация никого не слышит", named(["antenna"]), "", 0)
 	if by.get("lid", 0):
-		for u: String in state: if fn_of(u) == "lid": say.call(u, "Люк заклинило", named_unit(u), "Выбивают ломом" if state[u] == 1 else "Выходить через другой", 1)
+		for u: String in state: if fn_of(u) == "lid" and u != "hatch_engine": say.call(u, "Люк заклинило", named_unit(u), "Выбивают ломом" if state[u] == 1 else "Выходить через другой", 1)
 	if is_out("vent"): say.call("vent", "Вентилятор разбит", named(["vent"]), "Открывай люки после стрельбы", 0)
 	return out
 
@@ -313,7 +323,10 @@ func useless() -> bool:
 
 ## Is the gun silent for nothing but what can be put right in here?
 func mends_gun() -> bool:
-	return not is_out("barrel") and not is_out("cradle") and not is_out("breech") and not (tiger and is_out("recoil")) and (int(by.get("breech", 0)) == 1 or tiger and is_out("firing"))
+	if is_out("barrel") or is_out("cradle") or is_out("breech") or tiger and is_out("recoil"): return false
+	var starved := tiger and dark_up and is_out("reserve")         # no current for its trigger from anywhere
+	if starved and (is_out("mains") or is_out("slip") or not fed): return false
+	return starved or int(by.get("breech", 0)) == 1 or tiger and is_out("firing")
 
 
 func can_go() -> bool:

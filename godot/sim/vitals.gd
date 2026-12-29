@@ -379,14 +379,18 @@ func burn_man(role: String, bad: bool) -> void:
 		if w.how == 2 and bad:
 			fall(role)
 			return
-		w.how = 2 if bad else w.how
+		if w.how == 2 or not bad: return
+		w.how = 2
 		_weigh(role)
 		recount()
+		event.emit("burnt", {"role": role, "bad": true})
 		return
 	wounds[role].append({"limb": "burn", "how": 2 if bad else 1})
 	_weigh(role)
 	if crew[role] <= 0.15: fall(role)
-	else: recount()
+	else:
+		recount()
+		event.emit("burnt", {"role": role, "bad": bad})
 
 
 ## What ails him, in words.
@@ -412,32 +416,36 @@ func _bleed(dt: float) -> void:
 		if m.blood >= 1.0:
 			aside.erase(m)
 			fallen += 1
+			if gone.get(m.role, "") == "down": gone[m.role] = "dead"
 			event.emit("bled", {"role": m.role})
 	# whoever sits next to him ties it off, when somebody has his hands free
-	var who := _bleeding()
-	var free := roles.any(func(r: String) -> bool: return crew[r] > 0.35 and r != who and r != mine and not bleeds.has(r) and moving(r) < 0.0)
+	var worst := _bleeding()
+	var who: String = worst.get("role", "")
+	var free := roles.any(func(r: String) -> bool: return crew[r] > 0.35 and (r != who or not worst.man.is_empty()) and r != mine and not bleeds.has(r) and moving(r) < 0.0)
 	_dress = _dress + dt if who != "" and free and not burning else 0.0
 	if _dress >= DRESS:
 		_dress = 0.0
-		_tie(who)
-		event.emit("tied", {"role": who})
+		_tie(worst)
+		event.emit("tied", {"role": who, "lies": not worst.man.is_empty()})
 
 
-func _bleeding() -> String:
-	var who := ""
+## Who loses the most blood: {role, man}. `man`: he is one of those that lie aside, and somebody
+## else may sit in his old place by now; empty: he is still at work. Nobody bleeds: {}.
+func _bleeding() -> Dictionary:
+	var who := {}
 	var most := 0.0
 	for r: String in bleeds: if bleeds[r] > most:
 		most = bleeds[r]
-		who = r
+		who = {"role": r, "man": {}}
 	for m: Dictionary in aside: if float(m.bleeds) > most * 1.5:
 		most = m.bleeds
-		who = m.role
+		who = {"role": m.role, "man": m}
 	return who
 
 
-func _tie(role: String) -> void:
-	bleeds.erase(role)
-	for m: Dictionary in aside: if m.role == role: m.bleeds = 0.0
+func _tie(who: Dictionary) -> void:
+	if who.man.is_empty(): bleeds.erase(who.role)
+	else: who.man.bleeds = 0.0
 
 
 ## They leave it, and for that reason.
@@ -480,13 +488,15 @@ func _flee(fire: bool) -> void:
 			if wounds[r].is_empty(): hurt_out += 1
 			wounds[r].append({"limb": "burn" if hot > 0.1 else "leg_l", "how": 2 if rng.randf() < 0.4 * hot else 1})
 			hurt_.append(r)
+	# those who lay wounded in there; another may have sat in the old place of one of them
+	var left_: Array = []
 	for m: Dictionary in aside.duplicate():
 		if h.burst or rng.randf() < 0.05 + 0.45 * hot:
 			aside.erase(m)
 			fallen += 1
-			gone[m.role] = "dead"
-			dead.append(m.role)
-	event.emit("fled", {"dead": dead, "hurt": hurt_, "blown": exploded})
+			if gone.get(m.role, "") == "down": gone[m.role] = "dead"
+			left_.append(m.role)
+	event.emit("fled", {"dead": dead, "lay": left_, "hurt": hurt_, "blown": exploded})
 
 
 ## His own lid does not open: he has to go out by another's.
@@ -601,23 +611,24 @@ func use_extinguisher() -> bool:
 ## not give him his arm back.
 func use_first_aid() -> String:
 	if not alive or kit.firstAid <= 0: return ""
-	var worst := _bleeding()
-	if worst == "":
+	var who := _bleeding()
+	if who.is_empty():
 		var h := 0.99
 		for r: String in roles:
 			if crew[r] > 0.0 and crew[r] < h and not wounds[r].is_empty():
 				h = crew[r]
-				worst = r
-	if worst == "": return ""
+				who = {"role": r, "man": {}}
+	if who.is_empty(): return ""
 	kit.firstAid -= 1
-	_tie(worst)
-	if crew[worst] > 0.0:
+	_tie(who)
+	var worst: String = who.role
+	if who.man.is_empty():
 		wounds[worst] = wounds[worst].filter(func(w: Dictionary) -> bool: return w.how == 2)
 		blood[worst] = float(blood.get(worst, 0.0)) * 0.5
 		strain[worst] = 0.0
 		_weigh(worst)
 	recount()
-	event.emit("healed", {"role": worst})
+	event.emit("healed", {"role": worst, "lies": not who.man.is_empty()})
 	return worst
 
 
@@ -743,12 +754,14 @@ func _break(p: Anatomy.Part, e: float) -> bool:
 	var half: float = {"clutch": 0.4, "breech": 0.35, "mains": 0.5, "slip": 0.5, "coax": 0.4, "bow": 0.4, "trav_power": 0.3, "elev": 0.35, "gear_lever": 0.4, "lid": 0.6}.get(p.fn, 0.0)
 	if p.fn == "ring":
 		if works.by.get("ring", 0): return false
-		works.jam_ring(film.get("yaw", 0.0), rng, 1 if rng.randf() < 0.35 else 2)
+		works.jam_ring(film.get("yaw", 0.0), rng, 1 if rng.randf() < 0.35 else 2, p.unit)
 		return true
 	var fit: String = a.units[p.unit][2] if a.units[p.unit].size() > 2 else ""
 	if not works.smash(p.unit, 1 if rng.randf() < half else 2): return false
 	match p.fn:
-		"bottle": kit.fpe = maxi(0, kit.fpe - 1)
+		"bottle":
+			if p.unit == "fire_bottle_r": auto = 0          # that one puts itself out; nobody can carry it anywhere
+			else: kit.fpe = maxi(0, kit.fpe - 1)
 		"smoke": kit.smoke = maxi(0, kit.smoke - 1)
 	if fit != "" and fittings.of.has(fit): fittings.smash(fit, film.get("news", []))
 	return true
@@ -789,7 +802,7 @@ func _jolt(hit: Dictionary, k: float) -> void:
 			var near := INF
 			for p: Anatomy.Part in a.of[u]: near = minf(near, maxf(0.0, a.into(p.frame, hit.hp, st).distance_to(p.mid) - p.reach * 0.6))
 			if near >= q[1] or rng.randf() >= q[2] * k * (1.0 - near / float(q[1])): continue
-			if q[0] == "ring": works.jam_ring(hit.yaw, rng, 1 if rng.randf() < 0.4 else 2)
+			if q[0] == "ring": works.jam_ring(hit.yaw, rng, 1 if rng.randf() < 0.4 else 2, u)
 			else: works.smash(u, 1 if q[0] in ["lid", "mains", "slip", "elev", "coax", "bow"] else 2)
 			film.hits.append({"key": u, "kind": q[0], "d": near, "energy": 0.0, "blow": true})
 			break
@@ -804,8 +817,10 @@ func _overpressure(hit: Dictionary, shell: Dictionary, armor: float, ev: Array) 
 		return _inside(hit, pen - armor, "HE", ev, shell.caliber)
 	var shock := clampf((pen / armor - 0.4) * 1.2, 0.0, 0.55)
 	if shock > 0.0 and rng.randf() < shock:
-		var o := hurt(_some_man(), 0.3)
-		if o != "": ev.append("man_wounded")
+		var who := _some_man()
+		if hurt(who, 0.3) != "":
+			ev.append("man_wounded")
+			if crew[who] > 0.0: event.emit("dazed", {"roles": [who]})
 	return {"result": "nonpen", "impact": 0.0}
 
 
@@ -1070,13 +1085,16 @@ func apply_blast(p: Vector3, radius: float) -> Dictionary:
 	smash.call(["water", "fan_l", "fan_r"], (k - 0.3) * 0.85)
 	smash.call(["oil", "feed", "intake", "magneto_l", "magneto_r", "inject_pipes"], (k - 0.55) * 0.7)
 	smash.call(["gear_lever", "final_l", "final_r"], (k - 0.65) * 0.5)
-	if rng.randf() < (k - 0.5) * 0.4: works.jam_ring(0.0, rng, 1)
+	if rng.randf() < (k - 0.5) * 0.4: works.jam_ring(float(_stands(0.0).yaw), rng, 1)
 	smash.call(["antenna"], k)
 	smash.call(["lamp"], k)
 	var conc := clampf((shock - 0.5) * 0.55, 0, 0.7)
+	var dazed: Array = []
 	for r: String in roles:
 		if not alive or crew[r] <= 0.0 or rng.randf() > conc: continue
 		if hurt(r, 0.12 + shock * 0.28) != "": ev.append("man_wounded")
+		if crew[r] > 0.0: dazed.append(r)
+	if not dazed.is_empty(): event.emit("dazed", {"roles": dazed})
 	var res := {"result": "pen"}
 	if alive and budget >= 8.0:
 		var h := {"hp": c + travel * -half, "hdir": Vector3.DOWN if through_roof else travel, "yaw": _stands(0.0).yaw}
