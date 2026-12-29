@@ -80,12 +80,12 @@ func _room() -> void:
 	eye.far = 60.0
 	view.add_child(eye)
 	lamp.light_color = Color(1.0, 0.90, 0.75)
-	lamp.light_energy = 26.0
+	lamp.light_energy = 24.0
 	lamp.light_size = 0.42
 	lamp.spot_range = 16.0
-	lamp.spot_angle = 56.0
+	lamp.spot_angle = 50.0
 	lamp.spot_attenuation = 1.35
-	lamp.spot_angle_attenuation = 1.1
+	lamp.spot_angle_attenuation = 1.5
 	lamp.shadow_enabled = true
 	lamp.shadow_bias = 0.006
 	lamp.shadow_normal_bias = 0.4

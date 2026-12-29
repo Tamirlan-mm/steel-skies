@@ -146,7 +146,7 @@ func _rim(step: float) -> Array:
 	var r := RandomNumberGenerator.new()
 	r.seed = _noise.seed + 5
 	var tears: Array = []
-	for i in int(ragged * 14.0): tears.append([r.randf_range(0.0, (mm.x + mm.y) * 2.0), r.randf_range(0.6, 2.6), r.randf_range(0.35, 1.1)])
+	for i in int(ragged * 11.0): tears.append([r.randf_range(0.0, (mm.x + mm.y) * 2.0), r.randf_range(0.3, 1.0), r.randf_range(0.8, 2.4), r.randf_range(0.25, 1.0)])
 	var round_ := 0.5 if wavy > 0.0 else 1.6
 	var way := 0.0
 	for side in 4:
@@ -162,7 +162,9 @@ func _rim(step: float) -> Array:
 			if c < round_: off = round_ - sqrt(maxf(0.0, round_ * round_ - (round_ - c) * (round_ - c)))
 			if wavy > 0.0: off += wavy * (0.5 + 0.5 * sin((way + s) * TAU / 1.9 + _noise.get_noise_1d((way + s) * 9.0) * 5.0))
 			off += ragged * (maxf(0.0, _noise.get_noise_1d((way + s) * 5.0) * 2.2) + 0.45 * absf(_noise.get_noise_1d((way + s) * 60.0 + 900.0)))
-			for t: Array in tears: off += t[1] * maxf(0.0, 1.0 - absf(way + s - t[0]) / t[2])
+			for t: Array in tears:                    # steep on one side, long on the other
+				var e: float = (way + s - t[0]) / t[2]
+				off += t[1] * maxf(0.0, 1.0 - (e if e > 0.0 else -e / t[3]))
 			out.append([a + d * s, (in_ + d * (1.0 if c == s else -1.0) * maxf(0.0, 1.0 - c / 3.0)).normalized() if c < 3.0 else in_, off])
 		way += long
 	return out

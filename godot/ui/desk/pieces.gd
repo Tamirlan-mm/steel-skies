@@ -137,8 +137,8 @@ class Choice extends Typed:
 		if _line_ == null:
 			var y := rise + pitch * U * 0.62
 			var end := cols() * pitch * U
-			_line_ = stroke(sweep(Vector2(-pitch * 4.0, y + 1.0), Vector2(end + pitch * 3.0, y - pitch * U * 0.10)), pitch * U * 0.40, RED, "crayon", 0.0)
-			_more = stroke(sweep(Vector2(end * 0.54, y + pitch * U * 0.34), Vector2(end + pitch * 2.0, y + pitch * U * 0.12)), pitch * U * 0.36, RED, "crayon", 0.0)
+			_line_ = stroke(sweep(Vector2(-pitch * 4.0, y + 1.0), Vector2(end + pitch * 3.0, y - pitch * U * 0.10)), pitch * U * 0.56, RED, "crayon", 0.0)
+			_more = stroke(sweep(Vector2(end * 0.54, y + pitch * U * 0.42), Vector2(end + pitch * 2.0, y + pitch * U * 0.16)), pitch * U * 0.50, RED, "crayon", 0.0)
 		_line_.grow(1.0 if on or picked else 0.0)
 		if not on and not picked: _more.grow(0.0, 0.05)
 		if on and page: page.heard.emit("pencil")

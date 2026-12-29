@@ -19,10 +19,10 @@ const DENSE := 11.0                          ## px in a mm
 ## The kinds of paper: its colour, which sheet's wear it has (tex/sheet_*), how much of it, the holes at the left (mm from
 ## the upper edge), how ragged its rim is and how much it has curled, mm.
 const PAPERS := {
-	"de": {"tint": Color("ead6b6"), "wear": "sheet_a", "worn": 1.0, "holes": [], "ragged": 0.35, "curl": 5.0},
+	"de": {"tint": Color("ead6b6"), "wear": "sheet_a", "worn": 0.85, "holes": [], "ragged": 0.35, "curl": 5.0},
 	"de_grey": {"tint": Color("d9d5c4"), "wear": "sheet_c", "worn": 0.9, "holes": [], "ragged": 0.3, "curl": 4.0},
 	"de_form": {"tint": Color("e0d6bc"), "wear": "sheet_d", "worn": 0.9, "holes": [], "ragged": 0.2, "curl": 3.5},
-	"ru": {"tint": Color("d9c69f"), "wear": "sheet_b", "worn": 1.0, "holes": [], "ragged": 0.45, "curl": 5.5},
+	"ru": {"tint": Color("d9c69f"), "wear": "sheet_b", "worn": 0.75, "holes": [], "ragged": 0.45, "curl": 5.5},
 	"ru_form": {"tint": Color("d9cca9"), "wear": "sheet_c", "worn": 1.0, "holes": [], "ragged": 0.35, "curl": 4.0},
 	"ru_grey": {"tint": Color("cbc5a9"), "wear": "sheet_d", "worn": 1.0, "holes": [], "ragged": 0.35, "curl": 4.0},
 	"telegram": {"tint": Color("ecd79b"), "wear": "sheet_d", "worn": 1.0, "holes": [], "ragged": 0.4, "curl": 3.0},
