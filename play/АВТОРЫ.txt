@@ -118,6 +118,26 @@ All were changed: cut, slowed or quickened, filtered, levelled and laid over one
   https://freesound.org/s/587443/ — Scrap metal dropping / crashing, SamsterBirdies — iron coming down, bits on the walls, shell bursts heard inside
   https://freesound.org/s/381645/ — RockFall1b.wav, AlanCat — earth and stones coming down
   https://freesound.org/s/275727/ — throwing_pebbles_onto_metal11.wav, wjoojoo, CC BY 4.0 — splinters on the armour, heard inside
+  https://freesound.org/s/611673/ — heavy_chain_211112-152243.WAV, genel — a track that parts and falls
+  https://freesound.org/s/734608/ — Chains - heavy, Vrymaa — a track that parts and drags
+  https://freesound.org/s/487142/ — R29-04-Crashing Collapse of Wood Building.wav, craigsmith — houses coming down
+  https://freesound.org/s/675967/ — S10-19 Falling wooden beam; big interior crash; house collapses; long.wav, craigsmith — houses coming down
+  https://freesound.org/s/675851/ — S10-23 Wood and glass crash.wav, craigsmith — walls torn open, rounds through logs
+  https://freesound.org/s/811116/ — log collapse 1, Logicogonist — houses coming down, trees
+  https://freesound.org/s/794523/ — Wooden Structure Breaking, modusmogulus — rounds through logs and stems
+  https://freesound.org/s/376035/ — Falling Plank.MP3, Relenzo2 — rounds through logs
+  https://freesound.org/s/494071/ — Big Tree Fall in Forest, Kinoton — falling trees
+  https://freesound.org/s/515313/ — timber tree falling 1, matt_beer — falling trees
+  https://freesound.org/s/139952/ — A Tree Falling Down.wav, ecfike — breaking stems
+  https://freesound.org/s/470710/ — traditional stamp.wav, I.fekry — the stamp
+  https://freesound.org/s/683031/ — Thump.mp3, mpuffenbarger — the stamp
+  https://freesound.org/s/632478/ — Pencil writing on paper (3 strokes, Take B), ani_music — pencil
+  https://freesound.org/s/860362/ — Pencil Stroke, sokworks — pencil
+  https://freesound.org/s/464302/ — PaperSlide.wav, eyesonlegs — paper
+  https://freesound.org/s/211246/ — PageRustle, Tomoyo Ichijouji — paper
+  https://freesound.org/s/181054/ — handle_paper_2.wav, jakobhandersen — paper
+  https://freesound.org/s/449586/ — Tapping Pencil on Desk.mp3, I5AAC — pencil
+  https://freesound.org/s/632474/ — Putting a pencil on paper to write, ani_music — pencil
   https://www.nps.gov/yell/learn/photosmultimedia/sounds-fire.htm — Maple Fire, 14 August 2016, 10 am and 12 pm, National Park Service / Jennifer Jerrett, public domain — the fire of a burning tank, powder
   https://archive.org/details/aporee_32724_37608 — Machar municipal landfill, Canada - Refuse pile burning, Matt Rogalsky, public domain (mark 1.0 (http://creativecommons.org/publicdomain/mark/1.0/)) — crackle of the fire, powder
   https://archive.org/details/aporee_61868_71182 — 5225 Rue Roland le Preux, 46500 Rocamadour, France - Hot Air Balloon, kaoss012, public domain (mark 1.0) — powder burning off
@@ -130,6 +150,12 @@ blasting, burst tyres, a balloon burner and firecrackers stand in for them.
 The engine loops are the firing of twelve cylinders over those recordings, coloured by levels read off films of
 Tiger 131 running; no sound of the films themselves is distributed here. Loops that a player has cut from his own
 films (tools/godot/engine_films.cjs) can be laid beside the game in data/motor and are used instead when found.
+
+The gramophone in the menu: old records from the National Jukebox of the Library of Congress, public domain (mark 1.0), made mono, hiss lessened:
+  https://archive.org/details/loc-jukebox-884065-andante-cantabile-in-d-major — Tchaikovsky, Andante cantabile, London String Quartet, 1923
+  https://archive.org/details/loc-jukebox-134764-music-of-the-spheres-molto-lento — Anton Rubinstein, Music of the Spheres, Flonzaley Quartet, 1924
+  https://archive.org/details/loc-jukebox-761416-serenade — Schubert, Serenade, Marshall P. Lufsky, George Stehl, A. F. Pinto, 1908
+  https://archive.org/details/loc-jukebox-817693-minuet — Beethoven, Minuet, Trio de Lutèce, 1918
 
 The crew's lines are synthetic speech made with Piper (https://github.com/OHF-Voice/piper1-gpl; only its
 output is used) from the voices de_DE-thorsten_emotional-medium (Thorsten Müller, dataset CC0),

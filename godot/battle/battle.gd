@@ -426,6 +426,7 @@ func under(eye: Vector3, d: Vector3, skip: float, mine: Tank) -> Dictionary:
 
 ## The heading nearest to `yaw` that has no house, thick tree or cliff on it.
 func free_way(t: Tank, yaw: float, side: float) -> float:
+	var mired := world.ground.heaped(t.position.x, t.position.z) > 0.25
 	for k: float in [0.0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8]:
 		var y := yaw + k * side
 		var d := Vector3(sin(y), 0, cos(y))
@@ -441,6 +442,12 @@ func free_way(t: Tank, yaw: float, side: float) -> float:
 			if o_ == t or o_.off: continue
 			var near := Geometry3D.get_closest_point_to_segment(o_.position, t.position + d * 4.0, t.position + d * 22.0).distance_to(o_.position)
 			if near < 5.5 and near < t.position.distance_to(o_.position) - 1.0: ok = false
+		# round a fallen house too: its stove still stands in there. Who is on the heap already gets down as he can
+		if not mired:
+			for far: float in [7.0, 13.0, 19.0]:
+				for o: float in [-1.0, 0.0, 1.0]:
+					var q := t.position + d * far + s * o
+					if world.ground.heaped(q.x, q.z) > 0.25: ok = false
 		var p := t.position + d * 13.0
 		if world.ground.normal(p.x, p.z, 2.0).y < 0.88: ok = false
 		if not world.inside(p.x, p.z, 55.0): ok = false
