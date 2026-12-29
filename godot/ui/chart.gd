@@ -117,6 +117,8 @@ func setup(p: Player) -> Chart:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	top_level = true
 	visible = false
+	_lines.position.z = 0.00025
+	add_child(_lines)
 	var s := sheet(army)
 	if s.is_empty(): return self
 	at = on_paper(Vector2.ZERO, army)
@@ -126,6 +128,11 @@ func setup(p: Player) -> Chart:
 	if Array(_waits).any(func(f: String) -> bool: return not ResourceLoader.exists(f)): _waits.clear()
 	for f: String in _waits: ResourceLoader.load_threaded_request(f)
 	return self
+
+
+func _exit_tree() -> void:          # what was asked for has to be fetched, or it is never let go
+	if _case == null: for f: String in _waits: ResourceLoader.load_threaded_get(f)
+	_waits.clear()
 
 
 ## All of it is there: put the case together. Until then the key does nothing yet.
@@ -145,8 +152,6 @@ func _ready_to_hold(now := false) -> bool:
 	q.size = (c.size as Vector2) * 0.001
 	_case = _piece(q, m)
 	add_child(_case)
-	_lines.position.z = 0.00025
-	add_child(_lines)
 	for w: String in WAX:
 		_wax[w] = _mat("chart_mark")
 		_wax[w].set_shader_parameter("colour", WAX[w])
