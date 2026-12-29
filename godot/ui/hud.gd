@@ -57,6 +57,7 @@ var _task_t := -1.0
 var fade := 0.0
 var fps := 0.0
 var show_fps := false
+var bare := false           ## only the glasses, for clean pictures
 var _r: Font = load("res://ui/PTSansNarrow-Regular.ttf")
 var _b: Font = load("res://ui/PTSansNarrow-Bold.ttf")
 var _hurt := 0.0
@@ -145,7 +146,7 @@ func _on_screen(p: Vector3) -> Vector2:
 
 
 func _draw() -> void:
-	if battle == null: return
+	if battle == null or bare: return
 	_u = size.y / 1080.0
 	if battle.onlooker != null:           # outside there are no instruments, only words
 		_feed()
