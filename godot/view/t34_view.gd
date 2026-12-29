@@ -29,7 +29,8 @@ const OUT := {
 ## Glass to look out through: the cupola's five blocks, the slit in the right wall, the driver's two mirrors in his lid (they lift
 ## the view by a hand's breadth, which is left out here). The places are those of the workshop's sheets.
 const CUP := Vector3(0.371, 0.883, -0.418)
-const SLIT_WALL := ["turret", Vector3(-0.753, 0.526, 0.172), -1.267, 0.0, 0.129, 0.034]
+## The wall leans, so the glass of its slit does too; the cut through the armour is level.
+const SLIT_WALL := ["turret", Vector3(-0.7539, 0.5172, 0.1709), -1.268, 0.0, 0.129, 0.031, 0.41]
 const MIRRORS := [["lid", Vector3(0.378, 1.247, 1.728), 0.087, 0.0, 0.120, 0.027], ["lid", Vector3(0.166, 1.247, 1.728), 0.0, 0.0, 0.120, 0.027]]
 const LIDS := {"cupola_lid": [0.0, 98.0], "loader_lid": [0.0, 105.0], "lid_driver": [0.0, 62.0], "deck_hatch": [0.0, -70.0], "rear_hatch": [0.0, -110.0]}
 

@@ -277,7 +277,7 @@ func _floor() -> void:
 		parts["plug_" + String(e[0])] = o
 
 
-## The glass of the slits and the cut behind it. `table`: frame, middle of the inner face, yaw, pitch, width, height; `cup` = how
+## The glass of the slits and the cut behind it. `table`: frame, middle of the inner face, yaw, pitch, width, height and, if the glass leans, how much; `cup` = how
 ## many of them, from the first, are the cupola's and stand `near` m closer to the eye. -> [[node, half sizes of the cut]]
 static func add_slits(on: Dictionary, table: Array, cup: int, near: float) -> Array:
 	var slits_: Array = []
@@ -301,6 +301,9 @@ static func add_slits(on: Dictionary, table: Array, cup: int, near: float) -> Ar
 		plane.material = m
 		pane.mesh = plane
 		pane.layers = 4
+		if q.size() > 6:      # the glass leans by this much while the cut stays level: its nearest edge is where the cut begins
+			pane.rotation.x = -q[6]
+			pane.position.z = sin(q[6]) * h * 0.5
 		o.add_child(pane)
 		# the cut through the armour, seen from the inside: four dark walls
 		var st := SurfaceTool.new()
