@@ -1,6 +1,6 @@
 # Lines out of what plan.py saw, and the pictures the battle's display is drawn with (godot/ui/battle):
 # plan_<tank>.png, red the hull, green the turret, blue the turret's shape; plan_<tank>_s.png the same for a corner
-# of the screen; <tank>_<kind>.png the rounds; <tank>_<kind>_l.png their outlines.
+# of the screen; <tank>_<kind>.png the rounds.
 #   python lines.py <work folder>        needs numpy, scipy, skimage, PIL
 import sys,os
 import numpy as np
@@ -29,18 +29,12 @@ def rgb(t,k,**how):
     m,h=lines(f'{t}_hull',**how); n,u=lines(f'{t}_turret',**how)
     a=Image.fromarray((np.stack([h,u,n],-1)*255).round().astype(np.uint8)); w,l=a.size
     return a if k==1 else a.resize((round(w*k),round(l*k)),Image.LANCZOS)
-BANDS={'tiger_ap':[.262,.283,.300,.31,.332,.982],'tiger_he':[.32,.335,.352,.375,.40,.985],'t34_ap':[.215,.262,.30,.983],'t34_he':[.063,.30,.326,.362,.985]}
 def cut(t):
     a=Image.open(S+t+'_rounds.png')
     for k,(x0,x1) in zip(('ap','he'),((60,225),(260,425)) if t=='tiger' else ((70,220),(270,420))):
         c=a.crop((x0,0,x1,1000)); c=c.crop(c.getbbox())
         if t=='tiger': c=c.transpose(Image.ROTATE_180)
-        b=np.pad(np.array(c)[...,3]>100,8); e=b^nd.binary_erosion(b,iterations=5); h=b.shape[0]-16
-        for y in BANDS[f'{t}_{k}']:
-            y=int(8+y*h); x=np.where(b[y])[0]
-            if len(x): e[y-1:y+2,x.min():x.max()]=True
-        l=np.zeros(b.shape+(4,),np.uint8); l[...,:3]=255; l[...,3]=nd.gaussian_filter(e*255.,.8).clip(0,255)
-        c.save(O+f'{t}_{k}.png',optimize=True); Image.fromarray(l).resize((l.shape[1]//2,l.shape[0]//2),Image.LANCZOS).save(O+f'{t}_{k}_l.png',optimize=True)
+        c.save(O+f'{t}_{k}.png',optimize=True)
 if __name__=='__main__':
     os.makedirs(O,exist_ok=True)
     for t in ('tiger','t34'):

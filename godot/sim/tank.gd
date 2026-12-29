@@ -345,6 +345,10 @@ func _springs() -> void:
 	var sum := 0.0
 	# the ground pushes square to itself, not along the leaning hull
 	floor_ = ground.normal(position.x, position.z, 2.5)
+	# ... and square to the way the tracks lie, which is what _drive reckons the hill by: a bump under the middle
+	# of the tank, where the ends lie level, would otherwise push it along with nothing taking that back
+	var along := _track_way()
+	floor_ = (floor_ - along * floor_.dot(along)).normalized()
 	var sunk := vitals.works.sunk
 	for i in wheels.size():
 		var w: Dictionary = wheels[i]
@@ -375,6 +379,12 @@ func _springs() -> void:
 	bearing = clampf(sum / (mass * G), 0.0, 1.3)
 
 
+## Ahead along the ground, as the whole length of the tracks lies on it.
+func _track_way() -> Vector3:
+	slope = _lie(position.x, position.z, basis.z).slope
+	return Vector3(basis.z.x, 0, basis.z.z).normalized() * cos(slope) + Vector3.UP * sin(slope)
+
+
 ## How far along `up` the ground stands above point p (below it: negative).
 func _reach(p: Vector3, up: Vector3) -> float:
 	var d := 0.0
@@ -399,8 +409,7 @@ func _drive(dt: float, surf: Array) -> void:
 	running = alive() and w.engine_ok and w.stall <= 0.0
 	var health := (1.0 - 0.45 * engine_heat) * vitals.drive * w.power * w.clutch if running and w.drive_ok else 0.0
 	# the tracks pull along the ground, however the hull squats on its springs
-	slope = _lie(position.x, position.z, basis.z).slope
-	var fwd := Vector3(basis.z.x, 0, basis.z.z).normalized() * cos(slope) + Vector3.UP * sin(slope)
+	var fwd := _track_way()
 	speed = linear_velocity.dot(fwd)
 	var v := absf(speed)
 	var weight := mass * G

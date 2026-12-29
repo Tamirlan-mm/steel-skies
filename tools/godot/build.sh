@@ -11,7 +11,11 @@ case "$walk" in *"SCRIPT ERROR"*) exit 1;; *"мимо: 0 из"*) ;; *) exit 1;; 
 # the packs have what the game asks for: start the finished one, away from the project's own files
 sees() { (cd export && "$G" --headless --main-pack "Tiger 131.pck" --fixed-fps 30 --script "$PWD/../tests/pack.gd" -- --data="$PWD/data" 2>&1) || true; }
 "$G" --headless --path . --export-pack extra export/data/extra.pck      # small raw files: smoke, light, sounds, voices
-[ "$2" = code ] || for p in land t34 tiger_outside tiger_inside tiger_engine; do "$G" --headless --path . --export-pack $p export/data/$p.pck; done
+if [ "$2" != code ]; then
+	for p in t34 tiger_outside tiger_inside tiger_engine; do "$G" --headless --path . --export-pack $p export/data/$p.pck; done
+	# the land in packs of its own, none too big for GitHub: what lies where, what stands there, what grows, what is under foot
+	"$G" --headless --path . --script "$PWD/../tools/godot/parts.gd" -- export/data 95 land_ground=tex,sky land_place=places land_plants=flora land_village=village t34_kit=t34/kit.glb,t34/kit_c.webp,t34/kit_n.webp,t34/kit_o.webp
+fi
 got=$(sees); echo "$got" | grep "pack:\|not found\|SCRIPT ERROR" | sort -u | head || true
 case "$got" in *"not found"*|*"SCRIPT ERROR"*) exit 1;; *"pack: ok"*) ;; *) exit 1;; esac
 ls -la export export/data

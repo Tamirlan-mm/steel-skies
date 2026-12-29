@@ -7,8 +7,7 @@ func _run() -> void:
 	for q in OS.get_cmdline_user_args():
 		if q == "--clean": continue
 		if not q.begins_with("--data="): a.append(q)
-		else: for f: String in DirAccess.get_files_at(q.trim_prefix("--data=")):
-			if f.ends_with(".pck"): ProjectSettings.load_resource_pack(q.trim_prefix("--data=").path_join(f), false)
+		else: Packs.mount([q.trim_prefix("--data=")])
 	root.disable_3d = true          # nothing is drawn until the picture is set; needs --fixed-fps
 	await process_frame
 	Player.bind()
