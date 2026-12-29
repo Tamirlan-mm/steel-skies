@@ -32,6 +32,7 @@ var _shaken := 0.0
 var _smoked := 0.0
 var _blind := 0.0
 var _refuge := Vector3.INF  ## where he hides without a gun
+var _lost := 0.0            ## s since he last saw the one he is after
 var _dwell := 0.0           ## s he has gone on standing for a shot that does not come
 
 
@@ -118,7 +119,7 @@ func step(dt: float) -> void:
 			o.shell = k
 			break
 	if crew.knows(): o.fire = crew.lay(dt) and d < reach() * 1.2      # nobody spends his rounds and shows himself at what he cannot hurt
-	else: crew.point(crew.last_seen + Vector3.UP * 1.4)
+	else: crew.point(_watched(dt))
 	_drive(dt, d)
 	var v := me.vitals
 	if v.burning and me.burn.since > 3.5: o.extinguish = true       # till somebody has the bottle in his hands
@@ -131,6 +132,18 @@ func step(dt: float) -> void:
 	var mute := toothless()
 	_blind = _blind + dt if v.works.job() == "" and (lame and (not seen or mute or crew.masked > 0.0 or absf(me.hull_owes()) > 0.05) or mute and not seen) else 0.0
 	if _blind > 45.0: v.give_up("lame" if lame else "mute")
+
+
+## Where the gun looks while there is nobody to lay on: for a while still where the last one went out of sight; then,
+## on the way somewhere, ahead along it. A turret left pointing back needs half a minute for whoever comes up in front.
+func _watched(dt: float) -> Vector3:
+	_lost = 0.0 if seen else _lost + dt
+	if goal == Vector3.INF or _lost < 6.0 or absf(me.speed) < 1.0: return crew.last_seen + Vector3.UP * 1.4
+	var ahead := (goal - me.position) * Vector3(1, 0, 1)
+	if ahead.length() < 40.0 and not way.is_empty(): ahead = (way[0] - me.position) * Vector3(1, 0, 1)
+	var p := me.position + ahead.normalized() * 300.0
+	p.y = battle.world.ground.height(p.x, p.z) + 1.4
+	return p
 
 
 ## Something is being mended for which it is worth standing in the open: what the gun needs. The rest is
@@ -159,8 +172,8 @@ func _drive(dt: float, d: float) -> void:
 	_back = maxf(0.0, _back - dt)
 	_move -= dt
 	var v := me.vitals
-	if not v.ok.tracks or not seen and _mends():
-		# the crew only works on a tank that stands
+	if not v.ok.tracks or not v.works.can_go() or not seen and _mends():
+		# the crew only works on a tank that stands; and without an engine it stands anyway
 		o.throttle = _brake()
 		o.steer = 0.0
 		return
