@@ -86,4 +86,5 @@ The model uses the hue of the present coat with the wear of a tank that drives (
 | Driver's hatch, MG hood across the glacis | +-15 | photos of 340 look along the plate; x comes from No. 101 |
 | Tyre outer edge | 1.399 | manual figure; photos say 1.417 +-7 |
 | Ventilators, periscopes, antenna, loader's hatch | drawing | checked by eye only |
-| kubinka 07, 08, 10 | not solved | the files had not arrived when this was written |
+| kubinka 07, 10 | not solved | the files had not arrived when this was written |
+| kubinka 08 | median 9 mm, 90 % within 15 mm, worst 27 mm (right front guard) | came after the model was finished; only its camera was solved, no size was touched (`check08.py`) |
