@@ -123,10 +123,11 @@ void fragment() {
 	NORMAL = normalize(mix(face, stand, 0.65));
 	vec3 c = t.rgb * tint * shade * (1.0 + gr * 0.35);
 	// who looks down into a stand sees what the sky sees: the lit tops and the leaves under open sky, not the dark between the stalks
-	float from_above = smoothstep(0.12, 0.5, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).y);
+	// and so the near ring comes over into the next, whose stalks throw no shadow on each other
+	float from_above = max(smoothstep(0.12, 0.5, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).y), fade_in < 1.0 ? 0.9 * smoothstep(5.0, 22.0, length(VERTEX)) : 0.0);
 	float light = field > 0 ? pow(max(COLOR.r, 0.02), mix(1.0, 0.35, from_above)) : COLOR.r;
 	if (field > 0 && mean.g > 0.0) c = mix(c, mean * shade, from_above * 0.65 * (1.0 - COLOR.r * 0.6));
-	// the near ring throws its shadow on itself, the far ones do not: from above this would show as a dark ring round the eye
+	// the shadow the near ring throws on itself would show as a dark ring round the eye
 	if (field > 0 && fade_in < 1.0) c *= 1.0 + from_above * (0.35 + 1.5 * (1.0 - COLOR.r));
 	ALBEDO = c * mix(0.55, 1.0, light);
 	ROUGHNESS = 0.7;
