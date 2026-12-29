@@ -6,6 +6,7 @@ signal again
 signal home
 signal changed
 signal free
+signal other                ## the other way to the video card is wanted
 
 const MOST := 5
 const FILE := "user://settings.cfg"
@@ -22,6 +23,7 @@ var racks := {}             ## tank -> what lies where in it (Stowage.laid) and 
 var films := 0              ## the kill cam: after every tank, only at the end, never
 var night := 5.0            ## s it stays dark after the death of the man who is played
 var own_film := true        ## then he sees what killed him
+var driver := 0             ## how the picture gets to the card: Vulkan, or DirectX 12 for whom Vulkan falls over; from the next start
 var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
 var _head: Label
 var _again: Button
@@ -46,6 +48,7 @@ func _init() -> void:
 		films = c.get_value("a", "films", films)
 		night = clampf(c.get_value("a", "night", night), 0.0, 15.0)
 		own_film = c.get_value("a", "own_film", own_film)
+		driver = c.get_value("a", "driver", driver)
 		var r: Variant = c.get_value("a", "racks", {})
 		if r is Dictionary: racks = r
 
@@ -65,6 +68,7 @@ func save() -> void:
 	c.set_value("a", "films", films)
 	c.set_value("a", "night", night)
 	c.set_value("a", "own_film", own_film)
+	c.set_value("a", "driver", driver)
 	c.set_value("a", "racks", racks)
 	c.save(FILE)
 	changed.emit()
@@ -104,6 +108,9 @@ func _ready() -> void:
 	_slider(box, "Чёрный экран после гибели: %s с", 0.0, 15.0, night, func(v: float) -> void: night = v, 0.5)
 	_foes = _choice(box, "Врагов в следующем бою", range(1, MOST + 1).map(func(n: int) -> String: return str(n)), foes - 1, func(i: int) -> void: foes = i + 1)
 	_choice(box, "Графика", ["Быстрая", "Средняя", "Лучшая"], quality, func(i: int) -> void: quality = i)
+	if OS.get_name() == "Windows": _choice(box, "Видеодвижок (игра перезапустится)", ["Vulkan", "DirectX 12"], driver, func(i: int) -> void:
+		driver = i
+		other.emit.call_deferred())
 	_choice(box, "Повтор подбитых танков", ["После каждого танка", "Только в конце боя", "Выключен"], films, func(i: int) -> void: films = i)
 	_choice(box, "Экипаж говорит", ["На своём языке", "По-русски", "Только текстом"], speech, func(i: int) -> void: speech = i)
 	var w := CheckButton.new()

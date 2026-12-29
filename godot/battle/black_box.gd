@@ -8,6 +8,7 @@ const LINES := 6000            ## then it begins anew, and the older half lies i
 const KEEP := 6
 const PULSE := 250             ## ms
 var main: Node
+var fell := false              ## the last run did not come to its end
 var _f: FileAccess
 var _n := 0
 var _beat := 0
@@ -22,6 +23,7 @@ func setup(m: Node) -> BlackBox:
 	if FileAccess.file_exists(FILE):
 		var was := FileAccess.get_file_as_string(FILE)
 		if not was.ends_with("end\n"):
+			fell = true
 			var when := Time.get_datetime_string_from_unix_time(FileAccess.get_modified_time(FILE)).replace(":", ".")
 			DirAccess.rename_absolute(ProjectSettings.globalize_path(FILE), ProjectSettings.globalize_path("user://box_%s.txt" % when))
 			var old: Array = Array(DirAccess.get_files_at("user://")).filter(func(s: String) -> bool: return s.begins_with("box_2"))

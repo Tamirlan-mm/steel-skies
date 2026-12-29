@@ -41,7 +41,18 @@ func _init() -> void:
 			if f.ends_with(".pck") and not had.has(f): had[f] = ProjectSettings.load_resource_pack(dir.path_join(f), false)
 
 
+## The way to the video card is chosen before the first picture: the game starts itself anew with the other one.
+func _drive() -> bool:
+	if OS.get_name() != "Windows" or DisplayServer.get_name() == "headless" or OS.has_feature("editor"): return false
+	var want: String = ["vulkan", "d3d12"][menu.driver]
+	if RenderingServer.get_current_rendering_driver_name() == want or OS.get_cmdline_user_args().size() > 0: return false
+	OS.set_restart_on_exit(true, ["--rendering-driver", want])
+	get_tree().quit()
+	return true
+
+
 func _ready() -> void:
+	if not "--rendering-driver" in OS.get_cmdline_args() and _drive(): return
 	var lack := ["res://assets/map/houses.glb", "res://assets/tiger/hull.glb", "res://assets/tiger/bay.glb"].filter(func(f: String) -> bool: return not ResourceLoader.exists(f))
 	if not FileAccess.file_exists("res://assets/extra/puff_a.bin"): lack.append("extra")
 	if not lack.is_empty():
@@ -73,6 +84,7 @@ func _ready() -> void:
 	menu.home.connect(enter)
 	menu.changed.connect(settle)
 	menu.free.connect(fly.bind(true))
+	menu.other.connect(_drive)
 	add_child(wing)
 	wing_cam.near = 0.02
 	wing_cam.far = 7000.0
@@ -138,6 +150,9 @@ func enter() -> void:
 	settle()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_busy = false
+	if box and box.fell:
+		box.fell = false
+		hangar.say("В прошлый раз игра вылетела. Если повторится: Esc → «Видеодвижок» → DirectX 12")
 
 
 ## Every seat and every kind of smoke and fire is drawn once behind a sheet. Without it the
