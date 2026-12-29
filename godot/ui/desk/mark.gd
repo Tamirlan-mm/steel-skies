@@ -139,12 +139,19 @@ func sweep(from: Vector2, to: Vector2, bow := 0.012) -> PackedVector2Array:
 func hand() -> String: return HANDS[page.side] if page else "hand"
 
 
-func _hand_wide(t: String, px: int, face := "") -> float: return font(face if face != "" else hand()).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+func _hand_wide(t: String, px: int, face := "") -> float:
+	var f := font(face if face != "" else hand())
+	var x := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	for c: String in t: if c in "0123456789": x += _pen(c, face).get_char_size(c.unicode_at(0), px).x - f.get_char_size(c.unicode_at(0), px).x
+	return x
+
+
+## The six of one hand looks like a letter: numbers are always written in the other.
+func _pen(c: String, face: String) -> Font: return font("quick" if c in "0123456789" else face if face != "" else hand())
 
 
 ## Words by hand: no letter stands quite on the line, none is pressed like the last, and the line itself climbs and sinks.
 func scrawl(at: Vector2, t: String, px: int, c: Color, face := "") -> void:
-	var f := font(face if face != "" else hand())
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(t)
 	var up := r.randfn(0.0, px * 0.012)
@@ -157,7 +164,7 @@ func scrawl(at: Vector2, t: String, px: int, c: Color, face := "") -> void:
 		var x := _hand_wide(t.left(i), px, face)
 		hard = clampf(hard + r.randfn(0.0, 0.07), 0.62, 1.0)
 		up += r.randfn(0.0, px * 0.007)
-		for k in 2: draw_string(f, at + Vector2(x + k * px * 0.010, up + k * px * 0.006), t[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(c, c.a * hard * (1.0 if k == 0 else 0.55)))
+		for k in 2: draw_string(_pen(t[i], face), at + Vector2(x + k * px * 0.010, up + k * px * 0.006), t[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(c, c.a * hard * (1.0 if k == 0 else 0.55)))
 
 
 # ---- a line drawn by hand

@@ -28,10 +28,10 @@ const ROWS := {
 		"В корпусе", ["bow", "у пулемётчика"], ["back_r", "у перегородки справа"], ["back_l", "у перегородки слева"], ["side", "у правого борта"],
 		"На полу, под ногами", ["f1", "первый ящик"], ["f2", "второй ящик"], ["f3", "третий ящик"], ["f4", "четвёртый ящик"], ["f5", "пятый ящик"]],
 }
-const PRINTED := {"AP": ["Pzgr. 39", "бронебойный"], "HE": ["Sprgr.", "осколочный"], "APCR": ["Pzgr. 40", "подкалиберный"], "APHE": ["", "каморный"]}
+const PRINTED := {"AP": ["Pzgr. 39", "бронебойный"], "HE": ["Sprgr.", "осколочный"], "APCR": ["Pzgr. 40", "подкалиб."], "APHE": ["", "каморный"]}
 const X := [7.0, 86.0, 99.0, 123.0, 147.0, 171.0]        ## edges of the columns, mm
 const HEAD := 33.0                                       ## where the form begins
-const ROWS_HIGH := {"tiger": 7.4, "t34": 6.7}            ## 12 lines or 14 have to go on
+const ROWS_HIGH := {"tiger": 7.4, "t34": 6.35}            ## 12 lines or 14 have to go on
 
 var desk: HangarUi
 var plan := {}              ## bin -> what lies in each place, and "gun"
@@ -225,7 +225,8 @@ class Head extends Mark:
 		var x := (size.x - w - h) * 0.5
 		draw_string(font("block"), Vector2(x, 44), key_, HORIZONTAL_ALIGNMENT_LEFT, -1, px, RED)
 		draw_string(f, Vector2(x + h + 18.0, 44), army, HORIZONTAL_ALIGNMENT_LEFT, -1, px, PRINT)
-		draw_string(f, Vector2(0, 98), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, px, PRINT)
+		var all := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		draw_string(f, Vector2(0, 98), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, int(px * minf(1.0, (size.x - 22.0) / all)), PRINT)
 
 
 # ---- what he does

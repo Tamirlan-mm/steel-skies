@@ -78,7 +78,7 @@ class Line extends Pieces.Choice:
 
 ## The tab of an index card: its number and what it is about, printed for the one army, written by the clerk of the other.
 class Tab extends Mark:
-	const TALL := {"de": 4.3, "ru": 3.7}         ## mm; the letters of the hand fill all of theirs
+	const TALL := {"de": 3.95, "ru": 3.6}         ## mm; the letters of the hand fill all of theirs
 	var number := ""
 	var text := ""
 	var side := "de"
