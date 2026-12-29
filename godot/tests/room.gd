@@ -18,7 +18,7 @@ func _initialize() -> void:
 		while m._busy or m.hangar == null: await process_frame
 		await _shot("0_hangar")
 		m.lobby.lobby.nick = "Сергей"
-		m.desk.online.emit()
+		await m.together()
 		net = m.net
 		lobby = m.lobby
 	else:

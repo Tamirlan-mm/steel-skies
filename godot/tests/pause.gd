@@ -1,7 +1,7 @@
 extends SceneTree
 ## The free camera of a pause: while time stands still nothing in the fight may move by a
 ## hair, and the fight afterwards has to be the very one it would have been without it.
-## godot --headless --path godot --fixed-fps 60 --script res://tests/pause.gd -- [seed] [how many of them]
+## godot --headless --path godot --fixed-fps 60 --script res://tests/pause.gd -- [seed] [how many of them], or: sheet (only the sheet of the pause)
 var bad := 0
 
 func _initialize() -> void: _run()
@@ -76,11 +76,82 @@ func fight(seed_n: int, many: int, stops: Array, secs: float) -> Array:
 	await process_frame
 	return [got, at.size()]
 
+func press(k: Key) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		e.keycode = k
+		e.pressed = down
+		Input.parse_input_event(e)
+		await process_frame
+
+## The sheet that lies over the fight: by its keys to every way out of it, and the fight stands still beneath.
+func sheet() -> void:
+	var kept := FileAccess.get_file_as_bytes(Menu.FILE)
+	var m: Node = load("res://main.gd").new()
+	m.name = "Main"
+	m.menu.quality = 0
+	m.menu.tank = "tiger"
+	m.straight = true
+	root.add_child(m)
+	while m._busy or m.battle == null or m.hud == null: await process_frame
+	for i in 60: await process_frame
+	var b: Battle = m.battle
+	await press(KEY_ESCAPE)
+	var before := state(b)
+	ok("Esc: the sheet lies over the fight", paused and m.menu.visible and m.menu.page != null and m.menu.side == "de" and m.menu.where == "fight")
+	var sens: float = m.menu.sens
+	m.menu.pieces.sens.grab_focus()
+	await press(KEY_RIGHT)
+	ok("a setting goes to the fight at once", m.menu.sens != sens and b.player.sens == m.menu.sens)
+	for i in 60: await process_frame
+	ok("nothing has moved", state(b) == before)
+	await press(KEY_P)
+	ok("P on the sheet: the free camera", m.wing.on and not m.menu.visible and paused)
+	await press(KEY_ESCAPE)
+	ok("Esc from the air: the sheet", m.menu.visible and not m.wing.on and paused and root.get_camera_3d() == b.player.cam)
+	await press(KEY_ESCAPE)
+	ok("Esc: on with the fight", not paused and not m.menu.visible and m.menu.page == null and Engine.time_scale == 1.0)
+	await press(KEY_ESCAPE)
+	m.menu.lines.free.grab_focus()
+	await press(KEY_ENTER)
+	for i in 30: await process_frame
+	ok("the line of the free camera", m.wing.on and not m.menu.visible)
+	await press(KEY_P)
+	await press(KEY_ESCAPE)
+	m.menu.lines.again.grab_focus()
+	await press(KEY_ENTER)
+	for i in 30: await process_frame
+	while m._busy: await process_frame
+	ok("a new fight", m.battle != null and not is_instance_valid(b) and not paused and m.table.scene == "")
+	await press(KEY_ESCAPE)
+	m.menu.lines.home.grab_focus()
+	await press(KEY_ENTER)
+	for i in 30: await process_frame
+	while m._busy: await process_frame
+	ok("to the hangar", m.battle == null and m.hangar != null and not paused and m.table.scene == "")
+	await press(KEY_ESCAPE)
+	ok("Esc there: the same sheet without the fight", m.menu.visible and m.menu.where == "hangar" and not m.menu.lines.has("again"))
+	m.menu.lines.table.grab_focus()
+	await press(KEY_ENTER)
+	for i in 30: await process_frame
+	while m._busy: await process_frame
+	ok("to the table", m.hangar == null and m.table.scene == "front" and not paused and not m.menu.visible)
+	m.free()
+	if kept.is_empty(): DirAccess.remove_absolute(ProjectSettings.globalize_path(Menu.FILE))
+	else: FileAccess.open(Menu.FILE, FileAccess.WRITE).store_buffer(kept)
+	await process_frame
+
 func _run() -> void:
 	var a := OS.get_cmdline_user_args()
 	var n := int(a[0]) if a.size() > 0 else 3
 	var many := int(a[1]) if a.size() > 1 else 2
 	await process_frame
+	await sheet()
+	if "sheet" in a:
+		print("BAD: %d" % bad if bad else "all good")
+		quit(bad)
+		return
 	var one: Array = await fight(n, many, [], 60.0)
 	var two: Array = await fight(n, many, [12.0, 20.05, 20.6, 40.0], 60.0)
 	ok("the fight is the same with the pauses and without", one[0] == two[0], "%d numbers at 60 s" % one[0].size())

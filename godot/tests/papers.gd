@@ -1,0 +1,421 @@
+extends SceneTree
+## The papers of the game on the commander's table and the sheet of a pause, without land or fight.
+## All checks: godot --headless --path godot --script res://tests/papers.gd
+## Pictures: xvfb-run ... godot --path godot --resolution 1920x1080 --fixed-fps 30 --script res://tests/papers.gd -- <folder> [which ...]
+
+const ALL := ["front_de", "front_ru", "free_de", "free_ru", "folders", "order_de", "order_ru", "map_de", "map_ru", "report_de", "report_ru", "settings_de", "settings_ru", "pause_de", "pause_ru", "wait_de", "wait_ru", "note_de", "note_ru"]
+const SCREENS := [Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440)]
+var menu: Menu
+var t: TablePages
+var bad := 0
+var n := 0
+var heard: Array = []
+
+
+func _initialize() -> void: _run()
+
+
+## The end of a day without the fight before it: only the figures of a report.
+static func after(side: String, how: String) -> Array:
+	var c := Chapter.new().setup("malinava", side)
+	c.end = how
+	var b := Battle.new()
+	b.clock = 700.0
+	b.tally = {"shots": 14, "hits": 9, "pens": 6, "taken": 3}
+	return [c, b]
+
+
+func _run() -> void:
+	await process_frame
+	menu = Menu.new()
+	root.add_child(menu)
+	t = TablePages.new().setup(menu)
+	root.add_child(t)
+	root.move_child(menu, -1)
+	var a := OS.get_cmdline_user_args()
+	if a.size() > 0: await _shots(a[0], a.slice(1) if a.size() > 1 else PackedStringArray(ALL))
+	else: await _checks()
+	quit(1 if bad else 0)
+
+
+# ---- pictures
+
+func _shots(to: String, which: PackedStringArray) -> void:
+	TablePages.still = true
+	var back := ColorRect.new()
+	back.color = Color(0.45, 0.5, 0.42)
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(back)
+	root.move_child(back, 0)
+	menu.done = {"malinava": {"de": "lost", "ru": "away"}}
+	for what: String in which:
+		var side := "ru" if what.ends_with("ru") else "de"
+		var name_ := what.trim_suffix("_" + side)
+		menu.tank = "tiger" if side == "de" else "t34"
+		menu.whose = side
+		menu.visible = false
+		var ms := Time.get_ticks_msec()
+		await _show(name_, side)
+		print(what, " laid in ", Time.get_ticks_msec() - ms, " ms")
+		await create_timer(1.0).timeout
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/%s_%d.png" % [to, what, root.size.x])
+
+
+func _show(name_: String, side: String) -> void:
+	match name_:
+		"front": await t.front()
+		"free", "settings", "note":
+			await t.front()
+			if name_ == "note": t.tell("Вместе по сети пока нельзя: эту часть ещё делают. Остальное на столе готово.")
+			else: t._chosen("fight" if name_ == "free" else "settings")
+		"folders":
+			await t.folders()
+			t.row[0].page.first()
+		"order": await t.order(side)
+		"map":
+			await t.order(side)
+			await create_timer(0.3).timeout
+			t._bend(t.desk, t.desk.sheets[0])
+			await create_timer(0.6).timeout
+		"report":
+			var f := after(side, "lost" if side == "de" else "away")
+			await t.report(f[0], f[1])
+			(f[1] as Battle).free()
+		"wait": await t.wait(menu.tank, "МАЛИНОВКА", ["Кампания", "", "Латвия, шоссе Двинск — Резекне"], "Загружаю карту.\nБой начнётся сам")
+		"pause":
+			t.put_away()
+			menu.show_for(true, side)
+			menu.visible = true
+
+
+# ---- checks
+
+func ok(yes: bool, what: String) -> void:
+	n += 1
+	if yes: return
+	bad += 1
+	print("WRONG: ", what)
+
+
+func _wait(s: float) -> void: await create_timer(s).timeout
+
+
+func _press(code: Key) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.physical_keycode = code
+		e.pressed = down
+		root.push_input(e, true)
+
+
+func _move(at: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = at
+	e.global_position = at
+	root.push_input(e, true)
+
+
+func _click(at: Vector2) -> void:
+	_move(at)
+	for down: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.position = at
+		e.global_position = at
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		root.push_input(e, true)
+
+
+## Where a thing on a sheet of the table is on the screen.
+func _on_table(s: Sheet, m: Control, share := Vector2(0.4, 0.5)) -> Vector2: return t.desk.on_screen(s, m.get_transform() * (m.size * share) / Mark.U)
+
+
+func _on_flat(m: Control, share := Vector2(0.4, 0.5)) -> Vector2:
+	var r: Rect2 = menu._flat.call("place")
+	return menu._flat.position + r.position + m.get_transform() * (m.size * share) / Mark.U * r.size.x / menu.page.mm.x
+
+
+## All that can be chosen on a page is come to by the arrows, and the pointer finds it.
+func _reached(what: String, p: Page, where: Callable) -> void:
+	var all := p.live()
+	var had := {}
+	for i in all.size() + 2:
+		_press(KEY_DOWN)
+		await process_frame
+		had[p.gui_get_focus_owner()] = true
+	for m: Control in all:
+		ok(had.has(m), "%s: the keys do not come to \"%s\"" % [what, m.call("says")])
+		_move(Vector2(3, 3))
+		_move(where.call(m))
+		await process_frame
+		ok(m.get("hot"), "%s: the pointer does not find \"%s\"" % [what, m.call("says")])
+
+
+## What has to be read is large enough and on the screen, whichever of the three it is.
+func _readable(what: String) -> void:
+	for f: String in t.main_.page.faults(): if not f.begins_with("\"____"): ok(false, "%s: %s" % [what, f])       # a ruled line of the machine
+	for screen: Vector2i in SCREENS:
+		root.size = screen
+		await _wait(0.05)
+		for s: Sheet in t.desk.sheets:
+			if s.page == null or s.page.name == "Chart" or s.page.live().is_empty(): continue
+			for c: Control in s.page.live():
+				for at: Vector2 in [Vector2.ZERO, Vector2.ONE]:
+					ok(Rect2(Vector2.ZERO, t.desk.size).has_point(_on_table(s, c, at)), "%s: \"%s\" is off a screen of %s" % [what, c.call("says"), screen])
+			var o := s.page.mm * 0.5
+			var px := (t.desk.on_screen(s, o + Vector2(0, 5)) - t.desk.on_screen(s, o - Vector2(0, 5))).length() / 10.0 * 1080.0 / t.desk.size.y
+			for m: Node in s.page.body.get_children(): if m is Pieces.Typed:
+				ok((m as Pieces.Typed).pitch * 1.03 * px >= 14.8, "%s: \"%s\" has capitals of %.1f px" % [what, (m as Pieces.Typed).says().left(20), (m as Pieces.Typed).pitch * 1.03 * px])
+	root.size = SCREENS[0]
+	await _wait(0.05)
+
+
+func _find(p: Page, text: String) -> Control:
+	for m: Control in p.live(): if String(m.call("says")).to_lower().contains(text.to_lower()): return m
+	return null
+
+
+func _filed(key: String) -> Variant:
+	var c := ConfigFile.new()
+	c.load(Menu.FILE)
+	return c.get_value("a", Menu.KEYS.get(key, key))
+
+
+func _same(key: String) -> bool: return str(_filed(key)) == str(menu.get(key))
+
+
+func _checks() -> void:
+	var kept := FileAccess.get_file_as_bytes(Menu.FILE)
+	menu.done = {}
+	t.went.connect(func(w: String) -> void: heard.append(w))
+	t.go.connect(func(c: String, s: String) -> void: heard.append(c + " " + s))
+	t.home.connect(func() -> void: heard.append("home"))
+	for what: String in ["go_on", "again", "home", "table", "free"]: menu.connect(what, func() -> void: heard.append(what))
+	for side: String in ["de", "ru"]:
+		menu.choose_tank("tiger" if side == "de" else "t34")
+		await _first(side)
+		await _day(side)
+		for where: String in ["fight", "hangar"]: await _pause(side, where)
+	await _nothing_left()
+	if kept.is_empty(): DirAccess.remove_absolute(ProjectSettings.globalize_path(Menu.FILE))
+	else: FileAccess.open(Menu.FILE, FileAccess.WRITE).store_buffer(kept)
+	print("papers: %s, %d checks" % ["all right" if bad == 0 else "%d wrong" % bad, n])
+
+
+## The first page and what is laid on it.
+func _first(side: String) -> void:
+	await t.front()
+	await _wait(0.4)
+	ok(t.desk.side == side, "the table is not that of the tank: " + side)
+	var p := t.main_.page
+	var lines := p.live()
+	ok(lines.size() == 6, "%s: %d lines on the first page" % [side, lines.size()])
+	for w: String in ["net", "hangar", "quit"]:
+		heard.clear()
+		_click(_on_table(t.main_, lines[FrontPage.NAMES.find(w)]))
+		await _wait(0.3)
+		ok(heard == [w], "%s: the line %s gave %s" % [side, w, heard])
+	_press(KEY_ESCAPE)
+	await _wait(0.1)
+	ok(t.scene == "front" and p.gui_get_focus_owner() == lines[5], side + ": Esc on the first page does not show the way out")
+	t.tell("Проверка записки от руки, несколько строк подряд, чтобы их сложить.")
+	await _wait(0.6)
+	await _reached(side + " note", t.top.page, func(m: Control) -> Vector2: return _on_table(t.top, m))
+	_press(KEY_ESCAPE)
+	await _wait(0.2)
+	ok(t.top == null and t.scene == "front", side + ": the note does not go away")
+	# a fight by itself
+	_click(_on_table(t.main_, lines[1]))
+	await _wait(0.8)
+	ok(t.top != null, side + ": no sheet for a fight by itself")
+	if t.top == null: return
+	await _readable(side + " free")
+	var f := t.top.page
+	await _reached(side + " free", f, func(m: Control) -> Vector2: return _on_table(t.top, m))
+	var box: Pieces.Boxes = f.live().filter(func(m: Control) -> bool: return m is Pieces.Boxes)[0]
+	_click(_on_table(t.top, box, Vector2(0.98, 0.5)))
+	ok(menu.foes == 5 and _filed("foes") == 5, "%s: five of them, the file says %s" % [side, _filed("foes")])
+	box.grab_focus()
+	_press(KEY_LEFT)
+	ok(menu.foes == 4 and _filed("foes") == 4, side + ": the keys do not change their number")
+	heard.clear()
+	_find(f, "В БОЙ").grab_focus()
+	_press(KEY_ENTER)
+	await _wait(0.8)
+	ok(heard == ["fight"], "%s: the stamp gave %s" % [side, heard])
+	var strike: Pieces.Strike = f.live().filter(func(m: Control) -> bool: return m is Pieces.Strike)[0]
+	strike.grab_focus()
+	_press(KEY_RIGHT)
+	ok(_filed("tank") == ("t34" if side == "de" else "tiger"), side + ": the other tank is not kept")
+	_press(KEY_ESCAPE)
+	await _wait(1.0)
+	ok(t.scene == "front" and t.top == null and t.desk.side != side, side + ": the table did not become that of the other tank")
+	menu.choose_tank("tiger" if side == "de" else "t34")
+	await t.front()
+	await _wait(0.4)
+	# the settings
+	_click(_on_table(t.main_, t.main_.page.live()[4]))
+	await _wait(1.0)
+	ok(t.top != null, side + ": no settings")
+	await _readable(side + " settings")
+	for q: String in t.top.page.faults(): ok(false, side + " settings: " + q)
+	await _reached(side + " settings", t.top.page, func(m: Control) -> Vector2: return _on_table(t.top, m))
+	_click(_on_table(t.top, _find(t.top.page, "Обратно")))
+	await _wait(1.0)
+	ok(t.top == null and t.scene == "front", side + ": the settings do not go away")
+
+
+## Folders, order, the map, off; the report and where one goes from it.
+func _day(side: String) -> void:
+	var k := 0 if side == "de" else 1
+	_click(_on_table(t.main_, t.main_.page.live()[0]))
+	await _wait(1.0)
+	ok(t.scene == "folders" and t.row.size() == 2, side + ": no folders")
+	await _readable(side + " folders")
+	for s: Sheet in t.row: for f: String in s.page.faults(): ok(false, "folder: " + f)
+	for i in 2:
+		_move(_on_table(t.row[i], t.row[i].page.live()[0]))
+		await _wait(0.2)
+		ok(t.row[i].page.live()[0].get("hot") and not t.row[1 - i].page.live()[0].get("hot"), "the pointer does not take folder %d" % i)
+	_move(Vector2(3, 3))
+	for way: Array in [[KEY_RIGHT, 1], [KEY_LEFT, 0]]:
+		for i in 2: _press(way[0])
+		await _wait(0.2)
+		if way[1] == 1: _press(KEY_LEFT)
+		ok(t.row[way[1]].page.live()[0].get("hot"), "the arrows do not take folder %d" % way[1])
+	_press(KEY_ESCAPE)
+	ok(heard[-1] == "home", side + ": Esc beside the folders")
+	_click(_on_table(t.row[k], t.row[k].page.live()[0]))
+	await _wait(1.5)
+	ok(t.scene == "order" and t.side == side and _filed("whose") == side, side + ": the folder is not opened")
+	if t.scene != "order": return
+	await _readable(side + " order")
+	for s: Sheet in t.desk.sheets: if s.page and s.page.name != "Chart": for f: String in s.page.faults(): ok(false, "%s order: %s" % [side, f])
+	await _reached(side + " order", t.main_.page, func(m: Control) -> Vector2: return _on_table(t.main_, m))
+	var map: Sheet = t.desk.sheets.filter(func(s: Sheet) -> bool: return s.page and s.page.name == "Chart")[0]
+	_click(t.desk.size * Vector2(0.3, 0.35))
+	await _wait(0.8)
+	ok(t.desk.on == map, side + ": he does not bend over the map")
+	_press(KEY_ESCAPE)
+	await _wait(0.8)
+	ok(t.desk.on != map and t.scene == "order", side + ": he does not look up again")
+	heard.clear()
+	_click(_on_table(t.main_, _find(t.main_.page, "В БОЙ")))
+	await _wait(0.8)
+	ok(heard == ["malinava " + side], "%s: the stamp gave %s" % [side, heard])
+	_click(_on_table(t.main_, _find(t.main_.page, "назад")))
+	await _wait(1.0)
+	ok(t.scene == "folders", side + ": not back at the folders")
+	await t.wait(menu.tank, "МАЛИНОВКА", ["Кампания"], "Загружаю карту")
+	await _wait(0.4)
+	_press(KEY_ESCAPE)
+	ok(t.scene == "wait", side + ": the closed folder can be put away")
+	for end: String in Chapter.new().setup("malinava", side).mine().ends:
+		var g := after(side, end)
+		await t.report(g[0], g[1])
+		(g[1] as Battle).free()
+		await _wait(0.4)
+		for s: Sheet in t.desk.sheets: if s.page: for f: String in s.page.faults(): if not f.begins_with("\"____"): ok(false, "%s report %s: %s" % [side, end, f])
+	await _readable(side + " report")
+	await _reached(side + " report", t.main_.page, func(m: Control) -> Vector2: return _on_table(t.main_, m))
+	heard.clear()
+	_click(_on_table(t.main_, _find(t.main_.page, "ЕЩ")))
+	await _wait(0.8)
+	ok(heard == ["malinava " + side], "%s: again gave %s" % [side, heard])
+	_click(_on_table(t.main_, _find(t.main_.page, "к столу")))
+	await _wait(0.4)
+	ok(heard[-1] == "home", side + ": the way to the table")
+	_click(_on_table(t.main_, _find(t.main_.page, "за другую")))
+	await _wait(1.0)
+	ok(t.scene == "order" and t.side != side, side + ": not the order of the other side")
+
+
+## The sheet over a fight that stands still: every line does what it says, every setting is kept in the file.
+func _pause(side: String, where: String) -> void:
+	t.put_away()
+	await _wait(0.4)
+	ok(not t.visible and t.get_child_count() == 0, "the table is not put away")
+	paused = true
+	var names: Array = ["go_on", "free", "again", "home", "table"] if where == "fight" else ["go_on", "table"]
+	for screen: Vector2i in SCREENS:
+		root.size = screen
+		menu.show_for(where == "fight", side)
+		menu.visible = true
+		await _wait(0.05)
+		var r: Rect2 = menu._flat.call("place")
+		ok(Rect2(Vector2.ZERO, menu.size).encloses(r), "%s %s: the sheet is larger than %s" % [side, where, screen])
+		var px := menu.page.pitch * 1.03 * r.size.y / menu.page.mm.y * 1080.0 / menu.size.y
+		ok(px >= 14.8, "%s %s: capitals of %.1f px on %s, the menu is %s" % [side, where, px, screen, menu.size])
+		menu.visible = false
+	root.size = SCREENS[0]
+	menu.visible = true
+	await _wait(0.1)
+	for f: String in menu.page.faults(): ok(false, "%s %s: %s" % [side, where, f])
+	await _reached("%s %s" % [side, where], menu.page, func(m: Control) -> Vector2: return _on_flat(m))
+	ok(menu.lines.keys() == names + ["quit"], "%s %s: lines %s" % [side, where, menu.lines.keys()])
+	for w: String in names:
+		var c: Pieces.Choice = menu.lines[w]
+		for by: String in ["mouse", "keys"]:
+			heard.clear()
+			if by == "mouse": _click(_on_flat(c))
+			else:
+				c.grab_focus()
+				_press(KEY_ENTER)
+			await _wait(0.3)
+			ok(heard == [w], "%s %s: %s by %s gave %s" % [side, where, w, by, heard])
+			c.pick(false)
+	heard.clear()
+	_press(KEY_ESCAPE)
+	ok(heard == ["go_on"], "Esc over a fight gave %s" % [heard])
+	var want := ["sens", "sound", "speech", "shake", "ring", "night", "flash", "own_film", "films", "quality", "show_fps", "foes"]
+	if Menu.can_drive(): want.append("driver")
+	for w: String in want:
+		ok(menu.pieces.has(w), "%s %s: %s cannot be set" % [side, where, w])
+		if not menu.pieces.has(w): continue
+		var c: Control = menu.pieces[w]
+		var was: Variant = menu.get(w)
+		c.grab_focus()
+		_press(KEY_LEFT)
+		if menu.get(w) == was: _press(KEY_RIGHT)
+		ok(menu.get(w) != was and _same(w), "%s %s: %s by keys: %s, was %s, in the file %s" % [side, where, w, menu.get(w), was, _filed(w)])
+		var had := []
+		for share: float in [0.03, 0.12, 0.5, 0.65, 0.95]:
+			_click(_on_flat(c, Vector2(share, 0.5)))
+			if not menu.get(w) in had: had.append(menu.get(w))
+			ok(_same(w), "%s: %s is not in the file" % [w, menu.get(w)])
+		ok(had.size() > 1, "%s %s: %s does not hear the mouse" % [side, where, w])
+	var again := Menu.new()
+	for w: String in want: ok(str(again.get(w)) == str(menu.get(w)), "%s is not read back: %s, not %s" % [w, again.get(w), menu.get(w)])
+	again.queue_free()
+	menu.visible = false
+	await _wait(0.1)
+	ok(menu._flat == null and menu.get_child_count() == 1, "the sheet of the pause stays behind")
+	paused = false
+
+
+## Round after round of papers: nothing of them stays.
+func _nothing_left() -> void:
+	var had := []
+	var g := after("de", "won")
+	for i in 3:
+		await t.front()
+		t._chosen("settings")
+		await _wait(0.5)
+		t.tell("Записка")
+		await t.folders()
+		await t.order("de")
+		await t.order("ru")
+		await t.report(g[0], g[1])
+		await t.wait("t34", "МАЛИНОВКА", [], "Гружу")
+		t.put_away()
+		menu.visible = true
+		await _wait(0.1)
+		menu.visible = false
+		await _wait(0.8)
+		had.append([Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)])
+	ok(had[1] == had[2] and had[0] == had[1], "nodes, loose nodes, round after round: %s" % [had])
+	(g[1] as Battle).free()
+	if had[1] != had[2]: Node.print_orphan_nodes()
+	ok(not root.disable_3d, "the world is not given back")

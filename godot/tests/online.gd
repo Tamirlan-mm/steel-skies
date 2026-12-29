@@ -339,15 +339,15 @@ func _host() -> void:
 	net.create("")
 	net.link.close()
 	net.link.open(int(a[2]))
-	# the keys of the hangar do nothing while its screen is not the one he sees
-	m.desk.online.emit()
+	# the keys of the table do nothing while its page is not the one he sees
+	await m.together()
 	for k: Key in [KEY_ENTER, KEY_K, KEY_P, KEY_T]:
 		var e := InputEventKey.new()
 		e.physical_keycode = k
 		e.keycode = k
 		e.pressed = true
 		m._unhandled_input(e)
-	if m._busy or m.page.visible or m.hangar.free or not m.lobby.visible: _note("bad", "клавиши ангара сквозь экран комнаты")
+	if m._busy or m.battle != null or m.hangar != null or m.chapter != null or not m.lobby.visible: _note("bad", "клавиши стола сквозь экран комнаты")
 	var many := int(a[3]) + _flag("dolls")
 	net.change(func(r: Room) -> void:
 		if a[1] == "duel": r.set_mode(Room.Mode.DUEL)

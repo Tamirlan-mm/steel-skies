@@ -4,9 +4,9 @@ class_name RoomUi extends Control
 
 signal gone                      ## back to the hangar
 
-const INK := HangarUi.INK
-const DIM := HangarUi.DIM
-const WARM := HangarUi.WARM
+const INK := Color(0.93, 0.92, 0.86)
+const DIM := Color(0.70, 0.70, 0.64)
+const WARM := Color(1.0, 0.80, 0.42)
 const GOOD := Color(0.62, 0.86, 0.52)
 const BAD := Color(1.0, 0.55, 0.42)
 

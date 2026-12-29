@@ -1,15 +1,20 @@
 class_name Menu extends Control
-## Esc: stop, change what matters, go on.
+## What the player has set and where it is kept, and the sheet with all of it that lies over a fight or
+## a hangar that stands still. What stands on the sheet is written in ui/desk/pages_settings.gd.
 
 signal go_on
 signal again
-signal home
+signal home                 ## to the hangar
+signal table                ## to the papers
 signal changed
 signal free
 signal other                ## the other way to the video card is wanted
 
 const MOST := 5
 const FILE := "user://settings.cfg"
+const SIDE := {"tiger": "de", "t34": "ru"}
+const KEYS := {"show_fps": "fps"}       ## what has another name in the file
+const ALL := ["sens", "sound", "quality", "show_fps", "speech", "foes", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "whose", "nick", "hud", "tips"]
 var sens := 1.0
 var sound := 0.8
 var quality := 2            ## 0 fast, 1 middle, 2 best
@@ -27,178 +32,105 @@ var driver := 0             ## how the picture gets to the card: Vulkan, or Dire
 var nick := ""              ## what the others see him by when they play together
 var done := {}               ## the campaign: chapter -> {side: which end he came to}
 var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
-var _head: Label
-var _again: Button
-var _home: Button
-var _free: Button
-var _foes: OptionButton
+var hud := 0                ## in the fight: only the crew's voice, or the plan and the rounds in their corners too (Hud.always)
+var tips := 1               ## the keys under the picture: never, until he knows them, always (Tips.mode)
+var whose := ""             ## whose papers lay on the table last: "de" or "ru"; nothing: by the tank
+var side := "de"            ## whose paper this sheet is
+var where := "fight"        ## what it lies over: "fight", a fight with others: "among" or, if it is his room, "host"; "hangar"
+var page: Page              ## while it is shown
+var lines := {}             ## what can be done from it, by name
+var pieces := {}            ## what can be set on it, by name
+var _flat: Control
 
 
 func _init() -> void:
+	visible = false
 	var c := ConfigFile.new()
 	if c.load(FILE) == OK:
-		sens = c.get_value("a", "sens", sens)
-		sound = c.get_value("a", "sound", sound)
-		quality = c.get_value("a", "quality", quality)
-		show_fps = c.get_value("a", "fps", show_fps)
-		speech = c.get_value("a", "speech", speech)
-		nick = str(c.get_value("a", "nick", nick))
-		foes = clampi(c.get_value("a", "foes", foes), 1, MOST)
-		tank = "t34" if c.get_value("a", "tank", tank) == "t34" else "tiger"
-		shake = c.get_value("a", "shake", shake)
-		ring = c.get_value("a", "ring", ring)
-		flash = c.get_value("a", "flash", flash)
-		films = c.get_value("a", "films", films)
-		night = clampf(c.get_value("a", "night", night), 0.0, 15.0)
-		own_film = c.get_value("a", "own_film", own_film)
-		driver = c.get_value("a", "driver", driver)
-		var r: Variant = c.get_value("a", "racks", {})
-		if r is Dictionary: racks = r
-		var d: Variant = c.get_value("a", "done", {})
-		if d is Dictionary: done = d
+		for k: String in ALL:
+			var v: Variant = c.get_value("a", KEYS.get(k, k), get(k))
+			if typeof(v) == typeof(get(k)) or v is float and get(k) is int or v is int and get(k) is float: set(k, v)
+		foes = clampi(foes, 1, MOST)
+		if tank != "t34": tank = "tiger"
+		if not whose in ["de", "ru"]: whose = ""
+		night = clampf(night, 0.0, 15.0)
 
 
 func save() -> void:
 	var c := ConfigFile.new()
-	c.set_value("a", "sens", sens)
-	c.set_value("a", "sound", sound)
-	c.set_value("a", "quality", quality)
-	c.set_value("a", "fps", show_fps)
-	c.set_value("a", "speech", speech)
-	c.set_value("a", "nick", nick)
-	c.set_value("a", "foes", foes)
-	c.set_value("a", "tank", tank)
-	c.set_value("a", "shake", shake)
-	c.set_value("a", "ring", ring)
-	c.set_value("a", "flash", flash)
-	c.set_value("a", "films", films)
-	c.set_value("a", "night", night)
-	c.set_value("a", "own_film", own_film)
-	c.set_value("a", "driver", driver)
-	c.set_value("a", "racks", racks)
-	c.set_value("a", "done", done)
+	for k: String in ALL: c.set_value("a", KEYS.get(k, k), get(k))
 	c.save(FILE)
 	changed.emit()
+
+
+## One of the settings gets a new value: kept, and told to whoever goes by it.
+func put(key: String, v: Variant) -> void:
+	set(key, v)
+	save()
+	if key == "driver": other.emit.call_deferred()
+
+
+func choose_foes(n: int) -> void:
+	put("foes", clampi(n, 1, MOST))
+
+
+## The next fight is his who is named here, and his papers lie on the table.
+func choose_tank(kind: String) -> void:
+	tank = kind
+	whose = SIDE[kind]
+	save()
+
+
+func table_side() -> String: return whose if whose != "" else SIDE[tank]
+
+
+static func can_drive() -> bool: return OS.get_name() == "Windows"
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)      # in the tree already: without the offsets it stays a point
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var skin := Theme.new()
-	skin.default_font = load("res://ui/PTSansNarrow-Regular.ttf")
-	skin.default_font_size = 26
-	theme = skin
-	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.025, 0.02, 0.72)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
-	var mid := CenterContainer.new()
-	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(mid)
-	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 520
-	box.add_theme_constant_override("separation", 11)
-	mid.add_child(box)
-	var head := Label.new()
-	_head = head
-	head.add_theme_font_override("font", load("res://ui/PTSansNarrow-Bold.ttf"))
-	head.add_theme_font_size_override("font_size", 48)
-	box.add_child(head)
-	_button(box, "Продолжить", func() -> void: go_on.emit())
-	_free = _button(box, "Осмотреться свободной камерой (P)", func() -> void: free.emit())
-	_again = _button(box, "Новый бой", func() -> void: again.emit())
-	_home = _button(box, "В ангар", func() -> void: home.emit())
-	_slider(box, "Чувствительность мыши", 0.2, 3.0, sens, func(v: float) -> void: sens = v)
-	_slider(box, "Тряска при выстреле, попадании и на ходу", 0.0, 2.0, shake, func(v: float) -> void: shake = v)
-	_slider(box, "Глухота и звон в ушах после попадания", 0.0, 1.0, ring, func(v: float) -> void: ring = v)
-	_slider(box, "Громкость", 0.0, 1.0, sound, func(v: float) -> void: sound = v)
-	_slider(box, "Чёрный экран после гибели: %s с", 0.0, 15.0, night, func(v: float) -> void: night = v, 0.5)
-	_foes = _choice(box, "Врагов в следующем бою", range(1, MOST + 1).map(func(n: int) -> String: return str(n)), foes - 1, func(i: int) -> void: foes = i + 1)
-	_choice(box, "Графика", ["Быстрая", "Средняя", "Лучшая"], quality, func(i: int) -> void: quality = i)
-	if OS.get_name() == "Windows": _choice(box, "Видеодвижок (игра перезапустится)", ["Vulkan", "DirectX 12"], driver, func(i: int) -> void:
-		driver = i
-		other.emit.call_deferred())
-	_choice(box, "Повтор подбитых танков", ["После каждого танка", "Только в конце боя", "Выключен"], films, func(i: int) -> void: films = i)
-	_choice(box, "Экипаж говорит", ["На своём языке", "По-русски", "Только текстом"], speech, func(i: int) -> void: speech = i)
-	var w := CheckButton.new()
-	w.text = "Белая вспышка при пробитии"
-	w.button_pressed = flash
-	w.toggled.connect(func(on: bool) -> void:
-		flash = on
-		save())
-	box.add_child(w)
-	var d := CheckButton.new()
-	d.text = "После гибели показывать, что тебя убило"
-	d.button_pressed = own_film
-	d.toggled.connect(func(on: bool) -> void:
-		own_film = on
-		save())
-	box.add_child(d)
-	var f := CheckButton.new()
-	f.text = "Показывать кадры в секунду"
-	f.button_pressed = show_fps
-	f.toggled.connect(func(on: bool) -> void:
-		show_fps = on
-		save())
-	box.add_child(f)
-	_button(box, "Выйти из игры", func() -> void: get_tree().quit())
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/desk_behind.gdshader")
+	dim.material = m
+	add_child(dim)
+	visibility_changed.connect(_turn)
+	resized.connect(_place)
 
 
-func choose_foes(n: int) -> void:
-	foes = clampi(n, 1, MOST)
-	_foes.selected = foes - 1
-	save()
-
-
-## In a fight it is a pause; in the hangar there is nothing to go back to but the hangar.
+## In a fight it is a pause; over the hangar there is nothing to go back to but the hangar.
 ## Among others it is no pause: they fight on.
-func show_for(fight: bool, others := false, host := false) -> void:
-	_head.text = "Бой продолжается" if fight and others else "Пауза" if fight else "Настройки"
-	_again.visible = fight and not others
-	_free.visible = fight and not others
-	_home.visible = fight
-	_home.text = "Закончить бой для всех" if host else "Выйти из боя" if others else "В ангар"
+func show_for(fight: bool, paper := "", others := false, host := false) -> void:
+	where = "hangar" if not fight else "host" if host else "among" if others else "fight"
+	side = paper if paper != "" else SIDE[tank]
 
 
-func _button(box: Control, text: String, what: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size.y = 52
-	b.pressed.connect(what)
-	box.add_child(b)
-	return b
+## The sheet is written when it is asked for, so that it says what holds now, and taken away afterwards.
+func _turn() -> void:
+	if visible == (_flat != null): return
+	if not visible:
+		_flat.queue_free()
+		_flat = null
+		page = null
+		lines = {}
+		pieces = {}
+		return
+	page = SettingsPage.page(side, self, where, _do, lines, pieces)
+	page.back.connect(func() -> void: go_on.emit())
+	_flat = page.flat()
+	add_child(_flat)
+	_place()
+	page.first()
 
 
-func _choice(box: Control, text: String, list: Array, now: int, what: Callable) -> OptionButton:
-	var row := HBoxContainer.new()
-	box.add_child(row)
-	var l := Label.new()
-	l.text = text
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(l)
-	var o := OptionButton.new()
-	for s: String in list: o.add_item(s)
-	o.selected = now
-	o.custom_minimum_size.x = 250
-	o.item_selected.connect(func(i: int) -> void:
-		what.call(i)
-		save())
-	row.add_child(o)
-	return o
+func _place() -> void:
+	if _flat == null: return
+	_flat.position = Vector2(0, size.y * 0.02)
+	_flat.size = size * Vector2(1.0, 0.96)
 
 
-func _slider(box: Control, text: String, lo: float, hi: float, now: float, what: Callable, notch := 0.05) -> void:
-	var l := Label.new()
-	var tell := func(v: float) -> void: l.text = text % String.num(v, 1).replace(".", ",") if "%s" in text else text
-	tell.call(now)
-	box.add_child(l)
-	var s := HSlider.new()
-	s.min_value = lo
-	s.max_value = hi
-	s.step = notch
-	s.value = now
-	s.value_changed.connect(func(v: float) -> void:
-		what.call(v)
-		tell.call(v)
-		save())
-	box.add_child(s)
+func _do(what: String) -> void:
+	if what == "quit": get_tree().quit()
+	else: emit_signal(what)
