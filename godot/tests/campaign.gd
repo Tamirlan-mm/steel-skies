@@ -100,17 +100,9 @@ func _run() -> void:
 		had.append([root.get_child_count(), t.get_child_count(), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)])
 	ok("к папкам и назад: ничего не остаётся %s" % [had], had[1] == had[2])
 	await take(t.main_, "Вместе по сети")
-	await wait(0.6)
-	ok("«Вместе по сети» никто не слушает: записка", t.top != null and t.scene == "front")
+	ok("«Вместе по сети»: листы тех, кто воюет вместе, на том же столе", await at("door") and m.net.room == null)
 	await press(KEY_ESCAPE)
-	await wait(0.6)
-	var got := [0]
-	var hear := func() -> void: got[0] += 1
-	m.net.connect(hear)
-	await take(t.main_, "Вместе по сети")
-	await wait(0.4)
-	ok("кто-то слушает: сигнал net, записки нет", got[0] == 1 and t.top == null)
-	m.net.disconnect(hear)
+	ok("Esc: снова первый лист", await at("front"))
 
 	await take(t.main_, "Кампания")
 	ok("две папки", await at("folders") and t.row.size() == 2)
