@@ -5,6 +5,7 @@ extends SceneTree
 ## Pictures: xvfb-run ... godot --path godot --resolution 1920x1080 --fixed-fps 60 --script res://tests/room.gd -- <folder> [which ...]
 ## With _de or _ru behind it only that side's.
 const ALL := ["door", "found", "wrong", "help", "knock", "new", "host", "guest", "full", "duel", "late", "shut", "advice", "lean", "typing", "seat", "ask", "wait"]
+const LONG := 280.0               ## s, more than all of it takes
 const SCREENS := [Vector2i(1920, 1080), Vector2i(3440, 1440), Vector2i(1280, 720)]
 const NAMES := ["Вася", "Танкист 3", "Очень длинное имя 20", "Коля", "Петя", "Шурик", "Wolfgang", "Катя", "Механик Ваня", "Дядя Фёдор", "KV-2 forever", "Лёха", "Серый", "Михалыч из Твери", "Аня"]
 
@@ -15,13 +16,37 @@ var lobby: Lobby
 var bad := 0
 var n := 0
 var heard: Array = []
+var at := "the start"             ## what is being looked at, for the message if it breaks
 
 
 func _initialize() -> void: _run()
 
 
+## A script that breaks in the middle leaves whoever waits for it waiting for ever, and a page may break again in every
+## picture: the first error of a script ends the run, with its words.
+class Guard extends Logger:
+	var test: SceneTree
+	var many := 0
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _notify: bool, type: int, _back: Array[ScriptBacktrace]) -> void:
+		if type != ERROR_TYPE_SCRIPT: return
+		many += 1
+		if many == 1: test.call_deferred("_broke", "%s (%s:%d, %s)" % [rationale if rationale != "" else code, file, line, function])
+		elif many == 400: OS.kill(OS.get_process_id())         # it never comes back out of a loop
+
+
+func _broke(what: String) -> void:
+	bad += 1
+	printerr("STOPPED at \"%s\": %s" % [at, what])
+	quit(1)
+
+
 func _run() -> void:
 	await process_frame            # before that nothing is ready that is put into the tree
+	var guard := Guard.new()
+	guard.test = self
+	OS.add_logger(guard)
+	create_timer(LONG).timeout.connect(_broke.bind("not through after %d s" % int(LONG)))
 	menu = Menu.new()
 	root.add_child(menu)
 	menu.visible = false
@@ -33,6 +58,7 @@ func _run() -> void:
 	var a := OS.get_cmdline_user_args()
 	if a.size() > 0: await _shots(a[0], a.slice(1) if a.size() > 1 else PackedStringArray(ALL))
 	else: await _checks()
+	OS.remove_logger(guard)
 	quit(1 if bad else 0)
 
 
@@ -80,9 +106,13 @@ class More extends Lobby:
 
 	func state() -> Dictionary:
 		var s := super()
+		if s.get("phase", "") == "fight" and s.sides[1].tanks.size() == 3: s.sides[1].tanks[2].merge({"out": true, "open": false}, true)
 		if s.has("way") and not s.way.is_empty():
 			s.way.home = ["192.168.100.117", "26.104.211.9", "25.11.7.201"]
-			s.way.tips = ["Открой в роутере порт UDP %d на этот компьютер: 192.168.100.117." % s.way.port, "Или поставьте с друзьями одну и ту же программу виртуальной сети и дай им её адрес с листка.", "Если Windows спросит, пускать ли игру в сеть, нажми «Разрешить»: и для частных сетей, и для общих."]
+			s.way.tips = [
+				"Зайди в настройки роутера, открой порт UDP %d на этот компьютер (192.168.100.117) и дай друзьям свой внешний адрес с портом, вот так: адрес:%d." % [s.way.port, s.way.port],
+				"Или заведи с друзьями общую виртуальную сеть, например Radmin VPN или Hamachi, и дай им свой адрес в ней: 26.104.211.9:%d." % s.way.port,
+				"Когда Windows спросит, пускать ли игру в сеть, разреши и частные, и общедоступные сети. Если уже отказал, разреши ей доступ в настройках брандмауэра Windows."]
 		return s
 
 
@@ -93,6 +123,7 @@ func _way(state: Port.State, address: String, why := "") -> void:
 
 
 func _show(name_: String) -> void:
+	at = "%s %s" % [name_, menu.table_side()]
 	net.leave()
 	net.link.me = 1
 	lobby._try()
@@ -111,7 +142,7 @@ func _show(name_: String) -> void:
 			if name_ == "help":         # what a lobby can add to that
 				var q := lobby.state()
 				q.word = "Никто не ответил. Проверь код, и открыта ли ещё комната"
-				q.help = "Пусть хозяин посмотрит, что написано у него под кодом. Если вы оба за чужими сетями, соедините компьютеры общей виртуальной сетью."
+				q.help = "Адрес верный, а ответа нет? Попроси хозяина разрешить игре доступ в брандмауэре Windows и посмотреть на листе комнаты, что делать, если друг не может войти."
 				t.others._show(q)
 			if name_ == "typing":
 				var w: RoomPages.Form = t.others.sheets[2].page
@@ -248,10 +279,15 @@ func _page(kind: Script, nth := 0) -> RoomPages.Paper:
 	return all[nth].page if nth < all.size() else null
 
 
+## A new table hears no click at first.
+func _listens() -> void: await _until(func() -> bool: return t.desk != null and t.desk.deaf <= 0.0)
+
+
 func _at(m: Control, share := Vector2(0.4, 0.5)) -> Vector2: return t.desk.on_screen(t.others._sheet_of(m), m.get_transform() * (m.size * share) / Mark.U)
 
 
 func _hit(m: Control) -> void:
+	await _listens()
 	_click(_at(m))
 	await _wait(0.35)
 
@@ -330,9 +366,9 @@ func _checks() -> void:
 			await _calm(what + " " + side)
 	print("every sheet: %d checks, bad %d" % [n, bad])
 	net.leave()
-	await _door_()
-	await _host()
-	await _guest()
+	for part: Callable in [_door_, _host, _guest]:
+		at = part.get_method()
+		await part.call()
 	print("room: %d checks, bad %d" % [n, bad])
 
 
@@ -369,6 +405,10 @@ func _door_() -> void:
 	await _hit(form.paste)
 	ok(form.line.text == "EYNN-ZGHU-W58Z", "\"вставить\": \"%s\"" % form.line.text)
 	ok(form.line._pitch() * form.line.text.length() < 200.0, "the code does not fit")
+	form.line.write("")
+	t.others._to(form.go)
+	_press(KEY_V, 118, true)
+	ok(form.line.text == "EYNN-ZGHU-W58Z", "Ctrl V beside the line: \"%s\"" % form.line.text)
 	form.line.write("ABCD")
 	await _hit(form.go)
 	await _wait(0.5)
@@ -430,12 +470,14 @@ func _host() -> void:
 	await _wait(0.4)
 	ok(lobby.state().people.all(func(p: Dictionary) -> bool: return p.seated), "all are given seats")
 	var was: Array = lobby.state().sides.map(func(s: Dictionary) -> String: return s.nation)
-	t.others._to(list.other)
-	_press(KEY_ENTER)
+	t.others._to(list.land)
+	_press(KEY_RIGHT)
 	await _wait(0.6)
 	was.reverse()
 	ok(lobby.state().sides.map(func(s: Dictionary) -> String: return s.nation) == was, "the nations do not change")
 	ok(t.others._lists.map(func(s: Sheet) -> String: return (s.page as RoomPages.CrewList).nation) == was, "the lists do not follow")
+	for s: Sheet in t.others._lists: ok((s.page as RoomPages.CrewList).land.index == (s.page as RoomPages.CrewList)._own(), "a list calls itself another nation's")
+	ok(t.desk.sheets.slice(-t.others.sheets.size()) == t.others.sheets, "after the change of sides they do not lie on each other in order")
 	await _calm("after the change of sides")
 	# the dead stamp bent him over the sheet that says why; Esc straightens him up
 	ok(t.desk.on != null, "a click on the dead stamp does not show why")
@@ -466,6 +508,11 @@ func _host() -> void:
 	RoomPages.clip_set = func(s: String) -> void: got.append(s)
 	await _hit(slip.copy)
 	ok(got == [lobby.state().way.code] and slip.code.text == got[0] and Invite.read(got[0]).size() > 0, "the code: %s" % [got])
+	ok(slip.copy.right == "готово", "that it is copied is not said")
+	got.clear()
+	t.others._to(order.out)
+	_press(KEY_C, 99, true)
+	ok(got == [lobby.state().way.code], "Ctrl C: %s" % [got])
 	_way(Port.State.SHUT, "", "Роутер не отвечает")
 	net.changed.emit()
 	await _wait(0.1)
@@ -475,6 +522,11 @@ func _host() -> void:
 	_press(KEY_ESCAPE)
 	await _wait(0.5)
 	ok(t.top == null and t.scene == "room", "Esc does not put the advice away")
+	_press(KEY_F1)
+	await _wait(0.1)
+	ok(t.top != null, "F1 brings no advice")
+	_press(KEY_ESCAPE)
+	await _wait(0.5)
 	# the way out: not by accident
 	_press(KEY_ESCAPE)
 	await _wait(0.1)
@@ -516,5 +568,9 @@ func _guest() -> void:
 	# while the fight is made ready
 	heard.clear()
 	await _show("wait")
+	ok(t.desk._things.any(func(o: Node3D) -> bool: return not o.visible), "the pencil lies across the note of who is waited for")
+	for f: String in t._note.page.faults(): ok(false, "wait: " + f)
+	t.waits("")
+	ok(t.desk._things.all(func(o: Node3D) -> bool: return o.visible), "the pencil does not come back when nobody is waited for")
 	_press(KEY_ESCAPE)
 	ok(heard == ["leave"], "Esc does not leave while waiting: %s" % [heard])

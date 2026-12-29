@@ -26,6 +26,7 @@ const PAPERS := {
 	"de_form": {"tint": Color("ede0c8"), "worn": 0.8, "holes": [], "ragged": 0.05, "curl": 2.6},
 	"ru": {"tint": Color("ecd8b4"), "worn": 1.0, "holes": [], "ragged": 0.13, "curl": 4.0},
 	"ru_form": {"tint": Color("e9d9b9"), "worn": 0.95, "holes": [], "ragged": 0.10, "curl": 3.0},
+	"ru_radio": {"tint": Color("e9d393"), "worn": 0.9, "holes": [], "ragged": 0.12, "curl": 2.6},      # the thin yellow sheets of the signallers
 	"ru_grey": {"tint": Color("dbceb3"), "worn": 0.95, "holes": [], "ragged": 0.12, "curl": 3.0},
 	"plain": {"tint": Color("e9e5da"), "worn": 0.12, "holes": [], "ragged": 0.0, "curl": 1.4},      # of our own day
 }

@@ -123,7 +123,11 @@ static func _rows(p: Page, x: float, y: float, wide: float, rows: Array, menu: M
 				pieces[key] = one
 				if key == "driver":
 					y += 5.6
-					_say(p, x, y, "(игра запустится заново)")
+					var note := _say(p, x, y, "(игра запустится заново)")
+					var over := one.position.y + one.size.y + 5.0 - note.position.y - note.ink().position.y
+					if over > 0.0:                    # the typed choice reaches deeper than the printed one
+						note.position.y += over
+						y += over / Mark.U
 				y += 10.0 if not long else 10.6
 
 
