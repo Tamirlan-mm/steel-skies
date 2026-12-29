@@ -12,6 +12,7 @@ var what := ""             ## open, shut, take, back, load, ask, or nothing
 var bin := ""
 var cell: Stowage.Cell
 var hint := ""
+var far := Callable()      ## in another's game (net/): his hands are there, and this tells them what to do
 
 
 func _init(t: Tank) -> void:
@@ -118,6 +119,11 @@ func _over_box() -> bool:
 
 
 func press() -> void:
+	if far.is_valid(): far.call(what, bin, cell)
+	else: does()
+
+
+func does() -> void:
 	match what:
 		"open", "shut":
 			man.racks.open(bin, what == "open")

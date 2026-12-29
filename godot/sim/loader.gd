@@ -190,7 +190,7 @@ func _take_over(person: bool) -> void:
 
 
 func sit(person: bool) -> void:
-	if person != by_hand: _take_over(person)
+	if person != by_hand and not tank.mirror: _take_over(person)
 
 
 func step(dt: float) -> void:

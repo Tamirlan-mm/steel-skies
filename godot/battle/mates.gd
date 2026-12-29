@@ -40,7 +40,29 @@ func hour(p: Vector3) -> int:
 	return posmod(roundi(-wrapf(atan2(d.x, d.z) - me.heading(), -PI, PI) / (PI / 6.0)), 12)
 
 
+## Who has the levers: the driver, and while no person sits there the first of the others.
+func drives() -> Variant:
+	for s: Player.Seat in [Player.Seat.DRIVER, Player.Seat.COMMANDER, Player.Seat.GUNNER, Player.Seat.RADIO, Player.Seat.LOADER]:
+		var p: Variant = at(s)
+		if p != null: return p
+	return null
+
+
+## What those who play from other machines ask of their seats (net/far_man.gd).
+func _far_men() -> void:
+	if me != battle.own:
+		var o := me.orders
+		o.throttle = 0.0
+		o.steer = 0.0
+		o.fire = false
+		o.coax = false
+		o.bow = false
+		if me.loader != null: me.loader.sit(at(Player.Seat.LOADER) != null)
+	for p: Variant in people: if p != battle.player: p.command()
+
+
 func step(dt: float) -> void:
+	if people.size() > 1 or me != battle.own: _far_men()
 	if battle.over or not me.alive(): return
 	var v := me.vitals
 	_order = maxf(0.0, _order - dt)

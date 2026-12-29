@@ -135,7 +135,7 @@ func _do(s: Dictionary) -> void:
 	for k: String in s.get("order", {}):
 		for b: Bot in battle.bots: if b.me == tank(k) and b.me.alive(): b.told(order(s.order[k]))
 	for k: String in s.get("leave", []): battle.leave(tank(k))
-	if s.has("say") and (not s.has("by") or _speaks(tank(s.by))): for line: Variant in s.say if s.say is Array else [s.say]: battle.said.emit(Chart.named(line, side), s.get("tone", "plain"))
+	if s.has("say") and (not s.has("by") or _speaks(tank(s.by))): for line: Variant in s.say if s.say is Array else [s.say]: battle.word(Chart.named(line, side), s.get("tone", "plain"))
 	if s.has("task"):
 		task = s.task
 		tasked.emit(task)

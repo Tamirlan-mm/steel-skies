@@ -24,6 +24,7 @@ var films := 0              ## the kill cam: after every tank, only at the end, 
 var night := 5.0            ## s it stays dark after the death of the man who is played
 var own_film := true        ## then he sees what killed him
 var driver := 0             ## how the picture gets to the card: Vulkan, or DirectX 12 for whom Vulkan falls over; from the next start
+var nick := ""              ## what the others see him by when they play together
 var done := {}               ## the campaign: chapter -> {side: which end he came to}
 var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
 var _head: Label
@@ -41,6 +42,7 @@ func _init() -> void:
 		quality = c.get_value("a", "quality", quality)
 		show_fps = c.get_value("a", "fps", show_fps)
 		speech = c.get_value("a", "speech", speech)
+		nick = str(c.get_value("a", "nick", nick))
 		foes = clampi(c.get_value("a", "foes", foes), 1, MOST)
 		tank = "t34" if c.get_value("a", "tank", tank) == "t34" else "tiger"
 		shake = c.get_value("a", "shake", shake)
@@ -63,6 +65,7 @@ func save() -> void:
 	c.set_value("a", "quality", quality)
 	c.set_value("a", "fps", show_fps)
 	c.set_value("a", "speech", speech)
+	c.set_value("a", "nick", nick)
 	c.set_value("a", "foes", foes)
 	c.set_value("a", "tank", tank)
 	c.set_value("a", "shake", shake)
@@ -148,11 +151,13 @@ func choose_foes(n: int) -> void:
 
 
 ## In a fight it is a pause; in the hangar there is nothing to go back to but the hangar.
-func show_for(fight: bool) -> void:
-	_head.text = "Пауза" if fight else "Настройки"
-	_again.visible = fight
-	_free.visible = fight
+## Among others it is no pause: they fight on.
+func show_for(fight: bool, others := false, host := false) -> void:
+	_head.text = "Бой продолжается" if fight and others else "Пауза" if fight else "Настройки"
+	_again.visible = fight and not others
+	_free.visible = fight and not others
 	_home.visible = fight
+	_home.text = "Закончить бой для всех" if host else "Выйти из боя" if others else "В ангар"
 
 
 func _button(box: Control, text: String, what: Callable) -> Button:

@@ -33,6 +33,7 @@ var fumes := Fumes.new()
 var marks: Array = []       ## what the plates carry: see `_mark`
 var rng := RandomNumberGenerator.new()
 var team := 0
+var mirror := false         ## the truth about it is reckoned in another game (net/): here it is only shown
 var off := false            ## not on the field: see set_off
 var radius := 4.0
 var bound := 420.0      ## the edge of the map; the tests take it away
@@ -243,7 +244,7 @@ func _lie(x: float, z: float, fwd: Vector3) -> Dictionary:
 
 
 func _physics_process(dt: float) -> void:
-	if off: return
+	if mirror or off: return
 	vitals.speed = speed
 	vitals.works.starter = alive() and vitals.staffed("driver")
 	vitals.works.step(dt, revs / float(spec.engine.max), running)
@@ -290,6 +291,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _tell_burn(kind: String, data: Dictionary) -> void:
+	if mirror: return
 	match kind:
 		"fire":
 			burn.start(data.seat)

@@ -2,6 +2,7 @@ extends Node
 ## The hangar first, then one fight after another, and back.
 
 var world: World
+var land: GDScript = World  ## some tests stand on less
 var battle: Battle
 var hud: Hud
 var hangar: Hangar
@@ -21,6 +22,8 @@ var sheet: ColorRect
 var rehearsal := true       ## the tests can leave it out
 var _busy := false
 var straight := false       ## past the hangar into the fight, for the pictures
+var net := Online.new()     ## playing with others; net.room is null while he plays alone
+var lobby: RoomUi
 var box: BlackBox           ## what he did last, for the day the video driver falls over
 var measuring := OS.get_cmdline_user_args().has("--bench")
 
@@ -78,7 +81,12 @@ func _ready() -> void:
 	menu.visible = false
 	menu.go_on.connect(pause.bind(false))
 	menu.again.connect(begin)
-	menu.home.connect(enter)
+	menu.home.connect(func() -> void:
+		if net.room == null: enter()
+		elif net.hosting(): net.home()              # nobody can fight on without him
+		else:
+			net.leave()
+			enter())
 	menu.changed.connect(settle)
 	menu.free.connect(fly.bind(true))
 	menu.other.connect(_drive)
@@ -106,27 +114,36 @@ func _ready() -> void:
 	words = Reel.new().setup(replay)
 	words.visible = false
 	glass.add_child(words)
+	add_child(net)
+	net.wanted.connect(func(r: Roster) -> void:
+		while _busy: await get_tree().process_frame
+		if net.room != null: begin(r))
+	net.go.connect(_goes)
+	net.back.connect(enter)
+	net.changed.connect(func() -> void: if net.battle != null and wait.visible: wait.text = wait.text.get_slice("\n", 0) + "\n" + net.waits())
+	net.closed.connect(func(_why: String) -> void: if battle != null or _busy: enter())
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--drill="): add_child(Drill.new().setup(self, a.trim_prefix("--drill=")))
 	if measuring or straight: begin()
 	else: enter()
 
 
 ## Clear away what was there and say what is being got ready.
-func _clear(text: String) -> void:
+func _clear(text: String, tank := menu.tank) -> void:
 	_busy = true
 	if wing.on: _land()
 	if replay.on: _reel_ends()
 	get_tree().paused = false
 	menu.visible = false
-	for o: Node in [battle, hud, world, desk, hangar]: if o: o.queue_free()
+	for o: Node in [battle, hud, world, desk, hangar, lobby]: if o: o.queue_free()
 	battle = null
 	World.stand([])
 	hud = null
 	world = null
 	desk = null
 	hangar = null
+	lobby = null
 	page.visible = false
-	wait.text = ("Т-34-85" if menu.tank == "t34" else "Tiger 131") + "\n" + text
+	wait.text = ("Т-34-85" if tank == "t34" else "Tiger 131") + "\n" + text
 	wait.visible = true
 	for i in 3: await get_tree().process_frame
 
@@ -155,6 +172,17 @@ func enter() -> void:
 	desk.menu.connect(pause.bind(true))
 	desk.campaign.connect(papers.bind(true))
 	desk.foes_chosen.connect(func(n: int) -> void: menu.choose_foes(n))
+	var room := Lobby.new().setup(net, menu.nick)
+	room.named.connect(func(s: String) -> void:
+		menu.nick = s
+		menu.save())
+	lobby = RoomUi.new().setup(room)
+	lobby.gone.connect(func() -> void: desk.visible = true)
+	glass.add_child(lobby)
+	desk.online.connect(func() -> void:
+		desk.visible = false
+		lobby.open())
+	if net.room != null or net.why != "": desk.online.emit()
 	glass.move_child(menu, -1)
 	wait.visible = false
 	settle()
@@ -215,10 +243,11 @@ func _rehearse() -> void:
 	sheet.visible = false
 
 
-func begin() -> void:
+## `r`: a fight with others (Online); else the plain one of the hangar.
+func begin(r: Roster = null) -> void:
 	if _busy: return
-	var mine := "t34" if "--t34" in OS.get_cmdline_user_args() else "tiger" if measuring else menu.tank
-	if measuring: chapter = null
+	var mine: String = r.tanks[r.mine].id if r != null else "t34" if "--t34" in OS.get_cmdline_user_args() else "tiger" if measuring else menu.tank
+	if measuring or r != null: chapter = null
 	if chapter != null: mine = chapter.data.units[chapter.mine().me].tank
 	if mine == "t34" and not T34View.has_inside():
 		if desk: hangar.say("Нет файла data/t34.pck с Т-34-85 внутри: в бой на нём не сесть")
@@ -227,9 +256,10 @@ func begin() -> void:
 			papers(false)
 		mine = "tiger"
 		if desk: return
+	if r == null: net.leave()
 	if chapter != null: chapter = Chapter.new().setup(page.chapter, chapter.side)      # from the beginning again
-	await _clear("Загружаю карту…" if chapter == null else "Малиновка, 22 июля 1944 года")
-	world = World.new()
+	await _clear("Загружаю карту…" if chapter == null else "Малиновка, 22 июля 1944 года", mine)
+	world = land.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 	world.setup([0.35, 0.7, 1.0][menu.quality])
@@ -237,13 +267,18 @@ func begin() -> void:
 	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(battle)
 	if measuring: seed(Bench.FIGHT)
-	if chapter == null: battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes, mine, {} if measuring else menu.racks.get(mine, {}))
-	else:
-		var r := chapter.roster(world)
-		r.tanks[r.mine].racks = menu.racks.get(mine, {})
+	if r != null:
+		net.takes(battle)
 		battle.setup_roster(world, 0, r)
+	elif chapter == null: battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes, mine, {} if measuring else menu.racks.get(mine, {}))
+	else:
+		var day := chapter.roster(world)
+		day.tanks[day.mine].racks = menu.racks.get(mine, {})
+		battle.setup_roster(world, 0, day)
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
+	if r != null: hud.next = net.onward()
+	if net.guest != null: net.guest.tasked.connect(hud.order)
 	if chapter != null:
 		hud.next = "Enter — итог и как было"
 		chapter.tasked.connect(hud.order)
@@ -254,6 +289,11 @@ func begin() -> void:
 	glass.move_child(menu, -1)
 	settle()
 	if rehearsal and DisplayServer.get_name() != "headless": await _rehearse()
+	if r != null:
+		wait.text = wait.text.get_slice("\n", 0) + "\n" + net.waits()
+		_busy = false
+		net.stands()
+		return
 	wait.visible = false
 	if chapter != null: chapter.begin(battle)
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -265,6 +305,15 @@ func begin() -> void:
 		m.name = "bench"
 		add_child(m)
 		m.setup(self)
+
+
+## Everybody is there: the fight with the others begins.
+func _goes() -> void:
+	wait.visible = false
+	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var foes := battle.foes.filter(func(t: Tank) -> bool: return t.alive()).size()
+	battle.tell("Ты %s. Противников: %d" % [battle.man(Player.ROLES[battle.player.seat]), foes], "plain", ["begin"])
+	if net.mates() != "": battle.tell("С тобой в танке: %s" % net.mates(), "plain")
 
 
 func settle() -> void:
@@ -293,7 +342,7 @@ func settle() -> void:
 
 ## Leave the seat and look on from anywhere. Time stands still at first.
 func fly(on: bool) -> void:
-	if _busy or battle == null or measuring or on == wing.on: return
+	if _busy or battle == null or measuring or on == wing.on or net.room != null: return      # time does not stand still for one of several
 	if not on:
 		_land()
 		get_tree().paused = false
@@ -321,6 +370,7 @@ func _land() -> void:
 
 
 func _filmed(i: int) -> void:
+	if net.room != null and not battle.over and battle.reel[i].target != battle.own: return      # the others do not wait
 	if measuring or menu.films == 2 or menu.films == 1 and not battle.over or wing.on or get_tree().paused or battle.player.dead >= 0.0: return      # not into the darkness; K shows it later
 	roll(i, not battle.over)
 
@@ -331,8 +381,10 @@ func roll(i: int, brief := false) -> void:
 	i = posmod(i, battle.reel.size())
 	hud.visible = false
 	menu.visible = false
-	get_tree().paused = true
-	Engine.time_scale = 0.0
+	battle.filming = true
+	if net.room == null:
+		get_tree().paused = true
+		Engine.time_scale = 0.0
 	replay.start(battle, battle.reel[i], brief)
 	battle.watch_from(replay.cam)
 	words.which = i
@@ -346,7 +398,9 @@ func _reel_ends() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	if hud: hud.visible = true
-	if battle: battle.watch_from(null)
+	if battle:
+		battle.filming = false
+		battle.watch_from(null)
 	for a: String in ["fire", "coax"]: Input.action_release(a)      # the button that cut the film short
 
 
@@ -367,8 +421,8 @@ func _process(_dt: float) -> void:
 func pause(on: bool) -> void:
 	if _busy or (battle == null and hangar == null): return
 	if wing.on: _land()
-	get_tree().paused = on
-	menu.show_for(battle != null)
+	get_tree().paused = on and net.room == null
+	menu.show_for(battle != null, net.room != null, net.hosting())
 	menu.visible = on
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on or hangar else Input.MOUSE_MODE_CAPTURED
 
@@ -403,10 +457,14 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("ui_cancel"):
 		if hangar and desk.free: desk.fly(false)
 		elif hangar and desk.board.visible: desk.stow(false)
-		else: pause(not get_tree().paused)
-	elif get_tree().paused: return
-	elif hangar: desk.input(e)
+		elif hangar and lobby.visible and lobby.back(): pass
+		else: pause(not (menu.visible or get_tree().paused))
+	elif menu.visible or get_tree().paused: return
+	elif hangar:
+		if not lobby.visible: desk.input(e)
 	elif e.is_action_pressed("help"): hud.help = not hud.help
+	elif e.is_action_pressed("again") and net.room != null:
+		if net.hosting() and battle.over: net.home()
 	elif e.is_action_pressed("again") and battle.done():
 		if chapter != null: tell_how_it_was()
 		else: begin()

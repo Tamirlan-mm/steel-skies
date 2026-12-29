@@ -4,6 +4,7 @@ class_name HangarUi extends Control
 
 signal fight
 signal menu
+signal online                    ## to play with others
 signal campaign
 signal foes_chosen(n: int)
 signal stowed(kind: String, plan: Dictionary)     ## he has filled the racks anew; an empty plan: as usual
@@ -191,6 +192,10 @@ func _ready() -> void:
 	row.add_child(_many)
 	_button(row, "+", func() -> void: foes_chosen.emit(_n + 1)).custom_minimum_size.x = 68
 	count(_n)
+	_button(side, "Онлайн", func() -> void:
+		fly(false)
+		stow(false)
+		online.emit())
 	_button(side, "K  Кампания", func() -> void:
 		stow(false)
 		campaign.emit())

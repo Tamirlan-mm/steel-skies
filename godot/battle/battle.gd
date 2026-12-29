@@ -6,6 +6,7 @@ signal said(text: String, tone: String)
 signal ended(won: bool)
 signal filmed(which: int)    ## a tank is done for and there is something to show of it: reel[which]
 signal mourned(i: int)           ## the man who is played has died and it has been dark long enough: this film shows why
+signal crushed(t: Tank)          ## bushes or fences have gone down under it where it stands now
 
 var world: World
 var effects: Effects
@@ -26,6 +27,8 @@ var player: Player
 var bots: Array[Bot] = []
 var crew: Crew              ## the men of our tank whose seats are empty
 var manned := true          ## a person is at the keys; the tests take the chair away
+var mirror := false         ## the fight goes on in another game (net/): here it is seen and heard, nothing is decided
+var far: Object             ## people play together: who knows them and asks for the seats (Host or Guest of net/); alone: null
 var over := false
 var reel: Array = []         ## the last telling hit on every tank, for the kill cam (Replay)
 var _his := ""                ## the seat of the man who is played and has just been killed
@@ -46,6 +49,7 @@ var _bullets: Array = []
 var _inside_was := 0        ## 2: behind the armour, 1: head out of a hatch
 var _visited: Node3D         ## the enemy whose inside a free camera has got into
 var _ahead := 0.0           ## s between the last tick and what is drawn
+var filming := false        ## a film is shown while the fight goes on (among several nobody can stop it): it has the tank to itself
 var watcher: Camera3D       ## a free camera that is looked through instead of a man's eyes
 var crews: Array = []       ## every Crew at work, each correcting by the fall of its own rounds
 var _taken: Array[Vector2] = []
@@ -202,6 +206,7 @@ func _enlist(t: Tank) -> void:
 
 ## Who works in it: a Bot, or, where people play, the men they have not relieved.
 func _man(t: Tank, e: Roster.Entry) -> void:
+	if mirror: return
 	var with: Array = sides[1 - t.team]
 	if not e.men.is_empty():
 		mates[t] = Mates.new(Crew.new(t, with, self), self)
@@ -260,6 +265,7 @@ func _dress(t: Tank) -> Node3D:
 func _tank(e: Roster.Entry, at: Vector3, seed_n: int) -> Tank:
 	var t := Tank.new().setup(e.id, world.ground, seed_n)
 	t.team = e.team
+	t.mirror = mirror
 	t.bound = world.half - 44.0
 	add_child(t)
 	t.place(at.x, at.z, at.y)
@@ -386,6 +392,12 @@ func tell(text: String, tone: String, keys: Array = [], weight := -1) -> void:
 	voices.say(keys, weight)
 
 
+## Something from outside the tank, that all on our side hear: by the wireless, or from the campaign.
+func word(text: String, tone := "plain") -> void:
+	said.emit(text, tone)
+	if far is Host: (far as Host).line(text, tone, [], -1, own.team)
+
+
 ## The loader at his work, heard where it happens. Places come in the hull's own frame.
 func _on_loader(what: String, at: Vector3) -> void:
 	var on: Node3D = own_view.nodes.hull
@@ -444,9 +456,10 @@ func _physics_process(dt: float) -> void:
 		for t: Tank in mates: mates[t].step(dt)
 	if not over: for b: Bot in bots: b.step(dt)
 	if chapter != null: chapter.step(dt)
-	for t: Tank in tanks: _brush(t, dt)
-	shells.listener = eye()
-	shells.step(dt)
+	if not mirror:
+		for t: Tank in tanks: _brush(t, dt)
+		shells.listener = eye()
+		shells.step(dt)
 	for i in range(_smokes.size() - 1, -1, -1):
 		_smokes[i][1] -= dt
 		if _smokes[i][1] <= 0.0: _smokes.remove_at(i)
@@ -498,9 +511,15 @@ func _brush(t: Tank, dt: float) -> void:
 		var into := -t.linear_velocity.dot(out)
 		if into > 0.0: t.apply_central_impulse(out * into * t.mass)
 		t.apply_central_force(out * t.mass * 6.0)
-	if v > 0.2 and world.crush(t.transform, half, signf(t.speed)) > 0 and clock - _rustled > 0.35:
-		_rustled = clock
-		sound.play("branch", t.position + t.basis.z * half.y * signf(t.speed), 2.0 + 4.0 * minf(1.0, v / 6.0), 0.95, 250.0, false)
+	if v > 0.2 and world.crush(t.transform, half, signf(t.speed)) > 0:
+		crushed.emit(t)
+		rustle(t)
+
+
+func rustle(t: Tank) -> void:
+	if clock - _rustled <= 0.35: return
+	_rustled = clock
+	sound.play("branch", t.position + t.basis.z * float(t.spec.hull.len) * 0.5 * signf(t.speed), 2.0 + 4.0 * minf(1.0, absf(t.speed) / 6.0), 0.95, 250.0, false)
 
 
 func eye() -> Vector3:
@@ -512,6 +531,7 @@ func eye() -> Vector3:
 func look_round() -> void:
 	var at := eye()
 	world.follow(at)
+	if filming: return
 	var how := 2 if player.inside() else 1 if player.head_out() else 0
 	if watcher != null: how = 2 if own_view.holds(at) or own_view.room(at) else 1 if own.hatches.count() > 0 else 0
 	if not own.alive() and how < 2 and watcher != null: how = 0          # the fire lights it up (Pyre)
@@ -681,7 +701,7 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 	if kind == "ground" or kind == "wall":
 		sound.play("explosion" if s.kind == "HE" else "bomb", at, 4.0 if s.kind == "HE" else -8.0, 1.0 if s.kind == "HE" else 1.5, 1800.0)
 		if s.kind == "HE":
-			world.scenery.blast(at, 5.0, 60.0)
+			if not mirror: world.scenery.blast(at, 5.0, 60.0)
 			var near := 1.0 - own.position.distance_to(at) / 16.0
 			if near > 0.0:
 				player.knock(own.position + Vector3.UP - at, 0.8 * near)
@@ -726,7 +746,7 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 			if r == "pen" or r == "kill": tally.pens += 1
 		for b: Bot in bots: if b.me == t: b.struck(r, s.shooter)
 	_tell(t, r, info.result, s.shooter)
-	if r == "pen": t.vitals.pierced()
+	if r == "pen" and not mirror: t.vitals.pierced()
 
 
 ## Put by what a round did. Only the last one that told on a tank is kept.
@@ -825,7 +845,9 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 			if t == own:
 				if player.dead < 0.0: go_out()
 				else: player.shock.boom()
+			if far != null: seed(7 + tanks.find(t))      # everywhere the same lids fly
 			pyre(t).burst(data.how)
+			if far != null: randomize()
 			sound.play("blast" if t.position.distance_to(sound.ears) < 350.0 else "blast_far", t.position, 8.0, 1.0, 5000.0)
 			for near: Tank in tanks: if near != t and near.position.distance_to(t.position) < 25.0: near.add_shake(1.6)
 			if t != own and seen(t): said.emit("Боекомплект взорвался!", "good" if t.team != own.team else "bad")
