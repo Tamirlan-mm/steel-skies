@@ -161,6 +161,7 @@ func _press(code: Key, letter := 0) -> void:
 ## The front page of one side: every line by mouse and by keys, all of it readable on three screens, nothing drawn at rest.
 func _check(side: String) -> void:
 	said.clear()
+	paused = side == "ru"                       # it also lies over a fight that stands still
 	var d := FrontPage.desk(side, func(w: String) -> void: said.append(w))
 	var gone := [0]
 	d.back.connect(func() -> void: gone[0] += 1)
@@ -222,7 +223,10 @@ func _check(side: String) -> void:
 	d.rest()
 	await _wait(0.8)
 	ok(not d.moving(), side + ": the eye does not come to rest")
+	ok(root.disable_3d, side + ": the world behind the table is still drawn")
 	d.free()
+	ok(not root.disable_3d, side + ": the world is not given back")
+	paused = false
 	await process_frame
 
 
