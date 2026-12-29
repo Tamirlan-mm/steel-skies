@@ -11,6 +11,7 @@ var _skin := {}
 var _fence := {}           ## 4 m cell -> [[key, Transform3D, stands, half length, is a fence], ...]: what a tank breaks
 var _slots := {}
 var _keys := 0
+var _homes := {}           ## House.n -> [its key in _slots, the walls that stop a tank]
 
 
 func setup(w: World) -> Village:
@@ -42,14 +43,23 @@ func setup(w: World) -> Village:
 			at.basis.x += Vector3.UP * up / 2.8 * at.basis.x.length()
 			_fence[cell_of(at)][-1][1] = at
 		else:
+			var walls: Array[int] = []
+			var bodies: Array = []
 			for b: Array in m.boxes:
 				var frame := at * Transform3D(Basis(), Vector3(b[0], b[1], b[2]))
 				var size := Vector3(b[3], b[4], b[5]) * float(q[4])
-				if b[6] != "thin" and not breaks: wall(Transform3D(frame.basis.orthonormalized(), frame.origin), size)
-				world.scenery.add_solid(frame, Vector3(b[3], b[4], b[5]), b[6] == "stone")
+				if b[6] != "thin" and not breaks: bodies.append(wall(Transform3D(frame.basis.orthonormalized(), frame.origin), size))
+				walls.append(world.scenery.add_solid(frame, Vector3(b[3], b[4], b[5]), b[6] == "stone"))
 			if m.get("ridge") and not small_(m):
 				var b: Array = m.boxes[0]
 				world.scenery.add_roof(at * Transform3D(Basis(), Vector3(b[0], 0, b[2])), Vector2(b[3], b[5]) + Vector2(0.6, 0.6), m.eaves, m.ridge)
+			if not small_(m):
+				_keys -= 1
+				key = _keys
+				_slots[key] = []
+				var b: Array = m.boxes[0]
+				var h := world.scenery.add_house(name_, at, Rect2(b[0] - b[3], b[2] - b[5], b[3] * 2.0, b[5] * 2.0), b[1] + b[4], walls, world.scenery.roofs.size() - 1 if m.get("ridge") else -1, b[6] == "thin", m.role == "church")
+				_homes[h.n] = [key, bodies]
 		if not by.has(name_): by[name_] = []
 		by[name_].append([at, Color.WHITE, key])
 	for name_: String in by:
@@ -151,8 +161,23 @@ func skin(part: String) -> StandardMaterial3D:
 	return m
 
 
+## A house that is hit is drawn by Havoc from then on, piece by piece.
+func hide_house(n: int) -> void:
+	for s: Array in _slots[_homes[n][0]]: s[0].set_instance_transform(s[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -100, 0)))
+
+
+## Its walls do not hold a tank any more, only the stove does.
+func open_house(h: Scenery.House) -> void:
+	for b: Node in _homes[h.n][1]: b.queue_free()
+	_homes[h.n][1] = []
+	for q: Vector2 in h.stoves: wall(h.at * Transform3D(Basis(), Vector3(q.x, Scenery.STOVE.y + 0.4, q.y)), Scenery.STOVE)
+
+
+func meshes() -> Dictionary: return _mesh
+
+
 ## A box for the tanks to run into.
-func wall(at: Transform3D, half: Vector3) -> void:
+func wall(at: Transform3D, half: Vector3) -> StaticBody3D:
 	var b := StaticBody3D.new()
 	b.collision_layer = 4
 	b.collision_mask = 0
@@ -163,6 +188,7 @@ func wall(at: Transform3D, half: Vector3) -> void:
 	b.add_child(c)
 	b.transform = at
 	add_child(b)
+	return b
 
 
 ## A tank goes through a fence or over a cart, a kennel, a stack of wood: what is under it lies down. How many.

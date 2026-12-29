@@ -9,6 +9,8 @@ var plane := Vector3.ZERO ## a plane instead of a map: (climb along x, -, climb 
 var masks: Image          ## ground_a.png
 var kinds: Image          ## ground_b.png: what grows there
 var surface_name := "meadow"
+var heaps: Array = []     ## what is left of fallen houses, as so much more ground: [into its frame, half its sides, how high, 0..1 fallen]
+var _heap_at := {}        ## 16 m cell -> numbers of heaps
 
 
 static func flat(climb := 0.0) -> Ground:
@@ -27,7 +29,7 @@ static func from_map(path: String) -> Ground:
 
 
 func height(x: float, z: float) -> float:
-	if n == 0: return plane.x * x + plane.z * z
+	if n == 0: return plane.x * x + plane.z * z + heaped(x, z)
 	var u := clampf(x + half, 0.0, n - 1.001)
 	var v := clampf(z + half, 0.0, n - 1.001)
 	var i := int(u)
@@ -36,8 +38,34 @@ func height(x: float, z: float) -> float:
 	v -= j
 	var a := j * n + i
 	# the same two triangles the drawn and the solid ground have
-	if u + v <= 1.0: return h[a] + (h[a + 1] - h[a]) * u + (h[a + n] - h[a]) * v
-	return h[a + n + 1] + (h[a + n] - h[a + n + 1]) * (1.0 - u) + (h[a + 1] - h[a + n + 1]) * (1.0 - v)
+	var y := h[a] + (h[a + 1] - h[a]) * u + (h[a + n] - h[a]) * v if u + v <= 1.0 else h[a + n + 1] + (h[a + n] - h[a + n + 1]) * (1.0 - u) + (h[a + 1] - h[a + n + 1]) * (1.0 - v)
+	return y if heaps.is_empty() else y + heaped(x, z)
+
+
+## A house has come down there: its logs lie `high` deep in the middle and thin out to where the walls were, so that
+## nobody who stood beside them is lifted.
+func heap(at: Transform3D, foot: Rect2, high: float) -> Array:
+	var size := foot.size * 0.5 * at.basis.x.length()
+	var mid := at * Vector3(foot.get_center().x, 0, foot.get_center().y)
+	var q := [Transform3D(at.basis.orthonormalized(), mid).affine_inverse(), size, high * at.basis.x.length(), 1.0]
+	heaps.append(q)
+	var r := size.length()
+	for i in range(floori((mid.x - r) / 16.0), floori((mid.x + r) / 16.0) + 1):
+		for j in range(floori((mid.z - r) / 16.0), floori((mid.z + r) / 16.0) + 1):
+			var k := Vector2i(i, j)
+			if not _heap_at.has(k): _heap_at[k] = []
+			_heap_at[k].append(q)
+	return q
+
+
+func heaped(x: float, z: float) -> float:
+	var y := 0.0
+	for q: Array in _heap_at.get(Vector2i(floori(x / 16.0), floori(z / 16.0)), []):
+		var p: Vector3 = q[0] * Vector3(x, 0, z)
+		var a := absf(p.x) / float(q[1].x)
+		var b := absf(p.z) / float(q[1].y)
+		if a < 1.0 and b < 1.0: y = maxf(y, float(q[2]) * float(q[3]) * smoothstep(0.0, 0.7, 1.0 - a) * smoothstep(0.0, 0.55, 1.0 - b))
+	return y
 
 
 func normal(x: float, z: float, e := 0.6) -> Vector3:
@@ -60,6 +88,7 @@ func way(x: float, z: float) -> bool:
 
 
 func surface(x: float, z: float) -> Array:
+	if not heaps.is_empty() and heaped(x, z) > 0.05: return Spec.SURFACES.mud      # logs roll and give under the tracks
 	if kinds:
 		var k := kind(x, z)
 		if k == 17: return Spec.SURFACES.firm

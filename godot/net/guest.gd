@@ -352,7 +352,11 @@ func _one(r: Wire, tick: int, now: int) -> void:
 		Host.Ev.FELL:
 			var key := r.r32()
 			key |= r.r32() << 32
-			_fell(key, r.rv3(), true)
+			var push := r.rv3()
+			_fell(key, push, true, r.rf32())
+			return
+		Host.Ev.WOUND:
+			_wound(r.rbook())
 			return
 		Host.Ev.FATE:
 			_fate(r)
@@ -427,11 +431,19 @@ func _one(r: Wire, tick: int, now: int) -> void:
 		Host.Ev.BITS: _pieces[n] = [[tick, _read_pieces(r)]]
 
 
-func _fell(key: int, push: Vector3, heard: bool) -> void:
+func _fell(key: int, push: Vector3, heard: bool, high := 0.0) -> void:
 	var s := battle.world.scenery.find_tree(key)
-	if s == null or not s.up: return
-	battle.world.scenery.fell(key, push, 1e9)
+	if s == null or not s.up and s.stump <= 0.0 or not is_finite(high): return
+	battle.world.scenery.fell(key, push, 1e9, high)
 	if heard: battle.sound.play("clang", s.pos, -14.0, 0.5, 200.0)
+
+
+## A house has been hit, over there.
+func _wound(w: Dictionary) -> void:
+	for q: Array in [["h", TYPE_INT], ["how", TYPE_STRING], ["at", TYPE_VECTOR3], ["d", TYPE_VECTOR3], ["cal", TYPE_FLOAT], ["seed", TYPE_INT], ["hp", TYPE_FLOAT], ["stage", TYPE_INT]]:
+		if typeof(w.get(q[0])) != q[1]: return
+	if w.h < 0 or w.h >= battle.world.scenery.houses.size() or not (w.at as Vector3).is_finite(): return
+	battle.world.scenery.take(w)
 
 
 func _crush(t: Tank, at: Transform3D, ahead: float) -> void:
@@ -619,8 +631,11 @@ func _full(r_: Wire) -> void:
 		key |= r.r32() << 32
 		var push := Vector3(r.rs8(1.0), 0, 0)
 		push.z = r.rs8(1.0)
+		var high := r.rf32()
 		if r.bad: return
-		_fell(key, push, false)
+		_fell(key, push, false, high)
+	for w: Variant in r.rlist(): if w is Dictionary: _wound(w)
+	battle.havoc.catch_up()
 	for i in r.rmany():
 		if r.r8() != Host.Ev.CRUSH: return
 		var t := battle.tanks[mini(r.r8(), battle.tanks.size() - 1)]

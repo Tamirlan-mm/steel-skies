@@ -1,7 +1,7 @@
 """The sounds of the loader's work and of being hit, cut from real recordings, all CC0
 (public/media/CREDITS.md). Every entry is a list of layers: recording, from, length (s),
 speed (below 1 = bigger and heavier), dB, start in the mix, low cut and high cut (Hz).
-usage: python3 tools/godot/sounds.py <folder with <freesound id>.wav> godot/assets/extra [only=<names that begin so>]"""
+usage: python3 tools/godot/sounds.py <folder with <freesound id>.wav> godot/assets/extra [only=<names that begin so>, or the names themselves ...]"""
 import os, subprocess, sys
 import numpy as np
 SRC, OUT = sys.argv[1:3]
@@ -54,10 +54,27 @@ P = {
  'track_fall_5': [(611673, 32.1, 1.2, .72, 0, 0, 170, 9000), (640204, 0, .5, .78, -9, .01, 60, 2000)],
  'track_drag_1': [(611673, 3.20, 1.8, .62, 0, 0, 100, 7000)],
  'track_drag_2': [(734608, 7.10, 1.2, .62, 0, 0, 120, 7000)],
+ # logs and trees under fire: a round goes through a wall or a stem
+ 'wood_hit_1': [(794523, 0, .9, .80, 0, 0, 60, 11000), (376035, 7.0, .5, .60, -7, .01, 60, 6000)],
+ 'wood_hit_2': [(675851, .22, .9, 1.05, 0, 0, 80, 11000), (794523, 0, .9, .62, -4, .01, 50, 7000)],
+ 'wood_hit_3': [(794523, 0, .9, .68, 0, 0, 60, 11000), (376035, 12.0, 1.0, .75, -5, .06, 80, 8000)],
+ # a wall is torn open, a part of a roof comes down
+ 'timber_1': [(675851, 2.6, 1.9, .80, 0, 0, 50, 10000), (487142, 2.7, 2.6, .85, -3, .25, 45, 9000)],
+ 'timber_2': [(487142, 2.8, 3.2, .78, 0, 0, 45, 10000), (811116, .45, 1.9, .72, -5, .35, 40, 7000)],
+ # the whole house
+ 'collapse_1': [(487142, 0, 6.6, .84, 0, 0, 35, 11000), (811116, .45, 2.2, .62, -4, 1.0, 30, 6000), (675967, 16.4, 4.6, .80, -6, 1.2, 35, 9000)],
+ 'collapse_2': [(675967, 22.6, 6.4, .82, -2, 0, 35, 10000), (487142, 1.4, 5.0, .74, 0, .5, 35, 10000), (811116, .45, 2.2, .55, -4, 1.4, 30, 6000)],
+ # a stem gives way, and the crown comes to the ground
+ 'tree_crack_1': [(139952, .7, 1.3, .85, 0, 0, 70, 12000), (794523, 0, .9, .7, -6, 0, 60, 9000)],
+ 'tree_crack_2': [(515313, 2.6, 1.6, .85, 0, 0, 70, 12000), (675851, .22, .7, .8, -8, 0, 60, 9000)],
+ 'tree_fall_1': [(494071, 3.3, 2.4, .85, 0, 0, 40, 12000), (811116, .45, 1.6, .6, -9, .75, 30, 3000)],
+ 'tree_fall_2': [(515313, 2.4, 2.9, .75, 0, 0, 40, 12000), (494071, 4.2, 1.5, .70, -3, .5, 35, 9000)],
 }
-ONLY = next((a[5:] for a in sys.argv if a.startswith('only=')), '')
-P = {k: v for k, v in P.items() if k.startswith(ONLY)}
-SLOW = {854481, 770112, 853612, 530209}
+SLOW = {854481, 770112, 853612, 530209, 487142, 675967, 811116, 494071, 515313, 139952}
+LONG = {487142, 675967, 811116, 494071, 515313, 139952}     # a crash dies away
+ONLY = [a for a in sys.argv[3:] if a[0] != '-' and not a.startswith('only=')]
+BEGIN = next((a[5:] for a in sys.argv if a.startswith('only=')), '')
+P = {k: v for k, v in P.items() if k.startswith(BEGIN)}
 _wav = {}
 
 
@@ -77,7 +94,7 @@ def cut(i, a, n, speed, low, high):
     F = np.fft.rfft(y, n2); f = np.fft.rfftfreq(n2, 1 / R)
     F *= 1 / np.sqrt(1 + (low / np.maximum(f, 1)) ** 6) / np.sqrt(1 + (f / high) ** 6)
     y = np.fft.irfft(F, n2)[:len(y)]
-    k = min(len(y) // 3, int(.12 * R)); y[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2
+    k = min(len(y) // 3, int((.6 if i in LONG else .12) * R)); y[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2
     e = min(44, len(y)); y[:e] *= np.linspace(0, 1, e)
     return y / max(1e-6, np.abs(y).max())
 
@@ -91,6 +108,7 @@ def write(name, y, rate='96k'):
 
 os.makedirs(OUT, exist_ok=True); total = 0
 for name, layers in P.items():
+    if ONLY and name not in ONLY and name.rsplit('_', 1)[0] not in ONLY: continue
     mix = np.zeros(9 * R); end = 0
     for i, a, n, speed, db, at, low, high in layers:
         y = cut(i, a, n, speed, low, high); s = int(at * R); mix[s:s + len(y)] += y * 10 ** (db / 20); end = max(end, s + len(y))

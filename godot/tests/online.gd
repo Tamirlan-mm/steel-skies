@@ -13,6 +13,7 @@ extends SceneTree
 ## seat=1..5: where the guests want to sit. paper (with seat=1): the first guest unfolds the map and asks the crew for its report.
 ## day (with tanks=3): as in the campaign, one tank comes later, one leaves the field, words and a task are sent. tanks=N: so many a side. dolls=N: so many more
 ## people who are nothing but a wire (a game takes two gigabytes): they sit down, say they are ready and move levers.
+## ruin (with land): the host shoots houses and trees to pieces; whoever is there at the end, and whoever came late, has the same ruins.
 ## draws: what the first guest and the host pencil on the map has to be on everybody's sheet in that tank.
 ## Three more ways, each in one process, the others nothing but wires:
 ##   ... -- loads      a guest is still loading when the host calls the fight off, starts another, closes the room, puts him out
@@ -179,6 +180,7 @@ func _compare(dir: String, guests: int) -> void:
 		print("  гость %d: событий %d %s" % [i, n, JSON.stringify(kinds)])
 		print("  гость %d: %s" % [i, JSON.stringify(g.stat)])
 		if truth.stat.has("sheet") and (g.stat.get("sheet") != truth.stat.sheet or int(truth.stat.sheet[0]) < 5): _fault("гость %d: на карте %s, у хозяина %s" % [i, g.stat.get("sheet"), truth.stat.sheet])
+		if truth.stat.has("wrecks") and (g.stat.get("wrecks") != truth.stat.wrecks or int(truth.stat.wrecks[0]) < 5): _fault("гость %d: развалины %s, у хозяина %s" % [i, g.stat.get("wrecks"), truth.stat.wrecks])
 		if float(g.stat.get("kb_s", 0.0)) > 60.0: _fault("слишком много байтов")
 
 
@@ -189,6 +191,34 @@ static func _unlike(p: String, q: String) -> int:
 
 
 # ---- what every one of them does
+
+## One round more at the houses, and every third at a tree.
+func _knock(b: Battle, n: int) -> void:
+	var sc := b.world.scenery
+	var type := "HE" if n % 4 else "AP"
+	var at := Vector3.ZERO
+	if n % 3 == 0:
+		var t: Scenery.Stem = sc.trees[(n * 37) % sc.trees.size()]
+		at = t.pos + Vector3.UP * 1.4
+		type = "AP"
+	else:
+		var h := sc.houses[int(n / 12.0) % sc.houses.size()]
+		at = h.at * Vector3(h.foot.get_center().x, 1.5, h.foot.get_center().y)
+	var spec: Dictionary = Spec.of("tiger")
+	b.shells.fire({"pos": at + Vector3(9.0, 1.5, 0.5), "dir": Vector3(-9.0, -1.5, -0.5).normalized(), "shell": spec.shells[type], "type": type, "shooter": b.own})
+
+
+## [wounds, houses by their state, heaps, trees down, stumps' heights]
+static func _wrecks(b: Battle) -> Array:
+	var sc := b.world.scenery
+	var high := 0.0
+	var many := 0
+	for t: Scenery.Stem in sc.trees:
+		if t.up: continue
+		many += 1
+		high += t.stump
+	return [sc.wounds.size(), JSON.stringify(sc.houses.map(func(h: Scenery.House) -> int: return h.stage)), b.world.ground.heaps.size(), many, snappedf(high, 0.1)]
+
 
 func _say(q: Array) -> void:
 	out.store_line(JSON.stringify(q))
@@ -445,6 +475,9 @@ func _host() -> void:
 			var at: Vector3 = Crew.middle(it) + it.basis.z * [-1.0, 0.5, 1.0, -1.6, 0.0][_seen % 5]
 			var from := at + it.basis.x * 7.0 + Vector3.UP
 			b.shells.fire({"pos": from, "dir": (at - from).normalized(), "shell": b.own.spec.shells[b.own.shell], "type": b.own.shell, "shooter": b.own})
+		if "ruin" in flags and Time.get_ticks_msec() - t0 > 3000 + _seen * 400 and Time.get_ticks_msec() - t0 < secs * 1000.0 - 4000.0:
+			_seen += 1
+			_knock(b, _seen)
 		if "draws" in flags and Time.get_ticks_msec() - t0 > secs * 600.0 and _pencilled == 0: _pencil(b)
 		if "gone" in flags and Time.get_ticks_msec() - t0 > secs * 500.0:
 			_stat("ticks", net.host.tick)
@@ -454,6 +487,7 @@ func _host() -> void:
 	_stat("kb_s_all", snappedf((net.link.sent_bytes - u0) / secs / 1024.0, 0.1))
 	_stat("told", net.host._told)
 	_stat("people", net.room.people.size())
+	if "ruin" in flags: _stat("wrecks", _wrecks(b))
 	if "draws" in flags: _stat("sheet", _sheet(b, net.host._map_of(b.own)))
 	_stat("over", b.over)
 	_stat("alive", b.tanks.map(func(t: Tank) -> bool: return t.alive()))
@@ -555,10 +589,12 @@ func _guest() -> void:
 	var last := 0.0
 	var did := false
 	var sheet := []
+	var wrecks := []
 	var seated := int(b.player.seat)
 	while net.guest != null and net.room != null:
 		last = net.guest.view
 		if "draws" in flags: sheet = _sheet(b, net.guest._marks)
+		if "ruin" in flags: wrecks = _wrecks(b)
 		await process_frame
 		var gone_by := (Time.get_ticks_msec() - t0) / 1000.0
 		if net.guest == null: break
@@ -584,6 +620,7 @@ func _guest() -> void:
 	var took := (Time.get_ticks_msec() - t0) / 1000.0
 	_stat("to", floori(last) - 1)
 	if "draws" in flags: _stat("sheet", sheet)
+	if "ruin" in flags: _stat("wrecks", wrecks)
 	_stat("seat", [seated, int(b.player.seat) if is_instance_valid(b) else -1])
 	_stat("kb_s", snappedf((net.link.got_bytes - u0) / took / 1024.0, 0.1))
 	_stat("shot_ms", _took)

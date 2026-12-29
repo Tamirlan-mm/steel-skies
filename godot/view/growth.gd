@@ -4,6 +4,9 @@ class_name Growth extends Node3D
 
 const DIR := "res://assets/flora/"
 
+signal broke(at: Vector3, thick: float)                    ## a stem has given way there
+signal landed(at: Vector3, tall: float, way: Vector3)      ## a crown has struck the ground
+
 var ground: Ground
 var scenery: Scenery
 var kit := {}               ## kind -> its line of kit.json
@@ -14,6 +17,8 @@ var _card := {}
 var _slots := {}            ## key -> [[MultiMesh, index, middle], ...]
 var _look := {}             ## tree key -> {kind, v, at, c}
 var _falling: Array = []
+var _jolted := {}           ## tree key -> [axis, how far, s since]
+var _stumps := {}           ## tree key -> its node
 var _bending: Array = []    ## bushes going down under a tank: [bush, way, 0..1]
 var _keys := 0              ## keys of the bushes run below zero
 var _bushes := {}           ## 4 m cell -> [bush, ...]
@@ -96,7 +101,7 @@ func plant(kind: String, list: Array, rng: RandomNumberGenerator) -> void:
 		var at := Transform3D(b, foot - Vector3(0, 0.05, 0))
 		var key := 0
 		if String(k["class"]) == "tree":
-			key = scenery.add_tree(foot, float(k.stem) * s / 0.35, tall, 30.0 + 3.0 * tall, float(k.hides))
+			key = scenery.add_tree(foot, float(k.stem) * s / 0.35, tall, 0.0, float(k.hides))
 			scenery.find_tree(key).egg = Spec.v3(k.egg)
 			_look[key] = {"kind": kind, "v": v, "at": at, "c": c}
 		elif not k["class"] in ["weed", "crop"]:         # weeds and what grows on the beds bow to the wheel by themselves (crop.gdshader)
@@ -192,17 +197,32 @@ func horizon(list: Array, stands: Array, rng: RandomNumberGenerator, near := 0.0
 # ---- what gives way
 
 func _process(dt: float) -> void:
-	for f: Dictionary in scenery.felled: _topple(f.key, f.push)
+	for f: Dictionary in scenery.felled:
+		if f.high < 0.0: _uproot(f.key, f.push)
+		else: _topple(f.key, f.push, f.high)
 	scenery.felled.clear()
 	for i in range(_falling.size() - 1, -1, -1):
 		var f: Dictionary = _falling[i]
-		f.v += (0.35 + 2.6 * sin(f.a)) * dt
+		f.v += (f.pull * 0.13 + f.pull * sin(f.a)) * dt
 		f.a += f.v * dt
 		if f.a > f.stop:
 			f.a = f.stop
+			if not f.told:
+				f.told = true
+				landed.emit(f.at.origin + (f.axis as Vector3).cross(Vector3.UP) * float(f.tall) * 0.6 * sin(f.stop) + Vector3.UP * float(f.tall) * 0.6 * cos(f.stop), f.tall, (f.axis as Vector3).cross(Vector3.UP))
 			f.v = -f.v * 0.22 if f.v > 0.35 else 0.0
 			if f.v == 0.0: _falling.remove_at(i)
 		f.node.transform = Transform3D(Basis(f.axis, f.a) * f.at.basis, f.at.origin)
+	for key: int in _jolted.keys():
+		var j: Array = _jolted[key]
+		j[2] += dt
+		var at: Transform3D = _look[key].at
+		var k: float = float(j[1]) * exp(-1.5 * float(j[2])) * sin(float(j[2]) * 7.0)
+		if j[2] > 3.5 or not scenery.find_tree(key).up:
+			_jolted.erase(key)
+			k = 0.0
+			if not scenery.find_tree(key).up: continue
+		for s: Array in _slots[key]: s[0].set_instance_transform(s[1], Transform3D(Basis(j[0], k) * at.basis, at.origin - s[2]))
 	for i in range(_bending.size() - 1, -1, -1):
 		var f: Array = _bending[i]
 		f[2] = minf(1.0, f[2] + dt / 0.45)
@@ -215,13 +235,108 @@ func _process(dt: float) -> void:
 		if f[2] >= 1.0: _bending.remove_at(i)
 
 
-func _topple(key: int, push: Vector3) -> void:
+## A round has gone through its stem: the crown swings.
+func jolt(key: int, d: Vector3, k: float) -> void:
+	if not _look.has(key) or not scenery.find_tree(key).up: return
+	var t := scenery.find_tree(key)
+	_jolted[key] = [Vector3.UP.cross(Vector3(d.x, 0.001, d.z)).normalized(), 0.03 * k * clampf(0.2 / t.r, 0.12, 1.5), 0.0]
+
+
+## A shell has burst there: the trees round it sway and lose their leaves. Those that lost any.
+func blown(at: Vector3, cal: float) -> Array:
+	var got: Array = []
+	for t: Scenery.Stem in scenery.about(at, 12.0):
+		if not t.up or not _look.has(t.key): continue
+		var off := Vector2(t.pos.x - at.x, t.pos.z - at.z)
+		var share := Scenery.bared(off.length(), cal)
+		if share <= 0.02: continue
+		got.append(t)
+		jolt(t.key, Vector3(off.x, 0, off.y), 1.0 + 2.0 * share)
+		var c: Color = _look[t.key].c
+		c.a *= 1.0 - share
+		_look[t.key].c = c
+		for s: Array in _slots[t.key]: s[0].set_instance_custom_data(s[1], c)
+	return got
+
+
+## What has been knocked down so far lies already: for one who comes into a fight that goes on.
+func settle() -> void:
+	set_block_signals(true)
+	_process(0.0)
+	for f: Dictionary in _falling: f.node.transform = Transform3D(Basis(f.axis, f.stop) * f.at.basis, f.at.origin)
+	_falling.clear()
+	set_block_signals(false)
+
+
+func _topple(key: int, push: Vector3, high := 0.0) -> void:
 	if not _slots.has(key): return
+	_jolted.erase(key)
 	for s: Array in _slots[key]: s[0].set_instance_transform(s[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -100, 0)))
 	var q: Dictionary = _look[key]
+	var at: Transform3D = q.at
+	if push.length() < 0.1: push = Vector3.FORWARD
+	var tall := scenery.find_tree(key).h - high
+	var pull := 2.6
+	var hinge := Vector3.ZERO
 	var n := Node3D.new()
+	add_child(n)
+	if high <= 0.0: _draw_tree(n, q, Vector2(-1000, 1000), Vector3.ZERO)
+	else:
+		var y := high / at.basis.y.length()
+		var ring := _ring("%s_%d" % [q.kind, q.v], y)
+		hinge = Vector3(ring.x, y, ring.y)
+		_draw_tree(n, q, Vector2(y, 1000), hinge)
+		var foot := Node3D.new()
+		add_child(foot)
+		foot.transform = at
+		_draw_tree(foot, q, Vector2(-1000, y), Vector3.ZERO)
+		_stumps[key] = foot
+		# what stays standing has a tall splinter on the side the tree goes over to: it tore off there last
+		var rng := RandomNumberGenerator.new()
+		rng.seed = key
+		var far := (at.basis.inverse() * push).normalized()
+		for e: Array in [[foot, hinge, 1.0, 3.4], [n, Vector3.ZERO, -1.0, 2.6]]:
+			var s := Timber.Soup.new()
+			Timber.torn(s, (e[1] as Vector3) + far * ring.z * 0.05, Vector3.UP * float(e[2]), ring.z * 0.96, ring.z * float(e[3]), rng)
+			var o := MeshInstance3D.new()
+			o.mesh = Timber.mesh_of(s, PackedFloat32Array())
+			o.material_override = torn_wood()
+			(e[0] as Node3D).add_child(o)
+			o.position = Vector3.ZERO
+		pull = clampf(1.5 * 9.8 / maxf(tall, 2.0), 0.7, 3.0)
+		broke.emit(at * hinge, ring.z * at.basis.x.length())
+	n.transform = Transform3D(at.basis, at * hinge)
+	# its top comes to the ground, which may lie lower than the break
+	var tip := at.origin + push * tall * 0.8
+	var drop := (at * hinge).y - ground.height(tip.x, tip.z)
+	var stop := deg_to_rad(84.0) + (asin(clampf(drop / maxf(1.0, tall * 0.85), -0.35, 0.95)) if high > 0.0 else 0.0)
+	_falling.append({"node": n, "at": n.transform, "axis": Vector3.UP.cross(push).normalized(), "a": 0.02, "v": 0.1 if high <= 0.0 else 0.16, "stop": stop, "pull": pull, "tall": tall, "told": false})
+
+
+## A tank goes over what was left standing.
+func _uproot(key: int, push: Vector3) -> void:
+	var n: Node3D = _stumps.get(key)
+	if n == null: return
+	_stumps.erase(key)
+	_falling.append({"node": n, "at": n.transform, "axis": Vector3.UP.cross(push if push.length() > 0.1 else Vector3.FORWARD).normalized(), "a": 0.05, "v": 0.6, "stop": deg_to_rad(86.0), "pull": 4.0, "tall": 1.0, "told": true})
+
+
+## A broken tree, for as long as nobody can see it (Havoc.rehearse).
+func rehearse(to: Havoc, at: Vector3) -> void:
+	for key: int in _look:
+		var n := Node3D.new()
+		to.add_child(n)
+		n.global_position = at
+		_draw_tree(n, _look[key], Vector2(1.0, 1.4), Vector3.ZERO)
+		to.after(1.0, n.queue_free)
+		return
+
+
+## A tree by itself, or that part of it between two heights of its model.
+func _draw_tree(n: Node3D, q: Dictionary, keep: Vector2, off: Vector3) -> void:
 	var name_ := "%s_%d" % [q.kind, q.v]
-	for part: Array in [["_leaf_0", leaf(q.kind)], ["_bark_0", bark(q.kind)]]:
+	var whole := keep.x < -999.0 and keep.y > 999.0
+	for part: Array in [["_leaf_0", leaf(q.kind), "leaf_piece"], ["_bark_0", bark(q.kind), "bark_piece"]]:
 		if not _mesh.has(name_ + part[0]): continue
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -232,12 +347,56 @@ func _topple(key: int, push: Vector3) -> void:
 		mm.set_instance_custom_data(0, q.c)
 		var o := MultiMeshInstance3D.new()
 		o.multimesh = mm
-		o.material_override = part[1]
+		var m: ShaderMaterial = part[1]
+		if not whole:
+			m = m.duplicate()
+			m.shader = load("res://shaders/%s.gdshader" % part[2])
+			m.set_shader_parameter("keep", keep)
+		o.material_override = m
 		n.add_child(o)
-	n.transform = q.at
-	add_child(n)
-	if push.length() < 0.1: push = Vector3.FORWARD
-	_falling.append({"node": n, "at": q.at, "axis": Vector3.UP.cross(push).normalized(), "a": 0.02, "v": 0.1, "stop": deg_to_rad(84.0)})
+		o.position = -off
+
+
+## Where the stem of a model is at that height: its middle, and how thick it is there. Read off its own bark.
+func _ring(name_: String, y: float) -> Vector3:
+	var id := name_ + "_bark_0"
+	if not _stem_of.has(id): _stem_of[id] = (_mesh[id] as Mesh).surface_get_arrays(0) if _mesh.has(id) else []
+	var a: Array = _stem_of[id]
+	var r0 := float(kit[name_.substr(0, name_.rfind("_"))].stem)
+	if a.is_empty(): return Vector3(0, 0, r0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	# up along the stem ring by ring, for it leans and bends; what looks at the middle from too far is a branch
+	var mid := Vector2.ZERO
+	var r := r0
+	for step in range(1, 9):
+		var h := y * step / 8.0
+		var sum := Vector2.ZERO
+		var far := 0.0
+		var many := 0
+		for i in v.size():
+			if absf(v[i].y - h) > maxf(0.25, y * 0.09) or absf(n[i].y) > 0.6: continue
+			var p := Vector2(v[i].x, v[i].z)
+			if p.distance_to(mid) > r * 1.45: continue
+			sum += p
+			far += p.distance_to(mid)
+			many += 1
+		if many < 5: continue
+		mid = sum / many
+		r = clampf(far / many, r * 0.72, r * 1.05)
+	return Vector3(mid.x, mid.y, r)
+
+
+var _stem_of := {}
+static var _torn: ShaderMaterial
+
+
+## Fresh broken wood.
+static func torn_wood() -> ShaderMaterial:
+	if _torn == null:
+		_torn = ShaderMaterial.new()
+		_torn.shader = load("res://shaders/torn.gdshader")
+	return _torn
 
 
 ## Is this point in the leaves of a bush?

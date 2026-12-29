@@ -10,6 +10,7 @@ func setup(level := 1.0, name_ := "malinava") -> World:
 	data = JSON.parse_string(FileAccess.get_file_as_string(_dir + "place.json"))
 	ground = Ground.from_map(_dir.trim_suffix("/"))
 	half = ground.half
+	scenery.ground = ground
 	ground.masks = _numbers("ground_a.png")
 	ground.kinds = _numbers("ground_b.png")
 	trail = Trail.new()

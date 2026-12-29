@@ -11,6 +11,7 @@ signal crushed(t: Tank)          ## bushes or fences have gone down under it whe
 var world: World
 var effects: Effects
 var sound: Sound
+var havoc: Havoc            ## houses and trees under fire
 var shells := Shells.new()
 var own: Tank
 var foe: Tank               ## the first of them, for the tests; nobody has come yet: null
@@ -99,6 +100,8 @@ func setup_roster(w: World, seed_n: int, r: Roster) -> Battle:
 	add_child(effects)
 	sound = Sound.new()
 	add_child(sound)
+	havoc = Havoc.new().setup(self)
+	add_child(havoc)
 	add_child(voices)
 	voices.shut = func() -> bool: return player.dead >= 0.0 or own != null and not own.alive()
 	var rng := RandomNumberGenerator.new()
@@ -762,6 +765,7 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 		if info.target == own and info.result.result != "none": _tell(own, "blast", info.result)
 		return
 	effects.impact(kind, info)
+	havoc.impact(kind, info)
 	var at: Vector3 = info.point
 	var s: Dictionary = info.shell
 	for c: Crew in crews:
@@ -774,7 +778,6 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 	if kind == "ground" or kind == "wall":
 		sound.play("explosion" if s.kind == "HE" else "bomb", at, 4.0 if s.kind == "HE" else -8.0, 1.0 if s.kind == "HE" else 1.5, 1800.0)
 		if s.kind == "HE":
-			if not mirror: world.scenery.blast(at, 5.0, 60.0)
 			var near := 1.0 - own.position.distance_to(at) / 16.0
 			if near > 0.0:
 				player.knock(own.position + Vector3.UP - at, 0.8 * near)
