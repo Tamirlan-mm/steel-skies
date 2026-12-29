@@ -241,6 +241,10 @@ func crewed(t: Tank, people: Array) -> void:
 		var m: Mates = mates[t]
 		m.people = people
 		if t == own or not people.is_empty(): return
+		# what the last of them had in his hands, and that he was waited for
+		if t.loader != null: t.loader.sit(false)
+		t.orders.bow = false
+		t.vitals.patience = 0.0
 		mates.erase(t)
 		bots.append(Bot.new(t, sides[1 - t.team], self, m.crew))
 		bots[-1].place = (sides[t.team] as Array).find(t)

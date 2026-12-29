@@ -4,6 +4,8 @@ class_name Guest extends Node
 
 const RATE := 2              ## ticks between two words about his hands
 const SPARE := 3.0           ## ticks more than nearly every packet needs
+const MANY := 40             ## tanks: no fight has more
+const LEAP := 600            ## ticks caught up with at once: no round flies longer
 const KEEP := 1.0            ## s the player's own choice of a round stands against older news
 
 class Snap:
@@ -44,6 +46,7 @@ var _shell := ""             ## the round he has just called for
 var _shell_t := 0.0
 var _asked := 0.0            ## s since he asked for a seat
 var _seen_word := 0
+var _marks: Marks            ## what is drawn on the map of this tank
 var _held: Array = []        ## what came before the battle stood: [what, Wire]
 var _lost := 0
 var _count := 0
@@ -69,6 +72,7 @@ func begin() -> void:
 	m.people = [battle.player]
 	battle.mates[battle.own] = m
 	if battle.player.hands != null: battle.player.hands.far = _handle
+	_marks = Marks.new().setup(battle.player.chart)
 
 
 ## Nothing pushes it any more: it stands where it is said to stand.
@@ -85,7 +89,7 @@ static func plan(r: Wire) -> Roster:
 		var team := r.r8()
 		var p := r.rv3()
 		var face := r.rf32()
-		if not id in ["tiger", "t34"]: r.bad = true
+		if i >= MANY or not p.is_finite() or not is_finite(face) or not id in ["tiger", "t34"]: r.bad = true
 		if r.bad: return null
 		out.add(id, mini(team, 1), Vector2(p.x, p.z), face)
 	out.mine = r.r8()
@@ -306,7 +310,7 @@ func _part(tick: int, t: int, i: int, b: PackedByteArray) -> void:
 ## The rounds fly on, and what has happened by now is told: tick by tick, as it went.
 func _news(from: int, to: int) -> void:
 	battle.shells.listener = battle.eye()
-	for tick in range(from + 1, to + 1):
+	for tick in range(maxi(from, to - LEAP) + 1, to + 1):
 		battle.shells.step(1.0 / Engine.physics_ticks_per_second)
 		_tell(tick)
 	if to == from: _tell(to)            # what comes too late is told at once
@@ -419,6 +423,7 @@ func _one(r: Wire, tick: int, now: int) -> void:
 			_crush(t, at, r.rs8(1.0))
 			battle.rustle(t)
 		Host.Ev.OFF: _off(t, r.r8() != 0)
+		Host.Ev.MARKS: if r.r8() != link.me and t == battle.own: _marks.take(r)
 		Host.Ev.BITS: _pieces[n] = [[tick, _read_pieces(r)]]
 
 
@@ -443,7 +448,7 @@ func _fired(r: Wire, t: Tank, late: int) -> void:
 	battle.shells._next_id = id
 	t.fired.emit({"pos": p, "dir": d, "shell": t.spec.shells[type], "type": type, "shooter": t, "bore": bore})
 	var s := _of(id)
-	for i in late:
+	for i in mini(late, LEAP):
 		if s.is_empty(): break
 		s.life -= 1.0 / Engine.physics_ticks_per_second
 		for k in Shells.SUBSTEPS: battle.shells._advance(s, 1.0 / Engine.physics_ticks_per_second / Shells.SUBSTEPS)
@@ -517,7 +522,7 @@ func _come(r: Wire) -> void:
 	var p := r.rv3()
 	e.at = Vector2(p.x, p.z)
 	e.face = r.rf32()
-	if r.bad or not e.id in ["tiger", "t34"]: return
+	if r.bad or battle.tanks.size() >= MANY or not p.is_finite() or not is_finite(e.face) or not e.id in ["tiger", "t34"]: return
 	_still(battle.reinforce(e))
 
 
@@ -608,6 +613,7 @@ func _full(r_: Wire) -> void:
 			var at := Transform3D(Basis(Vector3.UP, r.rs8(PI)), Vector3(x, battle.world.ground.height(x, z), z))
 			if i > 0: for s: float in [1.0, -1.0]: battle.world.trail.press(was.origin + was.basis.x * s * float(v.TRACK[0]), at.origin + at.basis.x * s * float(v.TRACK[0]), at.basis.x, v.TRACK[1])
 			was = at
+			if r.bad: return
 	for i in r.rmany():
 		var key := r.r32()
 		key |= r.r32() << 32
@@ -620,8 +626,11 @@ func _full(r_: Wire) -> void:
 		var t := battle.tanks[mini(r.r8(), battle.tanks.size() - 1)]
 		var at := r.rframe()
 		_crush(t, at, r.rs8(1.0))
-	battle._smokes = r.rlist()
-	battle._pots = r.rlist()
+	battle._smokes = r.rlist().filter(func(q: Variant) -> bool: return q is Array and q.size() == 2 and q[0] is Vector3 and q[1] is float)
+	battle._pots = r.rlist().filter(func(q: Variant) -> bool: return q is Array and q.size() == 3 and q[0] is Tank and q[1] is float and q[2] is float)
+	for q: Array in battle._smokes: battle.effects.smoke_stands(q[0], q[1])
+	for q: Array in battle._pots: battle.effects.smoke_pot(battle.views[q[0]].frames.hull, Tank.STERN, q[1])
+	_marks.take(Wire.new(r.rraw()))
 	for i in r.rmany():
 		var id := r.r24()
 		var by := battle.tanks[mini(r.r8(), battle.tanks.size() - 1)]
@@ -668,6 +677,12 @@ func _after(dt: float) -> void:
 		FarMan.word(w, _word, floori(view), p, _trigger)
 		link.send(Link.HOST, Link.Say.WORK, w, Link.Way.NEWS)
 		link.flush()
+	if _word % Marks.EVERY == 0:
+		var lines := _marks.step()
+		if lines != null:
+			var x := act(Host.Act.MARKS)
+			x.b.append_array(lines.b)
+			send(x)
 
 
 ## He has called for a round: Player says so.

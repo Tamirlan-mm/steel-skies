@@ -23,6 +23,7 @@ var turret: Thrown
 var _bits: Array[Thrown] = []
 var _level := Transform3D.IDENTITY      ## of a turret that was lifted: how it stood before, and how it stands now
 var _tipped := Transform3D.IDENTITY
+var _whole := false          ## a film shows it as it was
 var _open: Array = []        ## [row of OPEN, flame, torch]
 var _smoke: Array = []       ## about the engine, about the men
 var _light: OmniLight3D
@@ -257,7 +258,8 @@ func whole(yes: bool) -> void:
 	if yes:
 		_light.visible = false
 		view.embers = 0.0
-	if tank.burn.burst == 0: return
+	if tank.burn.burst == 0 or not yes and not _whole: return      # it may have burst while the film was running: others fight on
+	_whole = yes
 	for b in _bits: b.whole(yes)
 	view.torn = {} if yes else gone.duplicate()
 	view.off = not yes

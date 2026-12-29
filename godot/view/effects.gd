@@ -493,6 +493,13 @@ func smoke_screen(from: Transform3D, land: Vector3) -> void:
 			_once(c, p))
 
 
+## A screen that stood before he came: thick at once, and gone when it hides nobody any more.
+func smoke_stands(p: Vector3, left: float) -> void:
+	var c := _cloud({"n": 100, "life": left + 2.0, "burst": 0.9, "dir": Vector3(0.6, 1.0, 0.35), "spread": 48.0, "speed": [0.8, 3.6], "size": [1.4, 2.4], "damp": 0.8, "alpha": 0.8, "colour": Color(0.62, 0.62, 0.615), "g": -0.01, "grow": [Vector2(0, 1.3), Vector2(1, 4.0)], "box": Vector3(5.0, 0.3, 5.0)})
+	c.preprocess = 1.5
+	_once(c, Vector3(p.x, world.ground.height(p.x, p.z) + 0.15, p.z))
+
+
 ## A canister lit on the stern: thick white smoke that stays where it came out while the tank goes on.
 func smoke_pot(hull: Node3D, at: Vector3, long := 25.0) -> void:
 	var c := _cloud({"n": 260, "once": false, "burst": 0.0, "life": 13.0, "dir": Vector3(0.1, 0.35, -1.0), "spread": 24.0, "speed": [0.8, 3.0], "size": [1.1, 2.3], "damp": 0.7, "alpha": 0.8, "colour": Color(0.80, 0.80, 0.78)})

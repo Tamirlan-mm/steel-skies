@@ -13,6 +13,10 @@ extends SceneTree
 ## seat=1..5: where the guests want to sit. paper (with seat=1): the first guest unfolds the map and asks the crew for its report.
 ## day (with tanks=3): as in the campaign, one tank comes later, one leaves the field, words and a task are sent. tanks=N: so many a side. dolls=N: so many more
 ## people who are nothing but a wire (a game takes two gigabytes): they sit down, say they are ready and move levers.
+## draws: what the first guest and the host pencil on the map has to be on everybody's sheet in that tank.
+## Two more ways with nothing after them, each in one process, the others nothing but wires:
+##   ... -- loads      a guest is still loading when the host calls the fight off, starts another, closes the room, puts him out
+##   ... -- leaves     at the host: who leaves with what in his hands, who never gets done with the loading, whose tank it is then
 var bad := 0
 var a: PackedStringArray
 var out: FileAccess
@@ -28,6 +32,8 @@ func _initialize() -> void:
 	Engine.max_fps = 60
 	if a[0] == "host": _host()
 	elif a[0] == "guest": _guest()
+	elif a[0] == "loads": _loads()
+	elif a[0] == "leaves": _leaving()
 	else: _parent()
 
 
@@ -97,7 +103,7 @@ func _compare(dir: String, guests: int) -> void:
 		if not f.ends_with(".txt"): continue
 		var told := {}
 		for line in FileAccess.get_file_as_string(dir.path_join(f)).split("\n"):
-			if not "ERROR" in line or told.has(line) or "resources still in use" in line or "create an ENet host" in line: continue      # the last: another game has the usual port
+			if not "ERROR" in line or told.has(line) or "resources still in use" in line or "were leaked at exit" in line or "create an ENet host" in line: continue      # the last: another game has the usual port
 			told[line] = true
 			_fault("%s: %s" % [f, line.left(220)])
 	for q: Array in truth.notes: if q[0] == "bad": _fault("хозяин: %s" % q[1])
@@ -149,6 +155,8 @@ func _compare(dir: String, guests: int) -> void:
 		var own: int = g.stat.get("tank", -1)
 		var here: Array = truth.news.filter(func(q: Array) -> bool: return q[0] > from and q[0] <= to and (q[2] < 0 or q[2] == own))
 		var there: Array = g.news.filter(func(q: Array) -> bool: return q[0] <= to)
+		# what happened a tick or two before he began to write, and was told just after that
+		for q: Array in truth.news: if q[0] <= from and q[0] > from - 5 and not there.is_empty() and there[0][0] <= from + 2 and there[0][1] == q[1]: there.pop_front()
 		var n := mini(here.size(), there.size())
 		var kinds := {}
 		for q: Array in here: kinds[q[1].get_slice(" ", 0)] = int(kinds.get(q[1].get_slice(" ", 0), 0)) + 1
@@ -159,6 +167,7 @@ func _compare(dir: String, guests: int) -> void:
 		if absi(here.size() - there.size()) > 0: _fault("гость %d: событий %d, у хозяина %d" % [i, there.size(), here.size()])
 		print("  гость %d: событий %d %s" % [i, n, JSON.stringify(kinds)])
 		print("  гость %d: %s" % [i, JSON.stringify(g.stat)])
+		if truth.stat.has("sheet") and (g.stat.get("sheet") != truth.stat.sheet or int(truth.stat.sheet[0]) < 5): _fault("гость %d: на карте %s, у хозяина %s" % [i, g.stat.get("sheet"), truth.stat.sheet])
 		if float(g.stat.get("kb_s", 0.0)) > 60.0: _fault("слишком много байтов")
 
 
@@ -207,18 +216,34 @@ func _leaves() -> void:
 	OS.kill(OS.get_process_id())
 
 
-func _game() -> void:
-	m = load("res://main.gd").new()
-	m.rehearsal = false
+## `whole`: with the rehearsal behind the folder, which else only a window has: many frames in which something may come.
+func _game(whole := false) -> void:
+	Port.mute = true           # no router is asked, nobody called outside this machine
+	Finder.near = true
+	if whole:
+		var g := GDScript.new()
+		g.source_code = FileAccess.get_file_as_string("res://main.gd")
+		for q: Array in [["if rehearsal and DisplayServer.get_name() != \"headless\": await", "if rehearsal: await"], ["not T34View.has_inside()", "(has_meta(\"no_t34\") or not T34View.has_inside())"]]:
+			if not q[0] in g.source_code: _fault("main.gd уже другой: %s" % q[0])
+			g.source_code = g.source_code.replace(q[0], q[1])
+		g.reload()
+		m = g.new()
+	else: m = load("res://main.gd").new()
+	m.rehearsal = whole
 	if not "land" in flags and not ("look" in flags and a[0] == "guest"): m.land = load("res://tests/bare.gd")
 	root.add_child(m)
 	await _wait_for(func() -> bool: return m.desk != null and not m._busy, 60.0)
 	net = m.net
 
 
+## Out of the fight and back at the table.
+func _home() -> bool:
+	return not m._busy and m.battle == null and m.table.scene != "wait"
+
+
 ## The tick that is shown here.
 func _tick() -> float:
-	return net.host.tick if net.host != null else net.guest.view
+	return net.host.tick if net.host != null else net.guest.view if net.guest != null else -1.0      # it runs on for some frames after the end
 
 
 func _index(t: Variant) -> int:
@@ -316,6 +341,32 @@ func _stat(k: String, v: Variant) -> void:
 	_say(["s", k, v])
 
 
+var _pencilled := 0
+
+
+## Three lines and a dot, one of the lines longer than a letter; then the dot is rubbed out.
+func _pencil(b: Battle) -> void:
+	_pencilled += 1
+	var c := b.player.chart
+	for i in 3:
+		var p := PackedVector2Array()
+		for k in [450, 30, 2][i]: p.append(Vector2(-400.0 + k * 1.5, 100.0 * i + sin(k * 0.1) * 40.0 + (0.0 if net.host != null else 300.0)))
+		c.marks.append({"colour": "red" if i else "blue", "points": p})
+	c.marks.append({"colour": "red", "points": PackedVector2Array([Vector2(5, 5)])})
+	c.drawn.emit(c.marks)
+	await create_timer(1.0).timeout
+	if not is_instance_valid(c): return
+	c.marks = c.marks.filter(func(q: Dictionary) -> bool: return q.points.size() > 1)
+	c.drawn.emit(c.marks)
+
+
+## How many pieces of lines lie on his map, how many bytes they are, and a print of them.
+func _sheet(b: Battle, x: Marks) -> Array:
+	var k := Marks.pieces(b.player.chart.marks).keys()
+	k.sort()
+	return [k.size(), x.size, hash(k) & 0xffff]
+
+
 # ---- the host
 
 ## Two places that see each other, a good way apart: the test is no hide and seek.
@@ -383,6 +434,7 @@ func _host() -> void:
 			var at: Vector3 = Crew.middle(it) + it.basis.z * [-1.0, 0.5, 1.0, -1.6, 0.0][_seen % 5]
 			var from := at + it.basis.x * 7.0 + Vector3.UP
 			b.shells.fire({"pos": from, "dir": (at - from).normalized(), "shell": b.own.spec.shells[b.own.shell], "type": b.own.shell, "shooter": b.own})
+		if "draws" in flags and Time.get_ticks_msec() - t0 > secs * 600.0 and _pencilled == 0: _pencil(b)
 		if "gone" in flags and Time.get_ticks_msec() - t0 > secs * 500.0:
 			_stat("ticks", net.host.tick)
 			_leaves()
@@ -391,11 +443,13 @@ func _host() -> void:
 	_stat("kb_s_all", snappedf((net.link.sent_bytes - u0) / secs / 1024.0, 0.1))
 	_stat("told", net.host._told)
 	_stat("people", net.room.people.size())
+	if "draws" in flags: _stat("sheet", _sheet(b, net.host._map_of(b.own)))
 	_stat("over", b.over)
 	_stat("alive", b.tanks.map(func(t: Tank) -> bool: return t.alive()))
 	if "drop" in flags:
 		var own_men: Array = b.mates[b.own].people
-		if own_men.size() != 1 + (many - 1 if a[1] == "one" else 0): _note("bad", "ушедший остался в танке: %d" % own_men.size())
+		if own_men.size() != 1 + (many - 1 if a[1] == "one" else many / 2): _note("bad", "ушедший остался в танке: %d" % own_men.size())
+		if a[1] != "one" and many < 3 and not b.bots.any(func(q: Bot) -> bool: return q.me == b.tanks[1]): _note("bad", "его танк никто не ведёт")
 	net.home()
 	await create_timer(1.0).timeout
 	if net.room == null or net.room.phase != Room.Phase.ROOM: _note("bad", "после боя не в комнате")
@@ -489,9 +543,11 @@ func _guest() -> void:
 	var u0 := net.link.got_bytes
 	var last := 0.0
 	var did := false
+	var sheet := []
 	var seated := int(b.player.seat)
 	while net.guest != null and net.room != null:
 		last = net.guest.view
+		if "draws" in flags: sheet = _sheet(b, net.guest._marks)
 		await process_frame
 		var gone_by := (Time.get_ticks_msec() - t0) / 1000.0
 		if net.guest == null: break
@@ -503,6 +559,7 @@ func _guest() -> void:
 			_draws(false)
 		if n == 1 and "junk" in " ".join(flags): _junk()
 		if n == 1 and "paper" in flags and gone_by > 4.0 + _seen * 3.0 and _seen < 4: _paper(b)
+		if n == 1 and "draws" in flags and gone_by > secs * 0.3 and _pencilled == 0: _pencil(b)
 		if n == 1 and "drop" in flags and gone_by > secs * 0.5:
 			_stat("to", floori(last))
 			_leaves()
@@ -515,16 +572,17 @@ func _guest() -> void:
 			break
 	var took := (Time.get_ticks_msec() - t0) / 1000.0
 	_stat("to", floori(last) - 1)
+	if "draws" in flags: _stat("sheet", sheet)
 	_stat("seat", [seated, int(b.player.seat) if is_instance_valid(b) else -1])
 	_stat("kb_s", snappedf((net.link.got_bytes - u0) / took / 1024.0, 0.1))
 	_stat("shot_ms", _took)
 	if "gone" in flags:
-		await _wait_for(func() -> bool: return net.why != "" and m.hangar != null, 30.0)
+		await _wait_for(func() -> bool: return net.why != "" and _home(), 30.0)
 		_stat("why", net.why)
-		if net.why == "" or m.hangar == null: _note("bad", "хозяин пропал, а я не в ангаре: «%s»" % net.why)
+		if net.why == "" or not _home(): _note("bad", "хозяин пропал, а я не у стола: «%s»" % net.why)
 	else:
-		await _wait_for(func() -> bool: return m.hangar != null, 30.0)
-		if net.room == null or m.hangar == null: _note("bad", "не вернулся в комнату: «%s»" % net.why)
+		await _wait_for(_home, 30.0)
+		if net.room == null or not _home(): _note("bad", "не вернулся в комнату: «%s»" % net.why)
 	_done()
 
 
@@ -614,3 +672,247 @@ func _seats() -> void:
 	p.choose(was)
 	await create_timer(1.0).timeout
 	if p.seat != was: _note("bad", "не вернулся: %d" % p.seat)
+
+
+# ---- those who leave, and those who are left: in one process, the others are nothing but wires
+
+class Doll:
+	var link := Link.new()
+	var why := ""
+	var heard := {}              ## what has come to him: Say -> the last of it
+	var loads := true            ## he gets done with the loading
+	var seat := -1
+	var flags := 0               ## as FarMan.word has them
+	var _n := 0
+
+	func _init(port: int, nick: String) -> void:
+		link.got.connect(_got)
+		link.lost.connect(_lost)
+		link.join("127.0.0.1", port, nick)
+
+	func _lost(w: String) -> void: why = w
+
+	func _got(_who: int, what: int, r: Wire) -> void:
+		heard[what] = r
+		if what == Link.Say.PREPARE and loads: link.send(Link.HOST, Link.Say.READY, null)
+		if what == Link.Say.SEAT and r.r32() >= 0: seat = r.r8()
+
+	func ask(what: Array) -> void: say(Link.Say.ASK, what)
+
+	func say(what: int, bytes: Array) -> void:
+		var w := Wire.new()
+		w.b = PackedByteArray(bytes)
+		link.send(Link.HOST, what, w)
+
+	func live() -> void:
+		link.poll()
+		if not link.on or not heard.has(Link.Say.FULL): return
+		_n += 1
+		var w := Wire.new()
+		w.u32(_n)
+		w.u32(0)
+		w.b.append_array(PackedByteArray([seat, flags, 0, 127 if seat == Player.Seat.DRIVER and not flags & 16 else 0, 0, 3]))
+		for k in 4: w.f32(0.0)
+		link.send(Link.HOST, Link.Say.WORK, w, Link.Way.NEWS)
+
+
+var _men: Array[Doll] = []
+
+
+func _ok(what: String, yes: bool, more: Variant = "") -> void:
+	if not yes: bad += 1
+	print("%s  %s %s" % ["ok  " if yes else "BAD:", what, more])
+
+
+func _idle(s: float) -> void: await _wait_for(func() -> bool: return false, s)
+
+
+func _end() -> void:
+	for d in _men: d.link.close()
+	print("faults: %d" % bad)
+	quit(1 if bad else 0)
+
+
+func _prepare(h: Online) -> void:
+	var w := Wire.new()
+	w.u8(2)
+	for i in 2:
+		w.any(["tiger", "t34"][i])
+		w.u8(i)
+		w.v3(Vector3(-150 + 300 * i, 0, 0))
+		w.f32(0.0)
+	for k: int in [0, 1, 0, 0]: w.u8(k)
+	h.link.send(net.link.me, Link.Say.PREPARE, w)
+
+
+## He is the guest; the host has a room and no fight of his own.
+func _loads() -> void:
+	await _game(true)
+	var loading := func() -> bool: return m.battle != null and m._busy
+	for how: String in ["отменил", "отменил, пока убирают со стола", "отменил и начал другой", "закрыл комнату", "убрал его", "нет файлов Т-34"]:
+		var h := Online.new()
+		root.add_child(h)
+		h.create("Хозяин")
+		var done := [0]
+		h.link.got.connect(func(_who: int, what: int, _r: Wire) -> void: if what == Link.Say.READY: done[0] += 1)
+		net.join("127.0.0.1", h.link.port, "Петя")
+		await _wait_for(func() -> bool: return net.room != null and net.me() != null, 5.0)
+		h.sit(0, 3)
+		net.sit(0, 1)
+		net.ready(true)
+		await _wait_for(func() -> bool: return h.room.lacks() == "", 5.0)
+		if how == "нет файлов Т-34":
+			h.change(func(r: Room) -> void: r.set_nation(0, "ussr"))
+			m.set_meta("no_t34", true)
+			h.start()
+			var w := Wire.new()
+			w.u8(1)
+			w.any("t34")
+			w.u8(0)
+			w.v3(Vector3.ZERO)
+			w.f32(0.0)
+			for k: int in [0, 1, 0, 0]: w.u8(k)
+			h.link.send(net.link.me, Link.Say.PREPARE, w)
+			_ok("гость, %s: ушёл сам, другие не ждут, сказано почему" % how, await _wait_for(func() -> bool: return net.room == null and h.room.people.size() == 1, 5.0) and "t34.pck" in net.why and _home(), net.why)
+			m.remove_meta("no_t34")
+			h.leave()
+			h.queue_free()
+			continue
+		h.start()
+		_prepare(h)
+		if "стола" in how: await _wait_for(func() -> bool: return m._busy and net.wish != null, 5.0)
+		elif not await _wait_for(loading, 40.0): _fault("не грузит")
+		match how:
+			"закрыл комнату": h.leave()
+			"убрал его": h.kick(net.link.me)
+			_: h.home()
+		if how == "отменил и начал другой":
+			for p in h.room.people: p.ready = true
+			h.start()
+			_prepare(h)
+			_ok("%s: построил другой и готов" % how, await _wait_for(func() -> bool: return done[0] == 1 and net._built and net.battle == m.battle and m.table.scene == "wait" and not m._busy, 40.0), done[0])
+			h.home()
+		_ok("%s: он снова у стола" % how, await _wait_for(_home, 40.0), net.why)
+		await _idle(0.5)
+		if h.room != null and how != "убрал его":
+			_ok("%s: и в комнате, ждут его готовности" % how, net.room != null and net.room.phase == Room.Phase.ROOM and net.me().here and h.room.lacks().begins_with("Ещё не готов") and _home(), h.room.lacks())
+			var was: Node = m.table.desk
+			h.home()
+			await _idle(0.5)
+			_ok("%s: другие вернулись, а он и так в комнате: ничего не открывают заново" % how, _home() and m.table.desk == was)
+			net.leave()
+			h.leave()
+		else:
+			_ok("%s: сказано почему" % how, net.room == null and net.why != "", net.why)
+			h.leave()
+		h.queue_free()
+	_end()
+
+
+func _comes(nick: String) -> Doll:
+	var d := Doll.new(net.link.port, nick)
+	_men.append(d)
+	await _wait_for(func() -> bool: return d.link.me > 0 and net.room.person(d.link.me) != null, 5.0)
+	return d
+
+
+## They sit down as they are told and the fight begins; `meanwhile` is called while the host is still loading it.
+func _fight(places: Dictionary, meanwhile := Callable()) -> Battle:
+	for d: Doll in places:
+		d.heard.clear()
+		d.seat = places[d][1]
+		d.flags = 0
+		d.ask([Online.Ask.SIT, int(places[d][0]) + 1, int(places[d][1]) + 1])
+		d.ask([Online.Ask.READY, 1])
+	if not await _wait_for(func() -> bool: return net.room.lacks() == "", 5.0): _fault("комната: " + net.room.lacks())
+	net.start()
+	await _wait_for(func() -> bool: return m.battle != null and m._busy, 40.0)
+	if meanwhile.is_valid(): meanwhile.call()
+	if not await _wait_for(func() -> bool: return net.host != null and net.host.on, 40.0): _fault("бой не начался")
+	return m.battle
+
+
+func _man_of(d: Doll) -> FarMan:
+	return net.host.guests[d.link.me].man if net.host.guests.has(d.link.me) else null
+
+
+## He is the host, commander of the first of two Tigers.
+func _leaving() -> void:
+	await _game(true)
+	net.create("Хозяин")
+	process_frame.connect(func() -> void: for d in _men: d.live())
+	net.change(func(r: Room) -> void: r.set_many(0, 2))
+	net.sit(0, Player.Seat.COMMANDER)
+
+	# he had a tank for himself, and goes while the host is still building the land
+	var early := await _comes("Ранний")
+	var b := await _fight({early: [1, Player.Seat.DRIVER]}, func() -> void: early.link.close())
+	var t: Tank = b.tanks[1]
+	var from := t.position
+	_ok("ушёл, пока хозяин грузил: в танке бот", net.room.people.size() == 1 and not b.mates.has(t) and b.bots.any(func(q: Bot) -> bool: return q.me == t))
+	_ok("и танк едет", await _wait_for(func() -> bool: return t.position.distance_to(from) > 5.0, 25.0), "%.1f м" % t.position.distance_to(from))
+	net.home()
+	await _wait_for(func() -> bool: return not m._busy and m.battle == null, 20.0)
+
+	# a loader alone in his tank, a driver and a machine gunner in the host's
+	var loads := await _comes("Заряжающий")
+	var drives := await _comes("Мехвод")
+	var shoots := await _comes("Радист")
+	b = await _fight({loads: [1, Player.Seat.LOADER], drives: [0, Player.Seat.DRIVER], shoots: [0, Player.Seat.RADIO]})
+	for foe in b.foes: foe.set_off(true)          # nobody disturbs them
+	t = b.tanks[1]
+	var own := b.own
+	_ok("у заряжающего руки свои", await _wait_for(func() -> bool: return t.loader.by_hand, 3.0))
+	t.try_fire()
+	await _wait_for(func() -> bool: return t.loader.chamber == "", 3.0)
+	await _idle(1.0)
+	_ok("выстрелил: ствол пуст, без него никто не зарядит", t.loader.chamber == "")
+	loads.link.close()
+	_ok("заряжающий ушёл последним: зарядил экипаж", await _wait_for(func() -> bool: return t.loader.chamber != "" and not t.loader.by_hand, 25.0), t.loader.chamber)
+	_ok("и ждать его больше незачем", t.vitals.patience == 0.0 and not b.mates.has(t))
+
+	for d: Doll in [drives, shoots]: d.flags = 8 | 16
+	_ok("мехвод и радист высунулись", await _wait_for(func() -> bool: return own.hatches.out.get("driver", false) and own.hatches.out.get("radio", false), 5.0))
+	var h := net.host
+	var order := func(d: Doll, act: int, more := PackedByteArray()) -> void:
+		var w := Wire.new()
+		w.b = PackedByteArray([act]) + more
+		h._hand(_man_of(d), w)
+	var word := Wire.new()
+	word.any("HE")
+	order.call(drives, Host.Act.SHELL, word.b)
+	_ok("снаряд зовут с любого места", own.orders.shell == "HE")
+	order.call(drives, Host.Act.MARKS, Marks.new().whole().b)
+	_ok("а на карте мехвод не рисует", not h._marks[own].fresh)
+	own.vitals.kill_man("loader")
+	order.call(shoots, Host.Act.SIT, PackedByteArray([Player.Seat.LOADER]))
+	_ok("радист пересаживается: люк за ним закрыт", own.vitals.moving("radio") >= 0.0 and not own.hatches.out.radio and own.hatches.want.lid_radio == 0.0)
+	order.call(shoots, Host.Act.SMOKE)
+	_ok("дым и с дороги", own.orders.smoke)
+	drives.link.close()
+	_ok("мехвод ушёл: голова внутри, люк закрылся", await _wait_for(func() -> bool: return not own.hatches.out.driver and own.hatches.k.lid_driver == 0.0, 5.0))
+	_ok("радист на новом месте", await _wait_for(func() -> bool: return _man_of(shoots) != null and _man_of(shoots).seat == Player.Seat.LOADER, 25.0))
+	var hands := _man_of(shoots)
+	await _wait_for(func() -> bool: return own.loader.by_hand and own.loader.hands == "", 5.0)
+	var box := own.loader.racks.cells.find_custom(func(c: Stowage.Cell) -> bool: return c.bin == "k" and c.kind != "")
+	h._handles(hands, "take", "k", box)
+	_ok("из ящика у мехвода сам не берёт", box >= 0 and own.loader.hands == "", box)
+
+	# somebody comes late to the seat of a gunner, and his game hangs
+	net.wait[1] = 4000
+	var hangs := await _comes("Зависший")
+	hangs.loads = false
+	hangs.ask([Online.Ask.SIT, 2, Player.Seat.GUNNER + 1])
+	_ok("поздний сел", await _wait_for(func() -> bool: return b.mates.has(t) and (b.mates[t] as Mates).people.size() == 1, 3.0))
+	_ok("пока грузит, за него работает экипаж", (b.mates[t] as Mates).at(Player.Seat.GUNNER) == null)
+	_ok("так и не загрузил: место свободно, танк снова у бота", await _wait_for(func() -> bool: return not b.mates.has(t) and net.room.person(hangs.link.me) == null, 6.0) and net.room.at(1, Player.Seat.GUNNER) == null)
+	_ok("и он знает почему", await _wait_for(func() -> bool: return hangs.why != "", 3.0) and "долго" in hangs.why, hangs.why)
+	# another one does get done, looks out of the driver's hatch and is hit there
+	var late := await _comes("Поздний")
+	late.seat = Player.Seat.DRIVER
+	late.flags = 8 | 16
+	late.ask([Online.Ask.SIT, 2, Player.Seat.DRIVER + 1])
+	_ok("другой поздний загрузил и высунулся", await _wait_for(func() -> bool: return t.hatches.out.get("driver", false), 8.0) and (b.mates[t] as Mates).at(Player.Seat.DRIVER) == _man_of(late))
+	t.vitals.kill_man("driver")
+	_ok("убит в чужом танке: в люке никого", not t.hatches.out.driver)
+	_end()

@@ -105,9 +105,9 @@ func _ready() -> void:
 	add_child(net)
 	net.wanted.connect(func(r: Roster) -> void:
 		while _busy: await get_tree().process_frame
-		if net.room != null: begin(r))
+		if net.wish == r: begin(r))
 	net.go.connect(_goes)
-	net.back.connect(together)
+	net.back.connect(func() -> void: if battle != null and not _busy: together())
 	net.changed.connect(func() -> void: if net.battle != null and table.scene == "wait" and not _busy: table.waits(net.waits()))
 	net.closed.connect(func(_why: String) -> void: if battle != null and not _busy: together())
 	var room := Lobby.new().setup(net, menu.nick)
@@ -264,6 +264,11 @@ func begin(r: Roster = null) -> void:
 		var why := "Нет файла data/t34.pck с Т-34-85 внутри: в бой на нём не сесть"
 		chapter = null
 		mine = "tiger"
+		if r != null:                   # nobody shall wait for him
+			net.leave("У хозяина нет файлов Т-34-85")
+			net.why = why
+			together()
+			return
 		if table.scene != "":
 			table.tell(why)
 			return
@@ -277,6 +282,7 @@ func begin(r: Roster = null) -> void:
 	_stop()
 	await table.wait(mine, "МАЛИНОВКА", about, "Загружаю карту.\nБой начнётся сам")
 	await _clear()
+	if _off(r): return
 	world = land.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -309,10 +315,8 @@ func begin(r: Roster = null) -> void:
 	settle()
 	if rehearsal and DisplayServer.get_name() != "headless": await _rehearse()
 	if r != null:
+		if _off(r): return
 		_busy = false
-		if net.room == null:            # the host has gone while the land was fetched
-			together()
-			return
 		table.waits(net.waits())
 		net.stands()
 		return
@@ -329,10 +333,20 @@ func begin(r: Roster = null) -> void:
 		m.setup(self)
 
 
-## Everybody is there: the fight with the others begins.
+## The fight with others that is being built has been called off meanwhile: by the host, or the room is gone. He goes back to them, unless the next one waits already.
+func _off(r: Roster) -> bool:
+	if r == null or net.wish == r: return false
+	_busy = false
+	if net.wish == null: together()
+	return true
+
+
+## Everybody is there: the fight with the others begins. Whoever has the menu open, or another window before him, keeps his mouse.
 func _goes() -> void:
 	table.put_away()
-	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if DisplayServer.get_name() != "headless":
+		if not get_window().has_focus(): pause(true)
+		elif not menu.visible: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var foes := battle.foes.filter(func(t: Tank) -> bool: return t.alive()).size()
 	battle.tell("Ты %s. Противников: %d" % [battle.man(Player.ROLES[battle.player.seat]), foes], "plain", ["begin"])
 	if net.mates() != "": battle.tell("С тобой в танке: %s" % net.mates(), "plain")

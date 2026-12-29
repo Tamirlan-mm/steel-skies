@@ -6,7 +6,7 @@ signal answered
 
 enum State { NONE, ASKING, OPEN, SHUT }
 
-const LEASE := 14400             ## s after which the router forgets it, should the game not come to say so
+const LEASE := 86400             ## s after which the router forgets it, should the game not come to say so: longer than any evening
 const NAME := "Tiger 131"
 
 var state := State.NONE
@@ -16,6 +16,7 @@ var port := 0
 var _thread: Thread
 var _job := {}                   ## {port, stop}: the other thread's own
 var _upnp: UPNP
+static var mute := false         ## for the tests: no router is asked for anything
 static var _left: Array[Thread] = []     ## those that still have to say goodbye to the router
 
 
@@ -25,6 +26,9 @@ func ask(at: int) -> void:
 	state = State.ASKING
 	why = ""
 	address = ""
+	if mute:
+		state = State.NONE
+		return
 	_job = {"port": at, "stop": false, "upnp": UPNP.new()}
 	_thread = Thread.new()
 	_thread.start(_work.bind(_job))
@@ -68,6 +72,9 @@ func step() -> void:
 
 ## The port is given back; nobody waits for the router.
 func close() -> void:
+	if _thread != null and not _thread.is_alive():        # he has just answered, and nobody has read it yet
+		_upnp = _thread.wait_to_finish().upnp
+		_thread = null
 	if _thread != null:
 		_job.stop = true
 		_left.append(_thread)

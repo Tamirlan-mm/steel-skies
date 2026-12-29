@@ -14,7 +14,7 @@ const LOOK := 4              ## parts looked at every tick for something new
 const PRIVATE := ["in_the_way", "loaded", "hot", "cool", "seized", "lost", "started", "broke", "fitted", "repaired", "fire_out", "fire_held", "tied", "bled", "dazed", "burnt", "killed", "down", "swap", "swap_done", "healed", "throttle", "shift"]
 
 ## What a letter is made of.
-enum Ev { PART, FIRED, HIT, FILM, FATE, EVENT, SMOKE, BREECH, DID, SAID, FELL, CRUSH, COME, COMING, BITS, END, LINE, TASK, OFF }
+enum Ev { PART, FIRED, HIT, FILM, FATE, EVENT, SMOKE, BREECH, DID, SAID, FELL, CRUSH, COME, COMING, BITS, END, LINE, TASK, OFF, MARKS }
 
 class Seat_:                 ## somebody at another machine who is in this fight
 	var id: int
@@ -42,6 +42,7 @@ var _flat: Array = []        ## [tank, how it stood, which way it went] wherever
 var _tracks := {}            ## tank -> where it has gone, every two metres
 var _bullets: Array = []     ## [tick, number, bytes]
 var _bullet := 0
+var _marks := {}             ## tank -> Marks: what its people have drawn on their map
 var _off := {}               ## tanks that are not on the field: not yet, or no more
 var _task := ""              ## what the chapter of the campaign asks of our side
 var _known := 0              ## tanks the others have been told of
@@ -81,6 +82,7 @@ func begin() -> void:
 		w.u8(Ev.END)
 		w.u8(battle.own.team if won else 1 - battle.own.team)
 		_all.append([w, null]))
+	_marks[battle.own] = Marks.new().setup(battle.player.chart)
 	_known = battle.tanks.size()
 	_coming = battle.coming.duplicate()
 	on = true
@@ -160,6 +162,7 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 	w.any(kind)
 	w.any(data)
 	if kind == "burst": _awake[t] = true
+	if kind in ["killed", "down"] and t.hatches.of.has(data.role): t.hatches.out[data.role] = false      # Battle does it for its own only
 	if kind == "swap_done" and battle.mates.has(t):
 		for p: Variant in (battle.mates[t] as Mates).people:
 			if p is FarMan and p.role() == data.from:
@@ -214,6 +217,18 @@ func line(text: String, tone: String, keys: Array = [], weight := -1, team := -1
 	w.any(keys)
 	w.any(weight)
 	_all.append([w, null])
+
+
+## Lines on the map of that tank, for its people; `by` has them already.
+func _mark(t: Tank, by: int, lines: PackedByteArray) -> void:
+	var w := _say(Ev.MARKS, t, t)
+	w.u8(by)
+	w.b.append_array(lines)
+
+
+func _map_of(t: Tank) -> Marks:
+	if not _marks.has(t): _marks[t] = Marks.new()
+	return _marks[t]
 
 
 # ---- the seats
@@ -328,7 +343,7 @@ func hear(id: int, what: int, r: Wire) -> void:
 	elif what == Link.Say.HAND and m.may(): _hand(m, r)
 
 
-enum Act { SIT, ANOTHER, SHOW, FIRE, SHELL, EXTINGUISH, AID, SMOKE, HANDS }
+enum Act { SIT, ANOTHER, SHOW, FIRE, SHELL, EXTINGUISH, AID, SMOKE, HANDS, MARKS }
 
 
 func _hand(m: FarMan, r: Wire) -> void:
@@ -344,7 +359,9 @@ func _hand(m: FarMan, r: Wire) -> void:
 			elif v.staffed(Player.ROLES[s]):
 				m.take(s)
 				_seat(m)
-			elif m.able(): v.move(m.role(), Player.ROLES[s])
+			elif m.able():
+				m.lid_shut()
+				v.move(m.role(), Player.ROLES[s])
 			return
 		Act.ANOTHER:
 			if m.able(): return
@@ -353,7 +370,11 @@ func _hand(m: FarMan, r: Wire) -> void:
 			else: m.take(s)
 			_seat(m)
 			return
-	if not m.able(): return
+		Act.MARKS:           # he may have fallen since he drew them
+			var from := r.at
+			if not m.idle and m.seat in [Player.Seat.COMMANDER, Player.Seat.GUNNER] and _map_of(t).take(r): _mark(t, m.id, r.b.slice(from, r.at))
+			return
+	if not m.able() and (m.idle or not act in [Act.EXTINGUISH, Act.AID, Act.SMOKE]): return      # those three from anywhere, on his way to another seat too
 	var o := t.orders
 	match act:
 		Act.SHOW:
@@ -364,7 +385,7 @@ func _hand(m: FarMan, r: Wire) -> void:
 		Act.FIRE: if m.seat == Player.Seat.COMMANDER: m.mates.order_fire()
 		Act.SHELL:
 			var k := str(r.rany())
-			if not r.bad and t.spec.shells.has(k) and m.seat in [Player.Seat.COMMANDER, Player.Seat.GUNNER, Player.Seat.LOADER]: o.shell = k
+			if not r.bad and t.spec.shells.has(k): o.shell = k
 		Act.EXTINGUISH: o.extinguish = true
 		Act.AID: o.first_aid = true
 		Act.SMOKE: o.smoke = true
@@ -386,7 +407,7 @@ func _handles(m: FarMan, what: String, bin: String, cell: int) -> void:
 				if not StowageT34.BOX.has(bin) or what == "open" and not (l as LoaderT34).near_box(bin): return
 			elif bin != "floor" and not Stowage.COVER.has(bin) and not Stowage.LID.has(bin): return        # it has nothing to open
 		"take", "back":
-			if h.cell == null or (h.cell.kind == "") != (what == "back") or l.racks.bins[h.cell.bin].k < 0.6: return
+			if h.cell == null or h.cell.bin == "k" or (h.cell.kind == "") != (what == "back") or l.racks.bins[h.cell.bin].k < 0.6: return      # "k" lies by the driver: he is asked for those
 			if h.cell.bin == "floor" and l.racks.bins.has("floor") and not l is LoaderT34 and not Stowage.under(Stowage.grip(h.cell), m.tank.turret_yaw): return
 			if l is LoaderT34 and not (l as LoaderT34).near(h.cell): return
 		"load", "ask": pass
@@ -403,6 +424,9 @@ func _before(_dt: float) -> void:
 
 func _after(_dt: float) -> void:
 	if not on: return
+	if tick % Marks.EVERY == 0:
+		var lines := _map_of(battle.own).step()
+		if lines != null: _mark(battle.own, Link.HOST, lines.b)
 	_news()
 	_looks()
 	_letter()
@@ -680,6 +704,7 @@ func full(id: int) -> void:
 	for b: PackedByteArray in _flat: w.b.append_array(b)
 	w.any(battle._smokes)
 	w.any(battle._pots)
+	w.raw(_map_of(g.man.tank).whole().b)
 	w.many(battle.shells.live.size())
 	for s: Dictionary in battle.shells.live:
 		w.u24(s.id)

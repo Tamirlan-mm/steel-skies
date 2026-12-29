@@ -4,13 +4,14 @@ class_name Finder extends RefCounted
 
 signal changed
 
-const PORT := 27340
+const PORT := 27331               ## and the next ones: well clear of those the games themselves take (Link.PORT)
 const SEVERAL := 3               ## games on one machine that can each be found: every one listens at a port of its own
 const MAGIC := 0x54333430
 const PAUSE := 1500              ## ms between two calls
 const FORGET := 6000             ## ms after which a room that is silent is gone
 
 var rooms := {}                  ## "address:port" -> {address, port, name, people, version, protocol, fight, at}
+static var near := false         ## for the tests: nobody is called outside this machine
 var _udp := PacketPeerUDP.new()
 var _ear := PacketPeerUDP.new()
 var _next := 0
@@ -22,6 +23,7 @@ var _key := hash([OS.get_process_id(), Time.get_ticks_usec(), Time.get_unix_time
 
 ## Look for rooms.
 func look() -> void:
+	if _on and not _host: return
 	stop()
 	_udp.set_broadcast_enabled(true)
 	_on = _udp.bind(0) == OK
@@ -76,6 +78,7 @@ func _put(a: String, port: int, p: PackedByteArray) -> void:
 
 ## The whole network, and each of its own: some routers and Windows itself send the first only out of one card.
 static func _everywhere() -> Array[String]:
+	if near: return ["127.0.0.1"]
 	var out: Array[String] = ["255.255.255.255", "127.0.0.1"]
 	for a in IP.get_local_addresses():
 		var q := a.split(".")

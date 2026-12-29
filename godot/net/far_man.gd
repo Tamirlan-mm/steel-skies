@@ -11,7 +11,7 @@ var tank: Tank
 var mates: Mates
 var seat := 0
 var shown := Vector3.INF
-var away := false            ## a film runs before his eyes: his men do his work
+var away := true             ## a film runs before his eyes, or he is still loading the fight and has not said a word: his men do his work
 var idle := false            ## there is no place for him: he looks on through the eyes of the one who sits there
 var silent := 0.0
 var last := 0                ## the number of the newest word
@@ -43,7 +43,7 @@ func able() -> bool:
 func take(s: int) -> void:
 	var v := tank.vitals
 	if not idle:
-		if s != seat and seat != Player.Seat.COMMANDER and tank.hatches.of.has(role()) and v.staffed(role()): tank.hatches.open(role(), false)
+		if s != seat: lid_shut()
 		v.held.erase(role())
 		if seat == Player.Seat.DRIVER: tank.orders.gear = 0
 		if seat == Player.Seat.GUNNER: tank.orders.by_hand = false
@@ -51,6 +51,11 @@ func take(s: int) -> void:
 	seat = s
 	v.held[role()] = true
 	_neutral()
+
+
+## As Player has it: whoever leaves his seat, the commander excepted, closes the hatch behind him.
+func lid_shut() -> void:
+	if seat != Player.Seat.COMMANDER and tank.hatches.of.has(role()) and tank.vitals.staffed(role()): tank.hatches.open(role(), false)
 
 
 func look_through(s: int) -> void:
@@ -62,6 +67,7 @@ func look_through(s: int) -> void:
 
 func leave() -> void:
 	if idle: return
+	lid_shut()
 	tank.vitals.held.erase(role())
 	if seat == Player.Seat.GUNNER: tank.orders.by_hand = false
 	if seat == Player.Seat.DRIVER: tank.orders.gear = 0

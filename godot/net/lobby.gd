@@ -9,6 +9,7 @@ signal named(nick: String)       ## he has called himself so: to be kept for the
 const PHASES := ["room", "loading", "fight"]
 const MODES := ["together", "duel"]
 const WAYS := ["none", "asking", "open", "shut"]
+const HELP := "Адрес верный, а ответа нет? Попроси хозяина разрешить игре доступ в брандмауэре Windows и посмотреть на листе комнаты, что делать, если друг не может войти."
 
 var net: Online
 var nick := ""
@@ -19,7 +20,7 @@ func setup(n: Online, nick_: String) -> Lobby:
 	net = n
 	nick = nick_
 	for s: Signal in [net.changed, net.finder.changed, net.port.answered]: s.connect(_news)
-	net.closed.connect(func(_why: String) -> void: _news())
+	net.closed.connect(func(_why: String) -> void: look())         # he is at the door again
 	return self
 
 
@@ -29,12 +30,13 @@ func _news() -> void:
 
 # ---- what there is
 
-## {page: "door" or "room", nick, word, busy, found, and in a room what _room says}
+## {page: "door" or "room", nick, word, help, busy, found, and in a room what _room says}
 ##   word   why something did not work, in words for him; "": nothing to say
+##   help   what to check when nobody has answered; "" otherwise
 ##   busy   he is knocking at a door
 ##   found  the rooms heard in this network: [{key, name, people, fight, same (the version is ours), version}]
 func state() -> Dictionary:
-	var out := {"page": "door" if net.room == null else "room", "nick": nick, "word": _word if _word != "" else net.why, "busy": net.tries, "found": []}
+	var out := {"page": "door" if net.room == null else "room", "nick": nick, "word": _word if _word != "" else net.why, "help": HELP if _word == "" and net.why == Link.SILENT and not net.tries else "", "busy": net.tries, "found": []}
 	for k: String in net.finder.rooms:
 		var r: Dictionary = net.finder.rooms[k]
 		out.found.append({"key": k, "name": r.name, "people": r.people, "fight": r.fight, "same": r.protocol == Link.PROTOCOL and r.version == Link.game(), "version": r.version})
@@ -49,9 +51,10 @@ func state() -> Dictionary:
 ## set      he may change the rules now;  lacks: why it cannot start yet, "": it can
 ## me       {id, ready, tank, seat (-1: none), here (in the room, not in the fight)}
 ## people   [{id, name, me, host, ready, seated, here}]
-## sides    [{nation, name, many, most, tanks: [{index, id, name, kinds, lost, open (people may sit there), seats}]}]
+## sides    [{nation, name, many, most, tanks: [{index, id, name, kinds, lost, out (it stays away from the fight that is on), open (people may sit there), seats}]}]
 ##          seats, in the order of Player.Seat: [{who ("": nobody), id, mine, ready, free (he may sit down there now)}]
-## way      how the others get in, for the host: {state (WAYS), code, port, why, home (own addresses in the networks here)}
+## way      how the others get in, for the host: {state (WAYS), code, port, why, home (own addresses, those that reach
+##          farthest first), tips (what he can do if they do not get in: sentences)}
 func _room(r: Room, me: Room.Person) -> Dictionary:
 	var owner := r.person(Link.HOST)
 	var out := {
@@ -71,18 +74,41 @@ func _room(r: Room, me: Room.Person) -> Dictionary:
 			var seats: Array = []
 			for s in Room.SEATS:
 				var p := r.at(i, s)
-				seats.append({"who": p.name if p != null else "", "id": p.id if p != null else 0, "mine": p == me, "ready": p != null and (p.ready or p.id == Link.HOST), "free": p == null and may and r.open(i) and not t.lost})
-			tanks.append({"index": i, "id": t.id, "name": Room.tank_name(t.id), "kinds": nation.tanks.size(), "lost": t.lost, "open": r.open(i), "seats": seats})
+				seats.append({"who": p.name if p != null else "", "id": p.id if p != null else 0, "mine": p == me, "ready": p != null and (p.ready or p.id == Link.HOST), "free": p == null and may and r.open(i) and not t.lost and not t.out})
+			tanks.append({"index": i, "id": t.id, "name": Room.tank_name(t.id), "kinds": nation.tanks.size(), "lost": t.lost, "out": t.out, "open": r.open(i), "seats": seats})
 		out.sides.append({"nation": nation.id, "name": nation.name, "many": tanks.size(), "most": Room.MOST, "tanks": tanks})
 	if net.hosting():
 		var port := net.port
-		out.way = {"state": WAYS[port.state], "code": Invite.write(port.address, net.link.port) if Port.public(port.address) else "", "port": net.link.port, "why": port.why, "home": home()}
+		var own := home()
+		out.way = {"state": WAYS[port.state], "code": Invite.write(port.address, net.link.port) if Port.public(port.address) else "", "port": net.link.port, "why": port.why, "home": own, "tips": tips(port, net.link.port, own)}
 	return out
 
 
-## This computer's own addresses in the networks here, the first few.
-static func home() -> Array:
-	return Array(IP.get_local_addresses()).filter(func(a: String) -> bool: return a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254.") and not Port.public(a)).slice(0, 3)
+## This computer's own addresses, a few: first the one in a virtual network or, without a router, in the whole world, then those in the networks here.
+static func home(all := Array(IP.get_local_addresses())) -> Array:
+	var own := all.filter(func(a: String) -> bool: return a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."))
+	return (own.filter(Port.public) + own.filter(func(a: String) -> bool: return not Port.public(a))).slice(0, 5)
+
+
+## Radmin VPN gives its computers 26.x.x.x, Hamachi 25.x.x.x.
+static func virtual(a: String) -> bool:
+	return a.begins_with("26.") or a.begins_with("25.")
+
+
+## What the host can do when his friends do not get in, the likeliest first. `at`: the port, `own`: as home() has it.
+static func tips(port: Port, at: int, own: Array) -> Array:
+	if port.state == Port.State.ASKING: return []
+	var out: Array = []
+	if port.state == Port.State.SHUT:
+		var net_ := own.filter(virtual)
+		var world := own.filter(func(a: String) -> bool: return Port.public(a) and not virtual(a))
+		var here := own.filter(func(a: String) -> bool: return not Port.public(a))
+		if not world.is_empty(): out.append("Этот компьютер виден всем и без роутера: дай друзьям его адрес, %s:%d." % [world[0], at])
+		elif port.address != "" and not Port.public(port.address): out.append("Открывать порт в роутере бесполезно: провайдер держит тебя за общим адресом. Проще всего, если комнату создаст кто-то из друзей.")
+		else: out.append("Зайди в настройки роутера, открой порт UDP %d на этот компьютер%s и дай друзьям %s." % [at, " (%s)" % here[0] if not here.is_empty() else "", "код" if Port.public(port.address) else "свой внешний адрес с портом, вот так: адрес:%d" % at])
+		out.append("Или заведи с друзьями общую виртуальную сеть, например Radmin VPN или Hamachi, и дай им свой адрес в ней%s." % (": %s:%d" % [net_[0], at] if not net_.is_empty() else ""))
+	out.append("Когда Windows спросит, пускать ли игру в сеть, разреши и частные, и общедоступные сети. Если уже отказал, разреши ей доступ в настройках брандмауэра Windows.")
+	return out
 
 
 # ---- the door
@@ -132,7 +158,7 @@ func _try() -> void:
 
 func _fail(s: String) -> void:
 	_word = s
-	_news()
+	look()
 
 
 ## Out of the room, or away from the door it knocks at; what was said is forgotten.
@@ -164,6 +190,11 @@ func ready(yes: bool) -> void:
 ## These only the host's screen may call; from another they do nothing.
 func start() -> void:
 	net.start()
+
+
+## Out with him, and he does not come straight back.
+func kick(id: int) -> void:
+	net.kick(id)
 
 
 func set_mode(mode: String) -> void:
