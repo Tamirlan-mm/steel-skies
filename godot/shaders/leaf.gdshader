@@ -31,7 +31,7 @@ void fragment() {
 	vec4 t = texture(colour, UV);
 	vec2 ux = dFdx(UV), uy = dFdy(UV);
 	float gr;
-	ALPHA = fl_cover(t.a, UV, vec2(textureSize(colour, 0)), ux, uy, grain, cut, gr);
+	ALPHA = fl_cover(t.a, UV, vec2(textureSize(colour, 0)), ux, uy, grain, cut, 0.0, gr);
 	ALPHA_SCISSOR_THRESHOLD = cut;
 	ALPHA_ANTIALIASING_EDGE = cut * 0.75;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));

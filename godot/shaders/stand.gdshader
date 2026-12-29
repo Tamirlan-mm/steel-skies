@@ -28,7 +28,7 @@ void vertex() {
 void fragment() {
 	vec4 c = texture(colour, UV), n = texture(relief, UV);
 	float gr;
-	ALPHA = fl_cover(c.a, UV, vec2(textureSize(colour, 0)), dFdx(UV), dFdy(UV), grain, cut, gr);
+	ALPHA = fl_cover(c.a, UV, vec2(textureSize(colour, 0)), dFdx(UV), dFdy(UV), grain, cut, 3.0, gr);
 	ALPHA_SCISSOR_THRESHOLD = cut;
 	ALPHA_ANTIALIASING_EDGE = cut * 0.75;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));
