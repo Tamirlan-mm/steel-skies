@@ -80,7 +80,7 @@ func everything(side: String) -> Page:
 	p.typed(20, 62, "Напечатано на машинке, две строки.\nВторая: 1234567890 № 131, 88 мм.")
 	p.choice(20, 77, "Строка на выбор", "точки ведут", no, x1)
 	p.choice(20, 86, "Уже выбрана", "подчёркнута", no, x1).pick()
-	p.typed(20, 98, "Ненужное зачеркнуть:")
+	p.typed(20, 98, "Нужное обвести:")
 	p.strike(76, 98, ["лето", "осень", "зима"], 0, no)
 	p.typed(20, 109, "Одно из трёх:")
 	p.pick(62, 109, ["легко", "как было", "тяжело"], 1, no)
@@ -213,13 +213,15 @@ func _check(side: String) -> void:
 	var before := d.redrawn
 	await _wait(0.6)
 	ok(d.redrawn == before, "%s: drawn %d times at rest" % [side, d.redrawn - before])
-	# bending over a sheet: half a second, a click cuts it short and chooses nothing
+	# bending over a sheet: half a second, and what is pressed on the way counts
 	said.clear()
 	d.lean(s)
 	await _wait(0.1)
 	ok(d.moving(), side + ": the eye does not move")
-	_click(d.size * 0.5)
-	ok(not d.moving() and said.is_empty(), side + ": a click does not end the way")
+	_click(_point(d, s, lines[2], Vector2(0.3, 0.6)))
+	await _wait(0.25)
+	ok(said == [FrontPage.NAMES[2]], "%s: a click on the way gave %s" % [side, said])
+	(lines[2] as Pieces.Choice).pick(false)
 	d.rest()
 	await _wait(0.8)
 	ok(not d.moving(), side + ": the eye does not come to rest")
@@ -244,6 +246,7 @@ func _struck(d: Desk, s: Sheet, be: Pieces.Stamp, side: String) -> void:
 	be.down = false
 	said.clear()
 	be.grab_focus()
+	ok(be.tool != null and be.tool.is_inside_tree(), side + ": the stamp has no tool")
 	_press(KEY_ENTER)
 	await process_frame
 	_move(on)
@@ -270,11 +273,11 @@ func _pieces() -> void:
 		var fi: Pieces.Field = of.call(Pieces.Field)[0]
 		var be: Pieces.Stamp = of.call(Pieces.Stamp)[0]
 		_click(_point(d, s, st, Vector2(0.95, 0.5)))
-		ok(st.says() == "зима", side + ": struck out wrongly: " + st.says())
+		ok(st.says() == "зима", side + ": ringed wrongly: " + st.says())
 		_click(_point(d, s, bo[0], Vector2(0.02, 0.5)))
-		ok(bo[0].says() == "легко", side + ": underlined wrongly: " + bo[0].says())
+		ok(bo[0].says() == "легко", side + ": ringed wrongly: " + bo[0].says())
 		_click(_point(d, s, bo[1], Vector2(0.9, 0.5)))
-		ok(bo[1].says() == "нет", side + ": underlined wrongly: " + bo[1].says())
+		ok(bo[1].says() == "нет", side + ": ringed wrongly: " + bo[1].says())
 		_press(KEY_LEFT)
 		ok(bo[1].says() == "да", side + ": the keys do not change the word")
 		var at := Vector2(sc.long * Mark.U * 0.2, sc.rise)

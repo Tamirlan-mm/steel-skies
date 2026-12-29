@@ -5,7 +5,9 @@ class_name Sheet extends MeshInstance3D
 const MM := 0.01
 const TEX := "res://ui/desk/tex/"
 const STAINS := {"water": 0.0, "mug": 1.0, "thumb": 2.0, "clip": 3.0}
-const THICK := 0.12              ## mm between two sheets that lie on each other
+const THICK := 0.12              ## mm of one sheet in a pile that nobody sees
+const GAP := 0.34                ## mm between two sheets that lie on each other: paper that has been folded never lies close
+const PAST := 5.6                ## mm by which it stays up beyond the rim of what is under it
 const CELL := 4.0                ## mm of the grid on which it is found out what is under it
 
 var page: Page
@@ -22,6 +24,8 @@ var _ear := -1                   ## the corner that was turned down once and nev
 var _skin := ShaderMaterial.new()
 var _under := PackedFloat32Array()      ## how high it lies on what is under it, mm
 var _wide := 0
+var base := 0.0                  ## mm at which it lies when nobody holds it: its pile
+var tallest := 0.0               ## mm, its highest point over `base`
 var _shade: MeshInstance3D       ## the thin dark line where it meets the table
 
 
@@ -127,14 +131,14 @@ func settle(below: Array[Sheet]) -> void:
 	var bare := PackedFloat32Array()
 	bare.resize(_wide * tall)
 	if not near.is_empty():
-		for j in tall: for i in _wide: bare[j * _wide + i] = _on(Vector2(i, j) * CELL, near, CELL * 1.2)
+		for j in tall: for i in _wide: bare[j * _wide + i] = _on(Vector2(i, j) * CELL, near, PAST)
 	if stiff:
 		var top := 0.0
 		for h: float in bare: top = maxf(top, h)
 		bare.fill(top)
 	else:
 		var most := bare.duplicate()
-		for n in 6:                                  # it may hang over an edge, but not go through it
+		for n in 9:                                  # it may hang over an edge, but not go through it
 			var next := bare.duplicate()
 			for j in tall: for i in _wide:
 				var sum := 0.0
@@ -151,13 +155,39 @@ func settle(below: Array[Sheet]) -> void:
 	_shadow(near)
 
 
+## The same sheet once more, on no table: its shape can be found out beside the game while the real one is under way.
+func twin() -> Sheet:
+	var s := Sheet.new()
+	for k: String in ["mm", "curl", "stiff", "folds", "ragged", "wavy", "base", "tallest", "_seed", "_noise", "_corners", "_ear", "_under", "_wide", "position", "rotation"]: s.set(k, get(k))
+	return s
+
+
+## The shape a twin has found.
+func take(s: Sheet) -> void:
+	for k: String in ["_under", "_wide", "tallest", "mesh"]: set(k, s.get(k))
+	_shade.mesh = s._shade.mesh
+
+
+## Do the two lie over each other anywhere? `by`: mm to spare.
+func over(s: Sheet, by := 0.0) -> bool:
+	var a := _outline(by)
+	var b := s._outline(by)
+	return not Geometry2D.intersect_polygons(a, b).is_empty()
+
+
+func _outline(by := 0.0) -> PackedVector2Array:
+	var o := PackedVector2Array()
+	for i in 4: o.append((_corner(i) - mm * 0.5 + (_corner(i) - mm * 0.5).sign() * by).rotated(-rotation.y) + Vector2(position.x, position.z) / MM)
+	return o
+
+
 ## How high the uppermost of `near` stands under a point of this sheet, mm. `past`: so far beyond their rims too.
 func _on(p: Vector2, near: Array, past := 0.0) -> float:
 	var h := 0.0
 	var w := Vector2(p.x - mm.x * 0.5, p.y - mm.y * 0.5).rotated(-rotation.y) + Vector2(position.x, position.z) / MM
 	for s: Sheet in near:
 		var q := (w - Vector2(s.position.x, s.position.z) / MM).rotated(s.rotation.y) + s.mm * 0.5
-		if Rect2(Vector2.ZERO, s.mm).grow(past).has_point(q): h = maxf(h, s.position.y / MM + s.lift(q.clamp(Vector2.ZERO, s.mm)) + THICK)
+		if Rect2(Vector2.ZERO, s.mm).grow(past).has_point(q): h = maxf(h, s.base + s.lift(q.clamp(Vector2.ZERO, s.mm)) + GAP)
 	return h
 
 
@@ -189,6 +219,7 @@ func _corner(i: int) -> Vector2: return [Vector2.ZERO, Vector2(mm.x, 0), mm, Vec
 
 
 func _build() -> ArrayMesh:
+	tallest = 0.0
 	var m := Weave.new()
 	# the field, and round it a strip whose outer edge is as uneven as the real one
 	var from := 3.0
@@ -227,14 +258,14 @@ func _shadow(near: Array) -> void:
 		var p: Vector2 = rim[i][0] + way * rim[i][2]
 		var up := lift(p)
 		var gap := up - _on(p - way * 0.6, near)
-		var wide := 1.1 + clampf(gap, 0.0, 6.0) * 0.8
-		var dark := 0.62 / (1.0 + maxf(0.0, gap - 0.3) * 1.1)
+		var wide := 2.6 + clampf(gap, 0.0, 6.0) * 1.3
+		var dark := 0.80 / (1.0 + maxf(0.0, gap - 0.5) * 0.7)
 		for k in 3:
-			var q := p + way * (0.7 - (0.7 + wide) * k * 0.5)
+			var q: Vector2 = p + way * [0.7, -wide * 0.34, -wide][k]
 			m.v.append(Vector3(q.x - mm.x * 0.5, (up if k == 0 and gap < 0.6 else minf(up, _on(q, near))) + (0.03 if k > 0 else -0.05), q.y - mm.y * 0.5) * MM)
 			m.n.append(Vector3.UP)
 			m.t.append_array([1.0, 0.0, 0.0, 1.0])
-			m.uv.append(Vector2(dark * [1.0, 0.45, 0.0][k], 0.0))
+			m.uv.append(Vector2(dark * [1.0, 0.62, 0.0][k], 0.0))
 			m.uv2.append(Vector2.ZERO)
 			if i > 0 and k > 0:
 				var a := i * 3 + k
@@ -244,6 +275,7 @@ func _shadow(near: Array) -> void:
 
 func _point(m: Weave, p: Vector2, from_rim: float, up: float) -> void:
 	var h := lift(p)
+	tallest = maxf(tallest, h)
 	var dx := (lift(p + Vector2(0.5, 0)) - h) * 2.0
 	var dy := (lift(p + Vector2(0, 0.5)) - h) * 2.0
 	m.v.append(Vector3(p.x - mm.x * 0.5, h + up, p.y - mm.y * 0.5) * MM)

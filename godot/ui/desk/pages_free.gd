@@ -16,8 +16,8 @@ static func page(side: String, menu: Menu, start: Callable, back: Callable) -> P
 	p.typed(x, 53, "Против тебя:")
 	p.typed(x, 65, "Сколько их:")
 	var them := p.typed(x + 43.0, 53, "")
-	p.typed(x, 77, "Экипажи врага:")
-	p.pick(x + 43.0, 77, ["новички", "обычные", "опытные"], menu.skill, func(i: int) -> void: menu.put("skill", i), 0.0, 9.0)
+	p.typed(x, 77, "Экипажи:")
+	p.pick(x + 43.0, 77, ["новички", "обычные", "опытные"], menu.skill, func(i: int) -> void: menu.put("skill", i), 0.0, 6.0)
 	var racks := p.note(x, 87, "", 6.2, Mark.LEAD, -1.5)
 	var tell := func() -> void:
 		them.write("Т-34-85" if menu.tank == "tiger" else "Тигр")

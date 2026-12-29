@@ -14,6 +14,7 @@ var words: Reel
 var wing := Fly.new()       ## the free camera of a pause
 var wing_cam := Camera3D.new()
 var air: AirHint
+var gramophone := Gramophone.new()
 var chapter: Chapter        ## the day of the campaign that is being fought; null: a fight by itself
 var table: TablePages       ## the papers: what lies there and what is chosen on them
 var flow := 0               ## how time goes under it: 0 stands, 1 ten times slower, 2 as ever
@@ -64,6 +65,7 @@ func _ready() -> void:
 		box = BlackBox.new().setup(self)
 		add_child(box)
 	add_child(glass)
+	add_child(gramophone)
 	glass.add_child(menu)
 	menu.go_on.connect(pause.bind(false))
 	menu.again.connect(begin)
@@ -114,6 +116,7 @@ func _ready() -> void:
 	lobby.named.connect(func(s: String) -> void: menu.put("nick", s))
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--drill="): add_child(Drill.new().setup(self, a.trim_prefix("--drill=")))
 	if opens == "": opens = "table" if get_tree().get_script() == null and not Array(OS.get_cmdline_user_args()).any(func(q: String) -> bool: return q.begins_with("--drill=")) else "hangar"
+	settle()
 	if measuring or straight: begin()
 	elif opens == "table": front()
 	else: enter()
@@ -141,11 +144,16 @@ func _clear() -> void:
 	for i in 2: await get_tree().process_frame
 
 
+## The records of the side whose papers lie on the table.
+func _records() -> void: gramophone.play(menu.table_side())
+
+
 ## The table with the first page.
 func front() -> void:
 	if _busy: return
 	_stop()
 	chapter = null
+	_records()
 	await table.front()
 	await _clear()
 	settle()
@@ -177,6 +185,7 @@ func together() -> void:
 	if table.scene in ["door", "room"]: return
 	_stop()
 	chapter = null
+	_records()
 	await table.together(lobby)
 	await _clear()
 	settle()
@@ -186,6 +195,7 @@ func together() -> void:
 func enter() -> void:
 	if _busy: return
 	_stop()
+	_records()
 	await table.wait(menu.tank, "TIGER 131" if menu.tank == "tiger" else "Т-34-85", ["Осмотр танка"], "Открываю ангар")
 	await _clear()
 	hangar = Hangar.new()
@@ -199,7 +209,9 @@ func enter() -> void:
 	desk.fight.connect(func() -> void:
 		chapter = null
 		begin())
-	desk.shown.connect(func(k: String) -> void: menu.choose_tank(k))
+	desk.shown.connect(func(k: String) -> void:
+		menu.choose_tank(k)
+		_records())
 	desk.stowed.connect(func(k: String, plan: Dictionary) -> void:
 		if plan.is_empty(): menu.racks.erase(k)
 		else: menu.racks[k] = plan
@@ -242,6 +254,7 @@ func tell_how_it_was() -> void:
 	glass.move_child(menu, -1)
 	hud.visible = false
 	get_tree().paused = true
+	gramophone.play(chapter.side)
 	table.report(chapter, battle)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -290,6 +303,7 @@ func begin(r: Roster = null) -> void:
 	if chapter != null: chapter = Chapter.new().setup(table.chapter, chapter.side)      # from the beginning again
 	var about: PackedStringArray = ["Кампания", "", chapter.data.where] if chapter != null else ["Вместе по сети", "", "Твой танк: %s" % CampaignPages.TANK[mine]] if r != null else ["Свободный бой", "", "Твой танк: %s" % CampaignPages.TANK[mine], "Врагов: %d" % (1 if measuring else menu.foes)]
 	_stop()
+	gramophone.play("")
 	await table.wait(mine, "МАЛИНОВКА", about, "Загружаю карту.\nБой начнётся сам")
 	await _clear()
 	if _off(r): return
@@ -387,6 +401,7 @@ func settle() -> void:
 	Tips.mode = menu.tips
 	if desk: desk.count(menu.foes)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, menu.sound)))
+	gramophone.set_loud(0.0 if measuring else menu.music)
 	var v := get_viewport()
 	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][menu.quality]
 	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if menu.quality == 0 else Viewport.SCREEN_SPACE_AA_DISABLED

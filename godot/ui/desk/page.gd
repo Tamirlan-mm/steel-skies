@@ -6,7 +6,7 @@ class_name Page extends SubViewport
 signal back                                  ## Esc, or whatever means: put it away
 signal drawn                                 ## it looks different now
 signal knocked(at: Vector2, force: float)    ## something came down on it, units
-signal heard(what: String)                   ## for whoever has sounds: "pencil", "stamp", "paper"
+signal heard(what: String)                   ## for whoever has sounds: see DeskSound
 
 const U := Mark.U
 const A4 := Vector2(210, 297)
@@ -119,14 +119,14 @@ func choice(x: float, y: float, left: String, right: String, then: Callable, x1 
 	return put(c, x, y) as Pieces.Choice
 
 
-## Some words of which one holds, the rest are struck out. `then` gets its place in the list.
+## Some words of which one holds: it has a red ring round it. `then` gets its place in the list.
 func strike(x: float, y: float, words: PackedStringArray, now: int, then: Callable) -> Pieces.Strike:
 	var s := Pieces.Strike.new(words, now, side, pitch)
 	s.changed.connect(then)
 	return put(s, x, y) as Pieces.Strike
 
 
-## Some words side by side, the pencil goes under the one that holds. `then` gets its place. Typed, or printed `tall` mm high.
+## The same with more room between them. `then` gets its place. Typed, or printed `tall` mm high.
 func pick(x: float, y: float, words_: PackedStringArray, now: int, then: Callable, tall := 0.0, gap := 4.5) -> Pieces.Pick:
 	var m := Pieces.Pick.new(words_, now, side if tall <= 0.0 else "", pitch, gap, tall if tall > 0.0 else 4.4)
 	m.changed.connect(then)
@@ -207,6 +207,15 @@ func draw(points: PackedVector2Array, wide := 1.2, colour := Mark.RED, kind := "
 	return s
 
 
+## A ring of red crayon round a part of the page, mm.
+func ring(r: Rect2, wide := 1.1) -> Mark.Stroke:
+	draw(PackedVector2Array(), 0.0)
+	var s := _over.ring(Rect2(r.position * U, r.size * U), wide * U)
+	s.show_behind_parent = false
+	s.grown = 1.0
+	return s
+
+
 # ---- mouse and keys
 
 ## The pointer over the sheet, `at` in mm. Whoever shows the page calls this.
@@ -216,6 +225,8 @@ func mouse(e: InputEventMouse, at: Vector2) -> void:
 	var m := e.duplicate() as InputEventMouse
 	m.position = at * U
 	m.global_position = m.position
+	var b := e as InputEventMouseButton
+	if b and b.pressed and b.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and live_at(at): heard.emit("tap")
 	push_input(m, true)
 
 
@@ -233,6 +244,7 @@ func key(e: InputEvent) -> bool:
 	if gui_get_focus_owner() == null and way:
 		first()
 		return true
+	if e.is_action_pressed("ui_accept") and gui_get_focus_owner(): heard.emit("tap")
 	push_input(e, true)
 	return way or is_input_handled()
 
@@ -278,6 +290,17 @@ func live_at(at: Vector2) -> Control:
 func pointer(at: Vector2) -> Control.CursorShape:
 	var m := live_at(at)
 	return m.mouse_default_cursor_shape if m else Control.CURSOR_ARROW
+
+
+## Where something is written, mm: nothing should be laid there.
+func inked() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for n: Node in body.get_children():
+		var m := n as Mark
+		if m == null or m == _over or not m.visible or m is Pieces.Ruled: continue
+		var r := m.get_transform() * m.ink()
+		out.append(Rect2(r.position / U, r.size / U).grow(3.0))
+	return out
 
 
 ## What is wrong with the page, in words: text that is cut, that runs off the sheet or over other text. Empty if all is well.

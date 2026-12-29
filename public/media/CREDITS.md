@@ -134,6 +134,21 @@ The commander's table and its papers (godot/ui/desk):
 - Wood of the tables: "Fine Grained Wood", Rob Tuytel (https://polyhaven.com/a/fine_grained_wood), and "Wood Cabinet Worn Long",
   Dimitrios Savva and Rico Cilliers (https://polyhaven.com/a/wood_cabinet_worn_long), Poly Haven, CC0.
 - Papers, stamps, pencils, folders, photographs of the tanks: made for the game after genuine forms; no scan is in it.
+- The gramophone: old records from the National Jukebox of the Library of Congress, recorded before 1925; composition and
+  recording both in the public domain (Public Domain Mark 1.0 on each page). Changed: mono, crackle and hiss lessened, levelled.
+  - Pyotr Tchaikovsky, "Andante cantabile in D major", London String Quartet, Columbia, 3 October 1923 —
+    https://archive.org/details/loc-jukebox-884065-andante-cantabile-in-d-major
+  - Anton Rubinstein, "Music of the Spheres: Molto lento", Flonzaley Quartet, Victor, 2 April 1924 —
+    https://archive.org/details/loc-jukebox-134764-music-of-the-spheres-molto-lento
+  - Franz Schubert, "Serenade", Marshall P. Lufsky (flute), George Stehl, A. F. Pinto, Columbia, 22 December 1908 —
+    https://archive.org/details/loc-jukebox-761416-serenade
+  - Ludwig van Beethoven, "Minuet", Trio de Lutèce, Columbia, 4 June 1918 —
+    https://archive.org/details/loc-jukebox-817693-minuet
+- Pencil, paper and stamp: recordings from Freesound (`https://freesound.org/s/<id>/`), all CC0 1.0 on their own pages, cut and
+  levelled: 470710 "traditional stamp.wav", I.fekry, and 683031 "Thump.mp3", mpuffenbarger (the stamp); 632478 "Pencil writing on
+  paper (3 strokes, Take B)", ani_music, and 860362 "Pencil Stroke", sokworks (strokes and rings); 464302 "PaperSlide.wav",
+  eyesonlegs, 211246 "PageRustle", Tomoyo Ichijouji, and 181054 "handle_paper_2.wav", jakobhandersen (sheets); 449586 "Tapping
+  Pencil on Desk.mp3", I5AAC, and 632474 "Putting a pencil on paper to write", ani_music (the pencil touches the paper).
 
   rough_wood — Rob Tuytel — https://polyhaven.com/a/rough_wood (CC0) — logs, boards
   old_planks_02 — Rob Tuytel — https://polyhaven.com/a/old_planks_02 (CC0) — logs, boards

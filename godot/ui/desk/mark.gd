@@ -7,13 +7,15 @@ signal used                     ## the player has done something with it
 const U := 10.0                 ## units in one mm of paper
 const RIBBON := {"de": Color("1d1923"), "ru": Color("1f1a16")}
 const RED := Color(0.71, 0.10, 0.07)          ## crayon: what you have chosen
-const BLUE := Color(0.10, 0.20, 0.58)         ## crayon: struck out, holds no more
+const BLUE := Color(0.10, 0.20, 0.58)         ## crayon: our own way on the map
 const LEAD := Color(0.17, 0.17, 0.19)         ## pencil: numbers and names the player writes
 const VIOLET := Color(0.27, 0.19, 0.46)       ## stamps and the ink of Soviet clerks
 const NAVY := Color(0.13, 0.18, 0.33)
 const PRINT := Color(0.13, 0.115, 0.105)
 const FONTS := "res://ui/desk/fonts/"
 const TIME := 0.15              ## s a stroke of the pencil takes
+const ROUND := 0.24             ## s a ring takes
+const PALE := 0.22              ## s in which a ring that holds no more goes away
 const HANDS := {"de": "hand", "ru": "quick"}  ## each army has its own handwriting
 
 static var _fonts := {}
@@ -83,6 +85,7 @@ func alive() -> void:
 	mouse_entered.connect(grab_focus)
 	focus_entered.connect(func() -> void:
 		hot = true
+		if page: page.heard.emit("hover")
 		_warm(true))
 	focus_exited.connect(func() -> void:
 		hot = false
@@ -133,6 +136,25 @@ func sweep(from: Vector2, to: Vector2, bow := 0.012) -> PackedVector2Array:
 		var t := i / 12.0
 		out.append(from + d * t + n * (b * sin(t * PI) + w * sin(t * TAU)))
 	return out
+
+
+## A ring round what is written in `r`, as a hand draws it that is in a hurry: begun at the left above, once round, over its
+## own beginning and out.
+func ring(r: Rect2, wide := 11.0) -> Stroke:
+	var c := r.get_center()
+	var a := Vector2(maxf(r.size.x * 0.5 + 19.0, 32.0), maxf(r.size.y * 0.5 + 13.0, 30.0))
+	var full := 2.0 + 0.9 * clampf((a.x / a.y - 1.0) / 3.0, 0.0, 1.0)         # round a long word it is no true oval
+	var from := -2.25 + chance.randf_range(-0.25, 0.25)
+	var tilt := chance.randf_range(-0.8, 0.3) * 6.0 / a.x
+	var out := PackedVector2Array()
+	for i in 27:
+		var k := i / 26.0
+		var w := from - TAU * 1.09 * k
+		var p := Vector2(signf(cos(w)) * pow(absf(cos(w)), 2.0 / full), signf(sin(w)) * pow(absf(sin(w)), 2.0 / full)) * a
+		p *= 1.0 + 0.035 * sin(k * 5.0 + from * 3.0)
+		p += Vector2(0.0, lerpf(3.0, -6.0, k))
+		out.append(c + p.rotated(tilt))
+	return stroke(out, wide, RED, "crayon", 0.0)
 
 
 ## Which hand writes on this page.
@@ -194,6 +216,20 @@ class Stroke extends Node2D:
 			return
 		_way = create_tween()
 		_way.tween_method(_at, grown, to, time * absf(to - grown)).set_trans(Tween.TRANS_SINE)
+
+	## It goes away softly, and is then no more.
+	func leave() -> void:
+		if of: of._strokes.erase(self)
+		if _way: _way.kill()
+		if not is_inside_tree() or grown <= 0.0:
+			queue_free()
+			if of: of.stir()
+			return
+		_way = create_tween()
+		_way.tween_method(func(a: float) -> void:
+			modulate.a = a
+			if of and of.page: of.page.stir(), modulate.a, 0.0, Mark.PALE)
+		_way.tween_callback(queue_free)
 
 	func _at(k: float) -> void:
 		grown = k

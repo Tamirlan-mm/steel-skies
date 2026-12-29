@@ -384,10 +384,10 @@ func _slip(u: HangarUi, h: Still, k: String) -> void:
 	await click(l.spot_of(l.lines.lids))
 	ok(not h.lids, k + ": the lids do not shut")
 	await click(l.spot_of(l.lines.out))
-	ok(not h.up and l.lines.out.out, k + ": out of a lid from outside the tank")
+	ok(not h.up and not l.lines.out.usable, k + ": out of a lid from outside the tank")
 	u.go(0)
 	await process_frame
-	ok(not l.lines.out.out and l.lines.out._blue == null and l.lines.out.usable, k + ": the lid is struck out for the commander")
+	ok(l.lines.out.usable and l.lines.out.colour.a == 1.0, k + ": the lid is not for the commander")
 	await click(l.spot_of(l.lines.out))
 	await process_frame
 	ok(h.up and l.lines.out.left == "Сесть вниз" and l.lines.lids.left == "Сесть, люк открыт", "%s: up through the lid: %s, %s" % [k, l.lines.out.left, l.lines.lids.left])
@@ -412,7 +412,7 @@ func _slip(u: HangarUi, h: Still, k: String) -> void:
 	ok(h.kind == k and u.card.title.get("text") == ("Tiger 131" if k == "tiger" else "Т-34-85"), k + ": and back")
 	said.clear()
 	await click(l.spot_of(l.stamp))
-	for i in 60: await process_frame
+	await create_timer(0.9).timeout
 	ok(said == ["fight"], "%s: the stamp says %s" % [k, said])
 	# what the hand does beside the lines is for the tank
 	var bare := l.get_global_transform() * Vector2(4.0, 12.0)
@@ -473,7 +473,7 @@ func _keys(u: HangarUi, h: Still, k: String) -> void:
 	await tap(u, KEY_B)
 	said.clear()
 	await tap(u, KEY_ENTER)
-	for i in 60: await process_frame
+	await create_timer(0.9).timeout
 	ok(said == ["fight"] and not u.board.visible, "%s: Enter over the list of rounds: %s" % [k, said])
 	said.clear()
 	await tap(u, KEY_P)

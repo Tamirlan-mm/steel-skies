@@ -351,7 +351,7 @@ func _day(side: String) -> void:
 func _pause(side: String, where: String) -> void:
 	t.put_away()
 	await _wait(0.4)
-	ok(not t.visible and t.get_child_count() == 0, "the table is not put away")
+	ok(not t.visible and t.get_child_count() == 1, "the table is not put away")
 	paused = true
 	var names: Array = ["go_on", "free", "again", "home", "table"] if where == "fight" else ["go_on", "table"]
 	for screen: Vector2i in SCREENS:
@@ -411,7 +411,7 @@ func _pause(side: String, where: String) -> void:
 	again.queue_free()
 	menu.visible = false
 	await _wait(0.1)
-	ok(menu.board == null and menu.get_child_count() == 1, "the sheet of the pause stays behind")
+	ok(menu.board == null and menu.get_child_count() == 2, "the sheet of the pause stays behind")
 	paused = false
 
 

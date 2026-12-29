@@ -89,5 +89,6 @@ class Whole extends Control:
 static func whole(p: Page, says: String, then: Callable, lifted := Callable()) -> Whole:
 	var w := Whole.new(p, says)
 	w.used.connect(then)
+	w.used.connect(func() -> void: p.heard.emit("page"))
 	if lifted.is_valid(): w.warmed.connect(lifted)
 	return p.put(w, 0, 0) as Whole

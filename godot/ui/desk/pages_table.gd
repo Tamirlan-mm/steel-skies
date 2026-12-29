@@ -7,7 +7,10 @@ signal go(chapter: String, side: String)       ## into the day of the campaign
 signal home                                    ## all is put away here: back to where he came from
 
 const FRAME := Vector2(362.0, 201.8)           ## mm of the table that is looked at for typing of 2.95 mm, on a screen of any shape
-const FADE := 0.28                             ## s from one table to the next
+const FADE := 0.28                             ## s from one table to another that lies in the same place
+const GLIDE := 0.46                            ## s along the table to the next papers
+const APART := 60.0                            ## mm of bare wood between the two pictures
+const WHERE := {"front": Vector2(0, 0), "folders": Vector2(1, 0), "order": Vector2(2, 0), "report": Vector2(3, 0), "door": Vector2(-1, 0), "room": Vector2(-2, 0), "wait": Vector2(0, 1)}      ## where which papers lie on the long table
 const HIGH := 12                               ## sheets under the cover of a folder that nobody sees
 const SLIDE := 0.34                            ## s a sheet takes to come from the edge
 
@@ -31,6 +34,8 @@ var _note: Sheet                               ## who is still being waited for
 var _waited := ""                              ## and what is written on it
 var _scrap: Sheet                              ## what lies on the map and says how to come nearer to it
 var _after := Callable()                       ## what is done when `top` is put away
+var sound := DeskSound.new()
+var _way: Tween                                ## along the table
 var others: RoomPages                          ## the papers of those who play together
 
 
@@ -45,13 +50,18 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+	add_child(sound)
 
 
 # ---- which table
 
-## A new table comes under the old one, which then fades.
+## A new table comes under the old one; then the eye goes over to it.
 func _lay(d: Desk, what: String) -> void:
-	if _old: _old.free()
+	var way := Vector2.ZERO
+	if desk and WHERE.has(scene): way = WHERE[what] - WHERE[scene]
+	way = Vector2(0, signf(way.y)) if way.y != 0.0 else Vector2(signf(way.x), 0)
+	if _way: _way.kill()
+	if _old: _old.queue_free()
 	_old = desk
 	if _old: _still(_old)
 	desk = d
@@ -61,13 +71,15 @@ func _lay(d: Desk, what: String) -> void:
 	tops = []
 	visible = true
 	d.back.connect(_back)
+	d.heard.connect(sound.play)
 	add_child(d)
 	move_child(d, 0)
 	for i in 3: await get_tree().process_frame
 	if _old and desk == d:
 		var o := _old
 		_old = null
-		_fade(o)
+		if way == Vector2.ZERO or still: _fade(o)
+		else: _glide(o, d, way)
 
 
 func _still(d: Desk) -> void:
@@ -75,6 +87,36 @@ func _still(d: Desk) -> void:
 	d.focus_mode = Control.FOCUS_NONE
 	d.set_process_unhandled_key_input(false)
 	if d.back.is_connected(_back): d.back.disconnect(_back)
+
+
+## Along the table from one to the other: both eyes go the same way, and between them is only wood.
+func _glide(o: Desk, d: Desk, way: Vector2) -> void:
+	sound.play("glide")
+	var far := (absf(way.dot(Vector2(o.seen().size.x, o.seen().size.y))) + APART)
+	var from := o.pan
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/desk_glide.gdshader")
+	m.set_shader_parameter("way", way)
+	o.glass().material = m
+	_old = o
+	var step := func(k: float) -> void:
+		var p := from.lerp(way * far, k)
+		o.dip = 0.22 * sin(k * PI)
+		d.dip = o.dip
+		o.pan = p
+		d.pan = p - way * far
+		var edge := (far * 0.5 - p.dot(way)) / absf(way.dot(o.seen().size))
+		m.set_shader_parameter("edge", edge)
+		d.veil = Vector3(way.x, way.y, edge) if k < 1.0 else Vector3.ZERO
+		o.look()
+		d.look()
+	step.call(0.0)
+	_way = create_tween().set_ignore_time_scale()
+	_way.tween_method(step, 0.0, 1.0, GLIDE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_way.tween_callback(func() -> void:
+		_old = null
+		o.tree_exited.connect(func() -> void: if desk and desk.is_inside_tree(): desk._cover(), CONNECT_DEFERRED)
+		o.queue_free())
 
 
 func _fade(d: Desk) -> void:
@@ -93,6 +135,7 @@ func put_away() -> void:
 	map = null
 	main_ = null
 	row = []
+	if _way: _way.kill()
 	if _old: _old.queue_free()
 	_old = null
 	if desk == null:
@@ -100,6 +143,11 @@ func put_away() -> void:
 		return
 	var d := desk
 	desk = null
+	d.veil = Vector3.ZERO
+	d.pan = Vector2.ZERO
+	d.dip = 0.0
+	d.look()
+	sound.play("page")
 	_still(d)
 	d._exit_tree()                  # what lies behind it is drawn again, while it fades
 	var t := d.create_tween().set_ignore_time_scale()        # the clock of the fight may be stopped at that very moment
@@ -170,18 +218,7 @@ func _two(all: Array[Page]) -> void:
 
 
 func _slide(s: Sheet, by: Vector2, turn: float) -> void:
-	var to := s.position
-	var way := s.rotation_degrees.y
-	var from := to + Vector3(by.x, 6.0, by.y) * Desk.MM
-	var d := desk
-	var step := func(k: float) -> void:
-		s.position = from.lerp(to, k)
-		s.rotation_degrees.y = way - turn * (1.0 - k)
-		d.stir()
-	if still: return
-	step.call(0.0)
-	var t := s.create_tween()
-	t.tween_method(step, 0.0, 1.0, SLIDE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if not still: desk.bring(s, by, turn, SLIDE)
 
 
 ## Takes the top sheet away. `quiet`: something else follows at once.
@@ -193,7 +230,9 @@ func _off(quiet := false) -> void:
 		desk.remove_meta("frame")
 		desk.rest(still)
 	for s: Sheet in all: desk.take_away(s)
-	if not all.is_empty(): desk.give_back()
+	if not all.is_empty():
+		desk.give_back()
+		if not quiet: desk.heard.emit("page")
 	desk.keys(main_)
 	if main_ and main_.page: for m: Control in main_.page.live(): if m is Pieces.Choice: (m as Pieces.Choice).pick(false)
 	var then := _after
@@ -256,12 +295,7 @@ func _filled(d: Desk, k: String, at: Vector2, turn: float) -> void:
 func _lift(on: bool, d: Desk, s: Sheet, line: Mark.Stroke) -> void:
 	if on: d.keys(s)
 	line.grow(1.0 if on else 0.0)
-	var from := s.position.y
-	var to := (HIGH * Sheet.THICK + (6.0 if on else 0.0)) * Desk.MM
-	var t := s.create_tween()
-	t.tween_method(func(v: float) -> void:
-		s.position.y = v
-		d.stir(), from, to, 0.16).set_trans(Tween.TRANS_SINE)
+	d.hoist(s, 6.0 if on else 0.0)
 
 
 func _open(k: String) -> void:
@@ -297,11 +331,11 @@ func _frame(d: Desk, at_once := true) -> void:
 	d.tree_exiting.connect(f.free)
 
 
-## Down to the map and up again. While the eye is still on its way down a second click does not call it back.
+## Down to the map and up again. The second click of a double one does not call the eye back.
 func _bend() -> void:
 	if map == null: return
 	if desk.on == map:
-		if not desk.moving(): _straighten(desk)
+		if desk.gone() > 0.4: _straighten(desk)
 		return
 	var close := 9.0 if side == "de" else 8.0
 	desk.lean(map, close, still, (map.mm.y * 1.05 - 1080.0 / close) * 0.5)
