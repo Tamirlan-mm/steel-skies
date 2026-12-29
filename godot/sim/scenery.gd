@@ -21,6 +21,7 @@ class Stem:
 	var h: float
 	var crown: float      ## radius of the crown a round may clip
 	var egg := Vector3(0.27, 0.39, 0.62)  ## the leaves as an egg: half its width, half its height and its middle, in shares of h
+	var dense := 0.28     ## how much of what lies behind it a metre of its leaves hides (depth)
 	var hp: float
 	var up := true
 
@@ -49,7 +50,7 @@ func add_solid(at: Transform3D, half: Vector3, rock := false, hp := INF) -> int:
 	return s.key
 
 
-func add_tree(foot: Vector3, r: float, h: float, hp := 30.0) -> int:
+func add_tree(foot: Vector3, r: float, h: float, hp := 30.0, dense := 0.28) -> int:
 	var t := Stem.new()
 	t.key = _next
 	_next += 1
@@ -58,6 +59,7 @@ func add_tree(foot: Vector3, r: float, h: float, hp := 30.0) -> int:
 	t.h = h
 	t.crown = r
 	t.hp = hp
+	t.dense = dense
 	trees.append(t)
 	_stem_of[t.key] = t
 	_put(_woods, t.key, foot, maxf(r, h * 0.3))
@@ -213,7 +215,7 @@ func leaves(a: Vector3, b: Vector3) -> float:
 		var aa := e.length_squared()
 		var bb := o.dot(e)
 		var disc := bb * bb - aa * (o.length_squared() - 1.0)
-		if disc > 0.0: got += 2.0 * sqrt(disc) / aa * far
+		if disc > 0.0: got += 2.0 * sqrt(disc) / aa * far * t.dense
 	return got
 
 

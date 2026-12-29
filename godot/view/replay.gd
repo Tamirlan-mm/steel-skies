@@ -367,7 +367,7 @@ func _choose_eyes() -> void:
 				var p := _mid + d * 6.4
 				var bad := up * 0.8 + absf(back - 0.55) * 0.8 - 0.5 * d.dot(out)
 				if world.scenery.blocked(p, _mid + d * 2.0): bad += 20.0
-				bad += minf(8.0, world.leaves(p, _mid + d * 2.0) * 3.0 + world.hedged(p, _mid + d * 2.0, 0.0) * 3.0)
+				bad += minf(8.0, world.leaves(p, _mid + d * 2.0) * 10.0 + world.hedged(p, _mid + d * 2.0, 0.0) * 4.5)
 				if p.y < world.ground.height(p.x, p.z) + 0.6: bad += 12.0
 				if bad < best:
 					best = bad

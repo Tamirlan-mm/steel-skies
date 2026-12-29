@@ -310,7 +310,8 @@ func sees(a: Vector3, b: Vector3) -> bool:
 	if world.scenery.blocked(a, b): return false
 	for s: Array in _smokes:
 		if Geometry3D.get_closest_point_to_segment(s[0], a, b).distance_to(s[0]) < 9.0: return false
-	return world.hedged(a, b) < 1.2 and world.leaves(a, b) < 3.0 and world.ground.veiled(a, b) < 7.0
+	# leaves in the way: where less than some four parts in ten of him show through, he is not made out
+	return world.hedged(a, b) + world.leaves(a, b) < 0.84 and world.ground.veiled(a, b) < 7.0
 
 
 func clear_shot(t: Tank, at: Vector3) -> bool:

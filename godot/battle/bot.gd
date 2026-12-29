@@ -147,6 +147,11 @@ func toothless() -> bool:
 	return not w.gun_ok or w.elev == 0.0 or int(me.ammo.get(me.orders.shell, 0)) <= 0
 
 
+## m at which he stops to shoot at a tank: the long gun with the better glass begins farther off.
+func reach() -> float:
+	return 1300.0 if me.spec.id == "tiger" else 900.0
+
+
 func _drive(dt: float, d: float) -> void:
 	var o := me.orders
 	_halt = maxf(0.0, _halt - dt)
@@ -181,7 +186,7 @@ func _drive(dt: float, d: float) -> void:
 		o.throttle = -0.9 if battle.clear_behind(me) else 0.0
 		o.steer = _steer(bear)
 		return
-	if known and _halt <= 0.0 and me.reload < 2.5 and _move <= 0.0 and d < 900.0:
+	if known and _halt <= 0.0 and me.reload < 2.5 and _move <= 0.0 and d < reach():
 		_halt = rng.randf_range(7.0, 11.0)      # to stop, lay and fire takes that long
 		_move = _halt + rng.randf_range(3.5, 7.0)
 	if hold and known and _move <= 0.0: _halt = maxf(_halt, 1.0)       # from an ambush one shoots till one is shot at
@@ -209,7 +214,7 @@ func _drive(dt: float, d: float) -> void:
 	if d < 520.0 and known:
 		var flank := Vector3(cos(bear), 0, -sin(bear)) * _side
 		to = foe.position + flank * (130.0 + 45.0 * place) - Vector3(sin(bear), 0, cos(bear)) * 40.0
-	if not known and goal != Vector3.INF:
+	if goal != Vector3.INF and (not known or d > reach()):       # one too far off to be hit does not keep him from his way
 		_reached()
 		if goal != Vector3.INF: to = goal
 	if hold and not known:

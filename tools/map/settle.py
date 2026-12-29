@@ -3,7 +3,9 @@
     python tools/map/settle.py <folder with the masks of land.py>
 
 Writes place.json: plants {kind: [x, z, height, turn]}, built [model, x, z, turn, scale, sink], horizon [x, y, z, height, kind],
-beyond [model, x, y, z, turn] (farms of the far land), the sun and where the tanks may start. How many households and where: the sheets of 1931, 1939 and 1944.
+stands [x, y, z, kind, variant, turn, slope along its x, along its z] (whole pieces of far wood, 64 m), beyond [model, x, y, z, turn]
+(farms of the far land), the sun and where the tanks may start; kinds.bin, which kinds of ground there are in every 8 m; weeds.bin,
+the weeds and the garden beds, by squares of 16 m. How many households and where: the sheets of 1931, 1939 and 1944.
 """
 import json, sys
 import numpy as np
@@ -18,7 +20,7 @@ class Place:
     def __init__(s, d):
         z = np.load(d + '/work.npz'); s.crop, s.r, s.which, s.field = z['crop'], z['r'], z['which'], z['field']; s.wood, s.marsh, s.meadow, s.garden = z['wood'], z['marsh'], z['meadow'], z['garden']
         s.h = np.fromfile(d + '/height.f32', 'f4').reshape(S + 1, S + 1); s.far = np.fromfile(d + '/far.f32', 'f4').reshape(513, 513)
-        s.plants, s.built = {}, []; s.taken = np.zeros((S, S), bool)
+        s.plants, s.built, s.weeds = {}, [], []; s.taken = np.zeros((S, S), bool)
     def at(s, m, x, z): return m[min(S - 1, max(0, int(z + H))), min(S - 1, max(0, int(x + H)))]
     def ok(s, x, z, road=2.): return max(abs(x), abs(z)) < H - 4 and s.at(s.r, x, z) > road and not s.at(s.taken, x, z)
     def take(s, x, z, r):
@@ -28,6 +30,8 @@ class Place:
         s.plants.setdefault(kind, []).append([round(x, 2), round(z, 2), round(tall, 2), round(rng.uniform(0, 6.283), 2)])
         if own: s.take(x, z, own)
         return True
+    def weed(s, kind, x, z, tall, road=.4):
+        if max(abs(x), abs(z)) < H - 4 and s.at(s.r, x, z) > road and not s.at(s.indoors, x, z): s.weeds.append((kind, x, z, tall, rng.uniform(0, 6.283)))
     def build(s, model, x, z, turn, r=0., scale=1., sink=0., road=0.):
         if r and not s.ok(x, z, road): return False
         s.built.append([model, round(x, 2), round(z, 2), round(turn, 4), scale, sink])
@@ -110,6 +114,7 @@ def farms(p):
         u, v = pick(-1, 1) * 26, rng.uniform(5, 25)
         for i in range(rng.integers(4, 14)): p.plant('fruit', *at(u + (i % 3) * 5.5 * np.sign(u) + rng.normal(0, .5), v + (i // 3) * 5.5 + rng.normal(0, .5)), rng.uniform(3.2, 5.6), own=2)
         for _ in range(rng.poisson(2.5)): p.plant(pick('lilac', 'currant', 'raspberry', 'lilac'), *at(rng.uniform(-16, 16), rng.uniform(-9, 40)), rng.uniform(1.2, 3.2), own=1)
+        if rng.random() < .55: p.plant('haystack', *at(pick(-1, 1) * rng.uniform(18, 27), rng.uniform(34, 52)), rng.uniform(4, 4.5), 4, 4)
         fence(p, 'poles_0', at(-17, -9), at(17, -9), .15); fence(p, 'poles_0', at(-17, -9), at(-17, 34), .12); fence(p, 'poles_0', at(17, -9), at(17, 34), .2)
 
 
@@ -142,7 +147,7 @@ def waysides(p, R):
             for x, z, t in along(R[k], 7., off, rng.uniform(0, 7)):
                 v = rng.random()
                 if v < .05: p.plant(pick('birch', 'lime', 'aspen', 'ash'), x, z, rng.uniform(8, 17), w / 2 + 1.2, 1)
-                elif v < .14: p.plant(pick('willow_bush', 'bush', 'scrub'), x, z, rng.uniform(1.2, 2.8), w / 2 + 1.4, 1)
+                elif v < .14: p.plant(pick('sallow', 'bush', 'thicket'), x, z, rng.uniform(1.2, 2.8), w / 2 + 1.4, 1)
 
 
 def wild(p):
@@ -153,42 +158,125 @@ def wild(p):
     for a, b in spots(4.6):
         if not p.at(p.wood, a, b): continue
         e = p.at(into, a, b); v = p.at(n1, a, b)
-        if e < 9 and rng.random() < .4: p.plant(pick('scrub', 'willow_bush', 'juniper', 'scrub'), a, b, rng.uniform(1.5, 3.5)); continue
+        if e < 9 and rng.random() < .4: p.plant(pick('thicket', 'sallow', 'juniper', 'thicket'), a, b, rng.uniform(1.5, 3.5)); continue
         p.plant(pick('pine', 'pine', 'pine', 'spruce', 'birch') if v > .2 else pick('spruce', 'birch', 'aspen', 'spruce', 'alder'), a, b, rng.uniform(13, 21) if e > 8 else rng.uniform(7, 16))
     wet = nd.gaussian_filter(rng.normal(0, 1, (S // 4, S // 4)), 4); wet = np.kron(wet / wet.std(), np.ones((4, 4)))
     for a, b in spots(5.):
         if p.at(p.marsh, a, b) and not p.at(p.wood, a, b):
             v = p.at(wet, a, b)
-            if v > .75: p.plant('willow_bush', a, b, rng.uniform(1.4, 3.4))
+            if v > .75: p.plant('sallow', a, b, rng.uniform(1.4, 3.4))
             elif v > .45 and rng.random() < .16: p.plant(pick('alder', 'birch', 'alder', 'birch', 'pine'), a, b, rng.uniform(4, 11))
-        elif p.at(p.meadow, a, b) and p.at(wet, a, b) > 1.5 and rng.random() < .3: p.plant(pick('willow_bush', 'willow_bush', 'alder'), a, b, rng.uniform(1.5, 4))
+        elif p.at(p.meadow, a, b) and p.at(wet, a, b) > 1.5 and rng.random() < .3: p.plant(pick('sallow', 'sallow', 'alder'), a, b, rng.uniform(1.5, 4))
     e = np.zeros((S, S), bool); f = p.field; e[:, 1:] |= f[:, 1:] != f[:, :-1]; e[1:] |= f[1:] != f[:-1]; e &= ~p.garden & ~p.wood & ~p.marsh; jj, ii = np.nonzero(e)
     for k in rng.choice(len(jj), 520, replace=False):
         a, b = ii[k] - H + .5, jj[k] - H + .5; v = rng.random()
         if v < .28: p.plant(pick('birch', 'birch', 'oak', 'willow', 'aspen'), a, b, rng.uniform(7, 17), 5, 2)
-        elif v < .8: p.plant(pick('willow_bush', 'scrub', 'juniper', 'bush'), a, b, rng.uniform(1, 2.6), 4)
+        elif v < .8: p.plant(pick('sallow', 'thicket', 'juniper', 'bush'), a, b, rng.uniform(1, 2.6), 4)
 
 
 def harvest(p):
-    """Haycocks on the mown meadows; the first shocks where rye has been cut."""
-    for kind, crop, step in (('haycock', 9, 17.), ('stook', 3, 9.)):
+    """Haycocks on the mown meadows, clover hung on racks to dry; the first shocks where rye has been cut."""
+    for kind, crop, step, low, high in (('haycock', 9, 17., 1.25, 1.43), ('stook', 3, 9., 1.43, 1.64), ('hayrack', 7, 34., 2.3, 2.65)):
+        some = p.field % 3 == 0          # not every field of clover has been mown
         for i in np.arange(0, S, step):
             for j in np.arange(0, S, step):
                 a, b = i + rng.uniform(-3, 3) - H, j + rng.uniform(-3, 3) - H
-                if p.at(p.crop, a, b) == crop and p.at(nd_parts, a, b): p.plant(kind, a, b, rng.uniform(1.3, 2.0) if kind == 'haycock' else 1.5, 4)
+                if p.at(p.crop, a, b) == crop and (crop != 7 or p.at(some, a, b)): p.plant(kind, a, b, rng.uniform(low, high), 4)
+
+
+# height of each when it stands by itself
+WILD = dict(nettle=(.7, 1.4), burdock=(.9, 1.6), wormwood=(.7, 1.4), parsley=(.7, 1.2), hogweed=(1., 1.7), thistle=(.7, 1.3), fireweed=(.9, 1.6), plantain=(.15, .4), sunflower=(1.3, 2.1), hemp=(1.5, 2.3), dill=(.7, 1.1),
+            cabbage=(.28, .42), beet=(.32, .5), potato=(.45, .65), reed=(1.6, 2.7))
+
+
+def clump(p, kind, x, z, n, wide, road=.4):
+    for _ in range(n): p.weed(kind, x + rng.normal(0, wide), z + rng.normal(0, wide), rng.uniform(*WILD[kind]), road)
+
+
+def weeds(p, R, models):
+    """What nobody sows: nettles along the walls, burdock and wormwood by the fences, parsley and thistles by the ways and on the balks, reed in the wet."""
+    p.indoors = np.zeros((S, S), bool); foot = {}
+    for m, x, z, t, *_ in p.built:
+        k = models.get(m)
+        if not k or k['role'] in ('fence', 'pole', 'small') or max(abs(x), abs(z)) > H - 20: continue
+        a, b = k['foot'][0] / 2, k['foot'][1] / 2; e, f = np.array([np.cos(t), -np.sin(t)]), np.array([np.sin(t), np.cos(t)]); g = np.mgrid[-a:a + .01:.5, -b:b + .01:.5].reshape(2, -1); q = np.array([[x], [z]]) + e[:, None] * g[0] + f[:, None] * g[1]
+        p.indoors[(q[1] + H).astype(int), (q[0] + H).astype(int)] = True; foot[x, z] = (k['role'], a, b, e, f)
+    for (x, z), (role, a, b, e, f) in foot.items():
+        for _ in range(rng.poisson(1.2 if role == 'house' else 2.6)):
+            u, v = (rng.uniform(-a, a), pick(-1, 1) * (b + rng.uniform(.5, 1.))) if rng.random() < a / (a + b) else (pick(-1, 1) * (a + rng.uniform(.5, 1.)), rng.uniform(-b, b))
+            if (role == 'house' and u > a) or (role != 'house' and v > b): continue          # not before the door
+            q = np.array([x, z]) + e * u + f * v; clump(p, pick('nettle', 'nettle', 'nettle', 'burdock', 'wormwood'), q[0], q[1], rng.integers(3, 14), .55)
+    for m, x, z, *_ in p.built:
+        k = models.get(m)
+        if k and k['role'] == 'fence' and rng.random() < .16: clump(p, pick('nettle', 'nettle', 'burdock', 'parsley', 'wormwood', 'wormwood'), x, z, rng.integers(2, 8), .7)
+    for k, (c, w, _) in ROADS.items():
+        for side in (1, -1):
+            for x, z, t in along(R[k], 5.5, side * (w / 2 + (1.9 if c == 'highway' else 1.1)), rng.uniform(0, 5)):
+                v = rng.random()
+                if v < .22: clump(p, 'plantain', x, z, rng.integers(2, 7), .7, w / 2 - .2)
+                elif v < .52: clump(p, pick('parsley', 'parsley', 'wormwood', 'thistle', 'hogweed'), x, z, rng.integers(1, 5), .9, w / 2 + .5)
+    e = np.zeros((S, S), bool); f = p.field; e[:, 1:] |= f[:, 1:] != f[:, :-1]; e[1:] |= f[1:] != f[:-1]; e &= ~p.garden & ~p.wood; jj, ii = np.nonzero(e)
+    for k in rng.choice(len(jj), 2600, replace=False): clump(p, pick('thistle', 'wormwood', 'parsley', 'parsley', 'hogweed', 'nettle'), ii[k] - H + .5, jj[k] - H + .5, rng.integers(1, 6), .8)
+    jj, ii = np.nonzero((p.crop == 4) & (nd.gaussian_filter(rng.normal(0, 1, (S, S)).astype('f4'), 7) > .05))
+    for k in rng.choice(len(jj), 700, replace=False): clump(p, pick('thistle', 'wormwood', 'plantain'), ii[k] - H + .5, jj[k] - H + .5, rng.integers(1, 5), 1.2)
+    into = nd.distance_transform_edt(p.wood); jj, ii = np.nonzero((into > 0) & (into < 6))
+    for k in rng.choice(len(jj), 500, replace=False): clump(p, pick('fireweed', 'fireweed', 'nettle', 'parsley'), ii[k] - H + .5, jj[k] - H + .5, rng.integers(3, 12), 1.1)
+    wet = nd.distance_transform_edt(p.marsh); spot = nd.gaussian_filter(rng.normal(0, 1, (S, S)).astype('f4'), 9); spot /= spot.std(); jj, ii = np.nonzero((wet > 9) & (spot > 1.75) & ~p.wood)
+    for k in rng.choice(len(jj), min(len(jj), 14000), replace=False): p.weed('reed', ii[k] - H + rng.random(), jj[k] - H + rng.random(), rng.uniform(1.6, 2.7), 3)
+
+
+def beds(p, d):
+    """The kitchen garden behind every house: beds across it, one sowed with this, the next with that; sunflowers and dill between."""
+    from PIL import Image
+    b = np.asarray(Image.open(d + '/ground_b.png')); jj, ii = np.nonzero(p.crop == 10); g = {}
+    for j, i in zip(jj, ii): g.setdefault((int(p.field[j, i]), b[j, i, 2] / 255 * np.pi), []).append((i - H + .5, j - H + .5))
+    for (own, r), at in g.items():
+        if len(at) < 30: continue
+        at = np.array(at); go, off = np.array([np.cos(r), np.sin(r)]), np.array([-np.sin(r), np.cos(r)]); u, v = at @ go, at @ off; plan = {}
+        for k in range(int(np.floor(v.min() / 1.25)), int(np.ceil(v.max() / 1.25)) + 1):
+            w = (k + .25) * 1.25; bed = k // int(3 + own % 3); t = u.min() + rng.uniform(0, .4)          # the crest of the ridge the ground shows (ground.gdshader)
+            while t < u.max():
+                part = int((t - u.min()) // 13); kind = plan.setdefault((bed, part), pick('potato', 'potato', 'potato', 'cabbage', 'cabbage', 'beet', 'beet', 'beet', 'hemp', None, None)); x, z = go * t + off * w
+                if p.at(p.crop, x, z) == 10 and p.at(p.field, x, z) == own and kind and rng.random() < .94:
+                    kind = kind if rng.random() < .985 else pick('sunflower', 'dill'); p.weed(kind, x + rng.normal(0, .05), z + rng.normal(0, .05), rng.uniform(*WILD[kind]), 1)
+                t += dict(cabbage=.62, beet=.34, potato=.42, hemp=.36, dill=.4).get(kind, .5) * rng.uniform(.9, 1.1)
 
 
 def horizon(p, d):
+    """The woods beyond. Near the map every tree by itself; farther off whole pieces of 64 m, and their edges along the rim."""
     from PIL import Image
-    c = np.asarray(Image.open(d + '/far_cover.png')); wood = c[..., 0] > 128; rim = wood & ~nd.binary_erosion(wood, iterations=2); out = []
-    n1 = nd.gaussian_filter(rng.normal(0, 1, (1024, 1024)), 12); n1 /= n1.std(); y = lambda x, z: float(p.far[int(round((z + 4096) / 16)), int(round((x + 4096) / 16))])
-    for step, m in ((26, wood & ~rim), (13, rim)):
+    from skimage.measure import find_contours
+    c = np.asarray(Image.open(d + '/far_cover.png')); wood = c[..., 0] > 128; out, stands = [], []; F = lambda x, z: nd.map_coordinates(p.far, [[(z + 4096) / 16], [(x + 4096) / 16]], order=1, mode='nearest')[0].item()
+    n1 = nd.gaussian_filter(rng.normal(0, 1, (1024, 1024)), 12); n1 /= n1.std(); far = lambda x, z: max(abs(x), abs(z)); done = np.zeros((1024, 1024), bool); STRIP = H + 420
+    kind = lambda v: 'sprucewood' if v > .45 else 'mixedwood' if v > -.6 else 'birchwood'
+    def piece(x, z, k, v, t):
+        e, f = np.array([np.cos(t), -np.sin(t)]), np.array([np.sin(t), np.cos(t)]); q = lambda a, b: F(x + e[0] * a + f[0] * b, z + e[1] * a + f[1] * b); sx, sz = (q(28, 0) - q(-28, 0)) / 56, (q(0, 28) - q(0, -28)) / 56
+        stands.append([round(x, 1), round(q(0, 0) - .6, 1), round(z, 1), k, v, round(t, 3), round(sx, 3), round(sz, 3)])
+    for i in range(0, 1024, 8):
+        for j in range(0, 1024, 8):
+            x, z = j * 8 + 32 - 4096, i * 8 + 32 - 4096
+            if far(x, z) < STRIP + 32 or wood[i:i + 8, j:j + 8].mean() < .72: continue
+            piece(x, z, kind(n1[i + 4, j + 4]), int(rng.integers(2)), rng.integers(4) * np.pi / 2); done[i:i + 8, j:j + 8] = True
+    for q in find_contours(np.pad(nd.gaussian_filter(wood.astype(float), 1.1), 0), .5):
+        q = q[:, ::-1] * 8 + 4 - 4096; L = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; n = max(1, round(L[-1] / 58))
+        if L[-1] < 40: continue
+        for m in range(n):
+            a, b = (np.array([np.interp(w, L, q[:, 0]), np.interp(w, L, q[:, 1])]) for w in (L[-1] * m / n, L[-1] * (m + 1) / n)); mid = (a + b) / 2; t = b - a; l = np.hypot(*t)
+            if far(*mid) < STRIP or far(*mid) > 4050 or l < 16: continue
+            o = np.array([t[1], -t[0]]) / l; g = lambda s: wood[min(1023, max(0, int((mid[1] + o[1] * s + 4096) / 8))), min(1023, max(0, int((mid[0] + o[0] * s + 4096) / 8)))]
+            if g(14) and not g(-14): o = -o
+            piece(*mid, kind(n1[min(1023, int((mid[1] + 4096) / 8)), min(1023, int((mid[0] + 4096) / 8))]), int(rng.integers(2, 4)), np.arctan2(-o[0], -o[1]))          # its -z looks out of the wood
+            for s in range(2, 15, 4):
+                for w in np.arange(-28, 29, 6): u = mid - o * s + t / l * w; done[min(1023, max(0, int((u[1] + 4096) / 8))), min(1023, max(0, int((u[0] + 4096) / 8)))] = True
+    left = wood & ~done
+    for step, m, a0, b0 in ((5.6, wood, H + 5, STRIP), (11., left, STRIP, 4090)):
         for i in np.arange(0, 8180, step):
             for j in np.arange(0, 8180, step):
-                x, z = i + rng.uniform(0, step), j + rng.uniform(0, step); a, b = int(z / 8), int(x / 8); x -= 4096; z -= 4096
-                if a > 1023 or b > 1023 or not m[a, b] or max(abs(x), abs(z)) < H + 6 or max(abs(x), abs(z)) > 4090: continue
-                v = n1[a, b] + rng.normal(0, .5); out.append([round(x, 1), round(y(x, z) - .5, 1), round(z, 1), round(rng.uniform(14, 22) * (1.25 if step > 20 else 1), 1), 'pine' if v > .8 else 'spruce' if v > -.2 else 'birch' if v > -1.1 else 'aspen'])
-    return out
+                x, z = i + rng.uniform(0, step) - 4096, j + rng.uniform(0, step) - 4096; a, b = min(1023, int((z + 4096) / 8)), min(1023, int((x + 4096) / 8))
+                if not m[a, b] or not a0 < far(x, z) < b0: continue
+                v = n1[a, b] + rng.normal(0, .5); rim = not wood[max(0, a - 1):a + 2, max(0, b - 1):b + 2].all(); k = ('sallow' if rng.random() < .5 else 'sprucelet') if rim and rng.random() < .35 else 'pine' if v > .9 else 'spruce' if v > -.2 else 'birch' if v > -1.1 else 'aspen'
+                out.append([round(x, 1), round(F(x, z) - .4, 1), round(z, 1), round({'sallow': rng.uniform(2, 5), 'sprucelet': rng.uniform(2, 6.5)}.get(k, rng.uniform(15, 24) * (.8 if rim else 1)), 1), k])
+    return out, stands
 
 
 def beyond(p, d):
@@ -226,23 +314,22 @@ def church(p, x, z, turn):
     for a, b in ((-14.5, -17), (-14.5, 1), (-14, 20), (14, 20), (1, 20.5)): p.plant(pick('lime', 'birch', 'lime', 'maple'), *(np.array([x, z]) + e * a + f * b), rng.uniform(12, 20), 1)          # open towards the highway
 
 
-def swap(kind, have):
-    """Until every kind is grown, the nearest one that is there stands in for it."""
-    if kind in have: return kind
-    return {'spruce': 'poplar', 'pine': 'poplar', 'birch': 'poplar', 'aspen': 'poplar', 'alder': 'poplar', 'lime': 'oak', 'maple': 'oak', 'ash': 'oak', 'willow': 'oak'}.get(kind, None if kind in ('haycock', 'stook') else 'bush')
+def pack(p, d, kit):
+    """Weeds and beds by squares of 16 m: how many before each square (int32), then x, z, height, turn, 8 * kind + variant (float32)."""
+    from PIL import Image
+    k = np.asarray(Image.open(d + '/ground_b.png'))[..., 0] / 12 + .5; k = 1 << k.astype('i4'); k = np.bitwise_or.reduce(np.bitwise_or.reduce(k.reshape(S // 8, 8, S // 8, 8), axis=3), axis=1); k.astype('i4').tofile(d + '/kinds.bin')
+    names = sorted({w[0] for w in p.weeds}); q = np.array([[x, z, h, t, names.index(k) * 8 + rng.integers(kit[k]['many'])] for k, x, z, h, t in p.weeds], 'f4'); n = S // 16
+    c = ((q[:, 1] + H) // 16).astype(int).clip(0, n - 1) * n + ((q[:, 0] + H) // 16).astype(int).clip(0, n - 1); o = np.lexsort((q[:, 4], c)); first = np.r_[0, np.cumsum(np.bincount(c, minlength=n * n))].astype('i4')
+    with open(d + '/weeds.bin', 'wb') as f: f.write(first.tobytes()); f.write(q[o].tobytes())
+    print('weeds', {k: int((q[:, 4] // 8 == i).sum()) for i, k in enumerate(names)}); return names
 
 
 if __name__ == '__main__':
     d = sys.argv[1]; p = Place(d); R = json.load(open(sys.argv[2])); axis = json.load(open(d + '/axis.json')); kit = json.load(open(sys.argv[3])); models = json.load(open(sys.argv[4]))['models'] if len(sys.argv) > 4 else {}
-    ROAD_POINTS = list(R.values()); nd_parts = np.ones((S, S), bool)
+    ROAD_POINTS = list(R.values())
     church(p, -172, -118, -np.pi / 2)          # the altar looks east
-    n = village(p, axis['plot'], *axis['axis']); farms(p); signs(p, R); waysides(p, R); wild(p); harvest(p); far = horizon(p, d)
-    plants = {}
-    for k, v in p.plants.items():
-        w = swap(k, kit)
-        if w: plants.setdefault(w, []).extend(v)
+    n = village(p, axis['plot'], *axis['axis']); farms(p); signs(p, R); waysides(p, R); wild(p); harvest(p); far, stands = horizon(p, d); weeds(p, R, models); beds(p, d)
     built = [[m] + b[1:] for b in p.built if (m := b[0] if b[0] in models else next((o for o in (b[0][:-1] + '0', STANDS_IN.get(b[0].rsplit('_', 1)[0])) if o in models), None))]
     farmland, more = beyond(p, d); far += more; farmland = [b for b in farmland if b[0] in models]
-    far = [q[:4] + [swap(q[4], kit)] for q in far]
-    json.dump(dict(name='Малинава', date='22.07.1944', sun=dict(azimuth=196, height=53), starts=STARTS, plants=plants, built=built, horizon=far, beyond=farmland), open(d + '/place.json', 'w'), separators=(',', ':'))
-    print('households in the street', n, 'farms', len(FARMS), 'buildings and things', len(p.built), 'placed', len(built), 'beyond', len(farmland)); print({k: len(v) for k, v in p.plants.items()}, 'far', len(far))
+    json.dump(dict(name='Малинава', date='22.07.1944', sun=dict(azimuth=196, height=53), starts=STARTS, plants=p.plants, weeds=pack(p, d, kit), built=built, horizon=far, stands=stands, beyond=farmland), open(d + '/place.json', 'w'), separators=(',', ':'))
+    print('households in the street', n, 'farms', len(FARMS), 'buildings and things', len(p.built), 'placed', len(built), 'beyond', len(farmland)); print({k: len(v) for k, v in p.plants.items()}, 'far', len(far), 'pieces of wood', len(stands))

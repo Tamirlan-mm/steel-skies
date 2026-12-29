@@ -1,10 +1,15 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx, depth_prepass_alpha;
+// Leaves on twig cards. The picture's own relief is laid over a normal that swells with the crown,
+// so a card is never seen as a sheet; light comes through from behind.
+render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx, depth_prepass_alpha, alpha_to_coverage;
 #include "res://shaders/tanks.gdshaderinc"
+#include "res://shaders/foliage.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 tint = vec3(1.0);
-uniform float cut = 0.38;
+uniform float cut = 0.4;
+uniform float grain = 1.0;
+uniform float round_ : hint_range(0.0, 1.0) = 0.55;     // how much the crown's swell counts against the leaf's own face
 varying vec3 own;
 varying vec3 at;
 void vertex() {
@@ -24,14 +29,30 @@ void vertex() {
 void fragment() {
 	if (in_tank(at)) discard;
 	vec4 t = texture(colour, UV);
-	ALPHA = t.a;
+	vec2 ux = dFdx(UV), uy = dFdy(UV);
+	float gr;
+	ALPHA = fl_cover(t.a, UV, vec2(textureSize(colour, 0)), ux, uy, grain, cut, gr);
 	ALPHA_SCISSOR_THRESHOLD = cut;
-	if (!FRONT_FACING) NORMAL = -NORMAL;
-	vec3 c = t.rgb * tint * (own + vec3(0.0)) * mix(0.85, 1.15, COLOR.g);
+	ALPHA_ANTIALIASING_EDGE = cut * 0.75;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));
+	vec3 crown = FRONT_FACING ? NORMAL : -NORMAL;
+	// the card's own axes, from how the picture runs over the screen
+	vec3 px = dFdx(VERTEX), py = dFdy(VERTEX);
+	vec3 g = normalize(cross(py, px));
+	g *= sign(dot(g, VIEW));
+	vec3 a = cross(py, g), b = cross(g, px);
+	vec3 u = a * ux.x + b * uy.x, v = a * ux.y + b * uy.y;
+	float flip_ = sign(dot(cross(px, py), g));
+	u = normalize(u * flip_ + vec3(1e-9));
+	v = normalize(v * flip_ + vec3(1e-9));
+	vec2 n = texture(relief, UV).rg * 2.0 - 1.0;
+	vec3 face = normalize(u * n.x - v * n.y + g * sqrt(max(0.05, 1.0 - dot(n, n))));
+	NORMAL = normalize(mix(face, crown, round_));
+	vec3 c = t.rgb * tint * own * mix(0.86, 1.14, COLOR.g) * (1.0 + gr * 0.3);
 	ALBEDO = c;
 	ROUGHNESS = 0.62;
-	SPECULAR = 0.3;
-	BACKLIGHT = c * vec3(0.95, 1.05, 0.5) * 0.8 * COLOR.r;
+	SPECULAR = 0.16;
+	BACKLIGHT = vec3(0.62, 0.70, 0.24) * COLOR.r;      // the renderer multiplies it by the leaf's own colour
 	AO = COLOR.r;
 	AO_LIGHT_AFFECT = 0.35;
 }
