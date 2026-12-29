@@ -250,7 +250,7 @@ func _show(dt: float) -> void:
 	_climb(dt)
 	if h.stuck != "": say("Люк %s не %s: мешает ствол. Отведи башню" % [Battle.OWNER[h.stuck], "закрывается" if h.shutting else "открывается"])
 	var some := h.k.values().any(func(x: float) -> bool: return x > 0.0)
-	var in_: bool = view.holds(cam.global_position) if free or head_out() else seat != OUTSIDE or bin != ""
+	var in_: bool = view.holds(cam.global_position) or free and view.room(cam.global_position) if free or head_out() else seat != OUTSIDE or bin != ""
 	var how := 2 if in_ else 1 if some else 0
 	if how != _how:
 		_how = how

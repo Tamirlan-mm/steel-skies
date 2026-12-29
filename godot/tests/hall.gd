@@ -82,6 +82,9 @@ func _run() -> void:
 		h.wing.yaw = q[3]
 		h.wing.pitch = q[4]
 		if what.ends_with(",open"): h.open_lids(true)
+		if what.ends_with(",aside"):      # the turret out of the way of the engine hatch
+			h.tank.turret_yaw = PI * 0.5
+			h.open_lids(true)
 		what = "fly_" + what.trim_prefix("fly:").replace(",", "_")
 	for i in 120:
 		if what == "jam" and i > 50: h.turn_gun(1.0 / 60.0, 0.0)

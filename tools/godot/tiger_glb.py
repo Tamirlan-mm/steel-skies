@@ -1,8 +1,9 @@
 """The Tiger 131 pack of the web game -> files Godot imports.
 
-  python tools/godot/tiger_glb.py [godot project folder] [folder with the bakes]
+  python tools/godot/tiger_glb.py [godot project folder] [folder with the bakes, or -] [engine]
 
 public/media/tiger131/v2/<set>.json (geometry, see src/vehicles/tiger131/decode.worker.js)
+With "engine" only the engine room is made: it came later and has a pack and a list (engine.json) of its own.
 -> assets/tiger/<set>.glb, one mesh per group in the model's rest place, and
    assets/tiger/tiger.json: frames, hinges, where the wheels and links sit.
 The 4K pictures are copied as they are; where the workshop's bakes (<set>_color.png ...) and light layers
@@ -17,7 +18,8 @@ from glb import write_glb
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
 PACK = ROOT + '/public/media/tiger131/v2'
 OUT = (sys.argv[1] if len(sys.argv) > 1 else ROOT + '/godot') + '/assets/tiger'
-BAKES = sys.argv[2] if len(sys.argv) > 2 else None
+BAKES = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != '-' else None
+ROOM = 'engine' in sys.argv[3:]
 Image.MAX_IMAGE_PIXELS = None
 OUTSIDE = ['hull', 'fit', 'rear', 'run', 'turret']
 INSIDE = ['turin', 'liner', 'front', 'bay']
@@ -70,7 +72,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     tank = json.load(open(PACK + '/tank.json'))
     meta = {'sets': {}, 'lids': tank['lids'], 'lamps': tank['lamps'], 'roll': {}, 'parts': {}}
-    for s in OUTSIDE + INSIDE:
+    for s in ['engine'] if ROOM else OUTSIDE + INSIDE:
         d = json.load(open(f'{PACK}/{s}.json')); b = np.frombuffer(gzip.decompress(base64.b64decode(d['b64'])), np.uint8)
         meshes = []
         for g in d['groups']:
@@ -88,6 +90,11 @@ def main():
             elif BAKES: keep(raw, f'{OUT}/{s}_{k}.webp')
             else: shutil.copyfile(f'{PACK}/4k/{s}_{k}.webp', f'{OUT}/{s}_{k}.webp')
         print(s, sum(len(m[1]['ix']) for m in meshes), 'triangles', flush=True)
+    if ROOM:
+        for w in WAIT: w.result()
+        # its light goes into the small pack as it was baked
+        shutil.copyfile(OUT + '/engine_g.webp', OUT + '/../extra/light_engine.bin')
+        return json.dump({k: meta[k] for k in ('sets', 'parts')}, open(OUT + '/engine.json', 'w'))
     sh = json.load(open(PACK + '/shade.json'))
     for k in ('hull', 'turret'):
         t = sh[k]; raw = gzip.decompress(base64.b64decode(t['b64'])); open(f'{OUT}/shade_{k}.bin', 'wb').write(raw)

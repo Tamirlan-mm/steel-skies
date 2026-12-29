@@ -262,6 +262,12 @@ func holds(p: Vector3) -> bool:
 	return q.y >= 0.80 and q.y < 1.05 and Vector2(q.x - CUP.x, q.z - CUP.z).length() < 0.32
 
 
+## or behind the bulkhead, by the engine, where only a free eye gets?
+func room(p: Vector3) -> bool:
+	var q: Vector3 = (frames.hull.global_transform as Transform3D).affine_inverse() * p
+	return q.z > -2.80 and q.z <= -0.42 and q.y > 0.42 and q.y < 1.48 and absf(q.x) < (0.88 if q.y < 1.02 else 1.42 - (q.y - 1.02) * 0.85)
+
+
 ## The eye goes in or comes out.
 func set_inside(on: bool) -> void:
 	for s: Array in slits: s[0].visible = on

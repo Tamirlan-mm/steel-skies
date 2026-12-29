@@ -439,7 +439,7 @@ func look_round() -> void:
 	var at := eye()
 	world.follow(at)
 	var how := 2 if player.inside() else 1 if player.head_out() else 0
-	if watcher != null: how = 2 if own_view.holds(at) else 1 if own.hatches.count() > 0 else 0
+	if watcher != null: how = 2 if own_view.holds(at) or own_view.room(at) else 1 if own.hatches.count() > 0 else 0
 	if not own.alive() and how < 2 and watcher != null: how = 0          # the fire lights it up (Pyre)
 	if how != _inside_was:
 		_inside_was = how
@@ -456,8 +456,8 @@ func look_round() -> void:
 ## A free camera may go through the armour of the others as well and see their men's needles at work.
 func _visit(at: Vector3) -> void:
 	var in_: Node3D = null
-	if watcher != null and not own_view.holds(at):
-		for t: Tank in foes: if t.position.distance_squared_to(at) < 25.0 and views[t].holds(at): in_ = views[t]
+	if watcher != null and not own_view.holds(at) and not own_view.room(at):
+		for t: Tank in foes: if t.position.distance_squared_to(at) < 25.0 and (views[t].holds(at) or views[t].room(at)): in_ = views[t]
 	if in_ != _visited:
 		if _visited != null: _visited.set_inside(false)
 		if in_ != null: in_.set_inside(true)

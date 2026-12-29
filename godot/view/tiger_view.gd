@@ -7,6 +7,9 @@ const DIR := "res://assets/tiger/"
 const OFFSET := {"hull": Vector3(0, -0.010, -0.082), "turret": Vector3(0, -1.790, -0.282), "gun": Vector3(0, -2.215, -1.462), "recoil": Vector3(0, -2.215, -1.462)}
 const OUTSIDE := ["hull", "fit", "rear", "run", "turret"]
 const INSIDE := ["turin", "liner", "front", "bay"]
+const ROOM := ["engine", "bay", "fan"]     ## the engine room: nobody sits there, so it is drawn only for an eye that can see into it
+const ROOM_FROM := -1.0                    ## m: the bulkhead behind the turret
+const FANS := 1.35                         ## turns of a fan for one of the engine: by eye, the gearing is not in the sources
 const TRAVEL := 0.53        ## m the barrel comes back (measured on 131), over .07 s, and home in 1.2 s
 const BACK := 0.07
 const HOME := 1.2
@@ -111,6 +114,8 @@ var ran := [0.0, 0.0]
 var rod := 0.0
 var _was := {}
 var _now := {}
+var _fan_rest: Array[Transform3D] = []
+var _fan := 0.0
 var _idle := 0.0           ## where the turret stood when the engine last turned it
 
 
@@ -136,6 +141,12 @@ func setup(t: Tank) -> TigerView:
 	var sky := {"hull": _table("hull"), "turret": _table("turret")}
 	for s: String in OUTSIDE: _add_set(s, false, sky)
 	for s: String in INSIDE: _add_set(s, true, sky)
+	var more: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR + "engine.json")) if FileAccess.file_exists(DIR + "engine.json") else null
+	if more != null:                      # it came later than the rest, in a pack of its own
+		meta.sets.merge(more.sets)
+		meta.parts.merge(more.parts)
+		_add_set("engine", true, sky)
+		for i in meta.parts.fan.at.size(): _fan_rest.append(_place(meta.parts.fan.at[i]))
 	_floor()
 	TigerSeal.build(self, mats[OUTSIDE.find("turret")])
 	slits = add_slits(frames, SLITS, 5, 0.018)
@@ -416,6 +427,12 @@ func holds(p: Vector3) -> bool:
 	return q.y >= 0.88 and q.y < 1.12 and Vector2(q.x - 0.545, q.z + 0.42).length() < 0.27
 
 
+## or in the engine room behind them, where only a free eye gets?
+func room(p: Vector3) -> bool:
+	var q: Vector3 = (nodes.hull.global_transform as Transform3D).affine_inverse() * p
+	return q.z > -2.40 and q.z <= -0.95 and q.y > 0.50 and q.y < 1.80 and absf(q.x) < (0.90 if q.y < 0.98 else 1.49)
+
+
 func set_inside(on: bool) -> void:
 	for s: Array in slits: s[0].visible = on
 	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 1.0 if on else 0.0)
@@ -537,6 +554,7 @@ func _process(dt: float) -> void:
 	_aerial()
 	if within:
 		cut_slits(slits, mats + inside_mats, frames.turret, inside_mats)
+		_engine_room(dt)
 		_hands(f)
 		_feet(dt)
 	if not holes.is_empty(): Breach.tell(holes, mats + inside_mats)
@@ -545,6 +563,19 @@ func _process(dt: float) -> void:
 	for m: ShaderMaterial in mats:
 		m.set_shader_parameter("to_hull", th)
 		m.set_shader_parameter("to_turret", tt)
+
+
+## The engine room is drawn for whoever can see into it: from outside, or past the bulkhead. The
+## fans that draw the air through the radiators turn with the engine.
+func _engine_room(dt: float) -> void:
+	if _fan_rest.is_empty(): return
+	var eye := get_viewport().get_camera_3d()
+	var seen := eye != null and ((nodes.hull.global_transform as Transform3D).affine_inverse() * eye.global_position).z < ROOM_FROM
+	if not seen: seen = eye != null and not holds(eye.global_position)
+	for k: String in ROOM: parts[k].visible = seen
+	if not seen or not tank.running: return
+	_fan = fmod(_fan + dt * tank.rpm / 60.0 * TAU * FANS, TAU)
+	for i in _fan_rest.size(): (parts.fan as MultiMeshInstance3D).multimesh.set_instance_transform(i, _fan_rest[i] * Transform3D(Basis(Vector3.UP, _fan), Vector3.ZERO))
 
 
 ## The wheels under the men's hands: a degree of the gun is one turn of its wheel, the turret's
