@@ -95,6 +95,14 @@ func _warm(_on: bool) -> void: pass
 func says() -> String: return ""
 
 
+## Where its letters are, units from its own corner.
+func ink() -> Rect2: return Rect2(Vector2.ZERO, call("wants") if has_method("wants") else size)
+
+
+## Letters that could not be written because the type has none.
+func lost() -> String: return ""
+
+
 ## A line by hand through `points` (units, from the left upper corner of this piece), under the letters.
 func stroke(points: PackedVector2Array, wide: float, colour: Color, kind := "crayon", grown := 1.0) -> Stroke:
 	var s := Stroke.new()

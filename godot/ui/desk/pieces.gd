@@ -15,6 +15,7 @@ class Typed extends Mark:
 	var wrong := {}                 ## Vector2i(column, line) -> the letter that was struck first
 	var rise := 0.0
 	var _ink: Array = []
+	var _lost := ""
 
 	func _init(what := "", mach := "de", wide := 2.54, high := 4.25) -> void:
 		super()
@@ -39,6 +40,10 @@ class Typed extends Mark:
 
 	func says() -> String: return text
 
+	func ink() -> Rect2: return Rect2(0.0, rise - big() * 0.60, wants().x, big() * 0.76 + text.count("\n") * step * U)
+
+	func lost() -> String: return _lost
+
 	func write(what: String) -> void:
 		if what == text: return
 		text = what
@@ -49,6 +54,7 @@ class Typed extends Mark:
 		chance.seed = hash(text) + int(pitch * 100.0)
 		rise = big() * 0.78
 		_ink.clear()
+		_lost = ""
 		var y := 0
 		for l: String in text.split("\n"):
 			_line(l, y)
@@ -68,12 +74,15 @@ class Typed extends Mark:
 		ts.shaped_text_add_string(b, l, font(machine).get_rids(), px)
 		for g: Dictionary in ts.shaped_text_get_glyphs(b):
 			var ch := l.substr(g.start, 1)
-			if ch == " " or int(g.index) == 0: continue
+			if ch == " ": continue
+			if int(g.index) == 0 or not g.font_rid.is_valid():
+				_lost += ch
+				continue
 			# the type bar of a letter is always bent the same way, the finger never hits the same way
 			var own := hash(ch + machine) % 1000 / 1000.0
 			var at := Vector2(g.start * pitch, row * step) * U + Vector2(chance.randfn(0.0, 0.5), (own - 0.5) * 1.5 + chance.randfn(0.0, 0.55) + down + rise) + (g.offset as Vector2)
 			if g.font_rid != font(machine).get_rids()[0]: at.x -= big() * 0.02
-			var a := clampf((0.90 + (own - 0.5) * 0.10 + chance.randfn(0.0, 0.065)) * hard * faint, 0.25, 1.0)
+			var a := clampf((0.96 + (own - 0.5) * 0.10 + chance.randfn(0.0, 0.055)) * hard * faint, 0.25, 1.0)
 			_ink.append([g.font_rid, int(g.font_size), int(g.index), at, chance.randfn(0.0, 0.009) + (own - 0.5) * 0.012, a])
 			if ch != "_" and chance.randf() < 0.02: _ink.append([g.font_rid, int(g.font_size), int(g.index), at + Vector2(1.6, 0.5), 0.0, a * 0.35])      # the ribbon shook
 		ts.free_rid(b)
@@ -216,7 +225,7 @@ class Strike extends Live:
 			chance.seed = hash(list[i]) + i
 			var w := list[i].length() * wide * U
 			var y := rise - wide * U * 0.36
-			_out.append(t.stroke(sweep(Vector2(-6, y + 4), Vector2(w + 6, y - 4), 0.03), wide * U * 0.30, BLUE, "crayon", 0.0 if i == now else 1.0))
+			_out.append(t.stroke(sweep(Vector2(-6, y + 4), Vector2(w + 6, y - 4), 0.03), wide * U * 0.42, BLUE, "crayon", 0.0 if i == now else 1.0))
 			x += t.wants().x
 			size.y = t.wants().y
 		size.x = x
@@ -269,7 +278,7 @@ class Boxes extends Live:
 			rise = t.rise
 			var o := Vector2(x, rise - side * U * 0.86)
 			var s := side * U
-			_v.append(stroke(PackedVector2Array([o + Vector2(s * 0.12, s * 0.45), o + Vector2(s * 0.42, s * 0.95), o + Vector2(s * chance.randf_range(1.25, 1.5), -s * chance.randf_range(0.30, 0.55))]), 6.0, LEAD, "lead", 1.0 if on[i] else 0.0))
+			_v.append(stroke(PackedVector2Array([o + Vector2(s * 0.12, s * 0.45), o + Vector2(s * 0.42, s * 0.95), o + Vector2(s * chance.randf_range(1.25, 1.5), -s * chance.randf_range(0.30, 0.55))]), 8.0, LEAD, "lead", 1.0 if on[i] else 0.0))
 			_v[-1].show_behind_parent = false
 			x += (side + 1.6 + gap) * U + t.wants().x
 			size.y = t.wants().y
@@ -438,6 +447,68 @@ class Number extends Live:
 		for i in 2: draw_string(font("hand"), Vector2(x + i * 0.9, rise + i * 0.6), str(value), HORIZONTAL_ALIGNMENT_LEFT, -1, px, LEAD)
 
 
+## A dotted line of a form that is written on with the keyboard.
+class Field extends Live:
+	var text := ""
+	var room := 40.0                ## mm
+	var most := 24                  ## letters
+	var tall := 6.0
+	var _was := ""
+
+	func _init(now: String, wide: float, letters := 24, high := 6.0) -> void:
+		super()
+		text = now
+		_was = now
+		room = wide
+		most = letters
+		tall = high
+		rise = tall * U * 0.95
+		material = paint("script")
+		mouse_default_cursor_shape = Control.CURSOR_IBEAM
+		size = wants()
+		custom_minimum_size = size
+
+	func wants() -> Vector2: return Vector2(room, tall * 1.35) * U
+
+	func says() -> String: return text
+
+	func _w(t: String) -> float: return font("hand").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(tall * U)).x
+
+	func _warm(on: bool) -> void:
+		super(on)
+		stir()
+		if not on: done()
+
+	func done() -> void:
+		if text == _was: return
+		_was = text
+		tell(text)
+
+	func write(t: String) -> void:
+		t = t.left(most)
+		while t != "" and _w(t) > room * U - 24.0: t = t.left(-1)
+		text = t
+		stir()
+
+	func _gui_input(e: InputEvent) -> void:
+		var k := e as InputEventKey
+		if k == null or not k.pressed: return
+		if k.is_action_pressed("ui_up") or k.is_action_pressed("ui_down") or k.is_action_pressed("ui_focus_next") or k.is_action_pressed("ui_focus_prev"): return
+		accept_event()
+		if k.keycode == KEY_BACKSPACE: write("" if k.ctrl_pressed else text.left(-1))
+		elif k.keycode == KEY_V and k.ctrl_pressed: write(text + DisplayServer.clipboard_get().get_slice("\n", 0).strip_edges())
+		elif k.keycode in [KEY_ENTER, KEY_KP_ENTER]: done()
+		elif k.unicode >= 32: write(text + char(k.unicode))
+
+	func _draw() -> void:
+		var x := 0.0
+		while x < room * U:
+			draw_circle(Vector2(x, rise + 8.0), 1.6, PRINT, true, -1.0, true)
+			x += 10.0
+		for i in 2: draw_string(font("hand"), Vector2(8.0 + i * 0.9, rise + i * 0.6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(tall * U), LEAD)
+		if hot: draw_line(Vector2(14.0 + _w(text), rise - tall * U * 0.62), Vector2(12.0 + _w(text), rise + 6.0), LEAD, 3.0, true)       # where the pencil stands
+
+
 ## Written by hand: a note in the margin, a name, the number of the sheet.
 class Note extends Mark:
 	var text := ""
@@ -503,7 +574,11 @@ class Sign extends Mark:
 		rise = size.y * 0.7
 		var h := size.y
 		var x := size.x * 0.05
-		var p := PackedVector2Array([Vector2(x, h * 0.75), Vector2(x + h * 0.25, h * 0.02), Vector2(x + h * 0.38, h * 0.30), Vector2(x + h * 0.20, h * 0.92), Vector2(x + h * 0.52, h * 0.55)])
+		var first: Array = [[[0.0, 0.75], [0.25, 0.02], [0.38, 0.30], [0.20, 0.92], [0.52, 0.55]],
+				[[0.42, 0.10], [0.10, 0.18], [0.02, 0.50], [0.18, 0.78], [0.42, 0.62], [0.50, 0.55]],
+				[[0.02, 0.20], [0.20, 0.10], [0.14, 0.85], [0.02, 0.80], [0.30, 0.45], [0.46, 0.08], [0.40, 0.75], [0.54, 0.58]]][absi(who) % 3]
+		var p := PackedVector2Array()
+		for q: Array in first: p.append(Vector2(x + h * q[0] * chance.randf_range(0.9, 1.15), h * q[1]))
 		x += h * 0.60
 		while x < size.x * 0.62:
 			var tall := h * chance.randf_range(0.12, 0.30) * (2.0 if chance.randf() < 0.22 else 1.0)
@@ -651,6 +726,10 @@ class Printed extends Mark:
 		return Vector2(maxf(s.x, room * U), s.y)
 
 	func says() -> String: return text
+
+	func ink() -> Rect2:
+		var w := wants()
+		return Rect2(0.0, rise - _px() * 0.72, w.x, w.y - rise + _px() * 0.55)
 
 	func write(what: String) -> void:
 		text = what

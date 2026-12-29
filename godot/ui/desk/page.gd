@@ -36,6 +36,7 @@ var face: Texture2D                          ## what was printed on the whole of
 var relief: Texture2D                        ## and the folds of that
 var body := Control.new()
 var _over: Mark
+var _in := false
 
 
 ## `size_mm`: the real sheet; `kind`: one of PAPERS, or such a dictionary; `machine`: "de" or "ru".
@@ -55,6 +56,10 @@ func _init(size_mm := A5, kind: Variant = "de", machine := "") -> void:
 	body.size = mm * U
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(body)
+
+
+## Px of a screen 1080 high in one mm, so that the capitals typed on this page are 15 px high.
+func near() -> float: return 14.6 / pitch
 
 
 ## Px in a mm of this sheet: more for a small one that is held close, less for a map.
@@ -139,6 +144,13 @@ func number(x: float, y: float, now: int, lo: int, hi: int, then: Callable, room
 	return put(n, x, y) as Pieces.Number
 
 
+## A line to be written on by hand with the keyboard: a name, an address. `then` gets the words when they are left or Enter is pressed.
+func field(x: float, y: float, now: String, room: float, then: Callable, most := 24, tall := 6.0) -> Pieces.Field:
+	var f := Pieces.Field.new(now, room, most, tall)
+	f.changed.connect(then)
+	return put(f, x, y) as Pieces.Field
+
+
 ## THE button of a page. `then` is called when it has struck.
 func stamp(x: float, y: float, text: String, then: Callable, tall := 9.0, colour := Mark.RED, tilt := -5.0) -> Pieces.Stamp:
 	var s := Pieces.Stamp.new(text, tall, colour, tilt)
@@ -196,24 +208,30 @@ func draw(points: PackedVector2Array, wide := 1.2, colour := Mark.RED, kind := "
 
 ## The pointer over the sheet, `at` in mm. Whoever shows the page calls this.
 func mouse(e: InputEventMouse, at: Vector2) -> void:
-	notify_mouse_entered()
+	if not _in: notify_mouse_entered()
+	_in = true
 	var m := e.duplicate() as InputEventMouse
 	m.position = at * U
 	m.global_position = m.position
 	push_input(m, true)
 
 
-func left() -> void: notify_mouse_exited()
+func left() -> void:
+	if _in: notify_mouse_exited()
+	_in = false
 
 
-func key(e: InputEvent) -> void:
+## True if the page had a use for this key.
+func key(e: InputEvent) -> bool:
 	if e.is_action_pressed("ui_cancel"):
 		back.emit()
-		return
-	if gui_get_focus_owner() == null and _wants(e):
+		return true
+	var way := _wants(e)
+	if gui_get_focus_owner() == null and way:
 		first()
-		return
+		return true
 	push_input(e, true)
+	return way or is_input_handled()
 
 
 func _wants(e: InputEvent) -> bool:
@@ -233,6 +251,27 @@ func live() -> Array[Control]:
 	var out: Array[Control] = []
 	for m: Node in body.get_children(): if m is Control and (m as Control).focus_mode == Control.FOCUS_ALL and (m as Control).visible: out.append(m)
 	out.sort_custom(func(a: Control, b: Control) -> bool: return a.position.y < b.position.y - 4.0 or absf(a.position.y - b.position.y) <= 4.0 and a.position.x < b.position.x)
+	return out
+
+
+## What is wrong with the page, in words: text that is cut, that runs off the sheet or over other text. Empty if all is well.
+func faults() -> PackedStringArray:
+	var out := PackedStringArray()
+	var seen: Array = []
+	for m: Node in body.get_children():
+		var k := m as Mark
+		if k == null or k == _over or not k.visible: continue
+		var what := "\"%s\" " % k.says().left(40).replace("\n", " ")
+		var w := k.ink()
+		if w.size.x > k.size.x + 1.0 or w.size.y > k.size.y + 1.0: out.append(what + "is cut")
+		if not k.lost().is_empty(): out.append(what + "has letters the type does not have: " + k.lost())
+		if k is Pieces.Choice and not (k as Pieces.Choice).fits(): out.append(what + "is too long for its line")
+		var r := k.get_transform() * w
+		if not Rect2(Vector2.ZERO, body.size).grow(-20.0).encloses(r): out.append(what + "runs off the sheet")
+		var loose: bool = "loose" in k and k.get("loose") and k.focus_mode == Control.FOCUS_NONE
+		if loose: continue
+		for o: Array in seen: if r.grow(-1.0).intersects(o[0]): out.append(what + "lies over " + o[1])
+		seen.append([r, what])
 	return out
 
 
@@ -270,13 +309,16 @@ class Flat extends Control:
 		_shade.set_shader_parameter("rim", 14.0)
 		draw_rect(r.grow(14.0 * k), Color.WHITE)
 
+	func _ready() -> void: grab_focus()
+
 	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouse:
+		if not e is InputEventMouse:
+			if page.key(e): accept_event()
+		else:
 			var r := place()
 			page.mouse(e as InputEventMouse, ((e as InputEventMouse).position - r.position) / r.size * page.mm)
 			accept_event()
 
 	func _unhandled_key_input(e: InputEvent) -> void:
 		if not is_visible_in_tree(): return
-		page.key(e)
-		get_viewport().set_input_as_handled()
+		if page.key(e) and is_inside_tree(): get_viewport().set_input_as_handled()

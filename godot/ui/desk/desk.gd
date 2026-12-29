@@ -26,9 +26,10 @@ var _from := [Vector3.ZERO, Vector3.ZERO, FOV]
 var _to := [Vector3.ZERO, Vector3.ZERO, FOV]
 var _now := [Vector3.ZERO, Vector3.ZERO, FOV]
 var _k := 1.0
+var _soft := false                ## only sliding along a sheet
 var _shake := 0.0
 var _slide := 0.0                 ## how far the view has gone down a sheet that is longer than the screen, mm
-var _fine := false
+var redrawn := 0                  ## how often the table was drawn: at rest it must not grow
 var _stopped: Viewport = null
 
 
@@ -136,7 +137,9 @@ func _exit_tree() -> void:
 	RenderingServer.positional_soft_shadow_filter_set_quality(int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality")) as RenderingServer.ShadowQuality)
 
 
-func stir() -> void: view.render_target_update_mode = SubViewport.UPDATE_ONCE
+func stir() -> void:
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	redrawn += 1
 
 
 # ---- laying things on it
@@ -202,7 +205,8 @@ func take_away(s: Sheet) -> void:
 
 # ---- the eye
 
-## Bends over a sheet. `close`: px of a screen 1080 high in one mm of it; nought: as near as the whole of it can be seen.
+## Bends over a sheet. `close`: px of a screen 1080 high in one mm of it. Nought: the whole of it, or as much as can still be
+## read well; the wheel and the keys then go down the sheet. Less than nought: the whole of it, however small.
 func lean(s: Sheet, close := 0.0, at_once := false) -> void:
 	on = s
 	_slide = 0.0
@@ -224,6 +228,7 @@ func keys(s: Sheet) -> void: _keys = s
 func _go(at_once: bool) -> void:
 	_from = _now.duplicate()
 	_to = _where(on) if on else _whole()
+	_soft = false
 	_k = 1.0 if at_once else 0.0
 	if at_once: _now = _to.duplicate()
 	_look()
@@ -238,18 +243,22 @@ func _aim(at: Vector2, seen: float, tilt: float, fov: float) -> Array:
 func _whole() -> Array: return _aim(Vector2.ZERO, SEEN, TILT, FOV)
 
 
-func _where(s: Sheet) -> Array:
-	var shape := size.x / maxf(size.y, 1.0)
+## How many mm of the table a sheet needs from edge to edge of the screen, and how far one can go down it.
+func _reach(s: Sheet) -> Vector2:
+	var shape := size.x / size.y if size.y > 1.0 else 1.78
 	var a := absf(s.rotation.y)
 	var box := Vector2(s.mm.x * cos(a) + s.mm.y * sin(a), s.mm.y * cos(a) + s.mm.x * sin(a))
 	var seen := maxf(box.y * 1.07, box.x * 1.06 / shape)
 	var close: float = s.get_meta("close", 0.0)
 	if close > 0.0: seen = 1080.0 / close
-	var at := Vector2(s.position.x, s.position.z) / MM
-	var over := maxf(0.0, box.y * 1.05 - seen) * 0.5
-	_slide = clampf(_slide, 0.0, over * 2.0)
-	at.y += _slide - over
-	return _aim(at, seen, 7.0, FOV * 0.84)
+	elif close == 0.0 and s.page: seen = minf(seen, 1080.0 / s.page.near())
+	return Vector2(seen, maxf(0.0, box.y * 1.05 - seen))
+
+
+func _where(s: Sheet) -> Array:
+	var r := _reach(s)
+	_slide = clampf(_slide, 0.0, r.y)
+	return _aim(Vector2(s.position.x, s.position.z) / MM + Vector2(0.0, _slide - r.y * 0.5), r.x, 7.0, FOV * 0.84)
 
 
 func _look() -> void:
@@ -259,12 +268,11 @@ func _look() -> void:
 
 
 func _process(dt: float) -> void:
-	var fine := _k >= 1.0 and _shake <= 0.0
 	if _k < 1.0:
-		_k = minf(1.0, _k + minf(dt, 0.05) / TIME)
-		var e := _k * _k * _k * (_k * (_k * 6.0 - 15.0) + 10.0)
+		_k = minf(1.0, _k + minf(dt, 0.05) / (0.22 if _soft else TIME))
+		var e := 1.0 - pow(1.0 - _k, 3.0) if _soft else _k * _k * _k * (_k * (_k * 6.0 - 15.0) + 10.0)
 		for i in 2: _now[i] = (_from[i] as Vector3).lerp(_to[i], e)
-		_now[0] = (_now[0] as Vector3) + Vector3(0, 0.12 * sin(e * PI), 0)
+		if not _soft: _now[0] = (_now[0] as Vector3) + Vector3(0, 0.12 * sin(e * PI), 0)
 		_now[2] = lerpf(_from[2], _to[2], e)
 		_look()
 	if _shake > 0.0:
@@ -272,11 +280,10 @@ func _process(dt: float) -> void:
 		eye.h_offset = 0.006 * _shake * sin(_shake * 31.0)
 		eye.v_offset = 0.010 * _shake * cos(_shake * 27.0)
 		stir()
-	if fine != _fine: _fine = fine
 
 
 ## Is the eye on its way? A click then cuts it short.
-func moving() -> bool: return _k < 1.0
+func moving() -> bool: return _k < 1.0 and not _soft
 
 
 # ---- the pointer and the keys
@@ -311,7 +318,9 @@ func _leave(to: Sheet) -> void:
 
 
 func _gui_input(e: InputEvent) -> void:
-	if not e is InputEventMouse: return
+	if not e is InputEventMouse:
+		if _key(e): accept_event()
+		return
 	accept_event()
 	var b := e as InputEventMouseButton
 	if b and b.pressed and moving() and b.button_index == MOUSE_BUTTON_LEFT:
@@ -331,19 +340,31 @@ func _gui_input(e: InputEvent) -> void:
 
 ## Moves the view along a sheet that is longer than the screen.
 func slide(by: float) -> void:
-	if on == null: return
+	if on == null or _reach(on).y <= 0.0: return
 	_slide += by
 	_from = _now.duplicate()
 	_to = _where(on)
-	_k = 0.45
+	_soft = true
+	_k = 0.0
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not is_visible_in_tree(): return
-	if _keys and _keys.page: _keys.page.key(e)
-	elif e.is_action_pressed("ui_cancel"): _back()
-	else: return
-	if is_inside_tree(): get_viewport().set_input_as_handled()
+	if is_visible_in_tree() and _key(e) and is_inside_tree(): get_viewport().set_input_as_handled()
+
+
+func _key(e: InputEvent) -> bool:
+	if _keys == null or _keys.page == null:
+		if e.is_action_pressed("ui_cancel"): _back()
+		return e.is_action_pressed("ui_cancel")
+	var p := _keys.page
+	var yes := p.key(e)
+	var m := p.gui_get_focus_owner()
+	if yes and on and on.page == p and m:         # what the keys are on has to be seen
+		var r := _reach(on)
+		var y := (m.position.y + m.size.y * 0.5) / Mark.U - on.mm.y * 0.5 - _slide + r.y * 0.5
+		var room := r.x * 0.5 - 26.0
+		if absf(y) > room: slide(y - room * signf(y))
+	return yes
 
 
 func _back() -> void: back.emit()

@@ -15,18 +15,18 @@ static func page(side: String, then: Callable) -> Page:
 	var first := 82.0
 	var step := 15.0
 	if side == "de":
-		p.pitch = 2.95
-		p.head(18, 17, "s.Panzer-Abteilung 502", "2. Kompanie", "O.U., den\n22.7.1944", 134)
+		p.pitch = 3.3
+		p.head(17, 17, "s.Panzer-Abteilung 502", "2. Kompanie", "O.U., den\n22.7.1944", 135)
 		p.middle(47, "Z e i t e i n t e i l u n g", true, 3.9)
-		p.middle(57, "Чем займёмся? Подчеркни, что нужно.", false, 2.95)
+		p.middle(57, "Чем займёмся? Подчеркни, что нужно.", false, 3.38)
 		p.seal(88, 186, "Geheim", 7.4, Color(0.50, 0.12, 0.18), -6.0, true)
 		p.note(17, 184, "Машина\nзаправлена", 8.4, Mark.NAVY, -4.0)
 	else:
-		p.pitch = 2.95
-		p.typed(112, 12, "Лист 1-й", true)
+		p.pitch = 3.3
+		p.typed(107, 12, "Лист 1-й", true)
 		p.middle(38, "О П И С Ь", true, 4.4)
 		p.middle(47, "бумаг командира танка", false, 3.4)
-		p.middle(55.5, "Подчеркни, что нужно.", false, 2.95)
+		p.middle(55.5, "Подчеркни, что нужно.", false, 3.38)
 		first = 72.0
 		p.seal(80, 176, "3 танковый батальон\n41 танковой бригады", 3.7, Mark.VIOLET, -3.0)
 		p.note(20, 178, "Машина\nзаправлена", 8.4, Mark.VIOLET, -3.0)
