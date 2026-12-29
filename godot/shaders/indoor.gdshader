@@ -61,14 +61,18 @@ void fragment() {
 	dir /= far;
 	// no further than the walls: what is seen past them is out of doors
 	vec3 a = (mix(LOW, HIGH, step(0.0, dir)) - eye) / (dir + vec3(equal(dir, vec3(0.0))) * 1e-5);
-	far = clamp(min(far, min(a.x, min(a.y, a.z))), 0.0, 5.0);
+	// and not before them either, should the eye be out of doors itself
+	vec3 b = (mix(HIGH, LOW, step(0.0, dir)) - eye) / (dir + vec3(equal(dir, vec3(0.0))) * 1e-5);
+	float from = max(0.0, max(b.x, max(b.y, b.z)));
+	far = clamp(min(far, min(a.x, min(a.y, a.z))) - from, 0.0, 5.0);
+	if (far <= 0.0) discard;
 	float jump = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 	int steps = clamp(int(ceil(far / STEP)), 3, MOST);
 	float dl = far / float(steps);
 	float clear = 1.0;
 	vec3 sum = vec3(0.0);
 	for (int i = 0; i < steps; i++) {
-		vec3 p = eye + dir * dl * (float(i) + 0.27 + 0.46 * jump);
+		vec3 p = eye + dir * (from + dl * (float(i) + 0.27 + 0.46 * jump));
 		float up = smoothstep(0.75, 2.65, p.y);
 		float lump;
 		float d = thick(p, up, lump);

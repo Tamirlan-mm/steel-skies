@@ -461,6 +461,7 @@ func _visit(at: Vector3) -> void:
 func hold_still() -> void:
 	effects.tracers(shells.live, _ahead)
 	look_round()
+	indoor.step(0.0, _inside_was == 2, own, own_view)      # the eye may have gone out through the armour
 
 
 ## A free camera takes over, or (null) the man in the seat looks again.
@@ -468,6 +469,7 @@ func watch_from(c: Camera3D) -> void:
 	watcher = c
 	player.away = c != null
 	indoor.reparent(c if c != null else player.cam, false)
+	indoor.visible = false
 	(c if c != null else player.cam).make_current()
 	_inside_was = -1
 	_visit(eye())
