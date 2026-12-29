@@ -8,7 +8,7 @@ signal wanted(r: Roster)             ## a fight has to be built
 signal go                            ## it begins
 signal back                          ## it is over, back to the room
 
-const WAIT := 90000                  ## ms the host waits for the slowest to load
+var wait := [90000, 180000]          ## ms the host waits for whoever loads: before the fight, and while the others are at it already
 
 var link := Link.new()
 var room: Room                       ## null: alone
@@ -20,6 +20,7 @@ var nick := ""
 var battle: Battle
 var why := ""                        ## why the last room was left
 var tries := false                   ## knocking at a door
+var wish: Roster                     ## the fight that is to be built, or is on; when it is another one or none, that one has been called off
 var _index := {}                     ## the room's tank -> its place in the fight
 var _loading := {}                   ## who is still loading the fight: number -> since when, ms
 var _plans := {}                     ## guests of the fight -> where they sit: [tank of the room, seat]
@@ -28,6 +29,7 @@ var _built := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	link.data = Link.print_of()          # only now are the packs there, and the map in them
 	link.came.connect(_came)
 	link.went.connect(_went)
 	link.got.connect(_got)
@@ -47,7 +49,7 @@ func _process(_dt: float) -> void:
 	port.step()
 	# in a fight they listen themselves, at every step of the physics
 	if host == null and guest == null or battle == null or not battle.can_process(): link.poll()
-	if host != null and _built and not host.on: _wait()
+	if host != null and _built: _wait()
 
 
 func hosting() -> bool:
@@ -103,6 +105,7 @@ func _part() -> void:
 	host = null
 	guest = null
 	battle = null
+	wish = null
 	_built = false
 	_loading.clear()
 	_plans.clear()
@@ -171,6 +174,11 @@ func ready(yes: bool) -> void:
 	link.send(Link.HOST, Link.Say.ASK, w)
 
 
+## The host puts somebody out, wherever he is, and he does not come straight back.
+func kick(id: int) -> void:
+	if hosting() and id != Link.HOST: link.ban(id)
+
+
 ## What only the host may do with it: `what` gets the room.
 func change(what: Callable) -> void:
 	if not hosting() or room.phase != Room.Phase.ROOM: return
@@ -181,7 +189,7 @@ func change(what: Callable) -> void:
 func _asks(id: int, r: Wire) -> void:
 	var p := room.person(id)
 	var what := r.r8()
-	if p == null: return
+	if p == null or not room.heard(p): return
 	match what:
 		Ask.SIT:
 			var tank := r.r8() - 1
@@ -192,7 +200,7 @@ func _asks(id: int, r: Wire) -> void:
 			elif p.here: _late(p, tank, seat)
 		Ask.READY:
 			var yes := r.r8() != 0
-			if r.bad or room.phase != Room.Phase.ROOM: return
+			if r.bad or room.phase != Room.Phase.ROOM or p.ready == yes: return
 			p.ready = yes
 			_tell()
 
@@ -208,12 +216,14 @@ func start() -> void:
 	r.mine = _index[own.tank]
 	r.seat = own.seat
 	room.phase = Room.Phase.LOADING
+	for i in room.tanks.size(): room.tanks[i].out = not _index.has(i)
 	for p in room.people:
 		p.here = false
 		if p.id == Link.HOST: continue
 		_plans[p.id] = [p.tank, p.seat]
 	_tell()
 	link.flush()
+	wish = r
 	wanted.emit(r)
 
 
@@ -236,6 +246,8 @@ func stands() -> void:
 		return
 	host.seated.connect(_moved)
 	for id: int in _plans: _seat(id)
+	# whoever was to have it has gone while this game was loading
+	for t: Tank in battle.mates.keys(): if (battle.mates[t] as Mates).people.is_empty(): battle.crewed(t, [])
 	_tell()
 
 
@@ -250,8 +262,8 @@ func _seat(id: int) -> void:
 
 
 func _wait() -> void:
-	for id: int in _loading.keys(): if Time.get_ticks_msec() - int(_loading[id]) > WAIT: link.kick(id)
-	if not _loading.is_empty(): return
+	for id: int in _loading.keys(): if Time.get_ticks_msec() - int(_loading[id]) > wait[int(host.on)]: link.kick(id, Link.No.SLOW)
+	if host.on or not _loading.is_empty(): return
 	room.phase = Room.Phase.FIGHT
 	for p in room.people: if _plans.has(p.id): link.send(p.id, Link.Say.START, null)
 	_begin()
@@ -339,7 +351,7 @@ func _home() -> void:
 	_part()
 	if hosting():
 		room.phase = Room.Phase.ROOM
-		for t: Dictionary in room.tanks: t.lost = false
+		for t: Dictionary in room.tanks: t.merge({"lost": false, "out": false}, true)
 		for p in room.people:
 			p.here = true
 			p.ready = false
@@ -376,6 +388,7 @@ func _got(id: int, what: int, r: Wire) -> void:
 				leave()
 				_lost("Не понимаю, что прислал хозяин")
 				return
+			wish = plan
 			wanted.emit(plan)
 		Link.Say.START:
 			if guest == null: return

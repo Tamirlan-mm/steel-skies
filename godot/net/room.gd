@@ -16,13 +16,15 @@ class Person:
 	var tank := -1
 	var seat := -1
 	var here := true         ## in the room; false: he fights, or loads the fight
+	var asks := 20.0         ## how many wishes he may still utter just now, and when it was last counted, ms
+	var asked := 0
 
 
 var mode := Mode.TOGETHER
 var phase := Phase.ROOM
 var bots := true             ## tanks without people are driven by the machine
 var nations := ["ger", "ussr"]          ## of the two sides
-var tanks: Array = []        ## {side, id, lost}; those of the first side come first
+var tanks: Array = []        ## {side, id, lost, out: it is not in this fight at all}; those of the first side come first
 var people: Array[Person] = []
 static var _nations: Array = []
 
@@ -70,13 +72,23 @@ func open(tank: int) -> bool:
 	return tank >= 0 and tank < tanks.size() and (mode == Mode.DUEL or tanks[tank].side == 0)
 
 
+## A wish of somebody at another machine: may he? Twenty at once and ten a second are more than a hand can do.
+func heard(p: Person) -> bool:
+	var now := Time.get_ticks_msec()
+	p.asks = minf(20.0, p.asks + (now - p.asked) * 0.01)
+	p.asked = now
+	if p.asks < 1.0: return false
+	p.asks -= 1.0
+	return true
+
+
 # ---- what the host sets
 
 func set_many(side: int, n: int) -> void:
 	n = clampi(n, 1, MOST)
 	var own := [_of(0), _of(1)]
 	while own[side].size() > n: own[side].pop_back()
-	while own[side].size() < n: own[side].append({"side": side, "id": nation(nations[side]).tanks[0].id, "lost": false})
+	while own[side].size() < n: own[side].append({"side": side, "id": nation(nations[side]).tanks[0].id, "lost": false, "out": false})
 	_replace(own[0] + own[1])
 
 
@@ -200,7 +212,7 @@ func out(w: Wire) -> void:
 	w.any(nations)
 	w.u8(tanks.size())
 	for t: Dictionary in tanks:
-		w.u8(int(t.side) | int(t.lost) << 1)
+		w.u8(int(t.side) | int(t.lost) << 1 | int(t.out) << 2)
 		w.any(t.id)
 	w.u8(people.size())
 	for p in people:
@@ -221,7 +233,7 @@ static func read(r: Wire) -> Room:
 	o.tanks = []
 	for i in mini(r.r8(), MOST * 2):
 		var side := r.r8()
-		o.tanks.append({"side": side & 1, "id": str(r.rany()), "lost": side & 2 != 0})
+		o.tanks.append({"side": side & 1, "id": str(r.rany()), "lost": side & 2 != 0, "out": side & 4 != 0})
 	for i in mini(r.r8(), Link.MOST):
 		var p := Person.new()
 		p.id = r.r8()

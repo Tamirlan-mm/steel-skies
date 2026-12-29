@@ -15,7 +15,7 @@ func _initialize() -> void:
 ## From here on this tree runs the other script as if it had been started with it.
 func _become(test: String) -> void:
 	var s := GDScript.new()
-	s.source_code = FileAccess.get_file_as_string(test)
+	s.source_code = FileAccess.get_file_as_string(test).replace("res://tests/", test.get_base_dir() + "/")      # a test may use another one
 	if s.reload() != OK:
 		quit(1)
 		return

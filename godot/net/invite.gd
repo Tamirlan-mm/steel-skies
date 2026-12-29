@@ -4,6 +4,7 @@ class_name Invite extends RefCounted
 
 const LETTERS := "23456789ABCDEFGHJKMNPQRSTUVWXYZ"     ## 31, a prime: any one wrong letter shows
 const LONG := 12
+const TWINS := ["АВСЕНКМРТХУ", "ABCEHKMPTXY"]       ## letters of a Russian keyboard that look like those
 
 
 ## "" if it is no address of the kind.
@@ -39,7 +40,9 @@ static func _check(digits: Array[int]) -> Array[int]:
 ## {address, port}, or {} if it is no invitation, or one with a slip in it.
 static func read(code: String) -> Dictionary:
 	var digits: Array[int] = []
-	for c in code.to_upper():
+	code = code.to_upper()
+	for i in TWINS[0].length(): code = code.replace(TWINS[0][i], TWINS[1][i])
+	for c in code:
 		if c in "- \t\n\r": continue
 		var i := LETTERS.find(c)
 		if i < 0: return {}

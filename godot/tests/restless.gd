@@ -221,19 +221,22 @@ func _run() -> void:
 		if i % 12 == 11: await rest()
 	# home and back three times
 	await rest()
+	# counted in the hangar: no two fights have the same number of things in them
 	var nodes: Array[int] = []
+	var lost: Array[int] = []
 	for i in 3:
 		m.enter()
 		await process_frame
 		await ready_()
 		await rest()
+		nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+		lost.append(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)))
 		m.begin()
 		await process_frame
 		await ready_()
 		for j in 90: await process_frame
 		await rest()
-		nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
-	ok("узлов после трёх кругов не прибавилось: %s" % [nodes], nodes[2] - mini(nodes[0], nodes[1]) < 60)
+	ok("узлов после трёх кругов не прибавилось: %s, потерянных %s" % [nodes, lost], nodes[2] - nodes[1] < 20 and lost[2] - lost[1] < 5)
 	ok("брошенных узлов нет: %d" % int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) < 40)
 	for s in ears.heard: print("  ", s)
 	ok("ошибок в журнале нет", ears.heard.is_empty())
