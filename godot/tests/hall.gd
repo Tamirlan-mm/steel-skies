@@ -130,6 +130,7 @@ func _run() -> void:
 		"radio": page.go(4)
 		"out": page.go(0); h.look_out(true)
 		"ui": pass
+		"racks": page.stow(true)
 		"driver_out": page.go(3); h.look_out(true)
 	if a.size() > 2: h.hall.env.volumetric_fog_enabled = a[2] != "nofog"
 	if a.size() > 4:          # another place for the eye, to try it: x,y,z,turn

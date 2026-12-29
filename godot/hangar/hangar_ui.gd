@@ -45,6 +45,8 @@ var free := false:
 	get: return hangar.free
 var _title: Mark:                ## what the card in front is headed with
 	get: return card.title
+var _lids: HallMarks.Line:       ## and what it says of his own lid
+	get: return list.lines.lids
 var _tell: HallSlip
 var _air: AirHint
 var _n := 1

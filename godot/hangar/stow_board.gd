@@ -148,7 +148,8 @@ func _write(id: String) -> void:
 	_gun = HallMarks.Line.new("В стволе", "", 26, p.side, PITCH, 7.2, "." if de else ". ")
 	_gun.used.connect(_next_gun)
 	p.put(_gun, X[1] + 1.0, y + 48.5)
-	y = MM.y - 7.0
+	y = MM.y - 5.6
+	p.typed(X[0] + 2.0, y - 8.8, "Щелчок по названию заполняет всю укладку сразу.")
 	for q: Array in [["Как обычно", X[0] + 2.0, func() -> void: _all(_usual)], ["Выложить всё", 68.0, func() -> void: _all({"gun": plan.gun})], ["Готово (B)", 135.0, func() -> void: desk.stow(false)]]:
 		var l := HallMarks.Line.new(q[0], "", (q[0] as String).length(), p.side, PITCH, 8.0, "")
 		l.used.connect(q[2])
