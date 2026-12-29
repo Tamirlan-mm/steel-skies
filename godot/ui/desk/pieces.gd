@@ -72,16 +72,21 @@ class Typed extends Mark:
 		var b := ts.create_shaped_text()
 		var px := roundi(big())
 		ts.shaped_text_add_string(b, l, font(machine).get_rids(), px)
+		var kin: Array[RID] = font(machine).get_rids()
 		for g: Dictionary in ts.shaped_text_get_glyphs(b):
 			var ch := l.substr(g.start, 1)
 			if ch == " ": continue
+			if ch == "№":                                # a blot in this type, so it comes from the other one
+				for i in range(1, kin.size()): if ts.font_get_glyph_index(kin[i], g.font_size, 0x2116, 0) != 0:
+					g.font_rid = kin[i]
+					g.index = ts.font_get_glyph_index(kin[i], g.font_size, 0x2116, 0)
 			if int(g.index) == 0 or not g.font_rid.is_valid():
 				_lost += ch
 				continue
 			# the type bar of a letter is always bent the same way, the finger never hits the same way
 			var own := hash(ch + machine) % 1000 / 1000.0
 			var at := Vector2(g.start * pitch, row * step) * U + Vector2(chance.randfn(0.0, 0.5), (own - 0.5) * 1.5 + chance.randfn(0.0, 0.55) + down + rise) + (g.offset as Vector2)
-			if g.font_rid != font(machine).get_rids()[0]: at.x -= big() * 0.02
+			if g.font_rid != kin[0]: at.x -= big() * 0.02
 			var a := clampf((0.96 + (own - 0.5) * 0.10 + chance.randfn(0.0, 0.055)) * hard * faint, 0.25, 1.0)
 			_ink.append([g.font_rid, int(g.font_size), int(g.index), at, chance.randfn(0.0, 0.009) + (own - 0.5) * 0.012, a])
 			if ch != "_" and chance.randf() < 0.02: _ink.append([g.font_rid, int(g.font_size), int(g.index), at + Vector2(1.6, 0.5), 0.0, a * 0.35])      # the ribbon shook
@@ -225,7 +230,9 @@ class Strike extends Live:
 			chance.seed = hash(list[i]) + i
 			var w := list[i].length() * wide * U
 			var y := rise - wide * U * 0.36
-			_out.append(t.stroke(sweep(Vector2(-6, y + 4), Vector2(w + 6, y - 4), 0.03), wide * U * 0.42, BLUE, "crayon", 0.0 if i == now else 1.0))
+			_out.append(t.stroke(sweep(Vector2(-6, y + 4), Vector2(w + 6, y - 4), 0.03), wide * U * 0.46, BLUE, "crayon", 0.0 if i == now else 1.0))
+			_out[-1].show_behind_parent = false
+			_out[-1].press = 1.0
 			x += t.wants().x
 			size.y = t.wants().y
 		size.x = x
@@ -342,7 +349,7 @@ class Scale extends Live:
 		material = paint("print")
 		size = wants()
 		custom_minimum_size = size
-		_mark = stroke(PackedVector2Array([Vector2(-15, -26), Vector2(1, 2), Vector2(19, -36)]), 8.0, LEAD, "lead")
+		_mark = stroke(PackedVector2Array([Vector2(-15, -26), Vector2(1, 2), Vector2(19, -36)]), 9.0, LEAD, "lead")
 		_mark.show_behind_parent = false
 		_mark.position = Vector2(_x(), rise)
 

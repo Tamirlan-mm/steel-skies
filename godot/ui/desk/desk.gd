@@ -13,6 +13,8 @@ const FOV := 25.0
 const TIME := 0.5                 ## s to bend over a thing
 const TILT := 13.0                ## degrees the eye is off the plumb line
 
+static var _maps := {}            ## it takes most of a second to make one small enough
+
 var side := "de"
 var sheets: Array[Sheet] = []
 var view := SubViewport.new()
@@ -163,8 +165,10 @@ func lay(what: Texture2D, mm: Vector2, at: Vector2, turn := 0.0, high := 0) -> S
 ## The map of the day with pencil on it. `marks` as in Chart, metres of the game; `large`: how much bigger than printed.
 ## Null if there is no map to lay.
 func chart(at: Vector2, turn := 0.0, high := 0, marks: Array = [], large := 1.0) -> Sheet:
-	var t := Chart.picture(side, marks, 3040 if side == "de" else 3014)
+	var t: Texture2D = _maps.get(side) if marks.is_empty() else null
+	if t == null: t = Chart.picture(side, marks, 3040 if side == "de" else 3014)
 	if t == null: return null
+	if marks.is_empty(): _maps[side] = t
 	var s := Chart.sheet(Chart.SIDE[side])
 	var p := Page.new(Vector2(s.mm[0], s.mm[1]) * large, {"tint": Color("d8d2c0"), "wear": "", "worn": 0.0, "holes": [], "ragged": 0.25, "curl": 3.0}, side)
 	p.dense(7.0)

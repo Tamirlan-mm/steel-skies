@@ -55,7 +55,7 @@ static func paint(kind: String) -> ShaderMaterial:
 		var stroke := kind in ["crayon", "lead", "pen", "rule"]
 		m.shader = load("res://shaders/desk_%s.gdshader" % ("stroke" if stroke else "ink"))
 		m.set_shader_parameter("web", load("res://ui/desk/tex/web.webp"))
-		for a: Array in {"crayon": [["tooth", 1.0], ["soft", 0.45]], "lead": [["tooth", 0.75], ["soft", 0.6]], "pen": [["tooth", 0.10], ["soft", 0.35]], "rule": [["tooth", 0.12], ["soft", 0.3]],
+		for a: Array in {"crayon": [["tooth", 1.0], ["soft", 0.45]], "lead": [["tooth", 0.50], ["soft", 0.5]], "pen": [["tooth", 0.10], ["soft", 0.35]], "rule": [["tooth", 0.12], ["soft", 0.3]],
 				"ribbon": [["tooth", 0.34], ["cloth", 0.10]], "print": [["tooth", 0.12]], "stamp": [["tooth", 0.55], ["patch", 0.75]], "script": [["tooth", 0.80]], "wet": [["tooth", 0.10]]}[kind]:
 			m.set_shader_parameter(a[0], a[1])
 		_paints[kind] = m
@@ -111,6 +111,7 @@ func stroke(points: PackedVector2Array, wide: float, colour: Color, kind := "cra
 	s.colour = colour
 	s.grown = grown
 	s.material = paint(kind)
+	if kind == "lead": s.press = 1.0
 	s.show_behind_parent = kind != "pen"
 	s.of = self
 	s.chance = chance.randi()

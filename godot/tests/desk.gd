@@ -1,6 +1,6 @@
 extends SceneTree
 ## The commander's table.
-## Pictures: xvfb-run ... godot --path godot --resolution 1920x1080 --script res://tests/desk.gd -- shot <de|ru> <out.png> [lean|hover N|all|flat]
+## Pictures: xvfb-run ... godot --path godot --resolution 1920x1080 --script res://tests/desk.gd -- shot <de|ru> <out.png> [lean|hover N|all [N]|flat]
 ## Without a picture, all checks: godot --headless --path godot --script res://tests/desk.gd
 
 var bad := 0
@@ -48,6 +48,11 @@ func _shot(a: PackedStringArray) -> void:
 		d = Desk.new(a[1])
 		d.lean(d.put(everything(a[1]), Vector2.ZERO, -0.8), 0.0, true)
 		root.add_child(d)
+		await process_frame
+		if a.size() > 4:                         # its lower half, the pencil on something there
+			d.slide(500.0)
+			(_main(d).page.live()[int(a[4])] as Control).grab_focus()
+			await create_timer(0.6).timeout
 	else:
 		d = FrontPage.desk(a[1], func(w: String) -> void: print("chosen ", w))
 		root.add_child(d)
