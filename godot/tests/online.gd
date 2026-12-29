@@ -10,7 +10,7 @@ extends SceneTree
 ## land: with all that grows and stands there; else on the bare land (tests/bare.gd), which is quicker and smaller.
 ## kill: after 6 s the first tank of the other side is shot at point-blank until it is dead.
 ## look: the first guest draws what he sees, a picture every few seconds into the folder (through xvfb, slow);
-## seat=1..5: where the guests want to sit.
+## seat=1..5: where the guests want to sit. paper (with seat=1): the first guest unfolds the map and asks the crew for its report.
 ## day (with tanks=3): as in the campaign, one tank comes later, one leaves the field, words and a task are sent. tanks=N: so many a side. dolls=N: so many more
 ## people who are nothing but a wire (a game takes two gigabytes): they sit down, say they are ready and move levers.
 var bad := 0
@@ -424,6 +424,22 @@ func _day(b: Battle) -> void:
 
 # ---- a guest
 
+## The map up, the report over it, the map down again: what he has in his own hands, in a tank that is another game's.
+func _paper(b: Battle) -> void:
+	var c := b.player.chart
+	if _seen > 0 and _seen < 3 and not c.on: _note("bad", "карта не в руках")
+	if _seen == 3 and c.on: _note("bad", "карта не убрана")
+	if _seen == 2 and m.hud.report.what != "crew": _note("bad", "экипаж не доложил")
+	match _seen:
+		0: c.take_up()
+		1: Input.action_press("report")
+		2:
+			Input.action_release("report")
+			c.put_down()
+		3: _stat("paper", true)
+	_seen += 1
+
+
 ## A picture takes seconds without a graphics card: between them nothing is drawn.
 func _draws(yes: bool) -> void:
 	RenderingServer.render_loop_enabled = yes
@@ -486,6 +502,7 @@ func _guest() -> void:
 			if net.guest != null: root.get_texture().get_image().save_png("%s_%02d.png" % [a[5], _seen])
 			_draws(false)
 		if n == 1 and "junk" in " ".join(flags): _junk()
+		if n == 1 and "paper" in flags and gone_by > 4.0 + _seen * 3.0 and _seen < 4: _paper(b)
 		if n == 1 and "drop" in flags and gone_by > secs * 0.5:
 			_stat("to", floori(last))
 			_leaves()
