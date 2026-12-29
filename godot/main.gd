@@ -1,5 +1,7 @@
 extends Node
-## The hangar first, then one fight after another, and back.
+## The commander's table first; from there into a fight, to the hangar, and back.
+
+signal net                  ## "Вместе по сети" has been chosen on the first page; without a listener it says that it is not ready
 
 var world: World
 var battle: Battle
@@ -14,13 +16,12 @@ var wing := Fly.new()       ## the free camera of a pause
 var wing_cam := Camera3D.new()
 var air: AirHint
 var chapter: Chapter        ## the day of the campaign that is being fought; null: a fight by itself
-var page: CampaignPage
+var table: TablePages       ## the papers: what lies there and what is chosen on them
 var flow := 0               ## how time goes under it: 0 stands, 1 ten times slower, 2 as ever
-var wait: Label
-var sheet: ColorRect
 var rehearsal := true       ## the tests can leave it out
 var _busy := false
-var straight := false       ## past the hangar into the fight, for the pictures
+var straight := false       ## past the table and the hangar into the fight, for the pictures
+var opens := ""             ## where it opens: "table" or "hangar"; nothing: the game at the table, a test beside the tank
 var box: BlackBox           ## what he did last, for the day the video driver falls over
 var measuring := OS.get_cmdline_user_args().has("--bench")
 
@@ -67,23 +68,11 @@ func _ready() -> void:
 		box = BlackBox.new().setup(self)
 		add_child(box)
 	add_child(glass)
-	sheet = ColorRect.new()
-	sheet.color = RenderingServer.get_default_clear_color()
-	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
-	sheet.visible = false
-	glass.add_child(sheet)
-	wait = Label.new()
-	wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	wait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	wait.set_anchors_preset(Control.PRESET_FULL_RECT)
-	wait.add_theme_font_override("font", load("res://ui/PTSansNarrow-Bold.ttf"))
-	wait.add_theme_font_size_override("font_size", 44)
-	glass.add_child(wait)
 	glass.add_child(menu)
-	menu.visible = false
 	menu.go_on.connect(pause.bind(false))
 	menu.again.connect(begin)
 	menu.home.connect(enter)
+	menu.table.connect(front)
 	menu.changed.connect(settle)
 	menu.free.connect(fly.bind(true))
 	menu.other.connect(_drive)
@@ -96,15 +85,16 @@ func _ready() -> void:
 		["T", "время: стоит, медленно, как обычно"], ["P", "назад на своё место, бой продолжится"], ["Esc", "меню"]])
 	air.visible = false
 	glass.add_child(air)
-	page = CampaignPage.new()
-	page.visible = false
-	glass.add_child(page)
-	page.go.connect(func(which: String, side: String) -> void:
+	table = TablePages.new().setup(menu)
+	glass.add_child(table)
+	glass.move_child(menu, -1)
+	table.went.connect(_went)
+	table.go.connect(func(which: String, side: String) -> void:
 		chapter = Chapter.new().setup(which, side)
 		begin())
-	page.home.connect(func() -> void:
+	table.home.connect(func() -> void:
 		if hangar: papers(false)
-		else: enter())
+		else: front())
 	add_child(replay)
 	replay.visible = false
 	replay.done.connect(_reel_ends)
@@ -112,17 +102,23 @@ func _ready() -> void:
 	words.visible = false
 	glass.add_child(words)
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--drill="): add_child(Drill.new().setup(self, a.trim_prefix("--drill=")))
+	if opens == "": opens = "table" if get_tree().get_script() == null and not Array(OS.get_cmdline_user_args()).any(func(q: String) -> bool: return q.begins_with("--drill=")) else "hangar"
 	if measuring or straight: begin()
+	elif opens == "table": front()
 	else: enter()
 
 
-## Clear away what was there and say what is being got ready.
-func _clear(text: String) -> void:
+## Everything stands still for the papers that come next.
+func _stop() -> void:
 	_busy = true
 	if wing.on: _land()
 	if replay.on: _reel_ends()
-	get_tree().paused = false
 	menu.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## Clear away what was there; the papers lie over it by now.
+func _clear() -> void:
 	for o: Node in [battle, hud, world, desk, hangar]: if o: o.queue_free()
 	battle = null
 	World.stand([])
@@ -130,15 +126,42 @@ func _clear(text: String) -> void:
 	world = null
 	desk = null
 	hangar = null
-	page.visible = false
-	wait.text = ("Т-34-85" if menu.tank == "t34" else "Tiger 131") + "\n" + text
-	wait.visible = true
-	for i in 3: await get_tree().process_frame
+	get_tree().paused = false
+	for i in 2: await get_tree().process_frame
+
+
+## The table with the first page.
+func front() -> void:
+	if _busy: return
+	_stop()
+	chapter = null
+	await table.front()
+	await _clear()
+	settle()
+	_busy = false
+	if box and box.fell:
+		box.fell = false
+		table.tell("В прошлый раз игра вылетела. Если повторится: Настройки, строка «Видеодвижок», DirectX 12." if Menu.can_drive() else "В прошлый раз игра вылетела.")
+
+
+## What was chosen on the table.
+func _went(what: String) -> void:
+	match what:
+		"fight":
+			chapter = null
+			begin()
+		"hangar": enter()
+		"quit": get_tree().quit()
+		"net":
+			if net.get_connections().is_empty(): table.tell("Вместе по сети пока нельзя: эту часть ещё делают. Остальное на столе готово.")
+			else: net.emit()
 
 
 func enter() -> void:
 	if _busy: return
-	await _clear("Открываю ангар…")
+	_stop()
+	await table.wait(menu.tank, "TIGER 131" if menu.tank == "tiger" else "Т-34-85", ["Осмотр танка"], "Открываю ангар")
+	await _clear()
 	hangar = Hangar.new()
 	hangar.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(hangar)
@@ -150,9 +173,7 @@ func enter() -> void:
 	desk.fight.connect(func() -> void:
 		chapter = null
 		begin())
-	desk.shown.connect(func(k: String) -> void:
-		menu.tank = k
-		menu.save())
+	desk.shown.connect(func(k: String) -> void: menu.choose_tank(k))
 	desk.stowed.connect(func(k: String, plan: Dictionary) -> void:
 		if plan.is_empty(): menu.racks.erase(k)
 		else: menu.racks[k] = plan
@@ -160,8 +181,10 @@ func enter() -> void:
 	desk.menu.connect(pause.bind(true))
 	desk.campaign.connect(papers.bind(true))
 	desk.foes_chosen.connect(func(n: int) -> void: menu.choose_foes(n))
+	if desk.has_signal("desk"): desk.connect("desk", front)
+	glass.move_child(table, -1)
 	glass.move_child(menu, -1)
-	wait.visible = false
+	table.put_away()
 	settle()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_busy = false
@@ -170,16 +193,13 @@ func enter() -> void:
 		hangar.say("В прошлый раз игра вылетела. Если повторится: Esc → «Видеодвижок» → DirectX 12")
 
 
-## The page of the campaign over the hangar: which day, which side.
+## The papers of the campaign, asked for beside the tank: which day, which side.
 func papers(on: bool) -> void:
 	if _busy or hangar == null: return
 	if on:
 		desk.fly(false)
-		page.done = menu.done
-		page.brief()
-		glass.move_child(page, -1)
-		glass.move_child(menu, -1)
-	page.visible = on
+		table.folders(true)
+	else: table.put_away()
 	desk.visible = not on
 
 
@@ -187,23 +207,21 @@ func papers(on: bool) -> void:
 func tell_how_it_was() -> void:
 	if not battle.over: battle.finish(false)      # his tank is lost; whatever the others still do
 	chapter.result()
-	var had: Dictionary = menu.done.get_or_add(page.chapter, {})
+	var had: Dictionary = menu.done.get_or_add(table.chapter, {})
 	if not (chapter.mine().ends.get(had.get(chapter.side, ""), {}) as Dictionary).get("won", false): had[chapter.side] = chapter.end
 	menu.save()
-	page.done = menu.done
-	page.outcome(chapter, battle)
-	glass.move_child(page, -1)
+	glass.move_child(table, -1)
 	glass.move_child(menu, -1)
-	page.visible = true
 	hud.visible = false
 	get_tree().paused = true
+	table.report(chapter, battle)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-## Every seat and every kind of smoke and fire is drawn once behind a sheet. Without it the
+## Every seat and every kind of smoke and fire is drawn once behind the folder. Without it the
 ## first shot of a fight stopped the picture for more than a second.
 func _rehearse() -> void:
-	sheet.visible = true
+	table.let_through()
 	hud.visible = false
 	var p := battle.player
 	var first := p.seat
@@ -217,7 +235,6 @@ func _rehearse() -> void:
 	p.chart.put_down(true)
 	await battle.effects.rehearse(p.cam)
 	hud.visible = true
-	sheet.visible = false
 
 
 func begin() -> void:
@@ -226,14 +243,20 @@ func begin() -> void:
 	if measuring: chapter = null
 	if chapter != null: mine = chapter.data.units[chapter.mine().me].tank
 	if mine == "t34" and not T34View.has_inside():
-		if desk: hangar.say("Нет файла data/t34.pck с Т-34-85 внутри: в бой на нём не сесть")
-		if chapter != null:
-			chapter = null
-			papers(false)
+		var why := "Нет файла data/t34.pck с Т-34-85 внутри: в бой на нём не сесть"
+		chapter = null
 		mine = "tiger"
-		if desk: return
-	if chapter != null: chapter = Chapter.new().setup(page.chapter, chapter.side)      # from the beginning again
-	await _clear("Загружаю карту…" if chapter == null else "Малиновка, 22 июля 1944 года")
+		if table.scene != "":
+			table.tell(why)
+			return
+		if hangar:
+			hangar.say(why)
+			return
+	if chapter != null: chapter = Chapter.new().setup(table.chapter, chapter.side)      # from the beginning again
+	var about: PackedStringArray = ["Кампания", "", chapter.data.where] if chapter != null else ["Свободный бой", "", "Твой танк: %s" % CampaignPages.TANK[mine], "Врагов: %d" % (1 if measuring else menu.foes)]
+	_stop()
+	await table.wait(mine, "МАЛИНОВКА", about, "Загружаю карту.\nБой начнётся сам")
+	await _clear()
 	world = World.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -256,10 +279,11 @@ func begin() -> void:
 	battle.filmed.connect(_filmed)
 	battle.mourned.connect(func(i: int) -> void: if menu.own_film and not measuring and not wing.on and not get_tree().paused: roll(i, not battle.over))
 	glass.move_child(words, -1)
+	glass.move_child(table, -1)
 	glass.move_child(menu, -1)
 	settle()
 	if rehearsal and DisplayServer.get_name() != "headless": await _rehearse()
-	wait.visible = false
+	table.put_away()
 	if chapter != null: chapter.begin(battle)
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var them := "Т-34-85" if battle.foe.id == "t34" else "«Тигр»" if battle.foes.size() == 1 else "«Тигры»"
@@ -373,7 +397,7 @@ func pause(on: bool) -> void:
 	if _busy or (battle == null and hangar == null): return
 	if wing.on: _land()
 	get_tree().paused = on
-	menu.show_for(battle != null)
+	menu.show_for(battle != null, Menu.SIDE[battle.own.id if battle else hangar.kind])
 	menu.visible = on
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on or hangar else Input.MOUSE_MODE_CAPTURED
 
@@ -389,9 +413,7 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if _busy or (battle == null and hangar == null): return
-	if page.visible and not menu.visible:
-		page.input(e)
-		return
+	if table.scene != "" and not menu.visible: return
 	if replay.on:
 		if battle.over and e.is_action_pressed("ui_left"): roll(words.which - 1)
 		elif battle.over and e.is_action_pressed("ui_right"): roll(words.which + 1)
