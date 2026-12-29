@@ -14,8 +14,10 @@ extends SceneTree
 ## day (with tanks=3): as in the campaign, one tank comes later, one leaves the field, words and a task are sent. tanks=N: so many a side. dolls=N: so many more
 ## people who are nothing but a wire (a game takes two gigabytes): they sit down, say they are ready and move levers.
 ## draws: what the first guest and the host pencil on the map has to be on everybody's sheet in that tank.
-## Two more ways with nothing after them, each in one process, the others nothing but wires:
+## Three more ways, each in one process, the others nothing but wires:
 ##   ... -- loads      a guest is still loading when the host calls the fight off, starts another, closes the room, puts him out
+##   ... -- compare <folder> <guests> <seconds>     where nothing can be started from here (packs on Windows): host and guests are started by hand,
+##                     host <one|two|duel> <port> <guests> <seconds> <folder>/0.log [flags], guest <...> <port> <i> <seconds> <folder>/<i>.log [flags]
 ##   ... -- leaves     at the host: who leaves with what in his hands, who never gets done with the loading, whose tank it is then
 var bad := 0
 var a: PackedStringArray
@@ -34,6 +36,7 @@ func _initialize() -> void:
 	elif a[0] == "guest": _guest()
 	elif a[0] == "loads": _loads()
 	elif a[0] == "leaves": _leaving()
+	elif a[0] == "compare": _afterwards()
 	else: _parent()
 
 
@@ -75,6 +78,14 @@ func _parent() -> void:
 	_compare(dir, all)
 	print("faults: %d" % bad)
 	quit(1 if bad else 0)
+
+
+func _afterwards() -> void:
+	var n := int(a[2])
+	await _wait_for(func() -> bool: return range(n + 1).all(func(i: int) -> bool: return FileAccess.file_exists(a[1].path_join("%d.log.done" % i))), float(a[3]) + 200.0)
+	_compare(a[1], n)
+	print("faults: %d" % bad)
+	quit(mini(bad, 1))
 
 
 func _start(args: Array) -> int:
