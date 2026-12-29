@@ -59,8 +59,8 @@ rgb = a * leather_on[..., None] + (1 - leather_on[..., None]) * np.array((.86, .
 
 # ---- the board: 252 x 214 mm of birch plywood under old varnish
 W, H = 252., 214.; x, y = grid(W, H); o = box(x, y, W / 2 - .5, H / 2 - .5, 7); warp = noise(x.shape, 30 * PPM, 31) * 5 + noise(x.shape, (9 * PPM), 32) * .9
-rings = np.sin((y * .55 + warp + .010 * x * y / 8) * 1.7); fibre = nd.gaussian_filter1d(R.standard_normal(x.shape).astype('f4'), 11 * PPM, axis=1); fibre /= fibre.std(); v = .86 + .055 * rings + .05 * fibre + .05 * noise(x.shape, 40 * PPM, 33)
-a = np.stack([v * c for c in (.52, .355, .185)], -1); edge = np.exp(np.clip(o, None, 0) / 2.2); a *= (1 - .55 * edge * (.6 + .4 * noise(x.shape, 5 * PPM, 34)))[..., None]; sc = scratches(x.shape, 420, 35, 26.); a = a * (1 - .3 * sc[..., None]); h = 1.2 * np.clip(-o / 1.8, 0, 1) ** .5 + .02 * fibre
+rings = np.sin((y * .55 + warp + .010 * x * y / 8) * 1.7); fibre = nd.gaussian_filter1d(R.standard_normal(x.shape).astype('f4'), 11 * PPM, axis=1); fibre /= fibre.std(); v = .86 + .024 * rings + .055 * fibre + .05 * noise(x.shape, 40 * PPM, 33)
+a = np.stack([v * c for c in (.47, .365, .235)], -1); edge = np.exp(np.clip(o, None, 0) / 2.2); a *= (1 - .55 * edge * (.6 + .4 * noise(x.shape, 5 * PPM, 34)))[..., None]; sc = scratches(x.shape, 420, 35, 26.); a = a * (1 - .3 * sc[..., None]); h = 1.2 * np.clip(-o / 1.8, 0, 1) ** .5 + .02 * fibre
 save('chart_heer_board', a, np.clip(-o * PPM + .5, 0, 1), h)
 # over the sheet: the clip of blued steel at the top and leather corners below
 a = np.zeros(x.shape + (3,), 'f4'); al = np.zeros_like(x); h = np.zeros_like(x)

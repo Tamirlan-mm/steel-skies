@@ -1,7 +1,7 @@
 extends SceneTree
 ## The commander's map: the key, the sheet under the mouse, the pencils, the rubber, the squares, the dead man and the hurt arm.
 ## godot --headless --path godot --script res://tests/chart.gd [-- --t34]
-## With a folder it draws instead: godot --path godot --fixed-fps 30 --script res://tests/chart.gd -- <folder> <looks, by comma: i inside, o head out, nN how near 0..8, tN turned by degrees, g glancing up, m marks, lN,N the place on the land (km*10 as x:z)> [--t34]
+## With a folder it draws instead: godot --path godot --fixed-fps 30 --script res://tests/chart.gd -- <folder> <looks, by comma: i inside, o head out, nN how near 0..8, tN turned by degrees, g glancing up, m marks, lN:N the place on the land, x and z in hundreds of metres> [--t34] [--sharp]
 func _initialize() -> void: _run()
 
 var bad := 0
@@ -47,7 +47,7 @@ func _run() -> void:
 	seed(4)
 	var m: Node = load("res://main.gd").new()
 	m.name = "Main"
-	m.menu.quality = 1
+	m.menu.quality = 0
 	m.straight = true
 	m.rehearsal = false
 	root.add_child(m)
@@ -55,6 +55,11 @@ func _run() -> void:
 	var b: Battle = m.battle
 	var p: Player = b.player
 	var c: Chart = p.chart
+	if "--sharp" in OS.get_cmdline_user_args():          # as a good graphics card draws it, the land still thin
+		root.scaling_3d_scale = 1.0
+		root.msaa_3d = Viewport.MSAA_2X
+		root.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		m.world.env.ssao_enabled = true
 	b.bots.clear()
 	b.manned = false
 	for q: Tank in b.foes: q.orders = Orders.new()
@@ -161,6 +166,7 @@ func _pictures(a: Array, m: Node, b: Battle, p: Player, c: Chart) -> void:
 	var sp := b._clear_spot(Vector2(-60, -20))
 	b.own.place(sp.x, sp.y, 0.6)
 	for i in 150: await physics_frame
+	print("stands, s ", Time.get_ticks_msec() / 1000)
 	var no := 0
 	for what: String in a[1].split(","):
 		p.take(Player.Seat.COMMANDER)
@@ -168,7 +174,8 @@ func _pictures(a: Array, m: Node, b: Battle, p: Player, c: Chart) -> void:
 		var out := "o" in what
 		p.up = out
 		b.own.hatches.open("commander", out)
-		b.own.hatches.k.cupola_lid = 1.0 if out else 0.0
+		b.own.hatches.k[b.own.hatches.of.commander] = 1.0 if out else 0.0
+		b.own.hatches.out.commander = out
 		c.take_up()
 		c.near = 0.0
 		c.turn = 0.0
@@ -181,7 +188,8 @@ func _pictures(a: Array, m: Node, b: Battle, p: Player, c: Chart) -> void:
 		if by != null: c.at = Chart.on_paper(Vector2(by.get_string(1).to_int(), by.get_string(2).to_int()) * 100.0, c.army)
 		if "m" in what: _drawing(c)
 		if "g" in what: Input.action_press("sight")
-		for i in 70: await process_frame
+		for i in 105: await process_frame
+		print("head out ", p.head_out())
 		RenderingServer.render_loop_enabled = true
 		root.disable_3d = false
 		for i in 3: await process_frame

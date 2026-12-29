@@ -32,11 +32,12 @@ var k := 0.0                     ## 0..1 how far it is up
 var glance := 0.0                ## 0..1 he looks over it at the field
 var colour := "red"
 var marks: Array = []            ## what is drawn: {"colour": "red" or "blue", "points": PackedVector2Array in metres of the game, x and z}
-var near := 0.0                  ## 0 at arm's length .. 1 nose to the paper
+var near := 0.25                 ## 0 at arm's length .. 1 nose to the paper
 var turn := 0.0                  ## rad the case is turned in his hands
 var at := Vector2.ZERO           ## mm on the sheet: what lies in the middle of the window
 var tip := Vector2.ZERO          ## mm from there: the point of the pencil
 var pen := false                 ## it touches the paper
+var rehearse := false            ## drawn though he does not hold it, behind the sheet of the beginning, so that the first look does not stop the picture
 var _near := 0.0
 var _turn := 0.0
 var _aside := Vector2.ZERO       ## where he looks when he glances up, off his own yaw and pitch
@@ -122,14 +123,15 @@ func setup(p: Player) -> Chart:
 	# the big pictures are fetched while the fight begins
 	_waits = [DIR + "chart_%s.webp" % army, DIR + "chart_%s_n.png" % army, DIR + "chart_%s_case.webp" % army, DIR + "chart_%s_case_n.png" % army]
 	if army == "heer": _waits.append_array([DIR + "chart_heer_board.webp", DIR + "chart_heer_board_n.png"])
-	for f: String in _waits: if ResourceLoader.exists(f): ResourceLoader.load_threaded_request(f)
+	if Array(_waits).any(func(f: String) -> bool: return not ResourceLoader.exists(f)): _waits.clear()
+	for f: String in _waits: ResourceLoader.load_threaded_request(f)
 	return self
 
 
 ## All of it is there: put the case together. Until then the key does nothing yet.
 func _ready_to_hold(now := false) -> bool:
 	if _case != null: return true
-	if _waits.is_empty() or not ResourceLoader.exists(_waits[0]): return false
+	if _waits.is_empty(): return false
 	if not now: for f: String in _waits: if ResourceLoader.load_threaded_get_status(f) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return false
 	var t: Array = []
 	for f: String in _waits: t.append(ResourceLoader.load_threaded_get(f))
@@ -220,7 +222,7 @@ func allowed(say := false) -> bool:
 func take_up() -> void:
 	if on or not allowed(true): return
 	if not _ready_to_hold():
-		player.battle.said.emit("Карта ещё в сумке, подожди" if not _waits.is_empty() and ResourceLoader.exists(_waits[0]) else "Карты этого места нет", "plain")
+		player.battle.said.emit("Карта ещё в сумке, подожди" if not _waits.is_empty() else "Карты этого места нет", "plain")
 		return
 	on = true
 	_sight = player.sight
@@ -400,8 +402,10 @@ func _ribbon(land: PackedVector2Array) -> ArrayMesh:
 # ---- every frame
 
 func step(dt: float) -> void:
+	if _case == null: _ready_to_hold(rehearse)
 	if on and not allowed(): put_down(player.dead >= 0.0)
 	k = move_toward(k, 1.0 if on else 0.0, dt / 0.42)
+	if rehearse: k = 1.0
 	visible = k > 0.0 and _case != null
 	if on:
 		turn += Input.get_axis("up", "down") * dt * 1.5
@@ -445,13 +449,14 @@ func place(eye: Vector3, off: Vector3, yaw: float, lean: Vector3, sway: Vector3)
 	for m: ShaderMaterial in _mats:
 		m.set_shader_parameter("at", at)
 		m.set_shader_parameter("outside", _out)
+		m.set_shader_parameter("used", 1.0 + 1.1 * c)
 		m.set_shader_parameter("to_turret", to)
 	for w: String in _pencil:
 		var o: MeshInstance3D = _pencil[w]
-		o.visible = w == colour and on and k > 0.8
+		o.visible = rehearse or w == colour and on and k > 0.8
 		if not o.visible: continue
-		var hand := Basis(Vector3.BACK, _turn) * Vector3(0.62, -0.42, 0.66).normalized()
-		var size_ := clampf(far / 0.26, 0.28, 1.0)
+		var hand := Basis(Vector3.BACK, _turn) * Vector3(0.52, -0.50, 0.95).normalized()
+		var size_ := clampf(far / 0.32, 0.22, 1.0)
 		var z := hand
 		var x := z.cross(Vector3.UP).normalized()
 		o.transform = Transform3D(Basis(x, z.cross(x), z) * size_, Vector3(tip.x + c4.x, -tip.y - c4.y, 0.35) * 0.001 + (hand * 0.6 + Vector3(0, 0, 0.6)) * 0.012 * _lift * size_)
