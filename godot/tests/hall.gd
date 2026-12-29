@@ -2,7 +2,7 @@ extends SceneTree
 ## Pictures of the hangar. godot --path godot --fixed-fps 60 --script res://tests/hall.gd -- <folder> <look> ...
 ## The papers alone over a picture of the hall, without hall and tank (quick and small):
 ##   godot --path godot --fixed-fps 30 --script res://tests/hall.gd -- still <folder> <picture.png> <tiger|t34> <what...>
-##   what: a seat -1..4, away, say, racks[:bin], racks_mine, fly, film
+##   what: a seat -1..4, away, say, point, racks[:bin], racks_mine, fly, film
 ## Without words, all checks of the papers: godot --headless --path godot --script res://tests/hall.gd
 var bad := 0
 var said: Array = []
@@ -208,7 +208,9 @@ func _papers(a: PackedStringArray) -> void:
 		if what == "film": film = _film()
 		print(what, " in ", Time.get_ticks_msec() - t, " ms")
 		RenderingServer.render_loop_enabled = false      # needs --fixed-fps
-		for i in 24: await process_frame
+		for i in 24:
+			if what == "point" and i == 4: point(u.list.spot_of(u.list.lines.campaign))
+			await process_frame
 		RenderingServer.render_loop_enabled = true
 		for i in 4: await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/%s_%s.png" % [a[1], a[3], what.replace(":", "_")])
@@ -382,6 +384,7 @@ func _slip(u: HangarUi, h: Still, k: String) -> void:
 	ok(not h.up and l.lines.out.out, k + ": out of a lid from outside the tank")
 	u.go(0)
 	await process_frame
+	ok(not l.lines.out.out and l.lines.out._blue == null and l.lines.out.usable, k + ": the lid is struck out for the commander")
 	await click(l.spot_of(l.lines.out))
 	await process_frame
 	ok(h.up and l.lines.out.left == "Сесть вниз" and l.lines.lids.left == "Сесть, люк открыт", "%s: up through the lid: %s, %s" % [k, l.lines.out.left, l.lines.lids.left])

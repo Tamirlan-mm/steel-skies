@@ -32,6 +32,7 @@ class Line extends Pieces.Choice:
 
 	## Can it be used here? If not it is pale, and struck out where `strike` says so.
 	func can(yes: bool, strike := false) -> void:
+		strike = strike and not yes
 		if yes == usable and strike == out: return
 		usable = yes
 		mouse_filter = Control.MOUSE_FILTER_STOP if yes else Control.MOUSE_FILTER_IGNORE
