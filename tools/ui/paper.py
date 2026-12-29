@@ -3,7 +3,7 @@ paper.py <raw> [name ...]    writes godot/ui/desk/tex/*.webp; no name: all of th
 
 <raw> holds what is not made here and is not kept in the repository:
   wood_cabinet_worn_long_*.jpg, fine_grained_wood_*.jpg   Diffuse and nor_gl 4k, Rough 2k, polyhaven.com, CC0
-  hall_front.png, hall_t34.png                our own hangar, taken from the game
+  hall_front.png, hall_t34_kit_l.png          our own hangar, taken from the game (tests/hall.gd)
 Which piece of the wear a sheet shows and what stains it has is said by the game (Sheet.dress). Lengths are in mm.
 """
 import sys, os
@@ -218,14 +218,14 @@ def pencil():
 
 # ---- the photographs: 130 x 90 mm with a white border, printed in some town on the way
 
-def photo(raw, src, name, seed, box):
+def photo(raw, src, name, seed, box, longer=1.0, soft=1.0):       # exposed longer, printed softer: for a tank in the shade
     r = np.random.default_rng(seed)
     w, h, b = 1430, 990, 62
     iw, ih = w - 2 * b, h - 2 * b
     im = Image.open(f'{raw}/{src}').convert('RGB').crop(box).resize((iw, ih), Image.LANCZOS)
     a = (np.asarray(im, 'f4') / 255) ** 2.2
     g = a @ np.array([.22, .42, .36], 'f4')              # the film sees blue brighter and red darker than the eye
-    g *= 1.0 + 2.2 * np.clip(g - .55, 0, 1)
+    g = longer * (g * (1.0 + 2.2 * np.clip(g - .55, 0, 1))) ** soft
     y, x = np.mgrid[0:ih, 0:iw].astype('f4'); u, v = x / iw * 2 - 1, (y / ih * 2 - 1) * ih / iw
     rr = np.hypot(u, v)
     g = g * .93 + .10 * nd.gaussian_filter(np.clip(g, 0, 1.5), 9) + .05 * nd.gaussian_filter(np.clip(g - .4, 0, 2), 40)     # light spreads in the emulsion
@@ -271,7 +271,7 @@ def main():
         # ten planks side by side, 100 mm each: Things.boards takes them one by one
         'table_ru': lambda: wood(raw, 'wood_cabinet_worn_long', 'table_ru', [.150, .104, .068], 1.0, 4096, 2048, .45),
         'photo_de': lambda: photo(raw, 'hall_front.png', 'photo_de', 131, (170, 62, 1130, 702)),
-        'photo_ru': lambda: photo(raw, 'hall_t34.png', 'photo_ru', 345, (170, 62, 1130, 702)),
+        'photo_ru': lambda: photo(raw, 'hall_t34_kit_l.png', 'photo_ru', 345, (118, 40, 1678, 1074), 1.05, .62),
     }
     for n in names or jobs: jobs[n]()
 
