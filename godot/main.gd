@@ -13,6 +13,8 @@ var words: Reel
 var wing := Fly.new()       ## the free camera of a pause
 var wing_cam := Camera3D.new()
 var air: AirHint
+var chapter: Chapter        ## the day of the campaign that is being fought; null: a fight by itself
+var page: CampaignPage
 var flow := 0               ## how time goes under it: 0 stands, 1 ten times slower, 2 as ever
 var wait: Label
 var sheet: ColorRect
@@ -55,7 +57,7 @@ func _drive() -> bool:
 
 func _ready() -> void:
 	if not "--rendering-driver" in OS.get_cmdline_args() and _drive(): return
-	var lack := ["res://assets/map/houses.glb", "res://assets/tiger/hull.glb", "res://assets/tiger/bay.glb"].filter(func(f: String) -> bool: return not ResourceLoader.exists(f))
+	var lack := ["res://assets/places/malinava/ground_a.png", "res://assets/tiger/hull.glb", "res://assets/tiger/bay.glb"].filter(func(f: String) -> bool: return not ResourceLoader.exists(f))
 	if not FileAccess.file_exists("res://assets/extra/puff_a.bin"): lack.append("extra")
 	if not lack.is_empty():
 		OS.alert("Не нахожу модели или карту.\nРаспакуй оба архива целиком, лучше в одну папку, и запусти игру снова.", "Tiger 131")
@@ -101,6 +103,15 @@ func _ready() -> void:
 		["T", "время: стоит, медленно, как обычно"], ["P", "назад на своё место, бой продолжится"], ["Esc", "меню"]])
 	air.visible = false
 	glass.add_child(air)
+	page = CampaignPage.new()
+	page.visible = false
+	glass.add_child(page)
+	page.go.connect(func(which: String, side: String) -> void:
+		chapter = Chapter.new().setup(which, side)
+		begin())
+	page.home.connect(func() -> void:
+		if hangar: papers(false)
+		else: enter())
 	add_child(replay)
 	replay.visible = false
 	replay.done.connect(_reel_ends)
@@ -135,6 +146,7 @@ func _clear(text: String, tank := menu.tank) -> void:
 	desk = null
 	hangar = null
 	lobby = null
+	page.visible = false
 	wait.text = ("Т-34-85" if tank == "t34" else "Tiger 131") + "\n" + text
 	wait.visible = true
 	for i in 3: await get_tree().process_frame
@@ -151,7 +163,9 @@ func enter() -> void:
 	desk = HangarUi.new().setup(hangar)
 	desk.process_mode = Node.PROCESS_MODE_PAUSABLE
 	glass.add_child(desk)
-	desk.fight.connect(begin)
+	desk.fight.connect(func() -> void:
+		chapter = null
+		begin())
 	desk.shown.connect(func(k: String) -> void:
 		menu.tank = k
 		menu.save())
@@ -160,6 +174,7 @@ func enter() -> void:
 		else: menu.racks[k] = plan
 		menu.save())
 	desk.menu.connect(pause.bind(true))
+	desk.campaign.connect(papers.bind(true))
 	desk.foes_chosen.connect(func(n: int) -> void: menu.choose_foes(n))
 	var room := Lobby.new().setup(net, menu.nick)
 	room.named.connect(func(s: String) -> void:
@@ -180,6 +195,36 @@ func enter() -> void:
 	if box and box.fell:
 		box.fell = false
 		hangar.say("В прошлый раз игра вылетела. Если повторится: Esc → «Видеодвижок» → DirectX 12")
+
+
+## The page of the campaign over the hangar: which day, which side.
+func papers(on: bool) -> void:
+	if _busy or hangar == null: return
+	if on:
+		desk.fly(false)
+		page.done = menu.done
+		page.brief()
+		glass.move_child(page, -1)
+		glass.move_child(menu, -1)
+	page.visible = on
+	desk.visible = not on
+
+
+## The day is over: his fight beside the real one.
+func tell_how_it_was() -> void:
+	if not battle.over: battle.finish(false)      # his tank is lost; whatever the others still do
+	chapter.result()
+	var had: Dictionary = menu.done.get_or_add(page.chapter, {})
+	if not (chapter.mine().ends.get(had.get(chapter.side, ""), {}) as Dictionary).get("won", false): had[chapter.side] = chapter.end
+	menu.save()
+	page.done = menu.done
+	page.outcome(chapter, battle)
+	glass.move_child(page, -1)
+	glass.move_child(menu, -1)
+	page.visible = true
+	hud.visible = false
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 ## Every seat and every kind of smoke and fire is drawn once behind a sheet. Without it the
@@ -203,12 +248,18 @@ func _rehearse() -> void:
 func begin(r: Roster = null) -> void:
 	if _busy: return
 	var mine: String = r.tanks[r.mine].id if r != null else "t34" if "--t34" in OS.get_cmdline_user_args() else "tiger" if measuring else menu.tank
+	if measuring or r != null: chapter = null
+	if chapter != null: mine = chapter.data.units[chapter.mine().me].tank
 	if mine == "t34" and not T34View.has_inside():
 		if desk: hangar.say("Нет файла data/t34.pck с Т-34-85 внутри: в бой на нём не сесть")
+		if chapter != null:
+			chapter = null
+			papers(false)
 		mine = "tiger"
 		if desk: return
 	if r == null: net.leave()
-	await _clear("Загружаю карту…", mine)
+	if chapter != null: chapter = Chapter.new().setup(page.chapter, chapter.side)      # from the beginning again
+	await _clear("Загружаю карту…" if chapter == null else "Малиновка, 22 июля 1944 года", mine)
 	world = World.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -217,13 +268,22 @@ func begin(r: Roster = null) -> void:
 	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(battle)
 	if measuring: seed(Bench.FIGHT)
-	if r == null: battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes, mine, {} if measuring else menu.racks.get(mine, {}))
-	else:
+	if r != null:
 		net.takes(battle)
 		battle.setup_roster(world, 0, r)
+	elif chapter == null: battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes, mine, {} if measuring else menu.racks.get(mine, {}))
+	else:
+		var day := chapter.roster(world)
+		day.tanks[day.mine].racks = menu.racks.get(mine, {})
+		battle.setup_roster(world, 0, day)
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
-	battle.ended.connect(func(won: bool) -> void: if hud: hud.result = "Победа" if won else "Поражение" if battle.own.alive() else "Танк потерян")
+	if r != null: hud.next = net.onward()
+	if net.guest != null: net.guest.tasked.connect(hud.order)
+	if chapter != null:
+		hud.next = "Enter — итог и как было"
+		chapter.tasked.connect(hud.order)
+	battle.ended.connect(func(won: bool) -> void: if hud: hud.result = chapter.result().title if chapter != null else "Победа" if won else "Поражение" if battle.own.alive() else "Танк потерян")
 	battle.filmed.connect(_filmed)
 	battle.mourned.connect(func(i: int) -> void: if menu.own_film and not measuring and not wing.on and not get_tree().paused: roll(i, not battle.over))
 	glass.move_child(words, -1)
@@ -236,9 +296,10 @@ func begin(r: Roster = null) -> void:
 		net.stands()
 		return
 	wait.visible = false
+	if chapter != null: chapter.begin(battle)
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var them := "Т-34-85" if battle.foe.id == "t34" else "«Тигр»" if battle.foes.size() == 1 else "«Тигры»"
-	battle.tell("Найди и подбей %s" % them if battle.foes.size() == 1 else "Найди и подбей все %s, их %d" % [them, battle.foes.size()], "plain", ["begin"])
+	if chapter == null: battle.tell("Найди и подбей %s" % them if battle.foes.size() == 1 else "Найди и подбей все %s, их %d" % [them, battle.foes.size()], "plain", ["begin"])
 	_busy = false
 	if measuring and get_node_or_null("bench") == null:
 		var m := Bench.new()
@@ -378,6 +439,9 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if _busy or (battle == null and hangar == null): return
+	if page.visible and not menu.visible:
+		page.input(e)
+		return
 	if replay.on:
 		if battle.over and e.is_action_pressed("ui_left"): roll(words.which - 1)
 		elif battle.over and e.is_action_pressed("ui_right"): roll(words.which + 1)
@@ -401,7 +465,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("help"): hud.help = not hud.help
 	elif e.is_action_pressed("again") and net.room != null:
 		if net.hosting() and battle.over: net.home()
-	elif e.is_action_pressed("again") and battle.done(): begin()
+	elif e.is_action_pressed("again") and battle.done():
+		if chapter != null: tell_how_it_was()
+		else: begin()
 	elif e.is_action_pressed("reel") and battle.over: roll(battle.reel.size() - 1)
 	elif battle.onlooker != null: battle.onlooker.input(e)
 	else: battle.player.input(e)

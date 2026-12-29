@@ -14,6 +14,7 @@ class Snap:
 
 signal seated
 signal over_there(why: String)     ## it cannot go on
+signal tasked(text: String)        ## what the campaign asks of him now
 
 var battle: Battle
 var link: Link
@@ -364,7 +365,13 @@ func _one(r: Wire, tick: int, now: int) -> void:
 			var tone := str(r.rany())
 			var keys := r.rlist()
 			var weight: Variant = r.rany()
-			if not r.bad and (team < 0 or team == battle.own.team): battle.tell(text, tone, keys, int(weight))
+			if r.bad or team >= 0 and team != battle.own.team: return
+			if keys.is_empty(): battle.said.emit(text, tone)
+			else: battle.tell(text, tone, keys, int(weight))
+			return
+		Host.Ev.TASK:
+			var task := r.rtext(300)
+			if not r.bad: tasked.emit(task)
 			return
 		Host.Ev.END:
 			_end(r.r8())
@@ -411,6 +418,7 @@ func _one(r: Wire, tick: int, now: int) -> void:
 			var at := r.rframe()
 			_crush(t, at, r.rs8(1.0))
 			battle.rustle(t)
+		Host.Ev.OFF: _off(t, r.r8() != 0)
 		Host.Ev.BITS: _pieces[n] = [[tick, _read_pieces(r)]]
 
 
@@ -492,6 +500,16 @@ static func _round(r: Wire, s: Dictionary) -> void:
 	s.bounces = r.r8()
 
 
+## It has left the field, or comes up only now.
+func _off(t: Tank, yes: bool) -> void:
+	if t.off == yes: return
+	t.set_off(yes)
+	_still(t)
+	if yes and t.vitals.alive and not t in battle.gone: battle.gone.append(t)
+	for q: Dictionary in battle.running: if q.tank == t: q.erase("was")
+	t.reset_physics_interpolation()
+
+
 func _come(r: Wire) -> void:
 	var e := Roster.Entry.new()
 	e.id = str(r.rany())
@@ -555,11 +573,15 @@ func _full(r_: Wire) -> void:
 	var snap := Snap.new()
 	snap.tick = tick
 	for n in r.r8():
+		if n >= battle.tanks.size(): _come(r)
+		else: Host.skip(r)
 		if n >= battle.tanks.size(): return
 		var t := battle.tanks[n]
+		var off := r.r8() != 0
 		var pose := TankCode.pose_in(Wire.new(r.rraw()))
 		snap.poses.append(pose)
 		TankCode.pose_on(t, pose, pose, 1.0)
+		_off(t, off)
 		t.reset_physics_interpolation()
 		for i in TankCode.PARTS:
 			_part_at[n * 16 + i] = tick
@@ -610,6 +632,8 @@ func _full(r_: Wire) -> void:
 		_round(r, s)
 		s.origin = s.pos
 		s.path = PackedVector3Array([s.pos])
+	battle.coming = [r.r8(), r.r8()]
+	var task := r.rtext(300)
 	var over := r.r8() != 0
 	var side0 := r.r8() != 0
 	if r.bad: return
@@ -622,6 +646,7 @@ func _full(r_: Wire) -> void:
 	if idle: p.look_through(seat as Player.Seat)
 	elif seat != p.seat: p.take(seat as Player.Seat)
 	p.back()
+	if task != "": tasked.emit(task)
 	if over: _end(0 if side0 else 1)
 
 

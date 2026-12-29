@@ -9,6 +9,10 @@ var foe: Tank:
 var place := 0              ## his number among his own: each takes a wider way round
 var hold := false           ## he waits where he stands till he has somebody before him (Roster)
 var goal := Vector3.INF     ## where he is to go as long as he has not; there he waits
+var way: Array[Vector3] = []   ## and where from there
+var run := false            ## he goes there whatever he meets
+var asleep := 0.0           ## s his crew is still busy with other things: a shot close by rouses them
+var hears := 260.0          ## m from which it does
 var battle: Battle
 var crew: Crew
 var rng := RandomNumberGenerator.new()
@@ -47,11 +51,29 @@ func hear_of(f: Tank) -> void:
 	crew.sights[f].last = f.position + Vector3(rng.randf_range(-90, 90), 0, rng.randf_range(-90, 90))
 
 
-## What he is to do: Roster.Entry.hint.
+## What he is to do (Roster.Entry.hint): {"do": "hunt" (or nothing), "hold", "go", "run"; "to": Vector2 or a row of them;
+## "look": Vector2, where he expects them to come from; "late": s before his crew is ready; "hears": m from which a
+## shot rouses them all the same}.
 func told(hint: Dictionary) -> void:
 	hold = hint.get("do", "") == "hold"
+	run = hint.get("do", "") == "run"
 	goal = Vector3.INF
-	if hint.get("do", "") == "go" and hint.has("to"): goal = Vector3(hint.to.x, 0, hint.to.y)
+	way.clear()
+	if hint.get("do", "") in ["go", "run"] and hint.has("to"):
+		for p: Vector2 in hint.to if hint.to is Array else [hint.to]: way.append(Vector3(p.x, 0, p.y))
+		goal = way.pop_front()
+	asleep = hint.get("late", 0.0)
+	hears = hint.get("hears", 260.0)
+	if hint.has("look"):
+		for f: Tank in crew.sights:
+			crew.sights[f].noticed = 0.0
+			crew.sights[f].last = Vector3(hint.look.x + rng.randf_range(-25, 25), 0, hint.look.y + rng.randf_range(-25, 25))
+			crew.sights[f].last.y = battle.world.ground.height(crew.sights[f].last.x, crew.sights[f].last.z)
+
+
+## A gun has gone off close by, or he has been hit.
+func wake(within: float) -> void:
+	asleep = minf(asleep, within)
 
 
 static func middle(t: Tank) -> Vector3:
@@ -60,6 +82,7 @@ static func middle(t: Tank) -> Vector3:
 
 ## A round struck home: they fall back, or pop smoke.
 func struck(result: String, by: Tank = null) -> void:
+	wake(rng.randf_range(2.0, 5.0))
 	_shaken = 6.0 if result == "pen" else maxf(_shaken, 1.5)
 	if by == null or by.team == me.team: by = foe
 	if by == null or not crew.sights.has(by): return
@@ -73,10 +96,16 @@ func step(dt: float) -> void:
 	var o := me.orders
 	o.fire = false
 	o.coax = false
+	asleep = maxf(0.0, asleep - dt)
+	if asleep > 0.0:
+		o.throttle = 0.0
+		o.steer = 0.0
+		return
 	crew.choose()
 	if not me.alive() or foe == null or not foe.alive():
 		o.throttle = 0.0
 		o.steer = 0.0
+		if me.alive() and goal != Vector3.INF and me.vitals.ok.tracks: _travel(dt)
 		return
 	_shaken = maxf(0.0, _shaken - dt)
 	_smoked = maxf(0.0, _smoked - dt)
@@ -104,10 +133,23 @@ func step(dt: float) -> void:
 	if _blind > 45.0: v.give_up("lame" if lame else "mute")
 
 
+## Something is being mended for which it is worth standing in the open: what the gun needs. The rest is
+## done on the way, though it takes twice as long.
+func _mends() -> bool:
+	var w := me.vitals.works
+	var unit := w.job()
+	return unit != "" and (goal == Vector3.INF or w.fn_of(unit) in ["firing", "breech", "ring", "gear_lever"])
+
+
 ## There is nothing left in there that could hurt a tank.
 func toothless() -> bool:
 	var w := me.vitals.works
 	return not w.gun_ok or w.elev == 0.0 or int(me.ammo.get(me.orders.shell, 0)) <= 0
+
+
+## m at which he stops to shoot at a tank: the long gun with the better glass begins farther off.
+func reach() -> float:
+	return 1300.0 if me.spec.id == "tiger" else 900.0
 
 
 func _drive(dt: float, d: float) -> void:
@@ -116,7 +158,7 @@ func _drive(dt: float, d: float) -> void:
 	_back = maxf(0.0, _back - dt)
 	_move -= dt
 	var v := me.vitals
-	if not v.ok.tracks or not seen and v.works.job() != "":
+	if not v.ok.tracks or not seen and _mends():
 		# the crew only works on a tank that stands
 		o.throttle = _brake()
 		o.steer = 0.0
@@ -133,6 +175,9 @@ func _drive(dt: float, d: float) -> void:
 		o.throttle = 1.0
 		o.steer = 0.0
 		return
+	if run and goal != Vector3.INF:
+		_travel(dt)
+		return
 	if toothless():
 		_leave(dt, known)
 		return
@@ -141,7 +186,7 @@ func _drive(dt: float, d: float) -> void:
 		o.throttle = -0.9 if battle.clear_behind(me) else 0.0
 		o.steer = _steer(bear)
 		return
-	if known and _halt <= 0.0 and me.reload < 2.5 and _move <= 0.0 and d < 900.0:
+	if known and _halt <= 0.0 and me.reload < 2.5 and _move <= 0.0 and d < reach():
 		_halt = rng.randf_range(7.0, 11.0)      # to stop, lay and fire takes that long
 		_move = _halt + rng.randf_range(3.5, 7.0)
 	if hold and known and _move <= 0.0: _halt = maxf(_halt, 1.0)       # from an ambush one shoots till one is shot at
@@ -169,11 +214,9 @@ func _drive(dt: float, d: float) -> void:
 	if d < 520.0 and known:
 		var flank := Vector3(cos(bear), 0, -sin(bear)) * _side
 		to = foe.position + flank * (130.0 + 45.0 * place) - Vector3(sin(bear), 0, cos(bear)) * 40.0
-	if not known and goal != Vector3.INF:
-		if Vector2(goal.x - me.position.x, goal.z - me.position.z).length() > 15.0: to = goal
-		else:
-			goal = Vector3.INF
-			hold = true
+	if goal != Vector3.INF and (not known or d > reach()):       # one too far off to be hit does not keep him from his way
+		_reached()
+		if goal != Vector3.INF: to = goal
 	if hold and not known:
 		o.throttle = _brake()
 		o.steer = 0.0
@@ -190,6 +233,29 @@ func _drive(dt: float, d: float) -> void:
 	o.steer = _steer(_way)
 	var off := absf(wrapf(_way - me.heading(), -PI, PI))
 	o.throttle = 1.0 if off < 0.5 else 0.45
+	_wedged(dt)
+
+
+## On to the next place on his way once he has come to this one; at the last he stays.
+func _reached() -> void:
+	if Vector2(goal.x - me.position.x, goal.z - me.position.z).length() > 15.0: return
+	goal = Vector3.INF if way.is_empty() else way.pop_front()
+	if goal == Vector3.INF:
+		hold = true
+		run = false
+
+
+func _travel(dt: float) -> void:
+	_reached()
+	if goal == Vector3.INF:
+		me.orders.throttle = _brake()
+		return
+	_way_t -= dt
+	if _way_t <= 0.0:
+		_way_t = 0.3
+		_way = battle.free_way(me, atan2(goal.x - me.position.x, goal.z - me.position.z), _side)
+	me.orders.steer = _steer(_way)
+	me.orders.throttle = 1.0 if absf(wrapf(_way - me.heading(), -PI, PI)) < 0.5 else 0.45
 	_wedged(dt)
 
 

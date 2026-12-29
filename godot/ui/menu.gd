@@ -25,6 +25,7 @@ var night := 5.0            ## s it stays dark after the death of the man who is
 var own_film := true        ## then he sees what killed him
 var driver := 0             ## how the picture gets to the card: Vulkan, or DirectX 12 for whom Vulkan falls over; from the next start
 var nick := ""              ## what the others see him by when they play together
+var done := {}               ## the campaign: chapter -> {side: which end he came to}
 var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
 var _head: Label
 var _again: Button
@@ -53,6 +54,8 @@ func _init() -> void:
 		driver = c.get_value("a", "driver", driver)
 		var r: Variant = c.get_value("a", "racks", {})
 		if r is Dictionary: racks = r
+		var d: Variant = c.get_value("a", "done", {})
+		if d is Dictionary: done = d
 
 
 func save() -> void:
@@ -73,6 +76,7 @@ func save() -> void:
 	c.set_value("a", "own_film", own_film)
 	c.set_value("a", "driver", driver)
 	c.set_value("a", "racks", racks)
+	c.set_value("a", "done", done)
 	c.save(FILE)
 	changed.emit()
 

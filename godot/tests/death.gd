@@ -143,7 +143,9 @@ func _run() -> void:
 	# left the tank alive: as it was before
 	await fight()
 	p = m.battle.player
-	m.battle.own.vitals.destroy(false)
+	var own: Vitals = m.battle.own.vitals
+	own.rng.seed = 3                         # one in thirty dies getting out of a sound tank: not this time
+	own.destroy(false)
 	await wait(1.0)
 	ok("танк брошен, а он жив: темноты нет", p.dead < 0.0 and p.dark() == 0.0)
 	await wait(2.4)

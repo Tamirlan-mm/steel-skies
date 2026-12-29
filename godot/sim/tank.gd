@@ -34,6 +34,7 @@ var marks: Array = []       ## what the plates carry: see `_mark`
 var rng := RandomNumberGenerator.new()
 var team := 0
 var mirror := false         ## the truth about it is reckoned in another game (net/): here it is only shown
+var off := false            ## not on the field: see set_off
 var radius := 4.0
 var bound := 420.0      ## the edge of the map; the tests take it away
 
@@ -210,7 +211,17 @@ func place(x: float, z: float, yaw: float) -> void:
 
 
 func alive() -> bool:
-	return vitals.alive
+	return vitals.alive and not off
+
+
+## Out of the fight: not come up yet, or gone from the field. Nobody sees, hears or hits it.
+func set_off(yes: bool) -> void:
+	off = yes
+	visible = not yes
+	freeze = yes
+	collision_layer = 0 if yes else 2
+	collision_mask = 0 if yes else 7
+	if yes: position.y = -500.0
 
 
 func heading() -> float:
@@ -233,7 +244,7 @@ func _lie(x: float, z: float, fwd: Vector3) -> Dictionary:
 
 
 func _physics_process(dt: float) -> void:
-	if mirror: return
+	if mirror or off: return
 	vitals.speed = speed
 	vitals.works.starter = alive() and vitals.staffed("driver")
 	vitals.works.step(dt, revs / float(spec.engine.max), running)

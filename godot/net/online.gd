@@ -223,7 +223,6 @@ func takes(b: Battle) -> void:
 	if link.hosting: host = Host.new().setup(b, link)
 	else: guest = Guest.new().setup(b, link)
 	add_child(host if host != null else guest)
-	b.onward = "Enter — все в комнату" if host != null else "Хозяин вернёт всех в комнату"
 
 
 ## And it stands: nothing moves in it until everybody is there.
@@ -299,6 +298,11 @@ func _physics_process(_dt: float) -> void:
 		room.tanks[i].lost = true
 		news = true
 	if news: _tell()
+
+
+## How it goes on after the fight, for the hud.
+func onward() -> String:
+	return "Enter — все в комнату" if hosting() else "Хозяин вернёт всех в комнату"
 
 
 ## Whom the fight still waits for, as far as this game knows.

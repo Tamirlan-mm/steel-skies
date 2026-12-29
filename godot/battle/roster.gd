@@ -11,7 +11,9 @@ class Entry:
 	var face := INF             ## rad, as Tank.place has it; INF: towards the others
 	var men := {}               ## role -> who sits there: a number or a name, Battle does not ask. Nobody at all: a Bot has the tank
 	var racks := {}             ## Stowage.laid and "gun"; empty: filled as usual
-	var hint := {}              ## for the Bot: {"do": "hunt" (or nothing), "hold", "go", "to": Vector2}
+	var hint := {}              ## for the Bot, see Bot.told
+	var later := false          ## he is made with the others, but comes when he is called (Battle.bring)
+	var name := ""              ## how the others speak of him
 
 
 var tanks: Array[Entry] = []

@@ -6,7 +6,8 @@ extends SceneTree
 ##   godot --headless --path godot --script res://tests/online.gd -- <one|two|duel> <delay ms> <jitter ms> <loss %> <seconds> [guests=1] [late] [drop] [gone] [junk] [seats] [out=folder]
 ## one: all in one tank. two: together, a tank for each. duel: against each other. late: one more comes after 15 s.
 ## drop: the first guest falls out in the middle. gone: the host does. junk: the first guest also sends rubbish and
-## asks for what is not his. dead: with drop or gone, without a word: the plug is pulled. seats: he changes his place in the middle. tanks=N: so many a side. dolls=N: so many more
+## asks for what is not his. dead: with drop or gone, without a word: the plug is pulled. seats: he changes his place in the middle.
+## day (with tanks=3): as in the campaign, one tank comes later, one leaves the field, words and a task are sent. tanks=N: so many a side. dolls=N: so many more
 ## people who are nothing but a wire (a game takes two gigabytes): they sit down, say they are ready and move levers.
 var bad := 0
 var a: PackedStringArray
@@ -79,6 +80,7 @@ func _read(f: String) -> Dictionary:
 			"p": o.poses[q[1]] = q[2]
 			"n": o.news.append(q.slice(1))
 			"s": o.stat[q[1]] = q[2]
+			"off": o.notes.append(["off", [q[1][0], q[1][1]], q[1][2]])
 			"w": o.parts["%d %d %d" % [q[1], q[2], q[3]]] = q[4]
 			_: o.notes.append(q)
 	return o
@@ -132,6 +134,10 @@ func _compare(dir: String, guests: int) -> void:
 			if g.parts[k] == truth.parts[k]: q[1] += 1
 			else: q[2] = maxi(q[2], _unlike(g.parts[k], truth.parts[k]))
 		print("  гость %d: состояние (сверено, совпало до байта, больше всего разных байтов): %s" % [i, JSON.stringify(same)])
+		var went: Array = truth.notes.filter(func(q: Array) -> bool: return q[0] == "off")
+		var left: Array = g.notes.filter(func(q: Array) -> bool: return q[0] == "off")
+		if went.size() != left.size() or range(went.size()).any(func(k: int) -> bool: return went[k][1] != left[k][1] or absf(went[k][2] - left[k][2]) > 3.0): _fault("гость %d: кто пришёл и ушёл: %s, а у него %s" % [i, went, left])
+		if not went.is_empty(): print("  гость %d: пришли и ушли: %s" % [i, left])
 		# what happened, in its order
 		var from: int = g.stat.get("from", 0)
 		var to: int = g.stat.get("to", 1 << 30)
@@ -225,10 +231,16 @@ func _watch() -> void:
 		t.fired.connect(func(r: Dictionary) -> void: _say(["n", floori(_tick()), "fired %d %s %.1f" % [n, r.type, r.pos.x], -1]))
 		t.event.connect(func(kind: String, _d: Dictionary) -> void: _say(["n", floori(_tick()), "event %d %s" % [n, kind], n if kind in Host.PRIVATE else -1]))
 	b.ended.connect(func(won: bool) -> void: _note("s2", won))
+	b.said.connect(func(text: String, _tone: String) -> void: if text.begins_with("День: "): _say(["n", floori(_tick()), "line " + text, -1]))
+	var away := {}
+	for t: Tank in b.tanks: away[t] = t.off
 	var late := func(_dt: float) -> void:
 		if net.battle == null: return
 		var row: Array = []
-		for t: Tank in b.tanks: row.append([t.position.x, t.position.y, t.position.z, t.turret_yaw, t.gun_pitch])
+		for t: Tank in b.tanks:
+			row.append([t.position.x, t.position.y, t.position.z, t.turret_yaw, t.gun_pitch])
+			if t.off != away.get(t, false): _note("off", [_index(t), t.off, floori(_tick())])
+			away[t] = t.off
 		if net.host != null and net.host.on: _say(["p", net.host.tick, row])
 		elif net.guest != null and net.guest.on and Engine.get_physics_frames() % 7 == 0: _say(["p", net.guest.view, row])
 		# what is broken, burning, open, loaded: now and then all of it
@@ -331,6 +343,7 @@ func _host() -> void:
 		var at: Vector2 = f[t.team] + (f[1] - f[0] as Vector2).normalized().orthogonal() * 25.0 * k
 		var to: Vector2 = f[1 - t.team]
 		t.place(at.x, at.y, atan2(to.x - at.x, to.y - at.y))
+	if "day" in flags: _day(b)
 	_watch()
 	if not await _wait_for(func() -> bool: return net.host.on, 80.0): _note("bad", "не дождался гостей")
 	b.own.fired.connect(_shot)
@@ -362,6 +375,25 @@ func _host() -> void:
 	if net.room == null or net.room.phase != Room.Phase.ROOM: _note("bad", "после боя не в комнате")
 	await create_timer(2.0).timeout
 	_done()
+
+
+## A day of the campaign in small: only this game runs it.
+func _day(b: Battle) -> void:
+	var c := Chapter.new()
+	c.data = {"units": {"late": {"side": "ru"}, "quits": {"side": "de"}}, "sides": {"de": {"ends": {}}}, "course": [
+		{"when": {"t": 3}, "say": "День: слышно моторы", "task": "Держись дороги"},
+		{"name": "came", "when": {"t": 7}, "bring": ["late"], "say": ["День: ещё один", "День: справа"], "tone": "bad"},
+		{"when": {"after": ["came", 6]}, "leave": ["quits"], "task": "Дальше ты один"},
+	]}
+	var late: Tank = b.sides[1][2]
+	c.men = {"late": b.made.find_key(late), "quits": b.made.find_key(b.sides[0][2])}
+	var e: Roster.Entry = c.men.late
+	e.at = Vector2(late.position.x, late.position.z)
+	e.face = late.heading()
+	late.set_off(true)
+	b.coming[1] += 1
+	c.tasked.connect(func(s: String) -> void: _say(["n", floori(_tick()), "task " + s, -1]))
+	c.begin(b)
 
 
 # ---- a guest
@@ -400,6 +432,7 @@ func _guest() -> void:
 	_watch()
 	_stat("tank", _index(b.own))
 	b.own.fired.connect(_shot)
+	if "day" in flags: net.guest.tasked.connect(func(s: String) -> void: _say(["n", floori(_tick()), "task " + s, -1]))
 	if not await _wait_for(func() -> bool: return b.can_process(), 60.0): _note("bad", "не начали")
 	if net.guest.newest > 0: _stat("late_join_tick", net.guest.newest)
 	t0 = Time.get_ticks_msec()

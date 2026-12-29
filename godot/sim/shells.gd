@@ -29,7 +29,7 @@ func fire(r: Dictionary) -> Dictionary:
 	var s := {
 		"id": _next_id, "pos": r.pos, "vel": r.dir * r.shell.speed, "shell": r.shell, "type": r.type, "shooter": r.shooter,
 		"origin": r.pos, "life": LIFE, "kind": kind, "pen_mul": 1.0, "bounces": 0, "ricochets": 0,
-		"solid": kind != "HE" and kind != "HEAT", "ignore": [], "travel": 0.0, "tree": null, "armed": false, "heard": false,
+		"solid": kind != "HE" and kind != "HEAT", "ignore": [], "travel": 0.0, "tree": null, "wood": {}, "armed": false, "heard": false,
 		"path": PackedVector3Array([r.pos]),      # where it was at every step
 	}
 	_next_id += 1
@@ -61,7 +61,11 @@ func _advance(s: Dictionary, h: float) -> bool:
 	s.ignore = s.ignore.filter(func(t: Tank) -> bool: return b.distance_to(t.position) <= t.radius + 2.5)
 	var wall := {}
 	if scenery:
-		wall = scenery.wall_hit(a, b)
+		wall = scenery.wall_hit(a, b, s.wood)
+		while s.solid and not wall.is_empty() and not wall.rock:      # logs and boards do not hold a solid round
+			s.wood[wall.key] = true
+			impact.emit("wood", {"shell": s, "point": wall.point, "normal": wall.normal, "dir": s.vel.normalized()})
+			wall = scenery.wall_hit(a, b, s.wood)
 		if not wall.is_empty(): b = wall.point
 		var tree := scenery.tree_hit(a, b)
 		if not tree.is_empty() and tree.key != s.tree:

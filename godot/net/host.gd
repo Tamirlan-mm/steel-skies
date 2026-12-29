@@ -14,7 +14,7 @@ const LOOK := 4              ## parts looked at every tick for something new
 const PRIVATE := ["in_the_way", "loaded", "hot", "cool", "seized", "lost", "started", "broke", "fitted", "repaired", "fire_out", "fire_held", "tied", "bled", "dazed", "burnt", "killed", "down", "swap", "swap_done", "healed", "throttle", "shift"]
 
 ## What a letter is made of.
-enum Ev { PART, FIRED, HIT, FILM, FATE, EVENT, SMOKE, BREECH, DID, SAID, FELL, CRUSH, COME, COMING, BITS, END, LINE }
+enum Ev { PART, FIRED, HIT, FILM, FATE, EVENT, SMOKE, BREECH, DID, SAID, FELL, CRUSH, COME, COMING, BITS, END, LINE, TASK, OFF }
 
 class Seat_:                 ## somebody at another machine who is in this fight
 	var id: int
@@ -42,6 +42,8 @@ var _flat: Array = []        ## [tank, how it stood, which way it went] wherever
 var _tracks := {}            ## tank -> where it has gone, every two metres
 var _bullets: Array = []     ## [tick, number, bytes]
 var _bullet := 0
+var _off := {}               ## tanks that are not on the field: not yet, or no more
+var _task := ""              ## what the chapter of the campaign asks of our side
 var _known := 0              ## tanks the others have been told of
 var _coming: Array = []
 var _awake := {}             ## tank -> its pieces still fly
@@ -71,7 +73,9 @@ func begin() -> void:
 		w.s8(signf(t.speed), 1.0)
 		_flat.append(w.b)
 		_all.append([w.b, null]))
-	for t: Tank in battle.tanks: _watch(t)
+	for t: Tank in battle.tanks:
+		_watch(t)
+		if t.off: _off[t] = true
 	battle.ended.connect(func(won: bool) -> void:
 		var w := Wire.new()
 		w.u8(Ev.END)
@@ -200,7 +204,7 @@ func _book(d: Dictionary) -> PackedByteArray:
 	return Wire.press(w.b)
 
 
-## A line for the people of one side (or, -1, for all): the campaign has these.
+## A line for the people of one side (or, -1, for all). With words for the crew (keys) it is also called out.
 func line(text: String, tone: String, keys: Array = [], weight := -1, team := -1) -> void:
 	var w := Wire.new()
 	w.u8(Ev.LINE)
@@ -436,6 +440,18 @@ func _news() -> void:
 		w.u8(Ev.COME)
 		_entry(w, t)
 		_all.push_front([w, null])
+	for t: Tank in battle.tanks:
+		if t.off == _off.has(t): continue
+		if t.off: _off[t] = true
+		else: _off.erase(t)
+		_say(Ev.OFF, t).u8(int(t.off))
+		_all.push_front(_all.pop_back())
+	if battle.chapter != null and battle.chapter.task != _task:
+		_task = battle.chapter.task
+		var w := Wire.new()
+		w.u8(Ev.TASK)
+		w.text(_task)
+		_all.append([w, null])
 	if _coming != Array(battle.coming):
 		_coming = Array(battle.coming)
 		var w := Wire.new()
@@ -467,6 +483,13 @@ func _entry(w: Wire, t: Tank) -> void:
 	w.f32(t.heading())
 
 
+static func skip(r: Wire) -> void:
+	r.rany()
+	r.r8()
+	r.rv3()
+	r.rf32()
+
+
 func _pieces(w: Wire, t: Tank) -> void:
 	var list := battle.pyre(t).pieces()
 	w.u8(list.size())
@@ -484,7 +507,7 @@ func _looks() -> void:
 			if w != null: fresh.append([w, t if i >= TankCode.FEW else null])
 	_stir.clear()
 	var at := 0                                 # after the tanks that have come, before what happened to them
-	while at < _all.size() and _bytes(_all[at][0])[0] in [Ev.COME, Ev.COMING]: at += 1
+	while at < _all.size() and _bytes(_all[at][0])[0] in [Ev.COME, Ev.COMING, Ev.OFF]: at += 1
 	for k in fresh.size(): _all.insert(at + k, fresh[k])
 	var many := battle.tanks.size() * TankCode.PARTS
 	for k in mini(LOOK, many):
@@ -619,6 +642,8 @@ func full(id: int) -> void:
 	w.u8(int(g.man.idle))
 	w.u8(battle.tanks.size())
 	for t: Tank in battle.tanks:
+		_entry(w, t)                            # some may have come since he was told whom to build
+		w.u8(int(t.off))
 		var x := Wire.new()
 		TankCode.pose_out(x, TankCode.pose_of(t, true))
 		w.raw(x.b)
@@ -661,6 +686,9 @@ func full(id: int) -> void:
 		w.u8(_no(s.shooter))
 		w.any(s.type)
 		_round(w, s)
+	w.u8(battle.coming[0])
+	w.u8(battle.coming[1])
+	w.text(_task)
 	w.u8(int(battle.over))
 	w.u8(int(battle.won) ^ int(battle.own.team != 0))     # 1: side 0 has won
 	link.send_raw(id, Link.letter(Link.Say.FULL, _whole(w)))

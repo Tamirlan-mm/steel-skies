@@ -12,6 +12,8 @@ var ground: Ground
 var scenery := Scenery.new()
 var growth: Growth
 var village: Village
+var weeds: Weeds
+var carpet: Carpet          ## corn, hay, flax, potatoes round the eye
 var data: Dictionary
 var place := ""
 var half := 1024.0          ## m from the middle to the edge
@@ -49,11 +51,19 @@ func setup(level := 1.0, name_ := "malinava") -> World:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for kind: String in data.plants: growth.plant(kind, data.plants[kind], rng)
+	growth.horizon(data.horizon, data.get("stands", []), rng, half + 420.0)
 	growth.root_all()
-	growth.horizon(data.horizon, rng)
+	weeds = Weeds.new()
+	add_child(weeds)
+	weeds.setup(growth, _dir + "weeds.bin", data.get("weeds", []), half)
 	village = Village.new()
 	add_child(village)
 	village.setup(self)
+	carpet = Carpet.new()
+	add_child(carpet)
+	carpet.ground = ground
+	carpet.thick = clampf(near_level, 0.35, 1.0)
+	carpet.setup(growth.kit, growth.meshes(), FileAccess.get_file_as_bytes(_dir + "kinds.bin").to_int32_array(), half)
 	_grass()
 	return self
 
@@ -257,6 +267,7 @@ func _grass() -> void:
 		m.shader = load("res://shaders/grass.gdshader")
 		m.set_shader_parameter("reach", g[3])
 		m.set_shader_parameter("fade_in", g[4])
+		m.set_shader_parameter("carpet", carpet.fields.keys().reduce(func(a: int, k: int) -> int: return a | (1 << k), 0))
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = g[5]
@@ -284,6 +295,8 @@ func _grass() -> void:
 func follow(eye: Vector3) -> void:
 	RenderingServer.global_shader_parameter_set("land_eye", Vector4(eye.x, eye.y, eye.z, 0))
 	trail.follow(eye)
+	carpet.follow(eye)
+	weeds.follow(eye)
 	for g: Array in grass:
 		var c := Vector2i(roundi(eye.x / g[0]), roundi(eye.z / g[0]))
 		if c == g[2]: continue

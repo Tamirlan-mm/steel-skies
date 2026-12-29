@@ -74,7 +74,7 @@ func crop(x: float, z: float) -> float:
 	return TALL[clampi(kind(x, z), 0, 19)] if kinds else 0.0
 
 
-const TALL := [0.22, 1.42, 0.82, 0.13, 0.10, 0.62, 0.48, 0.30, 0.58, 0.09, 0.34, 0.30, 0.85, 0.10, 0.18, 0.0, 0.0, 0.0, 0.0, 0.06]
+const TALL := [0.22, 1.46, 0.90, 0.13, 0.10, 0.68, 0.53, 0.48, 0.80, 0.09, 0.42, 0.30, 0.90, 0.10, 0.18, 0.0, 0.0, 0.0, 0.0, 0.06]
 
 
 ## Metres of standing corn a straight look goes through: it dips under the tops only near its ends.

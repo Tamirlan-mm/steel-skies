@@ -5,6 +5,7 @@ class_name HangarUi extends Control
 signal fight
 signal menu
 signal online                    ## to play with others
+signal campaign
 signal foes_chosen(n: int)
 signal stowed(kind: String, plan: Dictionary)     ## he has filled the racks anew; an empty plan: as usual
 signal shown(kind: String)       ## the other tank has been put on the stand: the next fight is his who stands there
@@ -195,6 +196,9 @@ func _ready() -> void:
 		fly(false)
 		stow(false)
 		online.emit())
+	_button(side, "K  Кампания", func() -> void:
+		stow(false)
+		campaign.emit())
 	_button(side, "B  Боекомплект", func() -> void: stow(true))
 	_button(side, "P  Свободный полёт", func() -> void: fly(true))
 	_lids = _button(side, "", func() -> void: hangar.turn_lid())
@@ -350,6 +354,9 @@ func input(e: InputEvent) -> void:
 	if board.visible and board.key(k): return
 	match k:
 		KEY_B: stow(not board.visible)
+		KEY_K:
+			stow(false)
+			campaign.emit()
 		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: go(k - KEY_1)
 		KEY_P: fly(not hangar.free)
 		KEY_MINUS, KEY_KP_SUBTRACT: foes_chosen.emit(_n - 1)

@@ -77,6 +77,8 @@ void fragment() {
 		vec2 uv = land_uv(p);
 		vec4 a = texture(land_a, uv);
 		vec2 warp = (vec2(vnoise(p * 0.45), vnoise(p * 0.45 + 5.0)) - 0.5) * 1.1;
+		vec2 grain = floor(p * 14.0);
+		warp += (vec2(hash21(grain), hash21(grain + 17.0)) - 0.5) * 1.0;      // one plant here, the other there: no edge is cut by the metre
 		vec4 b = texture(land_b, land_uv(p + warp));
 		int crop = land_kind(b.r);
 		n = land_normal(p, dist < 60.0 ? 0.8 : 2.0);
@@ -115,7 +117,7 @@ void fragment() {
 		} else if (crop == 7 || crop == 8 || crop == 12 || crop == 11) {
 			g = blend(g, look(crop == 7 || crop == 11 ? 0 : 2, p, 3.1, own), inner * (0.6 + 0.4 * vnoise(p * 0.3)), 0.8);
 		} else if (crop == 13) {
-			g = blend(g, look(3, p, 3.0, crop_colour(13) * (0.85 + 0.3 * vnoise(p * 0.4))), smoothstep(0.30, 0.62, vnoise(p * 0.12) * 0.75 + vnoise(p * 0.6) * 0.25), 0.9);
+			g = blend(g, look(3, p, 3.0, crop_colour(13) * (0.85 + 0.3 * vnoise(p * 0.4))), smoothstep(0.44, 0.74, vnoise(p * 0.12) * 0.7 + vnoise(p * 0.6) * 0.3), 0.9);
 		}
 		g = blend(g, look(4, p, 3.4, vec3(0.085, 0.062, 0.030)), smoothstep(0.25, 0.8, a.a), 0.8);
 		g = blend(g, look(6, p, 2.6, vec3(0.062, 0.056, 0.032)), smoothstep(0.55, 0.95, a.g + (vnoise(p * 0.35) - 0.5) * 0.9) * 0.8, 0.8);
@@ -129,13 +131,16 @@ void fragment() {
 				// broken stone rolled into the crown, dust and horse droppings at the sides
 				Layer st = look(7, p, 1.3, c * 1.05);
 				r = blend(r, st, 0.45 + 0.3 * vnoise(p * 0.8), 0.5);
+				r.c = mix(r.c, dot(r.c, vec3(0.3, 0.5, 0.2)) * vec3(1.10, 1.0, 0.84), 0.6);      // the dust of the road lies on every stone
 				r.c *= 1.0 - 0.16 * smoothstep(0.45, 0.1, abs(d - 1.05));
+				// what the wheels throw out: a trodden shoulder before the grass begins
+				g = blend(g, look(3, p, 2.4, c * vec3(0.86, 0.80, 0.70)), 0.85 * (1.0 - smoothstep(half_ + 0.1, half_ + 1.3, d + edge * 2.0)), 0.6);
 			} else {
 				r.c *= 1.0 - 0.24 * smoothstep(0.36, 0.1, abs(d - 0.78));
 				float strip = smoothstep(crop == 18 ? 0.40 : 0.55, 0.15, d) * smoothstep(crop == 18 ? 0.45 : 0.2, 0.65, vnoise(p * 1.7));
 				r = blend(r, grass, strip * 0.9, 0.7);
 			}
-			g = blend(g, r, 1.0 - smoothstep(half_ - 0.5, half_ + 0.4, d + edge), 0.9);
+			g = blend(g, r, 1.0 - smoothstep(half_ - (crop == 17 ? 0.35 : 0.5), half_ + (crop == 17 ? 0.35 : 0.4), d + edge), crop == 17 ? 0.4 : 0.9);
 		}
 		// where tracks have gone and shells have landed
 		vec2 t = land_worn(p);
