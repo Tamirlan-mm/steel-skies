@@ -215,7 +215,7 @@ func _drive(dt: float, d: float) -> void:
 	if d < 520.0 and known:
 		var flank := Vector3(cos(bear), 0, -sin(bear)) * _side
 		to = foe.position + flank * (130.0 + 45.0 * place) - Vector3(sin(bear), 0, cos(bear)) * 40.0
-	if goal != Vector3.INF and (not known or d > reach()):       # one too far off to be hit does not keep him from his way
+	if goal != Vector3.INF:       # who has been sent somewhere goes there between his shots; only one who hunts works his way round
 		_reached()
 		if goal != Vector3.INF: to = goal
 	if hold and not known:
