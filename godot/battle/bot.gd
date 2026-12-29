@@ -12,6 +12,7 @@ var goal := Vector3.INF     ## where he is to go as long as he has not; there he
 var way: Array[Vector3] = []   ## and where from there
 var run := false            ## he goes there whatever he meets
 var asleep := 0.0           ## s his crew is still busy with other things: a shot close by rouses them
+var hears := 260.0          ## m from which it does
 var battle: Battle
 var crew: Crew
 var rng := RandomNumberGenerator.new()
@@ -51,7 +52,8 @@ func hear_of(f: Tank) -> void:
 
 
 ## What he is to do (Roster.Entry.hint): {"do": "hunt" (or nothing), "hold", "go", "run"; "to": Vector2 or a row of them;
-## "look": Vector2, where he expects them to come from; "late": s before his crew is ready}.
+## "look": Vector2, where he expects them to come from; "late": s before his crew is ready; "hears": m from which a
+## shot rouses them all the same}.
 func told(hint: Dictionary) -> void:
 	hold = hint.get("do", "") == "hold"
 	run = hint.get("do", "") == "run"
@@ -61,6 +63,7 @@ func told(hint: Dictionary) -> void:
 		for p: Vector2 in hint.to if hint.to is Array else [hint.to]: way.append(Vector3(p.x, 0, p.y))
 		goal = way.pop_front()
 	asleep = hint.get("late", 0.0)
+	hears = hint.get("hears", 260.0)
 	if hint.has("look"):
 		for f: Tank in crew.sights:
 			crew.sights[f].noticed = 0.0
@@ -130,6 +133,14 @@ func step(dt: float) -> void:
 	if _blind > 45.0: v.give_up("lame" if lame else "mute")
 
 
+## Something is being mended for which it is worth standing in the open: what the gun needs. The rest is
+## done on the way, though it takes twice as long.
+func _mends() -> bool:
+	var w := me.vitals.works
+	var unit := w.job()
+	return unit != "" and (goal == Vector3.INF or w.fn_of(unit) in ["firing", "breech", "ring", "gear_lever"])
+
+
 ## There is nothing left in there that could hurt a tank.
 func toothless() -> bool:
 	var w := me.vitals.works
@@ -142,7 +153,7 @@ func _drive(dt: float, d: float) -> void:
 	_back = maxf(0.0, _back - dt)
 	_move -= dt
 	var v := me.vitals
-	if not v.ok.tracks or not seen and v.works.job() != "":
+	if not v.ok.tracks or not seen and _mends():
 		# the crew only works on a tank that stands
 		o.throttle = _brake()
 		o.steer = 0.0

@@ -3,7 +3,7 @@
     python tools/map/settle.py <folder with the masks of land.py>
 
 Writes place.json: plants {kind: [x, z, height, turn]}, built [model, x, z, turn, scale, sink], horizon [x, y, z, height, kind],
-the sun and where the tanks may start. How many households and where: the sheets of 1931, 1939 and 1944.
+beyond [model, x, y, z, turn] (farms of the far land), the sun and where the tanks may start. How many households and where: the sheets of 1931, 1939 and 1944.
 """
 import json, sys
 import numpy as np
@@ -50,12 +50,13 @@ def fence(p, model, a, b, gap=0.):
 
 
 def yard(p, x, z, f, side, rich, street):
-    """A farmyard: f is the way it faces (towards the road), the house in front, the rest behind it. `side`: which way the yard opens."""
+    """A farmyard: f is the way it faces (towards the road), the house in front, gable to the road and its door to the yard, the rest
+    behind it. `side`: which way the yard opens. In the models a house has its door at +x, a shed or a barn at +z."""
     f = np.array(f, float); s = np.array([-f[1], f[0]]) * side; at = lambda a, b: (x + s[0] * a - f[0] * b, z + s[1] * a - f[1] * b)
     turn = np.arctan2(f[0], f[1]); j = lambda v=.05: rng.normal(0, v); back = turn + np.pi
-    p.build(pick('house_0', 'house_1', 'house_2') if rich < .8 else pick('house_big_0', 'house_1'), *at(-7, 0), turn + j(.03), 6)
-    if rng.random() < .93: p.build(pick('shed_0', 'shed_1'), *at(-6 + j(1), 24 + j(2)), turn + pick(0, np.pi / 2) + j(), 6)
-    if rng.random() < .8: p.build(pick('barn_0', 'barn_1'), *at(8 + j(1), 19 + j(3)), turn - np.pi / 2 * side + j(), 5)
+    p.build(pick('house_0', 'house_1', 'house_2') if rich < .8 else pick('house_big_0', 'house_1'), *at(-7, 0), turn + (np.pi if side > 0 else 0) + j(.03), 6)
+    if rng.random() < .93: p.build(pick('shed_0', 'shed_1'), *at(-6 + j(1), 24 + j(2)), turn - pick(0, np.pi / 2) * side + j(), 6)
+    if rng.random() < .8: p.build(pick('barn_0', 'barn_1'), *at(8 + j(1), 19 + j(3)), turn + np.pi / 2 * side + j(), 5)
     if rich > .55: p.build(pick('hay_shed_0', 'rija_0'), *at(4 + j(2), 44 + j(4)), turn + pick(0, np.pi / 2) + j(), 8)
     if rng.random() < .85: p.build(pick('bath_0', 'bath_1'), *at(j(6), (72 if street else 40) + rng.uniform(0, 25)), turn + j(.3), 4)
     if rng.random() < (.4 if street else .95): p.build('well_0', *at(3.5 + j(1), 7 + j(2)), turn + j(1), 2)
@@ -101,7 +102,7 @@ def along(q, step, off, start=0.):
 
 def waysides(p, R):
     # the Soviet sheet of 1931 draws the rows of trees along the highway, and draws none here
-    for x, z, t in along(R['highway'], 48., 10.2): p.build('pole_0', x, z, t + np.pi / 2, .6)
+    for x, z, t in along(R['highway'], 48., 10.2): p.build('pole_0', x, z, t + np.pi / 2, .6)          # in the order of the wires
     for k, (c, w, _) in ROADS.items():
         if c == 'highway': continue
         for off in (w / 2 + 2.6, -w / 2 - 2.6):
@@ -157,8 +158,39 @@ def horizon(p, d):
     return out
 
 
+def beyond(p, d):
+    """The farms of the far land, out of the gardens the sheets show there: a house, a shed and a barn to each."""
+    from PIL import Image
+    from scipy.spatial import cKDTree
+    g = np.asarray(Image.open(d + '/far_cover.png'))[..., 3] > 128; at, n = nd.label(g); out, trees = [], []; y = lambda x, z: float(p.far[int(round((z + 4096) / 16)), int(round((x + 4096) / 16))])
+    for k, s in enumerate(nd.find_objects(at), 1):
+        c = np.argwhere(at[s] == k) + (s[0].start, s[1].start); many = max(1, round(len(c) / 85)); yards = []
+        for q in c[rng.permutation(len(c))]:
+            if len(yards) < many and all(np.hypot(*(q - o)) > 5.5 for o in yards): yards.append(q)
+        for q in yards:
+            x, z = q[1] * 8 + 4 - 4096, q[0] * 8 + 4 - 4096; t = rng.uniform(0, 6.283); f = np.array([np.sin(t), np.cos(t)]); e = np.array([-f[1], f[0]])
+            if max(abs(x), abs(z)) < H + 30 or max(abs(x), abs(z)) > 4040: continue
+            for m, a, b, u in (('house_0', -7, 0, 0), (pick('shed_0', 'shed_0', 'hay_shed_0'), -6, 26, np.pi / 2), ('barn_0', 9, 20, 0)):
+                w = (x + e[0] * a - f[0] * b, z + e[1] * a - f[1] * b); out.append([m, round(w[0], 1), round(y(*w) - .3, 1), round(w[1], 1), round(t + u, 2)])
+            for _ in range(rng.integers(2, 7)):
+                w = (x + rng.normal(0, 20), z + rng.normal(0, 20))
+                if max(abs(w[0]), abs(w[1])) > H + 6: trees.append([round(w[0], 1), round(y(*w) - .5, 1), round(w[1], 1), round(rng.uniform(9, 18), 1), pick('birch', 'lime', 'maple', 'ash', 'oak')])
+    # the Old Believers' prayer house of Bondariski stood on the rise to the north-east (56.00726 N 26.71565 E): seen from the northern end
+    out.append(['prayer_0', 1390., round(y(1390, -1854) - .3, 1), -1854., -np.pi / 2]); return out, trees
+
+
 # where two sides may come upon each other in a fight without a story: x, z of one and of the other
 STARTS = [[-650, 890, -60, 430], [-790, -210, -330, 30], [690, -230, 95, 160], [430, -900, 190, -290], [660, 690, 60, 480], [-560, -760, -300, -170]]
+
+
+STANDS_IN = {'house_big': 'house_0', 'hay_shed': 'shed_0', 'rija': 'shed_0', 'wattle': 'poles_0', 'church': 'church_1'}
+
+
+def church(p, x, z, turn):
+    """Orthodox, of St Elijah: built anew in 1942, gone since the fifties. A fence of stone posts and poles round it."""
+    p.build('church_1', x, z, turn, 14); f = np.array([np.sin(turn), np.cos(turn)]); e = np.array([f[1], -f[0]]); c = [np.array([x, z]) + e * a + f * b for a, b in ((-17, -20), (17, -20), (17, 23), (-17, 23))]
+    for a, b in zip(c, c[1:] + c[:1]): fence(p, 'churchpost_0', a, b, .04)
+    for a, b in ((-13, -15), (13, -15), (-13, 2), (13, 4), (-13, 18), (13, 18)): p.plant(pick('lime', 'birch', 'lime', 'maple'), *(np.array([x, z]) + e * a + f * b), rng.uniform(12, 20), 1)
 
 
 def swap(kind, have):
@@ -170,13 +202,14 @@ def swap(kind, have):
 if __name__ == '__main__':
     d = sys.argv[1]; p = Place(d); R = json.load(open(sys.argv[2])); axis = json.load(open(d + '/axis.json')); kit = json.load(open(sys.argv[3])); models = json.load(open(sys.argv[4]))['models'] if len(sys.argv) > 4 else {}
     ROAD_POINTS = list(R.values()); nd_parts = np.ones((S, S), bool)
-    p.build('church_0', -172, -118, 1.2, 14)
+    church(p, -172, -118, 1.2)
     n = village(p, axis['plot'], *axis['axis']); farms(p); waysides(p, R); wild(p); harvest(p); far = horizon(p, d)
     plants = {}
     for k, v in p.plants.items():
         w = swap(k, kit)
         if w: plants.setdefault(w, []).extend(v)
-    built = [b for b in p.built if b[0] in models]
+    built = [[m] + b[1:] for b in p.built if (m := b[0] if b[0] in models else next((o for o in (b[0][:-1] + '0', STANDS_IN.get(b[0].rsplit('_', 1)[0])) if o in models), None))]
+    farmland, more = beyond(p, d); far += more; farmland = [b for b in farmland if b[0] in models]
     far = [q[:4] + [swap(q[4], kit)] for q in far]
-    json.dump(dict(name='Малинава', date='22.07.1944', sun=dict(azimuth=196, height=53), starts=STARTS, plants=plants, built=built, horizon=far), open(d + '/place.json', 'w'), separators=(',', ':'))
-    print('households in the street', n, 'farms', len(FARMS), 'buildings and things', len(p.built), 'placed', len(built)); print({k: len(v) for k, v in p.plants.items()}, 'far', len(far))
+    json.dump(dict(name='Малинава', date='22.07.1944', sun=dict(azimuth=196, height=53), starts=STARTS, plants=plants, built=built, horizon=far, beyond=farmland), open(d + '/place.json', 'w'), separators=(',', ':'))
+    print('households in the street', n, 'farms', len(FARMS), 'buildings and things', len(p.built), 'placed', len(built), 'beyond', len(farmland)); print({k: len(v) for k, v in p.plants.items()}, 'far', len(far))

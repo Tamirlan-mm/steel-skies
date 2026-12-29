@@ -10,6 +10,7 @@ var kit := {}               ## kind -> its line of kit.json
 var _mesh := {}
 var _leaf := {}
 var _bark := {}
+var _card := {}
 var _slots := {}            ## key -> [[MultiMesh, index, middle], ...]
 var _look := {}             ## tree key -> {kind, v, at, c}
 var _falling: Array = []
@@ -42,13 +43,34 @@ func leaf(kind: String) -> ShaderMaterial:
 
 
 func bark(kind: String) -> ShaderMaterial:
-	var name_: String = kit[kind].get("bark", "bark")
-	if not _bark.has(name_):
+	if not _bark.has(kind):
+		var k: Dictionary = kit[kind]
+		var name_: String = k.get("bark", "bark")
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/bark.gdshader")
 		m.set_shader_parameter("colour", load(DIR + name_ + "_c.png"))
-		_bark[name_] = m
-	return _bark[name_]
+		m.set_shader_parameter("relief", load(DIR + name_ + "_n.png"))
+		var young: String = k.get("bark_young", "")
+		if young != "":
+			m.set_shader_parameter("two", true)
+			m.set_shader_parameter("young", load(DIR + young + "_c.png"))
+			m.set_shader_parameter("young_relief", load(DIR + young + "_n.png"))
+		if k.has("twig"): m.set_shader_parameter("twig", Color(k.twig[0], k.twig[1], k.twig[2]))
+		_bark[kind] = m
+	return _bark[kind]
+
+
+## The tree as a picture, for far off.
+func card(kind: String) -> ShaderMaterial:
+	if not _card.has(kind):
+		var k: Dictionary = kit[kind]
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/card.gdshader")
+		m.set_shader_parameter("colour", load(DIR + String(k.card) + "_c.png"))
+		m.set_shader_parameter("relief", load(DIR + String(k.card) + "_n.png"))
+		m.set_shader_parameter("tint", Spec.v3(k.tint))
+		_card[kind] = m
+	return _card[kind]
 
 
 ## A list of [x, z, height, turn] of one kind.
@@ -97,6 +119,7 @@ func root_all() -> void:
 			if _mesh.has("%s_bark_%d" % [name_, l]): levels.append([_mesh["%s_bark_%d" % [name_, l]], bark(kind), from, to, l == 0])
 			from = to
 			if to == 0.0: break
+		if _mesh.has(name_ + "_card_3") and from > 0.0: levels.append([_mesh[name_ + "_card_3"], card(kind), from, 0.0, true])
 		scatter(self, ground, _groups[name_][1], levels, 64.0, _slots)
 	_groups.clear()
 
@@ -146,7 +169,8 @@ func horizon(list: Array, rng: RandomNumberGenerator) -> void:
 		var g := rng.randf_range(0.72, 0.9)
 		by[name_][1].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.25, s, s * 1.25)), Vector3(q[0], q[1], q[2])), Color(g, g, g), 0])
 	for name_: String in by:
-		scatter(self, ground, by[name_][1], [[_mesh[name_ + "_leaf_2"], leaf(by[name_][0]), 0.0, 0.0, false]], 1024.0)
+		var far: Array = [_mesh[name_ + "_card_3"], card(by[name_][0])] if _mesh.has(name_ + "_card_3") else [_mesh[name_ + "_leaf_2"], leaf(by[name_][0])]
+		scatter(self, ground, by[name_][1], [far + [0.0, 0.0, false]], 1024.0)
 
 
 # ---- what gives way

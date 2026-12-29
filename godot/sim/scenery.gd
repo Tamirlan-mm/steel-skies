@@ -1,6 +1,6 @@
 class_name Scenery extends RefCounted
 ## Houses, rocks, fences and trees as things a round can strike (scenery.js).
-## Boxes stop a round dead; a tree is chipped and lets it through.
+## Stone stops a round dead; a tree or a wooden wall is chipped and lets a solid one through.
 
 const CELL := 32.0
 const ROW := 4096       ## cells in a row of the grid's keys: far more than any map has
@@ -102,15 +102,15 @@ func _near(grid: Dictionary, a: Vector3, b: Vector3) -> Array:
 const NONE: PackedInt32Array = []
 
 
-## The nearest wall, rock or house on the way: {point, normal, rock, key}, or empty.
-func wall_hit(a: Vector3, b: Vector3) -> Dictionary:
+## The nearest wall, rock or house on the way: {point, normal, rock, key}, or empty. `but`: keys that do not count.
+func wall_hit(a: Vector3, b: Vector3, but := {}) -> Dictionary:
 	var out := {}
 	var best := 1.0
 	var near := _near(_walls, a, b)
 	var n := [Vector3.ZERO]
 	for key: int in near:
 		var s: Solid = _solid.get(key)
-		if s == null or not s.up: continue
+		if s == null or not s.up or but.has(key): continue
 		var t := Armour.segment_box(s.inv * a, s.inv * b, -s.half, s.half, n)
 		if t < 0.0 or t >= best: continue
 		best = t

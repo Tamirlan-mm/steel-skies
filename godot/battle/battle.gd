@@ -617,7 +617,7 @@ func _on_fired(r: Dictionary, t: Tank) -> void:
 	var near := t == own
 	sound.play("cannon_near" if near or r.pos.distance_to(sound.ears) < 160.0 else "cannon_far", r.pos, 10.0 if near else 8.0, 1.0 if near else 1.08, 3000.0)
 	if near: tally.shots += 1
-	for b: Bot in bots: if b.asleep > 0.0 and b.me.team != t.team and b.me.position.distance_to(t.position) < 260.0: b.wake(b.rng.randf_range(4.0, 9.0))
+	for b: Bot in bots: if b.asleep > 0.0 and b.me.team != t.team and b.me.position.distance_to(t.position) < b.hears: b.wake(b.rng.randf_range(4.0, 9.0))
 
 
 func _on_bullet(b: Dictionary) -> void:
@@ -673,6 +673,7 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 	for c: Crew in crews:
 		if c.me == s.shooter and c.seen and (kind == "tank" or kind in ["ground", "wall"] and s.bounces == 0): c.fell(kind == "tank")
 	if mates.has(s.shooter) and kind in ["ground", "wall"] and s.bounces == 0: mates[s.shooter].fall(at)
+	if kind == "wood": sound.play("bomb", at, -14.0, 2.1, 900.0)
 	if kind == "ground" or kind == "wall":
 		sound.play("explosion" if s.kind == "HE" else "bomb", at, 4.0 if s.kind == "HE" else -8.0, 1.0 if s.kind == "HE" else 1.5, 1800.0)
 		if s.kind == "HE":

@@ -46,9 +46,11 @@ func _run() -> void:
 	c.tasked.connect(func(t: String) -> void: print("%6.1f  ЗАДАЧА: %s" % [b.clock, t]))
 	b.ended.connect(func(_won: bool) -> void: print("%6.1f  КОНЕЦ: %s" % [b.clock, c.result().title]))
 	var next := 0.0
+	var watch := OS.get_environment("WATCH")      # one of them: what goes on in his head
 	var real := Time.get_ticks_msec()
 	while b.clock < float(a[3]) and not b.over and Time.get_ticks_msec() - real < (95000 if not OS.has_environment("LONG") else 1500000):
 		await physics_frame
+		if watch != "" and Engine.get_physics_frames() % 240 == 0: _spy(b, b.made[c.men[watch]])
 		if b.clock >= next:
 			next += 30.0
 			print("%6.1f  %s" % [b.clock, "  ".join(c.men.keys().map(func(k: String) -> String:
@@ -58,3 +60,8 @@ func _run() -> void:
 	for k: String in c.men: if not (b.made[c.men[k]] as Tank).vitals.alive: lost[c.data.units[k].side] += 1
 	print("потеряно %s, ушли %d, конец «%s», %.0f с боя за %.0f с, мимо %d" % [lost, b.gone.size(), c.end, b.clock, (Time.get_ticks_msec() - real) / 1000.0, bad])
 	quit(bad)
+
+
+func _spy(b: Battle, t: Tank) -> void:
+	for o: Bot in b.bots: if o.me == t:
+		print("        %5.1f (%.0f, %.0f) %.1f м/с газ %.1f руль %.1f | цель %s видит %s знает %s заслон %.1f навёлся %.1f | стой %.1f езжай %.1f назад %.1f вперёд %.1f | путь %s спит %.0f заряжен %.1f" % [b.clock, t.position.x, t.position.z, t.speed, t.orders.throttle, t.orders.steer, "%.0f м" % o.foe.position.distance_to(t.position) if o.foe else "нет", o.crew.seen, o.crew.knows(), o.crew.masked, o.crew.on_target, o._halt, o._move, o._back, o._ahead, "%.0f,%.0f" % [o.goal.x, o.goal.z] if o.goal != Vector3.INF else "нет", o.asleep, t.reload])

@@ -57,7 +57,58 @@ func setup(w: World) -> Village:
 				if not _mesh.has(id): continue
 				levels.append([_mesh[id], skin(part), 0.0 if l == 0 else float(far[l - 1]), float(far[l]) if l < far.size() else 0.0, l < 2])
 			Growth.scatter(self, w.ground, by[name_], levels, 64.0 if small else 32.0, _slots)
+	_wires(w.data.built)
+	_beyond(w.data.get("beyond", []))
 	return self
+
+
+## The wires from pole to pole, in the order in which the list has the poles.
+func _wires(built: Array) -> void:
+	var last := {}
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var many := 0
+	for q: Array in built:
+		if kit.models[q[0]].role != "pole": continue
+		var at := Transform3D(Basis(Vector3.UP, q[3]).scaled(Vector3.ONE * float(q[4])), Vector3(q[1], world.ground.height(q[1], q[2]) + float(q[5]), q[2]))
+		var ends: Array = kit.models[q[0]].get("wires", []).map(func(e: Array) -> Vector3: return at * Vector3(e[0], e[1], e[2]))
+		var before: Array = last.get(q[0], [])
+		if before.size() == ends.size() and not ends.is_empty() and (before[0] as Vector3).distance_to(ends[0]) < 75.0:
+			for i in ends.size():
+				var a: Vector3 = before[i]
+				var b: Vector3 = ends[i]
+				var sag := a.distance_to(b) * 0.011 * (1.0 + 0.12 * sin(i * 2.3 + q[1]))
+				for k in 8:
+					many += 1
+					var pts: Array[Vector3] = []
+					for t: float in [k / 8.0, (k + 1) / 8.0]: pts.append(a.lerp(b, t) - Vector3.UP * sag * 4.0 * t * (1.0 - t))
+					var way := (pts[1] - pts[0]).normalized()
+					# the shader opens it to the width of a wire, or of a hair of the picture (shaders/wire.gdshader)
+					for c: Array in [[0, -1.0], [1, -1.0], [0, 1.0], [0, 1.0], [1, -1.0], [1, 1.0]]:
+						tool.set_normal(way)
+						tool.set_uv(Vector2(c[1], 0))
+						tool.add_vertex(pts[c[0]])
+		last[q[0]] = ends
+	if many == 0: return
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/wire.gdshader")
+	var o := MeshInstance3D.new()
+	o.mesh = tool.commit()
+	o.material_override = m
+	o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(o)
+
+
+## The farms of the far land, of the simplest kind. list: [model, x, y, z, turn]
+func _beyond(list: Array) -> void:
+	var by := {}
+	for q: Array in list:
+		if not by.has(q[0]): by[q[0]] = []
+		by[q[0]].append([Transform3D(Basis(Vector3.UP, q[4]), Vector3(q[1], q[2], q[3])), Color.WHITE, 0])
+	for name_: String in by:
+		for part: String in kit.models[name_].parts:
+			var id := "%s__%s__2" % [name_, part]
+			if _mesh.has(id): Growth.scatter(self, world.ground, by[name_], [[_mesh[id], skin(part), 0.0, 0.0, false]], 1024.0)
 
 
 func skin(part: String) -> StandardMaterial3D:
