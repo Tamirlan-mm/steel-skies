@@ -28,6 +28,8 @@ class Stem:
 var solids: Array = []
 var trees: Array = []
 var felled: Array = []      ## keys knocked down since the last look
+var roofs: Array = []       ## [into its frame, half along the ridge, half across, eaves, ridge, the ridge lies along x]
+var _tops := {}           ## cell -> which roofs
 var _walls := {}          ## cell -> keys of what stands there
 var _woods := {}
 var _solid := {}          ## key -> Solid
@@ -48,6 +50,47 @@ func add_solid(at: Transform3D, half: Vector3, rock := false, hp := INF) -> int:
 	_solid[s.key] = s
 	_put(_walls, s.key, at.origin, Vector2(half.x, half.z).length())
 	return s.key
+
+
+## The roof over a house: a ridge along the longer side. Rounds go through thatch and shingle; eyes do not.
+func add_roof(at: Transform3D, half: Vector2, eaves: float, ridge: float) -> void:
+	var along_x := half.x > half.y
+	roofs.append([at.affine_inverse(), half.x if along_x else half.y, half.y if along_x else half.x, eaves, ridge, along_x])
+	_put(_tops, roofs.size() - 1, at.origin, half.length() * at.basis.x.length())
+
+
+## Does the line go through a roof, or come within `room` of one?
+func roofed(a: Vector3, b: Vector3, room := 0.0) -> bool:
+	for k: int in _near(_tops, a, b):
+		var r: Array = roofs[k]
+		var p: Vector3 = r[0] * a
+		var q: Vector3 = r[0] * b
+		if r[5]:
+			p = Vector3(p.z, p.y, p.x)
+			q = Vector3(q.z, q.y, q.x)
+		var steep: float = (r[4] - r[3]) / r[2]
+		# how far beyond each of its faces the two ends are: past none of them at once, and the line is in it
+		var t0 := 0.0
+		var t1 := 1.0
+		for f: Vector2 in [Vector2(p.z - r[1], q.z - r[1]), Vector2(-p.z - r[1], -q.z - r[1]), Vector2(r[3] - 0.35 - p.y, r[3] - 0.35 - q.y),
+				Vector2(p.y + p.x * steep - r[4], q.y + q.x * steep - r[4]), Vector2(p.y - p.x * steep - r[4], q.y - q.x * steep - r[4])]:
+			var u := f.x - room
+			var v := f.y - room
+			if u > 0.0 and v > 0.0: t0 = 2.0
+			elif u > 0.0: t0 = maxf(t0, u / (u - v))
+			elif v > 0.0: t1 = minf(t1, u / (u - v))
+		if t0 <= t1: return true
+	return false
+
+
+## Is this spot in a house or a rock, or less than `room` from its walls? A line that begins inside meets none.
+func holds(p: Vector3, room := 0.0) -> bool:
+	for key: int in _near(_walls, p - Vector3(room, 0, room), p + Vector3(room, 0, room)) + _near(_walls, p - Vector3(room, 0, -room), p + Vector3(room, 0, -room)):
+		var s: Solid = _solid.get(key)
+		if s == null or not s.up: continue
+		var q := (s.inv * p).abs() - s.half
+		if q.max(Vector3.ZERO).length() * s.at.basis.x.length() <= room: return true
+	return false
 
 
 func add_tree(foot: Vector3, r: float, h: float, hp := 30.0, dense := 0.28) -> int:
@@ -230,4 +273,4 @@ func blast(at: Vector3, r: float, damage: float) -> void:
 
 ## Does anything block the line? (the AI's eyes; trees count as half-screens)
 func blocked(a: Vector3, b: Vector3) -> bool:
-	return not wall_hit(a, b).is_empty()
+	return not wall_hit(a, b).is_empty() or roofed(a, b)

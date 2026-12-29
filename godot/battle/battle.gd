@@ -304,6 +304,7 @@ func _clear_spot(near: Vector2) -> Vector2:
 		if world.ground.normal(p.x, p.y, 3.0).y < 0.985: continue
 		if _taken.any(func(o: Vector2) -> bool: return o.distance_to(p) < 22.0): continue
 		var y := world.ground.height(p.x, p.y)
+		if world.scenery.holds(Vector3(p.x, y + 1.0, p.y), 5.0): continue
 		var free_ := true
 		for k in 6:
 			var d := Vector3(cos(k * PI / 3.0), 0, sin(k * PI / 3.0)) * 13.0

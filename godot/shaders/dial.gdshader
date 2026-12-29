@@ -25,7 +25,7 @@ void fragment() {
 	float shade = 1.0;
 	if (kind == 1) c = texture(picture, drum.xy + drum.zw * vec2(UV.x, (state.x + UV.y) / 11.0)).rgb * (1.0 - 1.6 * (UV.y - 0.5) * (UV.y - 0.5));
 	else if (kind == 2) {
-		float s = (UV.x * 2.0 - 1.0) * window.x / window.y;
+		float s = clamp((UV.x * 2.0 - 1.0) * window.x / window.y, -1.0, 1.0);
 		float off = asin(s) * window.y / window.z;
 		bool up = UV.y < window.w;
 		vec4 r = up ? order : course;

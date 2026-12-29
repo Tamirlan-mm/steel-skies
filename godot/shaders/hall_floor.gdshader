@@ -40,7 +40,7 @@ void fragment() {
 	c = mix(c, c * vec3(0.30, 0.27, 0.23), oil * 0.8);
 	rough = mix(rough, 0.24 + 0.2 * fine, oil * 0.85);
 	// the way the tracks come in from the gates
-	float lane = exp(-pow((abs(p.x) - 1.42) / 0.34, 2.0)) * smoothstep(-3.4, 3.0, p.y);
+	float lane = exp(-(abs(p.x) - 1.42) * (abs(p.x) - 1.42) / 0.1156) * smoothstep(-3.4, 3.0, p.y);
 	float bite = step(0.45, fract(p.y / 0.13)) * (1.0 - smoothstep(0.02, 0.06, px)) + 0.55 * smoothstep(0.02, 0.06, px);
 	c *= 1.0 - lane * (0.16 + 0.22 * bite) * (0.55 + 0.6 * broad);
 	// the line round the stand

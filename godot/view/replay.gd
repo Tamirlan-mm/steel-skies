@@ -13,6 +13,7 @@ const RED := Color(1.0, 0.24, 0.12)
 const AMBER := Color(1.0, 0.66, 0.18)
 const PALE := Color(0.86, 0.90, 0.92)
 const MANY := 10               ## that many can be read
+const TURN := 0.045              ## rad/s the eye goes round the tank with
 const NEAR_SHOT := 7.0          ## m before the plate where the eye waits for it
 
 var cam := Camera3D.new()
@@ -99,8 +100,8 @@ func start(b: Battle, f: Dictionary, brief := false) -> void:
 	_dress()
 	_furnish()
 	_trace()
-	_choose_eyes()
 	_plan()
+	_choose_eyes()
 	_last = Time.get_ticks_usec()
 	on = true
 	visible = true
@@ -360,13 +361,15 @@ func _choose_eyes() -> void:
 	var side := flat.cross(Vector3.UP)
 	var out: Vector3 = film.normal
 	var best := INF
+	var goes: float = TURN * (marks_at.end - marks_at["in"])
 	for s: float in [1.0, -1.0]:
-		for back: float in [0.55, 0.2, 0.9]:
-			for up: float in [0.52, 0.85, 1.25]:
+		for back: float in [0.55, 0.2, 0.9, -0.3]:
+			for up: float in [0.52, 0.85, 1.25, 2.4]:
 				var d := (side * s - flat * back + Vector3.UP * up).normalized()
 				var p := _mid + d * 6.4
 				var bad := up * 0.8 + absf(back - 0.55) * 0.8 - 0.5 * d.dot(out)
-				if world.scenery.blocked(p, _mid + d * 2.0): bad += 20.0
+				# it goes round the tank meanwhile
+				for turn: float in [0.0, goes * 0.5, goes]: if _shut(_mid, d.rotated(Vector3.UP, turn), 6.6): bad += 7.0
 				bad += minf(8.0, world.leaves(p, _mid + d * 2.0) * 10.0 + world.hedged(p, _mid + d * 2.0, 0.0) * 4.5)
 				if p.y < world.ground.height(p.x, p.z) + 0.6: bad += 12.0
 				if bad < best:
@@ -378,12 +381,20 @@ func _choose_eyes() -> void:
 			var d := (side * s * 1.0 - flat * 0.75 + Vector3.UP * up).normalized()
 			var p := _entry + d * 1.75
 			var bad := up - 0.6 * d.dot(out) - 0.3 * d.dot(_c_dir)
-			if world.scenery.blocked(p, _entry + d * 0.4): bad += 20.0
+			if _shut(_entry, d, 1.75, 0.4): bad += 20.0
 			if _within(p) or _within(_entry + d * 0.9): bad += 10.0
 			if p.y < world.ground.height(p.x, p.z) + 0.25: bad += 12.0
 			if bad < best:
 				best = bad
 				_b_from = p
+
+
+## Is there a house or a stem between the eye out there and what it looks at, or does it stand in one?
+func _shut(of: Vector3, d: Vector3, far: float, from := 2.0) -> bool:
+	var s := world.scenery
+	var a := of + d * from
+	var b := of + d * far
+	return not s.wall_hit(a, b).is_empty() or s.roofed(a, b, 0.4) or s.holds(a) or s.holds(b, 0.5) or not s.tree_hit(a, b).is_empty()
 
 
 func _within(p: Vector3) -> bool:
@@ -646,7 +657,7 @@ func _eye(r: Array) -> void:
 	var sweep := smoothstep(0.0, 1.0, clampf((t - m.open) / (m["in"] - m.open), 0.0, 1.0))
 	var first: Vector3 = _b_from - (_b_from - _entry) * 0.12 * clampf((t - m.plate) / (m.open - m.plate), 0.0, 1.0)
 	var aim_b := _entry - _way * 0.55 * (1.0 - smoothstep(m.plate, m.touch, t))
-	var c := _mid + _c_dir.rotated(Vector3.UP, 0.045 * (t - m["in"])) * lerpf(6.6, 5.7, smoothstep(m["in"], m.end, t))
+	var c := _mid + _c_dir.rotated(Vector3.UP, TURN * (t - m["in"])) * lerpf(6.6, 5.7, smoothstep(m["in"], m.end, t))
 	var inner := _entry.lerp(_mid, 0.62)
 	cam.fov = lerpf(44.0, 40.0, sweep)
 	var at := first.lerp(c, sweep)

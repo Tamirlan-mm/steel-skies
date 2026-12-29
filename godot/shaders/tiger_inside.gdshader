@@ -132,7 +132,7 @@ void fragment() {
 	vec3 lit = c * e * mix(1.0, m.r, 0.45);
 	if (wet > 0.0) {
 		// facets of torn metal, and oil: the picture has no normals of its own for what has been bent
-		vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)) + vec3(0.0, 0.0, 1e-12));
 		n *= sign(dot(n, VIEW));
 		vec3 h = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz + VIEW);
 		lit += e * pow(max(dot(n, h), 0.0), 20.0) * wet * 0.30;

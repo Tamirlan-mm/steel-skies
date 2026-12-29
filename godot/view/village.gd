@@ -47,11 +47,14 @@ func setup(w: World) -> Village:
 				var size := Vector3(b[3], b[4], b[5]) * float(q[4])
 				if b[6] != "thin" and not breaks: wall(Transform3D(frame.basis.orthonormalized(), frame.origin), size)
 				world.scenery.add_solid(frame, Vector3(b[3], b[4], b[5]), b[6] == "stone")
+			if m.get("ridge") and not small_(m):
+				var b: Array = m.boxes[0]
+				world.scenery.add_roof(at * Transform3D(Basis(), Vector3(b[0], 0, b[2])), Vector2(b[3], b[5]) + Vector2(0.6, 0.6), m.eaves, m.ridge)
 		if not by.has(name_): by[name_] = []
 		by[name_].append([at, Color.WHITE, key])
 	for name_: String in by:
 		var m: Dictionary = kit.models[name_]
-		var small: bool = m.role in ["fence", "pole", "small"]
+		var small := small_(m)
 		for part: String in m.parts:
 			var levels: Array = []
 			var far: Array = m.far
@@ -63,6 +66,9 @@ func setup(w: World) -> Village:
 	_wires(w.data.built)
 	_beyond(w.data.get("beyond", []))
 	return self
+
+
+static func small_(m: Dictionary) -> bool: return m.role in ["fence", "pole", "small"]
 
 
 static func cell_of(at: Transform3D) -> Vector2i: return Vector2i(floori(at.origin.x / 4.0), floori(at.origin.z / 4.0))

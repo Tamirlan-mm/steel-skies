@@ -113,7 +113,7 @@ void fragment() {
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));
 	vec3 stand = FRONT_FACING ? NORMAL : -NORMAL;
 	vec3 px = dFdx(VERTEX), py = dFdy(VERTEX);
-	vec3 g = normalize(cross(py, px));
+	vec3 g = normalize(cross(py, px) + vec3(0.0, 0.0, 1e-12));
 	g *= sign(dot(g, VIEW));
 	vec3 a = cross(py, g), b = cross(g, px);
 	float flip_ = sign(dot(cross(px, py), g));

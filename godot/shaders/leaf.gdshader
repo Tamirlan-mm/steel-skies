@@ -38,7 +38,7 @@ void fragment() {
 	vec3 crown = FRONT_FACING ? NORMAL : -NORMAL;
 	// the card's own axes, from how the picture runs over the screen
 	vec3 px = dFdx(VERTEX), py = dFdy(VERTEX);
-	vec3 g = normalize(cross(py, px));
+	vec3 g = normalize(cross(py, px) + vec3(0.0, 0.0, 1e-12));
 	g *= sign(dot(g, VIEW));
 	vec3 a = cross(py, g), b = cross(g, px);
 	vec3 u = a * ux.x + b * uy.x, v = a * ux.y + b * uy.y;

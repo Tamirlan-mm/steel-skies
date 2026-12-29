@@ -247,7 +247,7 @@ void fragment() {
 	if (x > -0.01 && x < 0.10) {
 		vec2 n = at / sqrt(max(rho2, 1e-6));
 		float side = pow(clamp(0.5 + 0.5 * (0.28 * n.x - 0.96 * n.y), 0.0, 1.0), 1.6);
-		float arc = exp(-pow((x - 0.030) / 0.017, 2.0)) + 0.35 * exp(-max(x, 0.0) / 0.03);
+		float arc = exp(-(x - 0.030) * (x - 0.030) / 0.000289) + 0.35 * exp(-max(x, 0.0) / 0.03);
 		// the sun just out of sight is pictured on the metal of the stop: that side of the rim shines
 		float off = length(sun.xy);
 		float rim = sun.z * smoothstep(0.96, 1.08, off) * (1.0 - smoothstep(1.25, 1.95, off)) * pow(max(dot(n, sun.xy / max(off, 1e-4)), 0.0), 7.0);
