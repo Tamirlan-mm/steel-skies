@@ -137,8 +137,8 @@ func _draw() -> void:
 	_u = size.y / 1080.0
 	if battle.onlooker != null:           # outside there are no instruments, only words
 		_feed()
-		if help: _help()
 		if result != "": _end()
+		elif help: _help()
 		return
 	var t := battle.own
 	var night := player.dark()
@@ -158,7 +158,7 @@ func _draw() -> void:
 	_ammo(t)
 	_feed()
 	_top()
-	if help: _help()
+	if help and result == "": _help()
 	elif battle.clock < 40.0: _text(Vector2(size.x - 24 * _u, 40 * _u), "F1 — управление", 19, DIM, false, 2)
 	if result != "": _end()
 

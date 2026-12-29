@@ -527,10 +527,11 @@ func _process(dt: float) -> void:
 				var side := 0 if t.origin.x > 0.0 else 1
 				var a: float = phase[side] / teeth * TAU if teeth > 0.0 else (ran[side] if driven else wheel[side]) / float(s.r)
 				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin - Vector3(0, (TYRE.x - TYRE.y) * bare_rims if s.name.begins_with("wheel") else 0.0, 0)))
+	var open_: Dictionary = _now.get("lids", tank.hatches.k)      # in a film: as they were
 	for k: String in lids:
 		var o: Dictionary = lids[k]
-		if o.k == tank.hatches.k[k] or torn.has(k): continue
-		o.k = tank.hatches.k[k]
+		if o.k == open_[k] or torn.has(k): continue
+		o.k = open_[k]
 		var turn := Basis(o.a, lerpf(o.shut, o.open, smoothstep(0.0, 1.0, o.k)))
 		o.node.transform = Transform3D(turn, o.p - turn * o.p)
 	_aerial()

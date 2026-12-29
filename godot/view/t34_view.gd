@@ -352,7 +352,8 @@ func _process(dt: float) -> void:
 				var side := 0 if t.origin.x > 0.0 else 1
 				var a: float = way[side] / chains[side].pitch / A_TURN * TAU if s.name == "sprocket" else (way[side] if s.name == "idler" else wheel[side]) / float(s.r)
 				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin - Vector3(0, (TYRE.x - TYRE.y) * bare_rims if s.name.begins_with("wheel") else 0.0, 0)))
-	for l: String in lids: if tank.hatches.k.has(l) and not torn.has(l): swing(l, tank.hatches.k[l])
+	var open_: Dictionary = _now.get("lids", tank.hatches.k)      # in a film: as they were
+	for l: String in lids: if open_.has(l) and not torn.has(l): swing(l, open_[l])
 	if within: TigerView.cut_slits(slits, mats + inside_mats, frames.turret, inside_mats)
 	if not holes.is_empty(): Breach.tell(holes, mats + inside_mats)
 	var th: Transform3D = nodes.hull.global_transform.affine_inverse()

@@ -26,11 +26,13 @@ func _photo(to: String) -> void:
 
 func _run() -> void:
 	var a := OS.get_cmdline_user_args()
+	RenderingServer.render_loop_enabled = a.size() < 4      # needs --fixed-fps
 	await process_frame
 	seed(int(a[1]))
 	var m: Node = load("res://main.gd").new()
 	m.menu.tank = a[0]
 	m.straight = true
+	m.rehearsal = false
 	root.add_child(m)
 	while m._busy or m.battle == null or m.hud == null: await process_frame
 	m.menu.films = 0
@@ -58,7 +60,6 @@ func _run() -> void:
 	var was := ""
 	var films := 0
 	var pics := a[3] if a.size() > 3 else ""
-	RenderingServer.render_loop_enabled = pics == ""      # needs --fixed-fps
 	while clock[0] < (30.0 if pics == "" else 7.0):
 		await process_frame
 		if not paused: clock[0] += 1.0 / 60.0
@@ -70,6 +71,8 @@ func _run() -> void:
 			if now == "film" and b.own_view.off: _fault("the film shows a torn turret")
 			if now == "outside" and b.own_view.off != (u.burst > 0): _fault("the turret is not where the burst left it")
 		if now == "film":
+			for o: Array in (b.fires[t]._open if b.fires.has(t) else []): if o[1].is_visible_in_tree() or o[2].is_visible_in_tree(): _fault("the film shows the fire that came after")
+			for l: String in b.own_view.lids: if absf(b.own_view.lids[l].k - float(t.vitals.film.pose.lids[l])) > 0.01: _fault("the film shows the lid %s as it is now" % l)
 			films += 1
 			if films == 90: m.replay.finish()
 	if was != "outside": _fault("he is not outside")

@@ -251,6 +251,11 @@ func burst(how: int) -> void:
 ## The film shows the tank as it stood before the hit: everything goes back for as long as it runs.
 func whole(yes: bool) -> void:
 	process_mode = Node.PROCESS_MODE_DISABLED if yes else Node.PROCESS_MODE_INHERIT
+	for o: Array in _open: for i: int in [1, 2]: (o[i] as Node3D).visible = not yes      # it burnt only afterwards
+	for o: Node3D in _smoke: o.visible = not yes
+	if yes:
+		_light.visible = false
+		view.embers = 0.0
 	if tank.burn.burst == 0: return
 	for b in _bits: b.whole(yes)
 	view.torn = {} if yes else gone.duplicate()

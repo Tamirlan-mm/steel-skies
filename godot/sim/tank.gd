@@ -980,7 +980,7 @@ func scuff(hit: Dictionary, caliber: float) -> void:
 func _close_film(res: Dictionary) -> void:
 	if res.result == "dead" or res.result == "none": return
 	vitals.film.merge({"result": res.result, "events": res.events.duplicate(), "after": {"crew": vitals.crew.duplicate(), "ok": vitals.ok.duplicate(), "burning": vitals.burning, "blown": vitals.exploded, "alive": vitals.alive},
-		"pose": {"at": transform, "yaw": turret_yaw, "pitch": gun_pitch, "l": belt_l, "r": belt_r, "z": recoil_z, "wl": run_l, "wr": run_r}}, true)
+		"pose": {"at": transform, "yaw": turret_yaw, "pitch": gun_pitch, "l": belt_l, "r": belt_r, "z": recoil_z, "wl": run_l, "wr": run_r, "lids": hatches.k.duplicate()}}, true)
 
 
 func blast(at: Vector3, r: float) -> Dictionary:
