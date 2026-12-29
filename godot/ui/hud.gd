@@ -13,21 +13,21 @@ const SEATS := ["Командир", "Наводчик", "Заряжающий", 
 const MEN := [["commander", "К"], ["gunner", "Н"], ["loader", "З"], ["driver", "М"], ["radio", "Р"]]
 ## what the hands do in each seat, as shown on the top line
 const HANDS := [
-	"T или колёсико — показать цель наводчику   ·   левая кнопка — «Огонь!»   ·   правая — бинокль   ·   O — высунуться или сесть вниз   ·   L — открыть или закрыть люк, не высовываясь",
-	"мышь — башня и орудие   ·   колесо — дальность, B — шкала пулемёта   ·   левая кнопка — выстрел   ·   Пробел — пулемёт   ·   правая — приблизить   ·   Shift — от прицела   ·   L — люк командира",
-	"точка в центре — твоя рука   ·   левая кнопка — открыть укладку, взять снаряд, дослать в ствол   ·   посмотри вниз — нагнёшься к укладкам   ·   O — высунуться из люка   ·   L — открыть люк, не высовываясь",
-	"W A S D — ехать   ·   E и Q — передача выше и ниже   ·   R — переключать сам   ·   O — высунуться из люка, только стоя   ·   L — открыть люк, не высовываясь",
-	"мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — приблизить   ·   Shift — от прицела   ·   O — высунуться из люка   ·   L — открыть люк, не высовываясь",
+	"T или нажать колёсико — показать цель наводчику   ·   левая кнопка — «Огонь!»   ·   правая — бинокль   ·   O — высунуться или сесть, крутить колёсико — выше и ниже   ·   L — открыть или закрыть люк, не высовываясь",
+	"мышь — башня и орудие   ·   колесо — дальность, B — шкала пулемёта   ·   левая кнопка — выстрел   ·   Пробел — пулемёт   ·   правая — приблизить   ·   Shift — от прицела",
+	"точка в центре — твоя рука   ·   левая кнопка — открыть укладку, взять снаряд, дослать в ствол   ·   посмотри вниз — нагнёшься к укладкам   ·   O — высунуться из люка, колесо — выше и ниже   ·   L — открыть люк, не высовываясь",
+	"W A S D — ехать   ·   E и Q — передача выше и ниже   ·   R — переключать сам   ·   O — высунуться из люка, только стоя, колесо — выше и ниже   ·   L — открыть люк, не высовываясь",
+	"мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — приблизить   ·   Shift — от прицела   ·   O — высунуться из люка, колесо — выше и ниже   ·   L — открыть люк, не высовываясь",
 ]
 ## where the T-34's differ
 const HANDS_T34 := {
-	2: "точка в центре — твоя рука   ·   левая кнопка — открыть ящик, взять снаряд, дослать в ствол   ·   посмотри вниз — нагнёшься к ящикам на полу   ·   O — высунуться из люка   ·   L — открыть люк, не высовываясь",
+	2: "точка в центре — твоя рука   ·   левая кнопка — открыть ящик, взять снаряд, дослать в ствол   ·   посмотри вниз — нагнёшься к ящикам на полу   ·   O — высунуться из люка, колесо — выше и ниже   ·   L — открыть люк, не высовываясь",
 	3: "W A S D — ехать   ·   E и Q — передача выше и ниже   ·   R — переключать сам   ·   O или L — люк перед лицом: с открытым видно дорогу и можно ехать",
-	4: "мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — приблизить   ·   Shift — от прицела   ·   своего люка нет, L — люк мехвода",
+	4: "мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — приблизить   ·   Shift — от прицела   ·   своего люка на этом месте нет",
 }
 const HELP := [
-	["1 2 3 4 5", "сесть: командир, наводчик, заряжающий, мехвод, %s"], ["C", "следующее место"], ["Остальные места", "делают своё дело без тебя"],
-	["W A S D", "ехать и поворачивать, с любого места"], ["O", "высунуться из своего люка и сесть обратно"], ["L", "только люк: открыть или закрыть, сидя внутри"],
+	["1 2 3 4 5", "сесть: командир, наводчик, заряжающий, мехвод, %s"], ["C", "следующее место"], ["Место убитого", "нажми его цифру дважды: пересядешь туда, это время"],
+	["W A S D", "ехать и поворачивать, с любого места"], ["O", "высунуться из своего люка и сесть; колесо — выше и ниже"], ["L", "только свой люк: открыть или закрыть, сидя внутри"],
 	["Командир: T", "показать наводчику, куда навести"], ["левая кнопка", "«Огонь!»: он выстрелит, как наведёт"], ["правая кнопка", "бинокль, на шкале тысячные"],
 	["Наводчик: мышь", "%s и маховики: башня идёт за рукой"], ["колесо", "дальность на прицеле, шаг 50 м, с Ctrl 25 м"], ["левая кнопка", "выстрел, Пробел — пулемёт"], ["B", "шкала пулемёта в прицеле"],
 	["Заряжающий", "сам берёт снаряд: точка на %s"], ["левая кнопка", "взять снаряд, дослать в ствол"], ["Ещё снаряды", "%s"],
@@ -115,14 +115,18 @@ func _draw() -> void:
 	if battle == null: return
 	_u = size.y / 1080.0
 	var t := battle.own
-	if player.sight and player.seat == Player.Seat.GUNNER: _pedal(t)
+	var night := player.dark()
+	if night > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.012, 0.01, 0.01, night))
+		_text(size * Vector2(0.5, 0.46), _why(t), 34, Color(INK, night), true, 1)
+	if player.sight and night <= 0.0 and player.seat == Player.Seat.GUNNER: _pedal(t)
 	if _hurt > 0.0:
 		var e := Color(0.6, 0.06, 0.02, _hurt * 0.4)
 		var no := Color(e.r, e.g, e.b, 0)
 		var w := size.x * 0.2
 		draw_polygon([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)], [e, no, no, e])
 		draw_polygon([Vector2(size.x - w, 0), Vector2(size.x, 0), size, Vector2(size.x - w, size.y)], [no, e, e, no])
-	if player.seat == Player.Seat.GUNNER and t.alive(): _range()
+	if player.seat == Player.Seat.GUNNER and t.alive() and night <= 0.0: _range()
 	if player.works(): _dot()
 	_state(t)
 	_ammo(t)
@@ -131,6 +135,15 @@ func _draw() -> void:
 	if help: _help()
 	elif battle.clock < 40.0: _text(Vector2(size.x - 24 * _u, 40 * _u), "F1 — управление", 19, DIM, false, 2)
 	if result != "": _end()
+
+
+## What stands in the dark.
+func _why(t: Tank) -> String:
+	var me: String = Player.ROLES[player.seat]
+	if player.dying > 1.2 or not t.vitals.staffed(me) and t.vitals.moving(me) < 0.0: return "Ты убит: %s" % battle.man(me)
+	for s: Dictionary in t.vitals.swaps:
+		if s.from == me: return "Пересаживаешься на место: %s · ещё %d с" % [battle.man(s.to), ceili(t.vitals.swap_left(s))]
+	return "Теперь ты %s" % battle.man(me)
 
 
 # ---- aiming
@@ -202,7 +215,7 @@ func _state(t: Tank) -> void:
 		var col := BAD if h <= 0.0 else WARM if h < 0.75 else INK
 		draw_circle(at, 17 * _u, Color(0, 0, 0, 0.45))
 		if h > 0.0: draw_arc(at, 17 * _u, -PI / 2, -PI / 2 + TAU * h, 32, col, 3 * _u, true)
-		_text(at + Vector2(0, 7 * _u), ("П" if i == 4 and t.id == "t34" else MEN[i][1]) if h > 0.0 else "×", 21, col, true, 1)
+		_text(at + Vector2(0, 7 * _u), ("П" if i == 4 and t.id == "t34" else MEN[i][1]) if h > 0.0 else "–" if v.gone.get(role, "") == "left" else "×", 21, col, true, 1)
 	# where the turret points, seen from above
 	var c := Vector2(x + 268 * _u, y + 60 * _u)
 	draw_set_transform(c, 0.0, Vector2(_u, _u))
@@ -280,8 +293,10 @@ func _top() -> void:
 	for i in 5:
 		var on := i == player.seat
 		var alive: float = battle.own.vitals.crew.get(MEN[i][0], 1.0)
-		var col := BAD if alive <= 0.0 else INK if on else DIM
-		x += _text(Vector2(x, 42 * _u), "%d %s" % [i + 1, seat_name(battle.own.id, i)], 23, col, on) + 26 * _u
+		var left_: bool = battle.own.vitals.gone.get(MEN[i][0], "") == "left"
+		var col := (Color(DIM, 0.45) if left_ else BAD) if alive <= 0.0 else INK if on else DIM
+		var what := "" if alive > 0.0 else " пусто" if left_ else " убит"
+		x += _text(Vector2(x, 42 * _u), "%d %s%s" % [i + 1, seat_name(battle.own.id, i), what], 23, col, on) + 26 * _u
 	if not help:
 		var rows: PackedStringArray = hands(battle.own.id, player.seat).split("·")
 		for i in rows.size(): _text(Vector2(28 * _u, (74 + i * 25) * _u), rows[i].strip_edges(), 19, DIM)

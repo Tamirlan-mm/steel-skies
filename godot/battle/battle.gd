@@ -60,6 +60,11 @@ const HOURS := ["12 часов", "1 час", "2 часа", "3 часа", "4 ча
 const MEN := {"commander": "командир", "gunner": "наводчик", "loader": "заряжающий", "driver": "мехвод", "radio": "радист"}
 
 
+## In a T-34-85 the man by the driver has the bow gun only: the radio is the commander's.
+func man(role: String) -> String:
+	return "пулемётчик" if role == "radio" and own.id == "t34" else String(MEN.get(role, role))
+
+
 func setup(w: World, seed_n := 0, many := 1, id := "tiger") -> Battle:
 	world = w
 	effects = Effects.new().setup(w)
@@ -280,7 +285,7 @@ func _mates(dt: float) -> void:
 	_fire_order = maxf(0.0, _fire_order - dt)
 	# the commander looks out unless the player does; buttoned up he sees half as well
 	crew.watch(dt, 1.0 if v.staffed("commander") else 0.35)
-	var commands := seat == Player.Seat.COMMANDER and not player.away      # who looks on from outside has left it to his men
+	var commands := seat == Player.Seat.COMMANDER and not player.away and player.able()      # who looks on from outside has left it to his men
 	if not commands and v.staffed("commander"):
 		for f: Tank in foes: _call_out(f)
 	# the player loads: the commander names the round once the breech is empty
@@ -292,7 +297,7 @@ func _mates(dt: float) -> void:
 			tell("Командир: %s!" % Spec.ROUNDS[kind], "warn", ["want_" + spoken(kind)])
 	else: _called_for = false
 	crew.choose(player.shown if commands else Vector3.INF)
-	if seat == Player.Seat.GUNNER and not player.away: return
+	if seat == Player.Seat.GUNNER and not player.away and player.able(): return
 	# the gunner lays on what he is shown; he fires on the commander's word
 	var o := own.orders
 	o.fire = false
@@ -704,9 +709,15 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 		"repaired": tell("Починили: %s" % PARTS.get(data.module, data.module), "good", ["fixed"])
 		"fire": tell("Горим! F — огнетушитель", "bad", ["fire_us"])
 		"fire_out": tell("Пожар потушен", "good", ["fire_out"])
-		"killed": tell("Убит %s" % MEN.get(data.role, data.role), "bad", ["no_" + String(data.role)])
-		"swap": tell("%s пересаживается на место: %s" % [String(MEN.get(data.from, "")).capitalize(), MEN.get(data.to, "")], "plain", ["swap"])
-		"healed": tell("%s снова в строю" % String(MEN.get(data.role, "")).capitalize(), "good", ["back"])
+		"killed":
+			tell("Убит %s" % man(data.role), "bad", ["no_" + String(data.role)])
+			if own.hatches.of.has(data.role): own.hatches.out[data.role] = false
+			if data.role == Player.ROLES[player.seat]: player.killed()
+		"swap": tell("%s пересаживается на место: %s" % [first_up(man(data.from)), man(data.to)], "plain", ["swap"])
+		"swap_done":
+			tell("%s на месте" % first_up(man(data.to)), "good", [])
+			if data.from == Player.ROLES[player.seat]: player.arrive(Player.ROLES.find(data.to) as Player.Seat)
+		"healed": tell("%s снова в строю" % first_up(man(data.role)), "good", ["back"])
 
 
 func _dies(t: Tank, blown: bool) -> void:

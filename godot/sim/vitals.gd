@@ -11,7 +11,9 @@ const REPAIR_ORDER := ["tracks", "breech", "engine", "transmission", "traverse",
 const BY_IMPORTANCE := ["driver", "gunner", "loader", "commander", "radio"]
 const HEAL_CAP := 0.7
 const HEAL_RATE := 0.035
-const SWAP_TIME := 5.0
+const SWAP_TIME := 5.0        ## s to pull a dead man aside and get into his place, within the turret or within the hull
+const SWAP_FAR := 9.0         ## and from the one into the other, past the gun and the floor of the turret: both by feel
+const HULL := ["driver", "radio"]
 const FIRE_SMOTHER := 25.0
 const FIRE_TICK := 3.2
 const BLAST_PEN := 9.0
@@ -24,6 +26,10 @@ var exploded := false
 var crew := {}          ## role -> 0..1
 var roles: Array
 var swaps: Array = []   ## {from, to, t}
+var gone := {}          ## role -> "dead": he was killed there; "left": he went to another's place
+var mine := ""          ## the man a person plays: nobody but that person sends him anywhere
+var patience := 0.0     ## s the crew wait for that person's word before they fill a place themselves
+var _wait := 0.0
 var ok := {}            ## module -> bool
 var left := {}          ## module -> seconds of repair still to do
 var kit := {"repair": 3, "fpe": 1, "firstAid": 1, "smoke": 1}
@@ -86,11 +92,33 @@ func seat_health(role: String) -> float:
 
 
 func swap_left(s: Dictionary) -> float:
-	return maxf(0.0, (1.0 - s.t) * _swap_time(crew[s.from]))
+	return maxf(0.0, (1.0 - s.t) * _swap_time(s))
 
 
-func _swap_time(h: float) -> float:
-	return SWAP_TIME * (1.0 + 0.6 * (1.0 - clampf(h, 0, 1)))
+func _swap_time(s: Dictionary) -> float:
+	return (SWAP_TIME if (s.from in HULL) == (s.to in HULL) else SWAP_FAR) * (1.0 + 0.6 * (1.0 - clampf(crew[s.from], 0, 1)))
+
+
+## He gets up and goes to a place where nobody is left.
+func move(from: String, to: String) -> bool:
+	if not alive or crew.get(from, 0.0) <= 0.0 or crew.get(to, 1.0) > 0.0 or not _swap("from", from).is_empty(): return false
+	var other := _swap("to", to)
+	if not other.is_empty(): swaps.erase(other)
+	swaps.append({"from": from, "to": to, "t": 0.0})
+	event.emit("swap", {"from": from, "to": to})
+	recount()
+	return true
+
+
+## He is on his way to another place: 0..1, or -1.
+func moving(role: String) -> float:
+	var s := _swap("from", role)
+	return -1.0 if s.is_empty() else float(s.t)
+
+
+## Somebody can put a round into the gun: the loader, or for want of him whoever else is in the turret.
+func can_load() -> bool:
+	return staffed("loader") or staffed("gunner") or staffed("commander")
 
 
 func recount() -> void:
@@ -112,12 +140,15 @@ func step(dt: float, orders: Orders) -> void:
 	for r: String in roles:
 		if crew[r] > 0.0 and crew[r] < HEAL_CAP:
 			crew[r] = minf(HEAL_CAP, crew[r] + dt * HEAL_RATE * (0.45 if burning else 1.0))
+	_wait = maxf(0.0, _wait - dt)
 	_plan_swaps()
 	for s: Dictionary in swaps.duplicate():
-		s.t += dt / _swap_time(crew[s.from])
+		s.t += dt / _swap_time(s)
 		if s.t >= 1.0:
 			crew[s.to] = crew[s.from]
 			crew[s.from] = 0.0
+			gone.erase(s.to)
+			gone[s.from] = "left"
 			swaps.erase(s)
 			event.emit("swap_done", {"from": s.from, "to": s.to})
 	_plan_swaps()
@@ -131,12 +162,13 @@ func step(dt: float, orders: Orders) -> void:
 func _plan_swaps() -> void:
 	for s: Dictionary in swaps.duplicate():
 		if crew[s.from] <= 0.0 or crew[s.to] > 0.0: swaps.erase(s)
+	if _wait > 0.0: return
 	for i in BY_IMPORTANCE.size():
 		var seat: String = BY_IMPORTANCE[i]
 		if not seat in roles or crew[seat] > 0.0 or not _swap("to", seat).is_empty(): continue
 		for k in range(BY_IMPORTANCE.size() - 1, i, -1):
 			var r: String = BY_IMPORTANCE[k]
-			if not r in roles or crew[r] <= 0.0 or not _swap("from", r).is_empty(): continue
+			if r == mine or not r in roles or crew[r] <= 0.0 or not _swap("from", r).is_empty(): continue
 			swaps.append({"from": r, "to": seat, "t": 0.0})
 			event.emit("swap", {"from": r, "to": seat})
 			break
@@ -155,6 +187,8 @@ func hurt(role: String, amount: float) -> String:
 func kill_man(role: String) -> bool:
 	if not role in roles or crew[role] <= 0.0: return false
 	crew[role] = 0.0
+	gone[role] = "dead"
+	_wait = patience
 	event.emit("killed", {"role": role})
 	if men() <= 2:          # two men cannot fight a tank: they get out
 		destroy(false)

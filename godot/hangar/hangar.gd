@@ -17,6 +17,9 @@ var kind := "tiger"
 var cam := Camera3D.new()
 var seat := OUTSIDE
 var up := false             ## he means to have his head out of the hatch
+var climb: Climb            ## the way out of the hatch of his seat, if it has one
+var rise := 0.0             ## m along it where the wheel has put him
+var way_out := 0.0          ## and where he is
 var lids := false           ## all the lids are to stand open
 var free := false           ## the eye flies where it likes, in the tank as well
 var wing := Fly.new()
@@ -105,6 +108,8 @@ func go(s: int) -> void:
 	if s != OUTSIDE and not has_inside(): stand("tiger")
 	_duck()
 	seat = s
+	climb = null if s == OUTSIDE else Climb.of(view, s as Player.Seat)
+	way_out = 0.0
 	lean = Vector3.ZERO
 	touched = true
 	if s == OUTSIDE: _dir = Vector2(yaw, pitch)
@@ -124,12 +129,35 @@ func can_look_out() -> bool:
 	return outs().has(seat)
 
 
+## The lid over his own seat: open or not.
+func own_lid() -> String:
+	return tank.hatches.of.get(Player.ROLES[seat], "") if seat != OUTSIDE else ""
+
+
+## Who sits in the tank has his hands on his own lid and no other; who stands before it opens them all.
+func turn_lid() -> void:
+	if seat == OUTSIDE:
+		open_lids(not lids)
+		return
+	var l := own_lid()
+	if l == "":
+		say("Своего люка на этом месте нет")
+		return
+	var on: bool = tank.hatches.want[l] < 0.5
+	if up:
+		tank.hatches.out[Player.ROLES[seat]] = false
+		up = false
+		on = true
+	tank.hatches.want[l] = 1.0 if on else 0.0
+
+
 func look_out(on: bool) -> void:
 	if not can_look_out(): return
 	if not on:
 		_duck()
 		return
 	up = true
+	rise = climb.mean
 	tank.hatches.open(Player.ROLES[seat], true)
 	_look.y = -0.1
 
@@ -144,14 +172,36 @@ func _duck() -> void:
 
 
 func head_out() -> bool:
-	return can_look_out() and tank.hatches.up(Player.ROLES[seat])
+	return climb != null and way_out > minf(climb.rim, climb.mean * 0.6)
+
+
+func _climb(dt: float) -> void:
+	if climb == null: return
+	var h := tank.hatches
+	var to := rise if up else 0.0
+	if up and (rise > climb.rim or climb.rim == INF): h.climb(Player.ROLES[seat], tank.turret_yaw, tank.gun_pitch)
+	if not h.up(Player.ROLES[seat]): to = 0.0 if climb.rim == INF else minf(to, climb.rim - Climb.UNDER)
+	way_out = Climb.go(way_out, maxf(0.0, to), dt)
+
+
+## The wheel under an open lid: a notch higher or lower. False: it does something else.
+func _wheel(up_: bool) -> bool:
+	if climb == null or tank.hatches.want[own_lid()] < 0.5: return false
+	if not up:
+		if not up_: return false
+		up = true
+		rise = 0.0
+	rise = climb.notch(rise, up_)
+	if rise <= 0.0: up = false
+	if not up or rise < climb.rim and climb.rim < INF: tank.hatches.out[Player.ROLES[seat]] = false
+	return true
 
 
 ## The lids swing, the inside is drawn when it can be seen.
 func _show(dt: float) -> void:
 	var h := tank.hatches
 	h.step(dt, tank.turret_yaw, tank.gun_pitch)
-	if up: h.climb(Player.ROLES[seat], tank.turret_yaw, tank.gun_pitch)
+	_climb(dt)
 	if h.stuck != "": say("Люк %s не %s: мешает ствол. Отведи башню" % [Battle.OWNER[h.stuck], "закрывается" if h.shutting else "открывается"])
 	var some := h.k.values().any(func(x: float) -> bool: return x > 0.0)
 	var in_: bool = view.holds(cam.global_position) if free or head_out() else seat != OUTSIDE
@@ -199,6 +249,7 @@ func input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_WHEEL_DOWN: k = 1.0
 		if k == 0.0: return
 		touched = true
+		if seat != OUTSIDE and _wheel(k < 0.0): return
 		if seat == OUTSIDE: away = clampf(away * pow(1.16, k), 0.35, 11.0)
 		else: _want_fov = clampf(_want_fov + k * 6.0, 22.0, 84.0)
 
@@ -243,7 +294,9 @@ func _process(dt: float) -> void:
 		lean = lean.move_toward((Basis(Vector3.UP, _look.x - _frame_yaw()) * way).limit_length(1.0) * Vector3(0.12, 0.08, 0.14), dt * 0.4)
 		if seat == Player.Seat.DRIVER and way.z > 0.0 and not head_out(): lean = lean.move_toward(eyes()[seat][0] - BACK[kind][seat], dt * 0.8)
 		var s: Array = eyes()[seat]
-		var place: Vector3 = outs()[seat][1] if head_out() else BACK[kind].get(seat, s[0]) if probe_eye == Vector3.INF else probe_eye
+		var place: Vector3 = BACK[kind].get(seat, s[0]) if probe_eye == Vector3.INF else probe_eye
+		# he may sit farther back than in a fight: that much he makes good on the first of his way
+		if way_out > 0.0: place = climb.at(way_out) + (place - s[0]) * maxf(0.0, 1.0 - way_out * 4.0)
 		var now := _frame_yaw()
 		if not head_out(): _look.x = wrapf(_look.x + wrapf(now - _facing, -PI, PI), -PI, PI)
 		_facing = now

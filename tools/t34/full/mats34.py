@@ -11,7 +11,7 @@ GREEN=dict(used=dict(base='465848',fade='5b6f5c',deep='2f3e31',gloss=.14,chips=.
 NAMES=dict(green=('465848',.52,0),greencast=('465848',.56,0),greenforge=('465848',.55,0),greenworn=('505d4a',.60,0),gunsteel=('3a3b3a',.42,.8),trackmetal=('3f3933',.55,.85),bare=('8a8782',.38,1),castbare=('6d6863',.6,.9),
  rubber=('1d1c1b',.85,0),black=('151515',.5,0),blackgloss=('0e0e0e',.25,0),glass=('0b1210',.08,0),canvas=('6f6650',.9,0),leather=('3a2618',.6,0),wood=('66503a',.7,0),
  white_in=('c9c8bd',.55,0),grey_in=('7d8584',.6,0),greyblue_in=('6d7174',.6,0),primer=('6a3325',.75,0),rust=('5a3322',.85,.2),exhaust=('4b2f22',.8,.4),
- brass=('a8823f',.35,1),copper=('9a5a38',.4,1),alu=('a9abab',.42,1),dial=('101010',.4,0),dialwhite=('dcd9cc',.5,0),ink=('0c0c0c',.6,0),inkwhite=('e6e3d8',.6,0),inkred=('8a1f16',.6,0),red=('8a1f16',.45,0),fabric=('3c3f33',.95,0),steelin=('5a5c5b',.45,.8),green_in=('5f5a3a',.46,0),leather_seat=('1e1d1d',.46,0))
+ brass=('a8823f',.35,1),copper=('9a5a38',.4,1),alu=('a9abab',.42,1),scaleplate=('b2b4b2',.42,1),dial=('101010',.4,0),dialwhite=('dcd9cc',.5,0),ink=('0c0c0c',.6,0),inkwhite=('e6e3d8',.6,0),inkred=('8a1f16',.6,0),red=('8a1f16',.45,0),fabric=('3c3f33',.95,0),steelin=('5a5c5b',.45,.8),green_in=('5f5a3a',.46,0),leather_seat=('1e1d1d',.46,0))
 SOCK={}
 def srgb(h): return tuple(((c/12.92) if c<=.04045 else ((c+.055)/1.055)**2.4) for c in(int(h[i:i+2],16)/255 for i in(0,2,4)))+(1,)
 class N:   # short hand for nodes
@@ -126,6 +126,7 @@ def _table():
      brass=dict(base='a1803f',fade='b18f4c',deep='6d5226',metal=1.,rub=.4,rubc='d6b978',dirt=.55,rough=(.26,.44),brushed=.6),
      copper=dict(base='935636',fade='a9653f',deep='5b3625',metal=1.,rub=.4,rubc='cf8f69',dirt=.55,rough=(.30,.48),brushed=.4),
      alu=dict(base='a3a5a5',fade='b2b4b3',deep='7d7f7e',metal=1.,rub=.3,rubc='d0d1d0',oil=.25,dirt=.55,rough=(.34,.52),brushed=.6),
+     scaleplate=dict(base='b0b2b0',fade='b2b4b3',deep='7d7f7e',metal=1.,rub=.3,rubc='d0d1d0',oil=.05,dirt=.12,rough=(.34,.52),brushed=.6),
      green_in=dict(base='5f5a3a',fade='716a47',deep='403c26',chips=.55,chipc='6a3325',bare='8a8780',rub=.45,rubc='98958c',spots=.10,scratch=.35,dirt=.45,dirtc='1d1a14',dustc='7f7a6c',dust=.10,oil=.35,cast=.18,rough=(.36,.54)),
      leather_seat=dict(base='1e1d1d',fade='3a3736',deep='121111',cast=.14,rub=.60,rubc='6a6562',dirt=.45,dirtc='4d463a',dust=.16,dustc='7f7768',rough=(.36,.56)),
      black=dict(base='161616',fade='222221',chips=.6,chipc='2f2b27',bare='7a7771',spots=.2,dust=.2,rub=.25,rubc='55524d',rough=(.40,.58)),

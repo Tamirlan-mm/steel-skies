@@ -239,7 +239,7 @@ func _physics_process(dt: float) -> void:
 	_recoil(dt)
 	if loader != null: loader.step(dt)
 	if loader != null and loader.by_hand: pass
-	elif reload > 0.0:
+	elif reload > 0.0 and vitals.can_load():
 		reload = maxf(0.0, reload - dt)
 		if reload == 0.0 and ammo.get(shell, 0) > 0: event.emit("loaded", {"shell": shell})
 	if orders.shell != shell and ammo.get(orders.shell, 0) > 0 and not (loader != null and loader.by_hand) and not chambered():

@@ -51,6 +51,7 @@ func _run() -> void:
 		"corner": h.yaw = 0.75; h.pitch = -0.25; h.away = 0.45; h.aim = Vector3(0.8, 2.4, 1.35)
 		"seam": h.yaw = 1.2; h.pitch = -0.7; h.away = 0.5; h.aim = Vector3(0.95, 2.55, 0.9)
 		"open": h.yaw = 2.2; h.pitch = -0.75; h.away = 2.2; h.aim = Vector3(0, 2.4, 0); h.open_lids(true)
+		"stern": h.yaw = 3.75; h.pitch = -0.12; h.away = 1.9; h.aim = Vector3(0, 1.15, -2.9); h.open_lids(true)
 		"gate": h.yaw = 3.14; h.pitch = -0.02; h.away = 5.0
 		"rounds": h.yaw = 1.2; h.pitch = -0.25; h.away = 0.4; h.aim = Vector3(1.8, 1.0, 1.0)
 		"t34":

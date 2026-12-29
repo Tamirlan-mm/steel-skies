@@ -30,6 +30,11 @@ const OUT := {
 	Player.Seat.COMMANDER: ["turret", Vector3(0.545, 1.52, -0.42)], Player.Seat.LOADER: ["turret", Vector3(-0.653, 1.4, -0.098)],
 	Player.Seat.DRIVER: ["hull", Vector3(0.9, 2.36, 1.916)], Player.Seat.RADIO: ["hull", Vector3(-0.9, 2.36, 1.916)],
 }
+## where the way there goes through the opening, and how high its rim is
+const THROUGH := {
+	Player.Seat.COMMANDER: [Vector3(0.545, 1.0, -0.422), 1.13], Player.Seat.LOADER: [Vector3(-0.653, 0.80, -0.098), 0.94],
+	Player.Seat.DRIVER: [Vector3(0.9, 1.62, 1.94), 1.86], Player.Seat.RADIO: [Vector3(-0.9, 1.62, 1.94), 1.86],
+}
 const PEEK := []                 ## who looks out of an open hatch without putting his head through it
 const DRIVES_OUT := false        ## the driver's seat, raised, has nothing to hold it up: the British found it cannot be driven so
 const SIGHT := Vector3(0.44, 0.068, 1.15)        ## the TZF 9b's window in the mantlet, gun frame
@@ -45,7 +50,7 @@ const GAZE := [0.0, 0.0]
 const FAR := 4000.0              ## m on the ring for the gun
 const MG_FAR := 1200.0           ## the ring of the TZF 9b has a second scale, for the machine gun
 ## where the smoke gets out, and how wide the way is: the roof fan, then the lids
-const VENTS := [["fan", Vector3(-0.55, 0.96, -0.76), 0.10], ["cupola_lid", Vector3(0.545, 1.12, -0.39), 0.16], ["loader_lid", Vector3(-0.65, 0.94, 0.33), 0.18]]
+const VENTS := [["fan", Vector3(-0.55, 0.96, -0.76), 0.10], ["cupola_lid", Vector3(0.545, 1.12, -0.39), 0.16], ["loader_lid", Vector3(-0.653, 0.94, -0.098), 0.18]]
 const BREECH := Vector3(0, 0, -1.2)              ## behind the block, gun frame
 const BLOW := Vector3(0, 1, -0.25)               ## which way the exhaust goes
 const TRACK := [1.4, 0.72]       ## half the gauge, width of a track

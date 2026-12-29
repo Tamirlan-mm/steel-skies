@@ -30,6 +30,7 @@ const OUT := {
 	Player.Seat.COMMANDER: ["turret", Vector3(0.371, 1.40, -0.43)], Player.Seat.LOADER: ["turret", Vector3(-0.436, 1.17, -0.36)],
 	Player.Seat.DRIVER: ["hull", Vector3(0.228, 1.33, 1.56)],
 }
+const THROUGH := {Player.Seat.COMMANDER: [Vector3(0.371, 0.93, -0.50), 1.06], Player.Seat.LOADER: [Vector3(-0.436, 0.72, -0.35), 0.87]}
 const PEEK := [Player.Seat.DRIVER]
 const DRIVES_OUT := true         ## with his lid up is how a T-34 was driven whenever nobody fired at it
 const SIGHT := Vector3(0.374, -0.002, 0.45)      ## the TSh-16's window in the mantlet, gun frame
@@ -70,7 +71,7 @@ const CUP := Vector3(0.371, 0.883, -0.418)
 const SLIT_WALL := ["turret", Vector3(-0.7539, 0.5172, 0.1709), -1.268, 0.0, 0.129, 0.031, 0.41]
 const MIRRORS := [["lid", Vector3(0.378, 1.247, 1.728), 0.087, 0.0, 0.120, 0.027], ["lid", Vector3(0.166, 1.247, 1.728), 0.0, 0.0, 0.120, 0.027]]
 ## [shut, open] in degrees about the hinge of the model
-const LIDS := {"cupola_lid": [0.0, 98.0], "loader_lid": [0.0, 105.0], "lid_driver": [0.0, 62.0], "deck_hatch": [0.0, -70.0], "rear_hatch": [0.0, -110.0]}
+const LIDS := {"cupola_lid": [0.0, 98.0], "loader_lid": [0.0, 105.0], "lid_driver": [0.0, 62.0], "deck_hatch": [0.0, -70.0], "rear_hatch": [0.0, 168.0]}
 
 var tank: Tank
 var meta: Dictionary

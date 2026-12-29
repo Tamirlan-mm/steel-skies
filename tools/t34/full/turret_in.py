@@ -234,40 +234,62 @@ def guard(M,o):
     o.append(pipe('magwire',[at(m,0,0,0)*0+Q(.225,-.700,.118),Q(.222,-.660,.150),Q(.200,-.56,.152),Q(.200,-.45,.110),Q(.206,-.38,.085),Q(.19,-.16,.03)],.0055,M['fabric'],10))
     for b,z_ in((-.56,.151),(-.47,.119)): o.append(clip('wclip',Q(.1965+.0055,b,z_),(0,1,0),(1,0,0),.0055,s,.012))
     # recoil gauge: ruler 240-340 mm on the left plate
-    m=fr(q3(.196,-.905,-.075),(1,0,0));o.append(prism('rgauge',rrect(.150,.026,.002),-.0005,.0030,m,M['alu'],.0005,1));o.append(lo(multi('rgt',[([(-(.0005+dx),.0125),(.0005-dx,.0125),(.0005-dx,.0125-h),(-(.0005+dx),.0125-h)],.0029,.0034) for dx,h in [(-.055+.01*i,.010 if i%5==0 else .006) for i in range(12)]],m,M['ink']),0))
+    m=fr(q3(.196,-.905,-.075),(1,0,0));o.append(prism('rgauge',rrect(.150,.026,.002),-.0005,.0030,m,M['scaleplate'],.0005,1));o.append(lo(multi('rgt',[([(-(.0005+dx),.0125),(.0005-dx,.0125),(.0005-dx,.0125-h),(-(.0005+dx),.0125-h)],.0029,.0034) for dx,h in [(-.055+.01*i,.010 if i%5==0 else .006) for i in range(12)]],m,M['ink']),0))
     for i,t in((0,'240'),(5,'290'),(10,'340')): o.append(lo(text('rgn',t,off(m,.055-.01*i,.0031,-.0045),.0075,M['ink'],.0003),0))
     o+=[q for a in(1,-1) for q in slotscrew('rgs',at(m,a*.070,.003,0),(1,0,0),s,.0035,.0018,a)]
 def recoil_pointer(M):
-    m=fr(q3(.196,-.905,-.075),(1,0,0));return [prism('rpoint',[(.055-.004,-.0190),(.055+.004,-.0190),(.055+.004,-.0140),(.055,.0010),(.055-.004,-.0140)],.0032,.0052,m,M['red'],.0003,1),boxo('rslide',off(m,.055,.0040,-.0200),(.018,.0060,.010),M['steelin'],.001)]
-LVL=(.196,-.985,.030)                                                  # side level: its axis on the left guard plate (x,b,z)
+    m=fr(q3(.196,-.905,-.075),(1,0,0));return [prism('rpoint',[(.055-.004,.0190),(.055+.004,.0190),(.055+.004,.0165),(.055,.0095),(.055-.004,.0165)],.0032,.0052,m,M['red'],.0003,1),boxo('rslide',off(m,.055,.0040,.0200),(.018,.0060,.010),M['steelin'],.001)]
+LVL=(.196,-.985,.030)                                                  # side level: the pivot of its base on the left guard plate (x,b,z)
+# all sizes off the two views of [R fig 63] at .11 mm a pixel, the 86 mm between its screws giving the scale. Local: a ahead (the reader's left), h away from the plate, b up
+LV0,LVR,LVW=-4.8,.0565,.0454                                           # deg: where 0 stands on the arc of hundreds; its radius; how far out the worm lies
+def hullof(P):
+    P=sorted(set(P));c=lambda o,a,b:(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);R=[]
+    for Q_ in(P,P[::-1]):
+        h=[]
+        for p in Q_:
+            while len(h)>1 and c(h[-2],h[-1],p)<=0: h.pop()
+            h.append(p)
+        R+=h[:-1]
+    return R
+def lv_arc(r,a0,a1,n=18): t0,t1=math.asin(a0/r),math.asin(a1/r);return [(r*math.sin(t0+(t1-t0)*k/n),r*math.cos(t0+(t1-t0)*k/n)) for k in range(n+1)]
+def lv_top(m,deg,h,r=LVR):
+    """a place on the arc: looks along the radius, its upper edge ahead, as the man behind the gun reads it"""
+    t=math.radians(deg);R=m.to_3x3();return frame(at(m,r*math.sin(t),h,r*math.cos(t)),R@Vector((math.sin(t),0,math.cos(t))),R@Vector((math.cos(t),0,-math.sin(t))))
 def level(M,o):
-    s=M['steelin'];m=fr(q3(*LVL),(1,0,0));o.append(prism('lvbase',[(-.052,-.020),(-.052,.0),(-.034,.018),(-.030,.052),(-.010,.064),(.030,.052),(.034,.018),(.052,0),(.052,-.020),(.030,-.030),(-.030,-.030)],0,.016,m,M['black'],.0015,2));o+=[q for a in(1,-1) for q in hexbolt('lvb',at(m,a*.043,.016,-.009),ax(m),s,.008)]
-    o.append(boxo('lvbox',off(m,0,.030,.040),(.058,.034,.036),M['black'],.004,2))                                                # box with the scale of hundreds [R fig 63]
-    f=off(m,0,.0471,.040);LX_=lambda v:-.0074+.0075*v      # hundreds 5 4 3 2 1 0 1, the front to the reader's left [R fig 63]
-    o.append(lo(multi('lvticks',[([(LX_(v)-.0003,-.0062),(LX_(v)+.0003,-.0062),(LX_(v)+.0003,-.0026),(LX_(v)-.0003,-.0026)],0,.0004) for v in range(-1,6)],f,M['dialwhite']),0));o+=[lo(text('lvn',str(abs(v)),off(f,LX_(v),.0,.0010),.0050,M['dialwhite'],.0003),0) for v in range(-1,6)]
-    o.append(lo(prism('lvidx',[(-.0287,-.0005),(-.0287,.0005),(-.0240,.0005),(-.0240,-.0005)],0,.0006,f,M['dialwhite'],0,1),0));o.append(boxo('lvrail',off(f,0,.0012,-.0135),(.054,.0024,.0062),M['black'],.0004))
-    o.append(cyl('lvnut',at(m,.029,.030,.040),at(m,.044,.030,.040),.0095,s,6))
+    s=M['steelin'];k=M['black'];m=fr(q3(*LVL),(1,0,0))
+    o.append(prism('lvbase',hullof(circ(.0117,28,-.043,0)+circ(.0117,28,.043,0)+circ(.0268,44,0,0)),0,.0066,m,k,.0012,2));o.append(prism('lvneck',circ(.0205,48,0,0),.0060,.0310,m,k,0,1))
+    for a in(1,-1):
+        c=off(m,a*.043,.0066,0);o.append(cyl('lvnut',at(c,0,0,0),at(c,0,.0080,0),.0092,s,6));o.append(cyl('lvstud',at(c,0,.0078,0),at(c,0,.0112,0),.0046,s,18));o.append(multi('lvslot',[([(r*math.cos(t)-w*math.sin(t),r*math.sin(t)+w*math.cos(t)) for r,w in((.0050,-.0009),(.0086,-.0009),(.0086,.0009),(.0050,.0009))],.0079,.0083) for t in[math.radians(30+60*i) for i in range(6)]],c,M['ink']))
+    # the box: a drum below, upright cheeks, on top the arc with the scale of hundreds on a raised band
+    low=[(-.0262*math.cos(t),-.0262*math.sin(t)) for t in np.linspace(0,math.pi,28)][::-1]
+    o.append(prism('lvbox',[(.0248,.0)]+lv_arc(.0540,.0248,-.0270)+[(-.0270,.0)]+low[::-1][1:-1],.0300,.0605,m,k,.0010,2));o.append(prism('lvband',lv_arc(LVR,.0247,-.0269)+lv_arc(.0520,-.0269,.0247),.0425,.0556,m,k,.0004,1))
+    for v in range(-1,6): o.append(lo(text('lvn',str(abs(v)),lv_top(m,LV0+6*v,.0474),.0046,M['dialwhite'],.0003),0));o.append(lo(prism('lvtick',[(-.0018,-.00025),(.0018,-.00025),(.0018,.00025),(-.0018,.00025)],0,.0003,lv_top(m,LV0+6*v,.0533),M['dialwhite'],0,1),0))
+    o.append(lo(prism('lvidx',[(-.0003,-.0018),(.0003,-.0018),(.0003,.0018),(-.0003,.0018)],0,.0003,lv_top(m,math.degrees(math.asin(-.0236/LVR)),LVW),M['dialwhite'],0,1),0))      # the drum is read against this
+    w=lambda a:at(m,a,LVW,.0306);o.append(lathe('lvcone',[(0,0),(0,.0120),(.0040,.0076),(.0040,0)],w(.0246),m.to_3x3()@Vector((1,0,0)),k,32));o.append(cyl('lvwnut',w(.0284),w(.0380),.0080,s,6));o.append(cyl('lvwstud',w(.0378),w(.0414),.0046,s,18))
 def level_tube(M):
-    """tube holder that the drum tilts; axis = level's pivot"""
-    m=fr(q3(*LVL),(1,0,0));b=M['brass'];y=.034;o=[lat('lvdisc',[(.014,0),(.014,.026),(.022,.026),(.022,0)],m,M['black'],36)];X=m.to_3x3()@Vector((1,0,0));c=lambda x:at(m,x,y,-.002)
-    o.append(cut(lathe('lvtube',[(-.044,0),(-.044,.0105),(.044,.0105),(.044,0)],c(0),X,b,28,32),boxo('c',off(m,0,y+.008,.000),(.040,.010,.0130),None,0)));o.append(cyl('lvglass',c(-.0215),c(.0215),.0072,M['glass'],20));o+=[lathe('lvcol',[(x-.004,0),(x-.004,.0125),(x+.004,.0125),(x+.004,0)],c(0),X,M['black'],28) for x in(-.028,.028)]
-    o.append(lo(multi('lvmark',[(circ(.00765,16,0,0)[:9],x,x+.0005) for x in(-.0085,.0085)],frame(c(0),X,ax(m)),M['ink']),0));return o
+    """what the worm tilts: the base with the index that runs along the hundreds, and in its two ears the brass tube, its window upwards; axis = level's pivot"""
+    m=fr(q3(*LVL),(1,0,0));k=M['black'];b=M['brass'];X=m.to_3x3()@Vector((1,0,0));H=.0746;c=lambda x:at(m,x,H,0);up=(0,0,1)
+    o=[prism('lvarm',[(-.0032,.0560),(-.0128,.0546),(-.0150,.0360),(-.0240,.0130),(-.0240,-.0105),(.0240,-.0105),(.0240,.0130),(.0010,.0360)],.0609,.0640,m,k,.0006,2),lat('lvpivot',[(.0636,0),(.0636,.0155),(.0648,.0155),(.0648,.0140),(.0642,.0138),(.0642,0)],m,k,40)]
+    o.append(prism('lvtab',lv_arc(LVR+.0002,-.0032,-.0128,8)+lv_arc(.0535,-.0128,-.0032,8),.0558,.0640,m,M['scaleplate'],.0003,1));o.append(lo(prism('lvtabl',[(-.0022,-.0003),(.0022,-.0003),(.0022,.0003),(-.0022,.0003)],0,.0003,lv_top(m,LV0,.0582,LVR+.0002),M['ink'],0,1),0))
+    t=lathe('lvtube',[(-.0345,0),(-.0345,.0100),(-.0338,.0107),(-.0245,.0107),(-.0240,.0102),(.0240,.0102),(.0245,.0107),(.0338,.0107),(.0345,.0100),(.0345,0)],c(0),X,b,40,32);cut(t,lathe('c',[(-.0146,0),(-.0146,.0078),(.0146,.0078),(.0146,0)],c(0),X,None,32,None),boxo('c',off(m,0,H,.0090),(.0292,.0170,.0092),None,0));o.append(t)
+    o.append(multi('lvknurl',[([(r*math.cos(a),r*math.sin(a)) for r,a in((.0104,q-.05),(.01115,q),(.0104,q+.05))],x0,x1) for q in np.linspace(0,2*math.pi,30,endpoint=False) for x0,x1 in((-.0332,-.0250),(.0250,.0332))],frame(c(0),X,up),b))
+    o.append(cyl('lvglass',c(-.0144),c(.0144),.0066,M['glass'],24))
+    for x in(-.0207,.0207): o.append(lathe('lvear',[(x-.0034,0),(x-.0034,.0118),(x-.0028,.0126),(x+.0028,.0126),(x+.0034,.0118),(x+.0034,0)],c(0),X,k,36));o.append(boxo('lvearj',off(m,x,.0668,.0005),(.0066,.0080,.0190),k,.0008))
+    o.append(lo(multi('lvmark',[(circ(.0069,16,0,0)[:9],x-.00025,x+.00025) for x in(-.0102,.0102)],frame(c(0),X,up),M['ink']),0));return o
 def level_bubble(M):
-    m=fr(q3(*LVL),(1,0,0));o=lathe('bubble',[(-.0075,0),(-.0068,.0022),(-.0045,.0036),(.0045,.0036),(.0068,.0022),(.0075,0)],at(m,0,.034+.0040,-.002),m.to_3x3()@Vector((1,0,0)),M['dialwhite'],16);return [o]
+    m=fr(q3(*LVL),(1,0,0));o=lathe('bubble',[(-.0069,0),(-.0062,.0020),(-.0040,.0032),(.0040,.0032),(.0062,.0020),(.0069,0)],at(m,0,.0746,.0038),m.to_3x3()@Vector((1,0,0)),M['dialwhite'],16);return [o]
 def level_drum(M):
-    m=fr(q3(*LVL),(1,0,0));X=m.to_3x3()@Vector((-1,0,0));c=at(m,-.029,.030,.040);f=frame(c,X,(0,0,1));o=[lat('lvd1',[(-.002,0),(-.002,.0165),(.024,.0165),(.024,0)],f,M['alu'],40),lat('lvd2',[(.0235,0),(.0235,.0195),(.026,.0205),(.056,.0205),(.059,.0185),(.059,0)],f,M['black'],40)]
-    o.append(lo(multi('lvk',[([(r*math.cos(a),r*math.sin(a)) for r,a in((.0203,t-.03),(.0212,t),(.0203,t+.03))],.027,.055) for t in np.linspace(0,2*math.pi,40,endpoint=False)],f,M['black']),.0))
-    # 100 divisions of one thousandth, figures 0..9 for the tens; they grow upwards on the side of the reader [R fig 63]
+    m=fr(q3(*LVL),(1,0,0));X=m.to_3x3()@Vector((-1,0,0));c=at(m,-.0270,LVW,.0306);f=frame(c,X,(0,0,1));o=[lat('lvd1',[(-.0015,0),(-.0015,.0187),(.0290,.0187),(.0290,0)],f,M['scaleplate'],48),lat('lvd2',[(.0288,0),(.0288,.0192),(.0302,.0206),(.0666,.0206),(.0688,.0190),(.0688,0)],f,M['black'],48)]
+    o.append(lo(multi('lvk',[([(r*math.cos(a),r*math.sin(a)) for r,a in((.0204,t-.03),(.0213,t),(.0204,t+.03))],.0308,.0660) for t in np.linspace(0,2*math.pi,44,endpoint=False)],f,M['black']),.0))
+    # 100 divisions of one thousandth, figures 0..9 for the tens: 0 on top, 9 8 7 6 5 down the reader's side, their upper edge ahead [R fig 63]
     L=ax(m);Z=Vector((0,0,1));it=[]
     for i in range(100):
-        a=math.radians(3.6*i);d=L*math.cos(a)+Z*math.sin(a);u=Z*math.cos(a)-L*math.sin(a);h=.0100 if i%10==0 else .0062 if i%5==0 else .0042
-        if i%10==0: o.append(lo(text('lvdn',str(i//10),frame(c+X*.0160+d*.0165,d,u),.0058,M['ink'],.0003),0))
-        x0,y0=[v.dot(f.to_3x3()@Vector((1,0,0))) for v in(d,u)],[v.dot(f.to_3x3()@Vector((0,0,1))) for v in(d,u)];e=.00016 if i%5 else .00026
-        it.append(([(x0[0]*r+x0[1]*q,y0[0]*r+y0[1]*q) for r,q in((.01640,-e),(.01680,-e),(.01680,e),(.01640,e))],-.0012,-.0012+h))
+        a=math.radians(3.6*i);d=Z*math.cos(a)-L*math.sin(a);u=-Z*math.sin(a)-L*math.cos(a)
+        x0,y0=[v.dot(f.to_3x3()@Vector((1,0,0))) for v in(d,u)],[v.dot(f.to_3x3()@Vector((0,0,1))) for v in(d,u)]
+        def tick(e,q0,q1): it.append(([(x0[0]*r+x0[1]*q,y0[0]*r+y0[1]*q) for r,q in((.01860,-e),(.01900,-e),(.01900,e),(.01860,e))],q0,q1))
+        tick(.00016 if i%5 else .00026,.0010,.0052 if i%5 else .0068)
+        if i%10==0: tick(.00026,.0100,.0180);o.append(lo(text('lvdn',str(i//10),frame(c+X*.0222+d*.0187,d,-X),.0056,M['ink'],.0003),0))
     o.append(lo(multi('lvdt',it,f,M['ink']),0));return o
-def level_index(M):
-    """tab under the scale of hundreds; modelled at 0, slides forward .0075 m for each 1-00"""
-    m=fr(q3(*LVL),(1,0,0));f=off(m,-.0074,.0471,.040-.0135);return [boxo('lvtab',off(f,0,.0032,0),(.0090,.0022,.0070),M['alu'],.0004),lo(prism('lvtabl',[(-.0003,.0),(.0003,.0),(.0003,.0034),(-.0003,.0034)],.0042,.0046,f,M['ink'],0,1),0)]
 def coax(M,o):
     g=M['green_in'];x=COAX[0]-GX;z=COAX[1];m=fr(q3(x,-.190,z),(0,-1,0));o+=dt(m,M,.12,False)
     o.append(gside('mgbr',[(-.110,-.060),(-.110,.060),(-.150,.070),(-.190,.060),(-.190,-.060),(-.150,-.070)],-.268,-.120,g,.005,2));f=fr(q3(x,-.150,z),(0,-1,0));o.append(lat('mgclamp',[(-.028,.0170),(-.028,.040),(-.024,.043),(.024,.043),(.028,.040),(.028,.0170)],f,g,40,32));o.append(boxo('mgarm',Matrix.Translation(Q(x+.045,-.150,z-.005)),(.060,.046,.060),g,.006,2))
@@ -605,7 +627,7 @@ def build(M):
     G['turret_in']=turret_static(M);L=[]
     for f in(gun_static,guard,level,coax,sight_head): f(M,L);park()
     G['gun_in']=L
-    for k,f in dict(breech=breech,breech_wedge=wedge,traverse_wheel=traverse_wheel,elev_wheel=elev_wheel,ring_hull=ring_hull,azimuth_pointer=azimuth_pointer,sight_drum=sight_drum,level_tube=level_tube,level_bubble=level_bubble,level_drum=level_drum,level_index=level_index,recoil_pointer=recoil_pointer,case_catcher=catcher).items(): G[k]=f(M);park()
+    for k,f in dict(breech=breech,breech_wedge=wedge,traverse_wheel=traverse_wheel,elev_wheel=elev_wheel,ring_hull=ring_hull,azimuth_pointer=azimuth_pointer,sight_drum=sight_drum,level_tube=level_tube,level_bubble=level_bubble,level_drum=level_drum,recoil_pointer=recoil_pointer,case_catcher=catcher).items(): G[k]=f(M);park()
     zz=S.TURRET_ROOF_Z-S.T_TURRET_ROOF;G['peri_gun']=mk4(M,*S.PERI_GUN,zz,'pg');G['peri_load']=mk4(M,*S.PERI_LOAD,zz,'pl');px,pv=S.PERI_CDR;G['peri_cdr']=mk4(M,px,pv,S.CUPOLA_TOP_Z-.030+.006,'pc');park()
     G['mag_coax']=move(pan(M),Matrix.Translation(Q(COAX[0]-GX,-.295,COAX[1]+.049)));G['pans_tur']=pan(M);G['round_tur_ap']=rounds(M,'ap');G['round_tur_he']=rounds(M,'he')
     for k,f in dict(radio_rx=radio_rx,radio_tx=radio_tx,radio_ant=radio_ant,radio_mode=radio_mode,radio_lid=radio_lid).items(): G[k]=f(M)
@@ -615,6 +637,6 @@ def build(M):
     return G
 _d=(TD.x,TD.y,0);_e=(ED.x,ED.y,ED.z)
 PIVOTS=dict(traverse_wheel=(t3(*TW),(-TD.x,-TD.y,0)),elev_wheel=(t3(*EW),(-ED.x,-ED.y,-ED.z)),sight_drum=((SX+.072,TF+TV-(1240-320)*.00073,SZ),(-1,0,0)),azimuth_pointer=((0,TF,1.633),(0,0,1)),level_tube=(q3(LVL[0],LVL[1],LVL[2]),(-1,0,0)),level_bubble=(q3(LVL[0],LVL[1],LVL[2]),(-1,0,0)),
- level_drum=(q3(LVL[0]+.030,LVL[1],LVL[2]+.040),(0,-1,0)),case_catcher=(q3(0,-1.108,-.3385),(1,0,0)),peri_gun=(t3(*S.PERI_GUN,ZR),(0,0,1)),peri_load=(t3(*S.PERI_LOAD,ZR),(0,0,1)),peri_cdr=(t3(*S.PERI_CDR,S.CUPOLA_TOP_Z),(0,0,1)),mag_coax=(q3(COAX[0]-GX,-.295,COAX[1]+.049),(0,0,1)))
-SLIDES=dict(breech=((0,-1,0),.300),breech_wedge=((0,0,-1),.130),recoil_pointer=((0,-1,0),.100),level_index=((0,1,0),.0075),level_bubble=((0,1,0),.012))      # direction (x,F,z) in the group's frame and travel in metres
-FRAMES=dict(turret_in='turret',gun_in='gun',breech='recoil',breech_wedge='recoil',traverse_wheel='turret',elev_wheel='turret',ring_hull='hull',azimuth_pointer='turret',sight_drum='turret',level_tube='gun',level_bubble='gun',level_drum='gun',level_index='gun',recoil_pointer='gun',case_catcher='gun',peri_gun='turret',peri_load='turret',peri_cdr='turret',mag_coax='gun',pans_tur='turret',round_tur_ap='turret',round_tur_he='turret',radio_rx='turret',radio_tx='turret',radio_ant='turret',radio_mode='turret',radio_lid='turret')
+ level_drum=(q3(LVL[0]+LVW,LVL[1]-.027,LVL[2]+.0306),(0,-1,0)),case_catcher=(q3(0,-1.108,-.3385),(1,0,0)),peri_gun=(t3(*S.PERI_GUN,ZR),(0,0,1)),peri_load=(t3(*S.PERI_LOAD,ZR),(0,0,1)),peri_cdr=(t3(*S.PERI_CDR,S.CUPOLA_TOP_Z),(0,0,1)),mag_coax=(q3(COAX[0]-GX,-.295,COAX[1]+.049),(0,0,1)))
+SLIDES=dict(breech=((0,-1,0),.300),breech_wedge=((0,0,-1),.130),recoil_pointer=((0,-1,0),.100),level_bubble=((0,1,0),.012))      # direction (x,F,z) in the group's frame and travel in metres
+FRAMES=dict(turret_in='turret',gun_in='gun',breech='recoil',breech_wedge='recoil',traverse_wheel='turret',elev_wheel='turret',ring_hull='hull',azimuth_pointer='turret',sight_drum='turret',level_tube='gun',level_bubble='gun',level_drum='gun',recoil_pointer='gun',case_catcher='gun',peri_gun='turret',peri_load='turret',peri_cdr='turret',mag_coax='gun',pans_tur='turret',round_tur_ap='turret',round_tur_he='turret',radio_rx='turret',radio_tx='turret',radio_ant='turret',radio_mode='turret',radio_lid='turret')

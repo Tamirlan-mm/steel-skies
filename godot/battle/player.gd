@@ -20,6 +20,7 @@ const NECK := 16.0               ## rad/s it swings back with
 const SWAY := [0.010, 0.012, 0.014, 0.012, 0.012]    ## rad, full speed over the field, by seat
 const BRACED := [0.14, 4.0]       ## with the glasses up his elbows are on the rim of the cupola and his arms give way: this share of the knocks gets through, and this fast (1/s)
 const MARGIN := 1.06             ## in a telescope that much more is drawn than is seen: room for it to jump about
+const DARK := 2.6                ## s it is dark before the eyes of whoever is killed, till he is another
 const LEAD := 0.30               ## rad the hand may run ahead of the turret: the pedal at its stop
 
 var tank: Tank
@@ -72,6 +73,13 @@ var _near := false          ## leant in by a click, till the next one
 var _lean := Vector3.UP     ## what he feels as up inside: the tank's own up, a little late
 var _focus := CameraAttributesPractical.new()
 var hands: Hands            ## what the loader can do where he looks
+var climb: Climb            ## the way out of his hatch, if he has one of his own
+var rise: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]    ## m along it where the wheel has put him, by seat
+var way := 0.0              ## and where he is
+var dying := 0.0            ## s: the man he was has just been killed
+var _veil := 0.0            ## 1..0: his sight comes back at the new place
+var _asked := -1            ## the dead man's seat he has pressed the key of, once
+var _asked_t := 0.0
 var _low := false           ## the loader is bent down to the racks
 var _bend := Vector3.ZERO
 
@@ -98,6 +106,13 @@ func setup(t: Tank, v: Node3D, b: Battle) -> Player:
 	t.hatches.open("commander", true)
 	t.hatches.k.cupola_lid = 1.0
 	t.hatches.climb("commander", 0.0, 0.0)
+	for i in 5:
+		var c := Climb.of(v, i as Seat)
+		if c != null: rise[i] = c.mean
+	climb = Climb.of(v, seat)
+	way = climb.mean
+	t.vitals.mine = ROLES[seat]
+	t.vitals.patience = 8.0
 	t.fired.connect(_on_fired)
 	if t.loader != null: hands = Hands.of(t)
 	rounds = Spec.rounds(t.id)
@@ -132,24 +147,60 @@ func inside() -> bool:
 
 ## He stands in his hatch and looks over the top of it.
 func head_out() -> bool:
-	return leans() and not seat in view.PEEK
+	return climb != null and way > climb.rim
 
 
 ## He has gone to the opening: with his head through it, or, as the driver of a T-34 does,
 ## only up to it.
 func leans() -> bool:
-	return view.OUT.has(seat) and tank.hatches.up(ROLES[seat])
+	return climb != null and way > minf(climb.rim, climb.mean * 0.6)
 
 
 ## He sits at the breech and has his hands free for it.
 func works() -> bool:
-	return seat == Seat.LOADER and hands != null and inside()
+	return seat == Seat.LOADER and hands != null and way < 0.12 and able()
+
+
+## He is at his place and alive: his hands do what the keys say.
+func able() -> bool:
+	return dying <= 0.0 and tank.vitals.staffed(ROLES[seat])
+
+
+## Up or down in the hatch, as far as the lid and the barrel let him.
+func _climb(dt: float) -> void:
+	if climb == null:
+		way = 0.0
+		return
+	var h := tank.hatches
+	var to: float = rise[seat] if up else 0.0
+	if climb.rim == INF: to *= float(float(h.k[h.of[ROLES[seat]]]) > 0.85)
+	elif not h.up(ROLES[seat]): to = minf(to, climb.rim - Climb.UNDER)
+	way = Climb.go(way, maxf(0.0, to), dt)
+
+
+## The wheel in the hatch: a notch higher or lower.
+func _wheel(up_: bool) -> void:
+	if climb == null or sight: return
+	var h := tank.hatches
+	var lid: String = h.of[ROLES[seat]]
+	if h.want[lid] < 0.5:
+		if up_ and _told <= 0.0:
+			_told = 4.0
+			battle.said.emit("Люк закрыт. L — открыть, O — открыть и высунуться", "plain")
+		return
+	if not up:
+		if not up_: return
+		up = true
+		rise[seat] = 0.0
+	rise[seat] = climb.notch(rise[seat], up_)
+	if rise[seat] <= 0.0: up = false
+	if not up or rise[seat] < climb.rim and climb.rim < INF: h.out[ROLES[seat]] = false
 
 
 ## He leans to what he looks at: see `bend` in the views.
 func _stoop(dt: float) -> void:
 	var to := Vector3.ZERO
-	if inside() and not leans() and (seat != Seat.LOADER or works()):
+	if inside() and way < 0.12 and (seat != Seat.LOADER or works()):
 		var most := 0.02 if seat == Seat.LOADER else 0.45
 		var least := -0.32 if seat == Seat.LOADER else 0.20
 		if seat == Seat.LOADER: _low = pitch < least or _low and pitch <= most
@@ -173,10 +224,15 @@ func look_dir() -> Vector3:
 
 func take(s: Seat) -> void:
 	# he ducks and pulls his lid shut behind him; the commander's place is taken by the next man
-	if s != seat and seat != Seat.COMMANDER and up: tank.hatches.open(ROLES[seat], false)
+	if s != seat and seat != Seat.COMMANDER and up and tank.vitals.staffed(ROLES[seat]): tank.hatches.open(ROLES[seat], false)
 	seat = s
+	tank.vitals.mine = ROLES[s]
+	_asked = -1
 	_low = false
+	climb = Climb.of(view, s)
 	up = bool(tank.hatches.out.get(ROLES[s], false))
+	if climb != null and (not up or rise[s] <= 0.0): rise[s] = climb.mean
+	way = rise[s] if up else 0.0
 	sight = s == Seat.GUNNER or s == Seat.RADIO
 	zoom = false
 	_near = false
@@ -187,6 +243,68 @@ func take(s: Seat) -> void:
 	else: tank.orders.by_hand = false
 	if s != Seat.DRIVER: tank.orders.gear = 0
 	_fov = 60.0
+
+
+## By the keys: he becomes the man who sits there. Nobody plays the dead: into the place of one
+## the man he is now has to go himself, and that takes its time.
+func choose(s: Seat) -> void:
+	var v := tank.vitals
+	if s == seat or not tank.alive() or dying > 0.0: return
+	if v.moving(ROLES[seat]) >= 0.0:
+		battle.said.emit("Ты ещё на пути к месту: %s" % battle.man(ROLES[_bound()]), "plain")
+		return
+	if v.staffed(ROLES[s]):
+		take(s)
+		return
+	var who := battle.man(ROLES[s])
+	if v.crew[ROLES[s]] > 0.0:
+		battle.said.emit("%s меняет место: подожди" % Battle.first_up(who), "plain")
+	elif _asked == s and _asked_t > 0.0:
+		_asked = -1
+		if up: tank.hatches.open(ROLES[seat], false)
+		up = false
+		v.move(ROLES[seat], ROLES[s])
+	else:
+		_asked = s
+		_asked_t = 6.0
+		var why := "%s убит" % Battle.first_up(who) if v.gone.get(ROLES[s], "") == "dead" else "Там никого: %s" % who
+		battle.said.emit("%s. %d ещё раз — %s пересядет на его место" % [why, s + 1, battle.man(ROLES[seat])], "warn")
+
+
+## Where he is going.
+func _bound() -> Seat:
+	for q: Dictionary in tank.vitals.swaps: if q.from == ROLES[seat]: return ROLES.find(q.to) as Seat
+	return seat
+
+
+## The man he was is dead.
+func killed() -> void:
+	up = false
+	if climb != null: tank.hatches.out[ROLES[seat]] = false
+	dying = DARK
+
+
+## It has been dark long enough: he is one of the living, the commander if there is one.
+func _another() -> void:
+	for s: int in [Seat.COMMANDER, Seat.GUNNER, Seat.LOADER, Seat.DRIVER, Seat.RADIO]:
+		if not tank.vitals.staffed(ROLES[s]): continue
+		take(s as Seat)
+		battle.said.emit("Теперь ты %s" % battle.man(ROLES[s]), "plain")
+		return
+
+
+## How dark it is before his eyes, 0..1: he is dead, or on his way through the tank.
+func dark() -> float:
+	if away: return 0.0
+	if dying > 0.0: return smoothstep(0.0, 0.10, DARK - dying) * smoothstep(0.0, 0.7, dying)
+	var t := tank.vitals.moving(ROLES[seat]) if tank.alive() else -1.0
+	return smoothstep(0.0, 1.0, _veil) if t < 0.0 else smoothstep(0.0, 0.12, t)
+
+
+## He has got there.
+func arrive(s: Seat) -> void:
+	take(s)
+	_veil = 1.0
 
 
 func input(e: InputEvent) -> void:
@@ -201,9 +319,17 @@ func input(e: InputEvent) -> void:
 		return
 	for i in 5:
 		if e.is_action_pressed("seat_%d" % i):
-			take(i as Seat)
+			choose(i as Seat)
 			return
-	if e.is_action_pressed("seat"): take(((seat + 1) % 5) as Seat)
+	if e.is_action_pressed("seat"):
+		for i in range(1, 5):
+			if not tank.vitals.staffed(ROLES[(seat + i) % 5]): continue
+			choose(((seat + i) % 5) as Seat)
+			break
+	elif e.is_action_pressed("extinguish"): tank.orders.extinguish = true
+	elif e.is_action_pressed("aid"): tank.orders.first_aid = true
+	elif e.is_action_pressed("smoke"): tank.orders.smoke = true
+	elif not able(): pass
 	elif e.is_action_pressed("sight") and seat in [Seat.GUNNER, Seat.RADIO]:
 		sight = not sight
 		if sight and seat == Seat.GUNNER: lay = Vector2(tank.turret_yaw, tank.gun_pitch)
@@ -212,6 +338,7 @@ func input(e: InputEvent) -> void:
 			var by := (FINE if Input.is_key_pressed(KEY_CTRL) else STEP) * (1.0 if e.is_action_pressed("farther") else -1.0)
 			if on_mg: mg_hand = clampf(mg_hand + by, NEAR, view.MG_FAR)
 			else: hand = clampf(hand + by, NEAR, view.FAR)
+		else: _wheel(e.is_action_pressed("farther"))
 	elif e.is_action_pressed("mg_scale") and seat == Seat.GUNNER: on_mg = not on_mg
 	elif e.is_action_pressed("up") or e.is_action_pressed("down"):
 		var way := 1 if e.is_action_pressed("up") else -1
@@ -231,9 +358,6 @@ func input(e: InputEvent) -> void:
 	elif e.is_action_pressed("ap"): _call_for(rounds[0])
 	elif e.is_action_pressed("he"): _call_for(rounds[1])
 	elif e.is_action_pressed("third"): _call_for(rounds[2])
-	elif e.is_action_pressed("extinguish"): tank.orders.extinguish = true
-	elif e.is_action_pressed("aid"): tank.orders.first_aid = true
-	elif e.is_action_pressed("smoke"): tank.orders.smoke = true
 
 
 ## Out of his hatch, or back in with the lid shut behind him.
@@ -243,21 +367,23 @@ func _go_out() -> void:
 		return
 	up = not up
 	sight = false
+	if up: rise[seat] = climb.mean
 	tank.hatches.open(ROLES[seat], up)
 
 
 ## The lid alone: it is opened to the air and the light, or shut, and he stays in his seat. If
-## he is out he comes in and leaves it open. Those without one of their own ask whoever sits
-## under the nearest.
+## he is out he comes in and leaves it open. Each has his hands on his own and no other.
 func _lid() -> void:
 	var h := tank.hatches
 	var role: String = ROLES[seat]
-	if not h.of.has(role): role = "commander" if seat == Seat.GUNNER else "driver"
+	if not h.of.has(role):
+		battle.said.emit("Своего люка на этом месте нет. " + ("Ближний — у командира: 1, потом L" if seat == Seat.GUNNER else "Ближний — у мехвода: 4, потом L"), "plain")
+		return
 	var lid: String = h.of[role]
-	var there: bool = h.out.get(role, false)
+	var there := up and rise[seat] > climb.rim
 	h.out[role] = false
-	if role == ROLES[seat]: up = false
-	if there and not ROLES.find(role) in view.PEEK:
+	up = false
+	if there:
 		battle.said.emit("Голова внутри, люк %s открыт" % Battle.OWNER[lid], "plain")
 		return
 	h.want[lid] = 0.0 if h.want[lid] > 0.5 else 1.0
@@ -312,7 +438,7 @@ func knock(push: Vector3, hard: float) -> void:
 ## In the thick of the powder smoke he coughs, and what he is looking at jumps with him. With
 ## his head out of the hatch he breathes clean air.
 func _cough(dt: float) -> void:
-	var s := tank.fumes.sting if tank.alive() and not up else 0.0
+	var s := tank.fumes.sting if tank.alive() and not head_out() else 0.0
 	_breath -= dt * smoothstep(0.12, 0.8, s)
 	if _breath > 0.0: return
 	_breath = randf_range(1.2, 3.2)
@@ -370,7 +496,7 @@ func command() -> void:
 	_nod(get_physics_process_delta_time())
 	_cough(get_physics_process_delta_time())
 	var o := tank.orders
-	var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not away
+	var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not away and able()
 	o.throttle = Input.get_axis("back", "ahead") if live else 0.0
 	o.steer = Input.get_axis("right", "left") if live else 0.0
 	o.fire = false
@@ -383,8 +509,8 @@ func command() -> void:
 		if _told <= 0.0:
 			_told = 6.0
 			battle.said.emit("С головой снаружи не поехать: сиденье не держится. O — спрячься", "warn")
-	if up and view.OUT.has(seat): tank.hatches.climb(ROLES[seat], tank.turret_yaw, tank.gun_pitch)
-	if away: return
+	if up and climb != null and (rise[seat] > climb.rim or climb.rim == INF): tank.hatches.climb(ROLES[seat], tank.turret_yaw, tank.gun_pitch)
+	if away or not able(): return
 	if seat == Seat.GUNNER:
 		# the pedal and the two wheels: the mouse says where the gun should lie against the
 		# hull, and the turret follows as fast as the oil drive goes
@@ -412,6 +538,13 @@ func _frame_yaw() -> float:
 
 
 func _process(dt: float) -> void:
+	_climb(dt)
+	_asked_t = maxf(0.0, _asked_t - dt)
+	_veil = maxf(0.0, _veil - dt * 1.4)
+	if dying > 0.0:
+		var was := dying
+		dying = maxf(0.0, dying - dt)
+		if was > 1.2 and dying <= 1.2 and tank.alive(): _another()
 	# held: as long as it is held; clicked: till the next click
 	if away: _pressed = 0.0
 	elif Input.is_action_pressed("zoom"): _pressed += dt
@@ -450,7 +583,7 @@ func _process(dt: float) -> void:
 			_facing = now
 		else: _facing = _frame_yaw()
 		_stoop(dt)
-		eye = f * (view.OUT[seat][1] if leans() else s[0] + _bend) + off
+		eye = f * ((climb.at(way) if way > 0.0 else s[0]) + _bend) + off
 		d = look_dir()
 		want = FIELD_GLASS if glasses() else 38.0 if zoom else s[2]
 	_fov = lerpf(_fov, want, minf(1.0, dt * 14.0)) if absf(_fov - want) > 0.02 else want
@@ -476,7 +609,7 @@ func _process(dt: float) -> void:
 	cam.global_transform = Transform3D(q, eye)
 	head = q.inverse() * off
 	if hands != null:
-		tank.loader.sit(seat == Seat.LOADER and not away and tank.vitals.staffed("loader"))
+		tank.loader.sit(seat == Seat.LOADER and not away and able())
 		if works():
 			var to_hull: Transform3D = (view.nodes.hull.global_transform as Transform3D).affine_inverse()
 			hands.look(to_hull * cam.global_position, (to_hull.basis * -cam.global_basis.z).normalized())

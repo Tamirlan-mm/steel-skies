@@ -199,7 +199,7 @@ func step(dt: float) -> void:
 	_handing(dt)
 	spent += dt
 	wedge = move_toward(wedge, 1.0 if shut else 0.0, dt / 0.09)
-	if not v.staffed("loader"): dt *= 0.5
+	if not v.staffed("loader"): dt *= 0.5 if v.can_load() else 0.0
 	elif by_hand: dt *= v.hands            # the man's own time has the foul air in it already
 	taking = maxf(0.0, taking - dt / draw)
 	if ram >= 0.0:

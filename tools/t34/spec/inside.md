@@ -23,8 +23,7 @@ Pointers and scales of the turret
 | azimuth_pointer (turret) over ring_hull (hull) | red wire over the scale on the lower race, window at 85 deg left beside the gunner | scale 0-600 (60 figures, 1 division = 0.6 deg), 0 = turret at 12 o'clock; the pointer turns with the turret by itself | [R fig 41, p 55] M, numbering L |
 | sight_drum | range hand wheel of the TSh-16; it has only a zero mark, the distances stand in the eyepiece | 0 at the mark; whole range of 4 deg sighting angle = 330 deg of the wheel (82 deg per degree) | place [R fig 60]; 4 deg [R p 19]; gearing [E] L |
 | level_drum | drum of the side level, 100 divisions, figures 0-9 for the tens | 1 thousandth (0.06 deg) = +3.6 deg of the drum | [R p 88-89, fig 63] H |
-| level_index | tab under the scale of hundreds "5 4 3 2 1 0 1" | 0 at rest; each 1-00 = .0075 m forward (`SLIDES`) | [R fig 63] M |
-| level_tube | brass tube with the glass | turns by minus the set angle: 1-00 = -6 deg | [R p 89] H |
+| level_tube | brass tube with the glass, window up, and the index under the scale of hundreds "5 4 3 2 1 0 1" on the arc on top of the box: they swing as one | turns by minus the set angle: 1-00 = -6 deg | [R p 88-89, fig 63] H |
 | level_bubble | the bubble | same turn as the tube, plus a slide of +-12 mm for +-1 deg between tube and horizon, towards the higher end | [R fig 63] shape M, sensitivity [E] |
 | recoil_pointer | slides on the scale of the left guard plate | 0 = rest, moves back with the breech and STAYS there; marks 280, 300, 320 mm; red stop 320 | [R fig 57] M |
 | radio_rx | receiver dial (disc turns under the red mark) | waves 150-240, 3 deg each: angle = -(wave-150)*3 | range [R 359], look [R fig 242], step [E] |

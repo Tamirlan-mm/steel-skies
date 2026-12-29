@@ -138,7 +138,7 @@ func _ready() -> void:
 		_seats.append(b)
 	_seats[0].button_pressed = true
 	var tip := Label.new()
-	tip.text = "Мышь с нажатой кнопкой — смотреть   ·   колесо — ближе и дальше   ·   Q E — башня   ·   R F — ствол   ·   Esc — настройки"
+	tip.text = "Мышь с нажатой кнопкой — смотреть   ·   колесо — ближе и дальше, в открытом люке — выше и ниже   ·   Q E — башня   ·   R F — ствол   ·   Esc — настройки"
 	tip.add_theme_font_size_override("font_size", 21)
 	tip.add_theme_color_override("font_color", Color(0.82, 0.82, 0.77))
 	tip.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
@@ -182,7 +182,7 @@ func _ready() -> void:
 	_button(row, "+", func() -> void: foes_chosen.emit(_n + 1)).custom_minimum_size.x = 68
 	count(_n)
 	_button(side, "P  Свободный полёт", func() -> void: fly(true))
-	_lids = _button(side, "", func() -> void: hangar.open_lids(not hangar.lids))
+	_lids = _button(side, "", func() -> void: hangar.turn_lid())
 	_out = _button(side, "", func() -> void: hangar.look_out(not hangar.up))
 	_other = _button(side, "", func() -> void:
 		hangar.stand("t34" if hangar.kind == "tiger" else "tiger")
@@ -294,8 +294,10 @@ func _process(dt: float) -> void:
 	var tiger := hangar.kind == "tiger"
 	var inside := hangar.has_inside()
 	for i in 5: _seats[i + 1].text = "%d  %s" % [i + 1, (SEATS if tiger or not inside else SEATS_T34)[i][0]]
-	_lids.text = "L  Закрыть люки" if hangar.lids else "L  Открыть люки"
-	_lids.disabled = false
+	var own := hangar.own_lid()
+	if hangar.seat == Hangar.OUTSIDE: _lids.text = "L  Закрыть люки" if hangar.lids else "L  Открыть люки"
+	else: _lids.text = "Своего люка нет" if own == "" else "L  Закрыть свой люк" if hangar.tank.hatches.want[own] > 0.5 and not hangar.up else "L  Сесть, люк открыт" if hangar.up else "L  Открыть свой люк"
+	_lids.disabled = hangar.seat != Hangar.OUTSIDE and own == ""
 	_out.visible = hangar.can_look_out()
 	_out.text = ("O  Закрыть люк" if hangar.up else "O  Открыть люк") if not tiger and hangar.seat == Player.Seat.DRIVER else "O  Сесть вниз" if hangar.up else "O  Высунуться из люка"
 	_other.text = "T  Показать Т-34-85" if tiger else "T  Вернуть Tiger 131"
