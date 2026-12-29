@@ -505,14 +505,14 @@ func place(eye: Vector3, off: Vector3, yaw: float, lean: Vector3, sway: Vector3)
 	for m: ShaderMaterial in _mats:
 		m.set_shader_parameter("at", at)
 		m.set_shader_parameter("outside", _out)
-		m.set_shader_parameter("used", 1.0 + 1.1 * c)
+		m.set_shader_parameter("used", 1.0 + 1.6 * c)
 		m.set_shader_parameter("to_turret", to)
 	for w: String in _pencil:
 		var o: MeshInstance3D = _pencil[w]
 		o.visible = rehearse or w == colour and on and k > 0.8
 		if not o.visible: continue
 		var hand := Basis(Vector3.BACK, _turn) * Vector3(0.52, -0.50, 0.95).normalized()
-		var size_ := clampf(far / 0.32, 0.22, 1.0)
+		var size_ := clampf(far / 0.45, 0.16, 1.0)
 		var z := hand
 		var x := z.cross(Vector3.UP).normalized()
 		o.transform = Transform3D(Basis(x, z.cross(x), z) * size_, Vector3(tip.x + c4.x, -tip.y - c4.y, 0.35) * 0.001 + (hand * 0.6 + Vector3(0, 0, 0.6)) * 0.012 * _lift * size_)
