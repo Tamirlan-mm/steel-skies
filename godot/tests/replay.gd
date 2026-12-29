@@ -8,6 +8,7 @@ const AT := {"t34": [[Vector3(-60, 2.6, 34), Vector3(-0.9, 2.1, 0.7)], [Vector3(
 
 
 var worst := 0.0
+var most := 0                 ## lines the longest list takes below the picture
 
 
 func _initialize() -> void: _go()
@@ -30,6 +31,7 @@ func _go() -> void:
 	m.menu.films = 2
 	print("готово за ", (Time.get_ticks_msec() - z) / 1000, " с")
 	for i in 20: await physics_frame
+	if a.size() > 1: await create_timer(1.0).timeout         # the sheet of the loading is off the screen
 	paused = true
 	var bad := 0
 	var shown := 0
@@ -66,7 +68,7 @@ func _go() -> void:
 			m.replay.by_hand = true
 			m.roll(b.reel.size() - 1)
 			shown += 1
-			bad += _check(m.replay, f, before, v, hit, s.vel.normalized())
+			bad += _check(m.replay, f, before, v, hit, s.vel.normalized()) + _words(m.words, m.replay)
 			for n: Dictionary in m.replay.notes: kinds[n.key] = true
 			if a.size() < 2:
 				m._reel_ends()
@@ -83,8 +85,28 @@ func _go() -> void:
 				root.get_texture().get_image().save_png("%s/reel_%s_%s_%s.png" % [a[0], id, a[2], what])
 				RenderingServer.render_loop_enabled = false
 				print("снято: ", what, " на ", (Time.get_ticks_msec() - z) / 1000, " с")
-	print("показано попаданий: %d, видов поражённого: %d, расхождений с расчётом: %d, пробоина вдоль брони от точки попадания не дальше %.0f мм" % [shown, kinds.size(), bad, worst * 1000.0])
+	print("показано попаданий: %d, видов поражённого: %d, расхождений с расчётом: %d, пробоина вдоль брони от точки попадания не дальше %.0f мм, строк в списке до %d" % [shown, kinds.size(), bad, worst * 1000.0, most])
 	quit(1 if bad else 0)
+
+
+## The list below the picture: no line runs into its neighbour or off the screen, on any screen.
+func _words(w: Reel, r: Replay) -> int:
+	var bad := 0
+	var all := r.notes.filter(func(n: Dictionary) -> bool: return n.text != "")
+	var was := w._u
+	for screen: Vector2 in [Vector2(1920, 1080), Vector2(3440, 1440), Vector2(1280, 720), Vector2(1920, 1200)]:
+		w._u = screen.y / 1080.0
+		var room := screen.x - 120.0 * w._u
+		var cols := w._columns(all, room)
+		most = maxi(most, ceili(all.size() / float(cols.size())))
+		for i in all.size():
+			var n: Dictionary = all[i]
+			var x := cols[i % cols.size()] + 44.0 * w._u + w._wide(n.text, 26, "book_bold" if n.bad > 0 else "book") + (w._wide(", " + n.sub, 25, "book") if n.sub != "" else 0.0)
+			if x + 30.0 * w._u <= (cols[i % cols.size() + 1] if i % cols.size() + 1 < cols.size() else room + 30.0 * w._u): continue
+			bad += 1
+			print("  строка наезжает: ", n.text, ", ", n.sub, " на ", screen)
+	w._u = was
+	return bad
 
 
 ## Everything that is drawn is worked out once more from what the tank says about itself.

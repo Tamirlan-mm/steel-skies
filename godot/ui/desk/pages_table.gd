@@ -78,7 +78,7 @@ func _still(d: Desk) -> void:
 
 
 func _fade(d: Desk) -> void:
-	var t := d.create_tween()
+	var t := d.create_tween().set_ignore_time_scale()        # the clock of the fight may be stopped at that very moment
 	t.tween_property(d, "modulate:a", 0.0, FADE)
 	t.tween_callback(func() -> void:
 		d.tree_exited.connect(func() -> void: if desk and desk.is_inside_tree(): desk._cover(), CONNECT_DEFERRED)
@@ -102,7 +102,7 @@ func put_away() -> void:
 	desk = null
 	_still(d)
 	d._exit_tree()                  # what lies behind it is drawn again, while it fades
-	var t := d.create_tween()
+	var t := d.create_tween().set_ignore_time_scale()        # the clock of the fight may be stopped at that very moment
 	t.tween_property(d, "modulate:a", 0.0, FADE)
 	t.tween_callback(func() -> void:
 		if desk == null: visible = false

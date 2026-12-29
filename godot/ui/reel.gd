@@ -46,7 +46,8 @@ func _draw() -> void:
 	var a := smoothstep(0.1, 0.6, t)
 	var list := _struck()
 	var edge := 60.0 * _u
-	var across := maxi(2, int((size.x - 2.0 * edge) / (570.0 * _u)))
+	var cols := _columns(show_.notes.filter(func(n: Dictionary) -> bool: return n.text != ""), size.x - 2.0 * edge)
+	var across := cols.size()
 	var want := float(ceili(list.size() / float(across)))
 	_rows = want if t > m.last + 0.5 else 0.0 if t <= m.touch else move_toward(_rows, want, get_process_delta_time() * 3.0)
 	var top := TOP * _u * come
@@ -64,10 +65,9 @@ func _draw() -> void:
 		_text(Vector2(size.x * 0.5, top - 20 * _u), show_.outcome(), 27, Color(INK, k), "book_bold", 0)
 	var facts := show_.facts()
 	_text(Vector2(size.x * 0.5, low + 49 * _u), ".   ".join(facts if t > m.touch else facts.slice(0, 2)) + ".", 26, Color(INK, a), "book_bold", 0)
-	var step := (size.x - 2.0 * edge) / across
 	for i in list.size():
 		var n: Dictionary = list[i]
-		var at := Vector2(edge + step * (i % across), low + (LOW + 26.0 + floorf(i / float(across)) * ROW) * _u)
+		var at := Vector2(edge + cols[i % across], low + (LOW + 26.0 + floorf(i / float(across)) * ROW) * _u)
 		if at.y > size.y - 8.0 * _u: continue                # the black has not come up that far yet
 		var c := Color(INK if n.bad > 0 else DIM, clampf((t - n.born) / 0.25, 0.0, 1.0))
 		_text(at + Vector2(30 * _u, 0), "%d" % (i + 1), 30, c, "title", 1)
@@ -76,6 +76,24 @@ func _draw() -> void:
 	if t < 0.35: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 1.0 - t / 0.35))
 	var left: float = m.end - t
 	if left < 0.35: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 1.0 - maxf(0.0, left) / 0.35))
+
+
+## As many columns as the words let stand side by side, each as wide as the longest line in it: where they begin.
+func _columns(all: Array, room: float) -> PackedFloat32Array:
+	for across in range(clampi(all.size(), 1, 4), 0, -1):
+		var wide := PackedFloat32Array()
+		wide.resize(across)
+		for i in all.size():
+			var n: Dictionary = all[i]
+			var w := 44.0 * _u + _wide(n.text, 26, "book_bold" if n.bad > 0 else "book") + (_wide(", " + n.sub, 25, "book") if n.sub != "" else 0.0)
+			wide[i % across] = maxf(wide[i % across], w)
+		var over := room
+		for w in wide: over -= w
+		if over < 40.0 * _u * across and across > 1: continue
+		var at := PackedFloat32Array([0.0])
+		for i in across - 1: at.append(at[i] + wide[i] + over / across)
+		return at
+	return PackedFloat32Array([0.0])
 
 
 ## What has been struck so far and has a name, in the order it was struck: its place in this list is its number.
