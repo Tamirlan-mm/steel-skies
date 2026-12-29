@@ -1,12 +1,10 @@
 extends SceneTree
 ## Any other test, where the project's models are not at hand but the packs of a finished game are:
-## godot --main-pack "Tiger 131.pck" --script <this file> -- --data=<folder of packs> --test=<that test> <its arguments>
+## WITH_DATA=<folder of packs> WITH_TEST=<that test> godot --main-pack "Tiger 131.pck" --script <this file> -- <its arguments>
+## (by the environment, so that the test finds its own arguments and no others)
 func _initialize() -> void:
-	var test := ""
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--data="): Packs.mount([a.trim_prefix("--data=")])
-		if a.begins_with("--test="): test = a.trim_prefix("--test=")
-	_become.call_deferred(test)
+	Packs.mount([OS.get_environment("WITH_DATA")])
+	_become.call_deferred(OS.get_environment("WITH_TEST"))
 
 
 ## From here on this tree runs the other script as if it had been started with it.
