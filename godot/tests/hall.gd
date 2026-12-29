@@ -31,6 +31,9 @@ func _run() -> void:
 		page._card_for()
 	match what:
 		"back": h.yaw = 3.6; h.pitch = -0.35; h.away = 6.0
+		"kit_l": h.yaw = 1.15; h.pitch = -0.42; h.away = 3.4; h.aim = Vector3(0.6, 1.3, -0.3)
+		"kit_r": h.yaw = -1.15; h.pitch = -0.42; h.away = 3.4; h.aim = Vector3(-0.6, 1.3, -0.3)
+		"kit_b": h.yaw = 3.5; h.pitch = -0.4; h.away = 3.4; h.aim = Vector3(0, 1.3, -1.6)
 		"side": h.yaw = 1.62; h.pitch = -0.05; h.away = 6.5
 		"near": h.yaw = 0.35; h.pitch = -0.2; h.away = 1.2; h.aim = Vector3(0.4, 1.6, 2.0)
 		"jam":
