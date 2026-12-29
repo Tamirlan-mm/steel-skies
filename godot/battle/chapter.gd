@@ -1,7 +1,8 @@
 class_name Chapter extends RefCounted
 ## One chapter of the campaign: a real place on a real day, for either side. The file says who stood
 ## where, what each side had been told, and what comes when (data/chapters). It makes the Roster, and
-## during the fight it sends the messages (a place in them stands as {x,z} and is said as a square of the map), brings up those who come later and says when it is over.
+## during the fight it sends the messages, brings up those who come later and says when it is over.
+## A place in a message stands as {x,z}, metres of the game, and is said as a square of the map.
 
 const DIR := "res://data/chapters/"
 const ALL := ["malinava"]
