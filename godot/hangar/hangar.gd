@@ -38,7 +38,7 @@ var _dir := Vector2(0.40, -0.16)
 var _facing := 0.0
 
 
-func setup() -> Hangar:
+func setup(first := "tiger") -> Hangar:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF      # all here moves by the frame
 	hall = Hall.new().build()
 	add_child(hall)
@@ -50,7 +50,7 @@ func setup() -> Hangar:
 	wing.speed = 1.6
 	wing.lo = Vector3(-Hall.W + 0.3, 0.06, -Hall.L + 0.3)
 	wing.hi = Vector3(Hall.W - 0.3, 9.6, 30.0)
-	stand("tiger")
+	stand(first)
 	return self
 
 
@@ -87,11 +87,11 @@ func fly(on: bool) -> void:
 
 
 func eyes() -> Dictionary:
-	return Player.EYES if kind == "tiger" else T34View.EYES
+	return view.EYES
 
 
 func outs() -> Dictionary:
-	return Player.OUT if kind == "tiger" else T34View.OUT
+	return view.OUT
 
 
 ## The inside of the T-34 comes in a pack of its own.

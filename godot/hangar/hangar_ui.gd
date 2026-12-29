@@ -5,6 +5,7 @@ class_name HangarUi extends Control
 signal fight
 signal menu
 signal foes_chosen(n: int)
+signal shown(kind: String)       ## the other tank has been put on the stand: the next fight is his who stands there
 
 const INK := Color(0.93, 0.92, 0.87)
 const DIM := Color(0.70, 0.70, 0.64)
@@ -185,6 +186,7 @@ func _ready() -> void:
 	_out = _button(side, "", func() -> void: hangar.look_out(not hangar.up))
 	_other = _button(side, "", func() -> void:
 		hangar.stand("t34" if hangar.kind == "tiger" else "tiger")
+		shown.emit(hangar.kind)
 		_seats[0].button_pressed = true
 		_card_for())
 	_button(side, "Настройки", func() -> void: menu.emit())
@@ -268,7 +270,7 @@ func _card_for() -> void:
 	_note.visible = s >= 0
 	if s < 0:
 		_title.text = "Tiger 131" if hangar.kind == "tiger" else "Т-34-85"
-		_under.text = "Числа из документов и отчётов об испытаниях" if hangar.kind == "tiger" else "Противник. Числа из руководства по матчасти"
+		_under.text = "Числа из документов и отчётов об испытаниях" if hangar.kind == "tiger" else "Числа из руководства по матчасти"
 		for q: Array in TIGER if hangar.kind == "tiger" else T34:
 			for i in 2:
 				var l := Label.new()
@@ -285,7 +287,7 @@ func _card_for() -> void:
 		_text.text = seats[s][1]
 		_note.text = seats[s][2]
 		_keys.visible = true
-		_keys.text = "В бою он пока только противник" if hangar.kind != "tiger" else "В бою:\n" + "\n".join(Array(Hud.HANDS[s].split("·")).map(func(x: String) -> String: return x.strip_edges()))
+		_keys.text = "В бою:\n" + "\n".join(Array(Hud.hands(hangar.kind, s).split("·")).map(func(x: String) -> String: return x.strip_edges()))
 
 
 func _process(dt: float) -> void:

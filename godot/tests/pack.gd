@@ -24,6 +24,6 @@ func _go() -> void:
 	for k in ["say_de_fire", "say_ru_fire", "say_de_hit", "say_ru_hit"]:
 		if not FileAccess.file_exists("res://assets/extra/%s.bin" % k): lack.append(k)
 	if not lack.is_empty(): printerr("pack: missing ", ", ".join(lack))
-	elif m.battle and m.hud and m.battle.tiger.alive(): printerr("pack: ok")
+	elif m.battle and m.hud and m.battle.own.alive(): printerr("pack: ok")
 	else: printerr("pack: the fight did not start")
 	quit()

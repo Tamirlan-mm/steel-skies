@@ -142,8 +142,8 @@ func _turret(dt: float) -> void:
 	(view.parts.level_bubble as Node3D).position.z = b
 	# the wedge drops as the gun runs out, stays down for the loader and shuts behind the round
 	var age: float = view.shot_age
-	var wide := age > T34View.HOME * 0.9 and age < 60.0 and not tank.chambered() and _live()
-	(view.parts.breech_wedge as Node3D).position.y = -OPEN * _to("wedge", 1.0 if wide else 0.0, 9.0, dt)
+	var down := 1.0 - tank.loader.wedge if tank.loader != null else 0.0
+	(view.parts.breech_wedge as Node3D).position.y = -OPEN * smoothstep(0.0, 1.0, down)
 	if age < TigerView.BACK * 1.2: slide = maxf(slide, -view.frames.recoil.position.z - GAUGE)
 	elif slide > 0.0 and tank.chambered(): slide = maxf(0.0, slide - 0.4 * dt)
 	(view.parts.recoil_pointer as Node3D).position.z = -slide

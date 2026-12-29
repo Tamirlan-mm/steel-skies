@@ -3,7 +3,17 @@ class_name Spec
 ## (data/tanks.json), and how it drives, lays and loads out of documents (data/real.json,
 ## each with its source).
 
+## The rounds as the men call them.
+const ROUNDS := {"AP": "бронебойный", "HE": "осколочный", "APCR": "подкалиберный", "APHE": "каморный"}
+
 static var _all: Dictionary = {}
+
+
+## What a tank carries, in the order of the keys Z, X, V: solid shot, high explosive, the other one.
+static func rounds(id: String) -> Array:
+	var list := ["AP", "HE"]
+	for k: String in of(id).shells: if not list.has(k): list.append(k)
+	return list
 
 
 static func all() -> Dictionary:

@@ -21,6 +21,7 @@ func _go() -> void:
 	seed(int(a[2]) if a.size() > 2 else 5)
 	var m: Node = load("res://main.gd").new()
 	m.menu.quality = 1
+	m.menu.tank = "tiger"
 	m.straight = true
 	m.rehearsal = false
 	root.add_child(m)
@@ -36,7 +37,7 @@ func _go() -> void:
 	for id: String in ["t34", "tiger"] if a.size() < 2 else [a[1]]:
 		var rounds := 40 if a.size() < 2 else 1
 		for k in rounds:
-			var t: Tank = b.foe if id == "t34" else b.tiger
+			var t: Tank = b.foe if id == "t34" else b.own
 			var v := Vitals.new(t.spec, RandomNumberGenerator.new())
 			v.rng.seed = (int(a[2]) if a.size() > 2 else 0) * 100 + k
 			v.within = t.encloses
@@ -44,7 +45,7 @@ func _go() -> void:
 			var way: Array = AT[id][(k + (int(a[2]) if a.size() > 2 else 0)) % AT[id].size()]
 			var from: Vector3 = t.transform * (way[0] as Vector3)
 			var to: Vector3 = t.transform * ((way[1] as Vector3) + (Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.5 if a.size() < 2 else Vector3.ZERO))
-			var who: Tank = b.tiger if id == "t34" else b.foe
+			var who: Tank = b.own if id == "t34" else b.foe
 			var type := "AP" if k % 3 else ("APHE" if who.spec.shells.has("APHE") else "AP")
 			var shell: Dictionary = who.spec.shells[type].duplicate()
 			shell.pen = 400.0      # it is what comes after the plate that is looked at here

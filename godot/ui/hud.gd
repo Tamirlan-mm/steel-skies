@@ -9,33 +9,42 @@ const GOOD := Color(0.66, 0.86, 0.5)
 const WARM := Color(1.0, 0.76, 0.3)
 const BAD := Color(1.0, 0.42, 0.32)
 const PLATE := Color(0.05, 0.055, 0.05, 0.62)
-const SHELLS := {"AP": ["Z", "Pzgr. 39", "бронебойный"], "HE": ["X", "Sprgr.", "осколочный"], "APCR": ["V", "Pzgr. 40", "подкалиберный"]}
 const SEATS := ["Командир", "Наводчик", "Заряжающий", "Мехвод", "Радист"]
 const MEN := [["commander", "К"], ["gunner", "Н"], ["loader", "З"], ["driver", "М"], ["radio", "Р"]]
 ## what the hands do in each seat, as shown on the top line
 const HANDS := [
-	"T или колёсико — показать цель наводчику   ·   левая кнопка — «Огонь!»   ·   правая — бинокль   ·   O — закрыть или открыть люк",
-	"мышь — башня и орудие   ·   колесо — дальность, B — шкала пулемёта   ·   левая кнопка — выстрел   ·   Пробел — пулемёт   ·   правая — приблизить (держать или щёлкнуть)   ·   Shift — от прицела",
-	"точка в центре — твоя рука   ·   левая кнопка — открыть укладку, взять снаряд, дослать в ствол   ·   посмотри вниз — нагнёшься к укладкам   ·   O — высунуться из люка",
-	"W A S D — ехать   ·   E и Q — передача выше и ниже   ·   R — переключать сам   ·   O — высунуться из люка, только стоя",
-	"мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — приблизить   ·   Shift — от прицела   ·   O — высунуться из люка",
+	"T или колёсико — показать цель наводчику   ·   левая кнопка — «Огонь!»   ·   правая — бинокль   ·   O — высунуться или сесть вниз   ·   L — открыть или закрыть люк, не высовываясь",
+	"мышь — башня и орудие   ·   колесо — дальность, B — шкала пулемёта   ·   левая кнопка — выстрел   ·   Пробел — пулемёт   ·   правая — приблизить   ·   Shift — от прицела   ·   L — люк командира",
+	"точка в центре — твоя рука   ·   левая кнопка — открыть укладку, взять снаряд, дослать в ствол   ·   посмотри вниз — нагнёшься к укладкам   ·   O — высунуться из люка   ·   L — открыть люк, не высовываясь",
+	"W A S D — ехать   ·   E и Q — передача выше и ниже   ·   R — переключать сам   ·   O — высунуться из люка, только стоя   ·   L — открыть люк, не высовываясь",
+	"мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — приблизить   ·   Shift — от прицела   ·   O — высунуться из люка   ·   L — открыть люк, не высовываясь",
 ]
+## where the T-34's differ
+const HANDS_T34 := {
+	2: "точка в центре — твоя рука   ·   левая кнопка — открыть ящик, взять снаряд, дослать в ствол   ·   посмотри вниз — нагнёшься к ящикам на полу   ·   O — высунуться из люка   ·   L — открыть люк, не высовываясь",
+	3: "W A S D — ехать   ·   E и Q — передача выше и ниже   ·   R — переключать сам   ·   O или L — люк перед лицом: с открытым видно дорогу и можно ехать",
+	4: "мышь — курсовой пулемёт   ·   левая кнопка — очередь   ·   правая — приблизить   ·   Shift — от прицела   ·   своего люка нет, L — люк мехвода",
+}
 const HELP := [
-	["1 2 3 4 5", "сесть: командир, наводчик, заряжающий, мехвод, радист"], ["C", "следующее место"], ["Остальные места", "делают своё дело без тебя"],
-	["W A S D", "ехать и поворачивать, с любого места"], ["", "мотор тяжёлый: разгон до 20 км/ч занимает 12 с"],
-	["Командир: T", "показать наводчику, куда навести"], ["левая кнопка", "«Огонь!»: он выстрелит, как наведёт"], ["правая кнопка", "бинокль, на шкале тысячные"], ["O", "люк: высунуться или закрыть. Открытый люк держит ствол!"],
-	["Наводчик: мышь", "педаль и маховики: башня идёт за рукой"], ["колесо", "дальность на прицеле, шаг 50 м, с Ctrl 25 м"], ["левая кнопка", "выстрел, Пробел — пулемёт"], ["B", "шкала пулемёта на кольце прицела и обратно"], ["правая кнопка", "приблизить: держать или щёлкнуть"], ["Shift", "оторваться от прицела и вернуться"],
-	["Заряжающий", "сам берёт снаряд: точка на крышку, на снаряд, на казённик"], ["левая кнопка", "открыть укладку, взять снаряд, дослать в ствол"], ["Ещё снаряды", "слева — разверни башню, люк в полу, у мехвода"],
-	["Мехвод: E, Q", "передача выше, ниже; R — переключать сам"], ["Z X V", "следующий снаряд: бронебойный, осколочный, подкалиберный"],
-	["Приборы", "мехвод: щиток справа, курс слева; наводчик: часы башни"], ["", "командир: взгляд круто вверх — кольцо с часами башни"],
+	["1 2 3 4 5", "сесть: командир, наводчик, заряжающий, мехвод, %s"], ["C", "следующее место"], ["Остальные места", "делают своё дело без тебя"],
+	["W A S D", "ехать и поворачивать, с любого места"], ["O", "высунуться из своего люка и сесть обратно"], ["L", "только люк: открыть или закрыть, сидя внутри"],
+	["Командир: T", "показать наводчику, куда навести"], ["левая кнопка", "«Огонь!»: он выстрелит, как наведёт"], ["правая кнопка", "бинокль, на шкале тысячные"],
+	["Наводчик: мышь", "%s и маховики: башня идёт за рукой"], ["колесо", "дальность на прицеле, шаг 50 м, с Ctrl 25 м"], ["левая кнопка", "выстрел, Пробел — пулемёт"], ["B", "шкала пулемёта в прицеле"],
+	["Заряжающий", "сам берёт снаряд: точка на %s"], ["левая кнопка", "взять снаряд, дослать в ствол"], ["Ещё снаряды", "%s"],
+	["Мехвод: E, Q", "передача выше, ниже; R — переключать сам"], ["Z X V", "следующий снаряд: бронебойный, осколочный, %s"],
+	["Приборы", "%s"], ["", "%s"],
 	["F  H  G", "огнетушитель, аптечка, дым"], ["P", "пауза и свободная камера: летай и смотри; T — время"], ["F1, Esc", "эта подсказка, меню"],
 ]
-const RANGING := [
-	"Дальность меряют по треугольникам: от вершины до вершины 4 тысячных.",
-	"Т-34 шириной 3 м: занял 6 тысячных — 500 м, 4 — 750 м,",
-	"3 — 1000 м, 2 — 1500 м. Боком он вдвое длиннее, и цифры вдвое больше.",
-	"Поставь дальность колесом, наведи вершину большого треугольника.",
-]
+## what goes into the gaps above, tank by tank
+const OWN := {
+	"tiger": ["радист", "педаль", "крышку, на снаряд, на казённик", "слева — разверни башню, люк в полу, короб у мехвода", "подкалиберный", "мехвод: щиток справа, курс слева; наводчик: часы башни", "командир: взгляд круто вверх — кольцо с часами башни"],
+	"t34": ["пулемётчик", "электромотор", "снаряд или ящик, на казённик", "16 в нише башни, 4 на стенке, 40 внизу", "каморный", "мехвод: щитки слева и справа; наводчик: указатель на погоне", "командир: щели башенки и перископ в её крышке"],
+}
+const RANGING := {
+	"tiger": ["Дальность меряют по треугольникам: от вершины до вершины 4 тысячных.", "Т-34 шириной 3 м: занял 6 тысячных — 500 м, 4 — 750 м,", "3 — 1000 м, 2 — 1500 м. Боком он вдвое длиннее, и цифры вдвое больше.", "Поставь дальность колесом, наведи вершину большого треугольника."],
+	"t34": ["Дальность меряют по угольникам и штрихам: между соседними 4 тысячных.", "«Тигр» шириной 3,7 м: занял 7 тысячных — 500 м, 5 — 700 м,", "4 — 900 м, 3 — 1200 м, 2 — 1800 м. Боком он в полтора раза длиннее.", "Поставь дальность колесом, наведи вершину среднего угольника."],
+}
+const RULE := {"tiger": "Т-34 шириной 3 м:  6 тысячных — 500 м   ·   4 — 750   ·   3 — 1000   ·   2 — 1500", "t34": "«Тигр» шириной 3,7 м:  7 тысячных — 500 м   ·   5 — 700   ·   4 — 900   ·   3 — 1200   ·   2 — 1800"}
 
 var battle: Battle
 var player: Player
@@ -48,6 +57,7 @@ var show_fps := false
 var _r: Font = load("res://ui/PTSansNarrow-Regular.ttf")
 var _b: Font = load("res://ui/PTSansNarrow-Bold.ttf")
 var _hurt := 0.0
+var _sheet: Array = []      ## HELP with its gaps filled
 var _u := 1.0
 
 
@@ -57,8 +67,18 @@ func setup(b: Battle) -> Hud:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.said.connect(say)
+	var gaps: Array = OWN[b.own.id].duplicate()
+	for row: Array in HELP: _sheet.append([row[0], row[1] % gaps.pop_front() if "%s" in row[1] else row[1]])
 	add_child(Optic.new().setup(player))
 	return self
+
+
+static func hands(id: String, s: int) -> String:
+	return HANDS_T34.get(s, HANDS[s]) if id == "t34" else HANDS[s]
+
+
+static func seat_name(id: String, s: int) -> String:
+	return "Пулемётчик" if id == "t34" and s == Player.Seat.RADIO else SEATS[s]
 
 
 func say(text: String, tone := "plain") -> void:
@@ -94,7 +114,7 @@ func _on_screen(p: Vector3) -> Vector2:
 func _draw() -> void:
 	if battle == null: return
 	_u = size.y / 1080.0
-	var t := battle.tiger
+	var t := battle.own
 	if player.sight and player.seat == Player.Seat.GUNNER: _pedal(t)
 	if _hurt > 0.0:
 		var e := Color(0.6, 0.06, 0.02, _hurt * 0.4)
@@ -152,7 +172,7 @@ func _range() -> void:
 	draw_rect(Rect2(c - w * 0.5 - 16 * _u, y - 31 * _u, w + 32 * _u, 42 * _u), PLATE)
 	_text(Vector2(c, y), s, 30, INK, true, 1)
 	draw_rect(Rect2(c - 330 * _u, y + 14 * _u, 660 * _u, 34 * _u), PLATE)
-	_text(Vector2(c, y + 38 * _u), "Т-34 шириной 3 м:  6 тысячных — 500 м   ·   4 — 750   ·   3 — 1000   ·   2 — 1500", 18, DIM, false, 1)
+	_text(Vector2(c, y + 38 * _u), RULE[battle.own.id], 18, DIM, false, 1)
 
 
 # ---- the tank
@@ -164,14 +184,15 @@ func _state(t: Tank) -> void:
 	draw_rect(Rect2(x - 10 * _u, y - 34 * _u, 318 * _u, 208 * _u), PLATE)
 	if player.seat == Player.Seat.DRIVER:
 		# the dials hang before the driver and nobody else
+		var red: float = float(t.spec.engine.max) - (350.0 if t.id == "tiger" else 60.0)
 		_text(Vector2(x, y), "%d км/ч" % int(roundf(absf(t.speed) * 3.6)), 32, INK, true)
 		var gear := "нейтраль" if t.gear == 0 else ("%d-я" % t.gear if t.gear > 0 else "назад %d-я" % -t.gear)
 		if t.orders.gear > 0: gear += ", рычаг на %d" % t.orders.gear
 		_text(Vector2(x + 118 * _u, y - 2 * _u), gear, 20, DIM)
 		draw_rect(Rect2(x, y + 12 * _u, 200 * _u, 5 * _u), Color(1, 1, 1, 0.14))
-		draw_rect(Rect2(x, y + 12 * _u, 200 * _u * clampf(t.rpm, 0, 1), 5 * _u), BAD if t.revs > 2650.0 else INK)
-		_text(Vector2(x + 210 * _u, y + 20 * _u), "%d об" % int(snappedf(t.revs, 50.0)), 18, BAD if t.revs > 2650.0 else DIM)
-	else: _text(Vector2(x, y), SEATS[player.seat], 30, INK, true)
+		draw_rect(Rect2(x, y + 12 * _u, 200 * _u * clampf(t.rpm, 0, 1), 5 * _u), BAD if t.revs > red else INK)
+		_text(Vector2(x + 210 * _u, y + 20 * _u), "%d об" % int(snappedf(t.revs, 50.0)), 18, BAD if t.revs > red else DIM)
+	else: _text(Vector2(x, y), seat_name(t.id, player.seat), 30, INK, true)
 	# the crew
 	for i in MEN.size():
 		var role: String = MEN[i][0]
@@ -181,7 +202,7 @@ func _state(t: Tank) -> void:
 		var col := BAD if h <= 0.0 else WARM if h < 0.75 else INK
 		draw_circle(at, 17 * _u, Color(0, 0, 0, 0.45))
 		if h > 0.0: draw_arc(at, 17 * _u, -PI / 2, -PI / 2 + TAU * h, 32, col, 3 * _u, true)
-		_text(at + Vector2(0, 7 * _u), MEN[i][1] if h > 0.0 else "×", 21, col, true, 1)
+		_text(at + Vector2(0, 7 * _u), ("П" if i == 4 and t.id == "t34" else MEN[i][1]) if h > 0.0 else "×", 21, col, true, 1)
 	# where the turret points, seen from above
 	var c := Vector2(x + 268 * _u, y + 60 * _u)
 	draw_set_transform(c, 0.0, Vector2(_u, _u))
@@ -204,7 +225,7 @@ func _state(t: Tank) -> void:
 	elif t.fumes.toll(0.0).warn and t.alive():
 		_text(Vector2(x, line), "Дым и газы: экипаж работает на %d %% медленнее" % roundi((1.0 - t.fumes.toll(0.0).hands) * 100.0), 20, BAD)
 	elif t.fumes.co > 300.0 and t.alive():
-		_text(Vector2(x, line), "Пороховые газы: %d ppm" % int(t.fumes.co) + ("" if t.hatches.count() > 0 else ". Открой люк (O)"), 20, WARM)
+		_text(Vector2(x, line), "Пороховые газы: %d ppm" % int(t.fumes.co) + ("" if t.hatches.count() > 0 else ". Открой люк (L)"), 20, WARM)
 	elif not v.burning: _text(Vector2(x, line), "Танк исправен", 20, DIM)
 	_text(Vector2(x, y + 160 * _u), "F огнетушитель %d · H аптечка %d · G дым %d" % [v.kit.fpe, v.kit.firstAid, v.kit.smoke], 17, DIM)
 
@@ -215,7 +236,7 @@ func _ammo(t: Tank) -> void:
 	var y := size.y - 196 * _u
 	draw_rect(Rect2(x - 10 * _u, y - 34 * _u, w + 20 * _u, 208 * _u), PLATE)
 	var i := 0
-	for k: String in ["AP", "HE", "APCR"]:
+	for k: String in player.rounds:
 		var on := t.shell == k                       # in the gun, or on its way there
 		var then_ := t.orders.shell == k and not on
 		var at := Vector2(x, y + i * 40 * _u)
@@ -223,8 +244,8 @@ func _ammo(t: Tank) -> void:
 		var col := INK if on else DIM
 		if on: draw_rect(Rect2(at + Vector2(-4, -26) * _u, Vector2(w + 8 * _u, 36 * _u)), Color(1, 1, 1, 0.13))
 		if then_: draw_rect(Rect2(at + Vector2(-4, -26) * _u, Vector2(w + 8 * _u, 36 * _u)), WARM, false, 1.5 * _u)
-		_text(at, SHELLS[k][0], 22, WARM if on or then_ else DIM, true)
-		_text(at + Vector2(24, -3) * _u, SHELLS[k][2], 20, col, on)
+		_text(at, "ZXV"[i], 22, WARM if on or then_ else DIM, true)
+		_text(at + Vector2(24, -3) * _u, Spec.ROUNDS[k], 20, col, on)
 		if then_ or on and t.chambered(): _text(at + Vector2(w - 40 * _u, -4 * _u), "следующий" if then_ else "в стволе", 16, WARM if then_ else GOOD, false, 2)
 		_text(at + Vector2(w, 0), str(n), 24, col if n > 0 else BAD, true, 2)
 		i += 1
@@ -254,15 +275,15 @@ func _top() -> void:
 	var x := 28.0 * _u
 	# light paint behind the letters, when he looks about inside
 	if not help and not player.sight and not player.glasses():
-		var n: int = HANDS[player.seat].split("·").size()
+		var n: int = hands(battle.own.id, player.seat).split("·").size()
 		draw_rect(Rect2(Vector2(14, 12) * _u, Vector2(600, 62 + n * 25) * _u), Color(0.03, 0.035, 0.03, 0.5 if player.inside() else 0.25))
 	for i in 5:
 		var on := i == player.seat
-		var alive: float = battle.tiger.vitals.crew.get(MEN[i][0], 1.0)
+		var alive: float = battle.own.vitals.crew.get(MEN[i][0], 1.0)
 		var col := BAD if alive <= 0.0 else INK if on else DIM
-		x += _text(Vector2(x, 42 * _u), "%d %s" % [i + 1, SEATS[i]], 23, col, on) + 26 * _u
+		x += _text(Vector2(x, 42 * _u), "%d %s" % [i + 1, seat_name(battle.own.id, i)], 23, col, on) + 26 * _u
 	if not help:
-		var rows: PackedStringArray = HANDS[player.seat].split("·")
+		var rows: PackedStringArray = hands(battle.own.id, player.seat).split("·")
 		for i in rows.size(): _text(Vector2(28 * _u, (74 + i * 25) * _u), rows[i].strip_edges(), 19, DIM)
 	if show_fps: _text(Vector2(size.x - 28 * _u, (70 if not help else 24) * _u), "%d кадров/с" % int(roundf(fps)), 18, DIM, false, 2)
 
@@ -270,16 +291,16 @@ func _top() -> void:
 func _help() -> void:
 	var w := 690.0 * _u
 	var row := 31.0 * _u
-	var h := (HELP.size() + RANGING.size() + 3.2) * row
+	var h: float = (_sheet.size() + RANGING[battle.own.id].size() + 3.2) * row
 	var o := Vector2(size.x - w - 28 * _u, 28 * _u)
 	draw_rect(Rect2(o, Vector2(w, h)), Color(0.04, 0.045, 0.04, 0.88))
 	_text(o + Vector2(22 * _u, row * 1.2), "Управление", 26, WARM, true)
 	_text(o + Vector2(w - 22 * _u, row * 1.2), "F1 — скрыть", 19, DIM, false, 2)
-	for i in HELP.size():
+	for i in _sheet.size():
 		var y := o.y + (i + 2.35) * row
-		_text(Vector2(o.x + 22 * _u, y), HELP[i][0], 21, INK, true)
-		_text(Vector2(o.x + 208 * _u, y), HELP[i][1], 20, INK)
-	for i in RANGING.size(): _text(Vector2(o.x + 22 * _u, o.y + (HELP.size() + i + 2.9) * row), RANGING[i], 19, DIM if i else WARM)
+		_text(Vector2(o.x + 22 * _u, y), _sheet[i][0], 21, INK, true)
+		_text(Vector2(o.x + 208 * _u, y), _sheet[i][1], 20, INK)
+	for i in RANGING[battle.own.id].size(): _text(Vector2(o.x + 22 * _u, o.y + (_sheet.size() + i + 2.9) * row), RANGING[battle.own.id][i], 19, DIM if i else WARM)
 
 
 func _end() -> void:

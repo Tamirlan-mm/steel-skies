@@ -1,19 +1,21 @@
 shader_type canvas_item;
-// What a man sees through a German telescope of 1943: the gunner's TZF 9b, the bow
-// gunner's KZF 2, the commander's 6 x 30. Everything lies on one path of light, in the
+// What a man sees through the telescopes of the two tanks: the gunner's TZF 9b or TSh-16, the
+// bow gunner's KZF 2 or PPU-8T, the commander's 6 x 30. Everything lies on one path of light, in the
 // order it is met: dirt on the outer glass, stray light in the tube, the engraved plates
 // and the field stop, the eyepiece that bends them all together, and the eye, which has to
 // stand in a beam 6 mm wide: when the tank throws the head about, that side goes dark.
-// Lengths on the plates are Strich, 1/6400 of a circle; on the screen, parts of its height
+// Lengths on the plates are Strich, 1/6400 of a circle, in the Russian ones 1/6000; on the screen, parts of its height
 // from the middle, x right, y up. Carried over from the first game (src/core/optic.js).
 render_mode unshaded, blend_disabled;
 
 uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2D plate_ring : filter_linear, repeat_disable;
-uniform int kind = 1;               // 1 TZF 9b, 2 KZF 2, 3 field glasses
+uniform sampler2D scales : filter_linear, repeat_disable;
+uniform int kind = 1;               // 1 TZF 9b, 2 KZF 2, 3 field glasses, 4 TSh-16, 5 PPU-8T
 uniform float aspect = 1.7778;
 uniform float more = 1.0;           // the picture drawn is that much wider than the one shown
 uniform vec2 slip = vec2(0.0);      // the eyepiece has jumped before the eye
+uniform float gaze = 0.0;           // he looks that far above the middle of the glass
 uniform float lines = 1080.0;       // height of the picture, px
 uniform float field = 0.74;         // radius of the field stop
 uniform float apart = 0.0;          // half the distance of two fields run into one
@@ -45,7 +47,7 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), g.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), g.x), g.y);
 }
 
-vec3 pic(vec2 q, float lod) { return clamp(textureLod(screen, vec2(0.5 + q.x / (aspect * more), 0.5 - q.y / more), lod).rgb, 0.0, 1.0); }
+vec3 pic(vec2 q, float lod) { return clamp(textureLod(screen, vec2(0.5 + q.x / (aspect * more), 0.5 - (q.y - gaze) / more), lod).rgb, 0.0, 1.0); }
 
 float seg(vec2 p, vec2 a, vec2 b) {
 	vec2 q = p - a, d = b - a;
@@ -116,6 +118,37 @@ vec2 marks(vec2 p, float ps, float soft) {
 		float d = min(seg(a, vec2(0.0), vec2(8.0, -13.3)), seg(a, vec2(8.9, 0.0), vec2(300.0, 0.0)));
 		return ink_of(min(d, seg(a, vec2(0.0, -13.3), vec2(0.0, -300.0))) / ps, line.x, soft);
 	}
+	if (kind == 4) {
+		// TSh-16. One plate goes up and down with everything on it: the middle chevron, 7.5 wide and
+		// 6.3 high; four small ones a side, 8 thousandths apart, with a stroke half way between; the
+		// stem; the scales of range over them, one for the gun and one for its machine gun
+		float d = seg(a, vec2(0.0), vec2(3.75, -6.3));
+		float at = clamp(floor(a.x / 8.0 + 0.5), 1.0, 4.0) * 8.0;
+		d = min(d, seg(vec2(abs(a.x - at), a.y), vec2(0.0), vec2(0.65, -2.2)));
+		at = clamp(floor(a.x / 8.0), 0.0, 3.0) * 8.0 + 4.0;
+		d = min(d, seg(a, vec2(at, 0.0), vec2(at, -1.2)));
+		d = min(d, seg(a, vec2(0.0, -2.0), vec2(0.0, -95.0)));
+		vec2 ink = ink_of(d / ps, line.x, soft);
+		vec2 t = vec2(a.x - 40.0, 41.0 - (m.y - 23.5)) / vec2(20.0, 52.0);
+		if (m.x < 0.0) t.x = 1.0 - t.x;
+		if (t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) {
+			float s = textureLod(scales, vec2(0.5 * t.x + (m.x > 0.0 ? 0.5 : 0.0), t.y), 0.0).r * 2.0;
+			ink = max(ink, ink_of(s / ps, line.x * 0.8, soft));
+		}
+		// the hair across the field that stays where it is: the range is read under it
+		return max(ink, ink_of(abs(p.y - 85.0) / ps, line.x * 0.9, soft));
+	}
+	if (kind == 5) {
+		// PPU-8T. The manual gives strokes for 400, 600, 800 and 1000 m and a scale to the sides of 8
+		// thousandths a stroke; how they looked is not known: a guess. The heights are the bullet's drop
+		float d = seg(a, vec2(0.0), vec2(0.0, -300.0));
+		float r = clamp(floor(-m.y / 1.326 + 0.5), 2.0, 5.0);
+		d = min(d, seg(a, vec2(0.0, -r * 1.326), vec2(4.8 - 0.7 * r, -r * 1.326)));
+		float k = clamp(floor(a.x / 8.0 + 0.5), 1.0, 5.0);
+		d = min(d, seg(a, vec2(k * 8.0, 0.0), vec2(k * 8.0, 3.2)));
+		d = min(d, seg(a, vec2(4.0, 0.0), vec2(40.0, 0.0)));
+		return ink_of(d / ps, line.x, soft);
+	}
 	// 6 x 30: a scale to 50 Strich either side, every 5, the tens taller
 	float k = min(floor(a.x / 5.0 + 0.5), 10.0);
 	float h = k < 0.5 ? 7.0 : mod(k, 2.0) < 0.5 ? 5.0 : 2.5;
@@ -124,7 +157,7 @@ vec2 marks(vec2 p, float ps, float soft) {
 
 void fragment() {
 	float px = 1.0 / lines;
-	vec2 q = vec2((SCREEN_UV.x - 0.5) * aspect, 0.5 - SCREEN_UV.y) - slip;
+	vec2 q = vec2((SCREEN_UV.x - 0.5) * aspect, 0.5 - SCREEN_UV.y + gaze) - slip;
 	vec2 at = vec2(sign(q.x) * max(abs(q.x) - apart, 0.0), q.y) / field;
 	float rho2 = dot(at, at);
 	// where in the straight picture this pixel looks; the edge of the field stays in place

@@ -68,6 +68,15 @@ for q in pieces(sys.argv[1] + '/turin.glb', 'platform', lambda P: P[:, 0] < -.22
     lo, hi = q.min(0), q.max(0)
     if hi[0] < -.2325 and lo[1] > 1.008 and hi[1] < 1.062 and np.hypot(q[:, 0], q[:, 2] - .282).max() < .6955: hatch.append(q); seen.append((98, len(q), lo.round(4).tolist(), hi.round(4).tolist()))
 print('hatch', sum(map(len, hatch)), 'corners in', len(hatch), 'pieces')
+# the gunner's pedals on their shaft, set 18 degrees askew: the left one is fast to it and takes the arm of the rod along, the right
+# one sits on it by friction, the small one fires the machine gun
+E1, E2, AT = np.array([.949, .316]), np.array([-.316, .949]), np.array([.363, .710]); feet = {2: [], 3: [], 4: [], 5: []}
+for q in pieces(sys.argv[1] + '/turin.glb', 'platform', lambda P: (np.hypot(P[:, 0] - .363, P[:, 2] - .710) < .33) & (P[:, 1] > 1.2) & (P[:, 1] < 1.35)):
+    d = q[:, [0, 2]] - AT; a, b, h = d @ E1, d @ E2, q[:, 1]; box = lambda x0, x1, y0, y1, z0, z1: a.min() > x0 and a.max() < x1 and b.min() > y0 and b.max() < y1 and h.min() > z0 and h.max() < z1
+    who = 2 if box(-.013, .130, -.097, .153, 1.244, 1.310) or box(-.208, -.188, .005, .043, 1.215, 1.290) else 3 if box(-.142, -.016, -.082, .130, 1.230, 1.283) else \
+        4 if box(-.161, -.068, -.114, .037, 1.220, 1.328) else 5 if box(-.236, -.147, -.268, .036, 1.268, 1.320) else 0
+    if who: feet[who].append(q); seen.append((90 + who, len(q), q.min(0).round(4).tolist(), q.max(0).round(4).tolist()))
+print('pedals', {k: (len(v), sum(map(len, v))) for k, v in feet.items()}, 'pieces, corners'); assert [len(feet[k]) for k in (2, 3, 4, 5)] == [3, 2, 7, 5]
 # the rounds beside the driver: the game draws its own there
 given = []
 for q in pieces(sys.argv[1] + '/front.glb', 'front_in', lambda P: (P[:, 0] > 1.2) & (P[:, 2] > 1.5) & (P[:, 1] > 1.4)):
@@ -112,4 +121,4 @@ still += old
 for k, v, n in (('hand', hand, 1), ('still', still, 12), ('pane', pane, 1), ('ring', ring, 13), ('slide', slide, 2), ('belt', belt, 26), ('lens', lens, 1)):
     print(k, len(v), 'pieces'); assert len(v) == n, (k, len(v), [(len(q), q.mean(0).round(4).tolist()) for q in v][:40])
 flat = lambda v: np.vstack(v).round(5).ravel().tolist()
-json.dump({'bay bay_in lids': {str(k): flat(v) for k, v in out.items()}, 'turin turret_in seat': {'1': flat(seat), '2': flat(hand), '3': flat(ring), '4': flat(pane)}, 'turin gun_in slide': {'1': flat(slide), '2': flat(belt)}, 'turin platform hatch': {'1': flat(hatch)}, 'front front_in given': {'1': flat(given), '2': flat(still), '6': flat(lens)}}, open(sys.argv[2], 'w'))
+json.dump({'bay bay_in lids': {str(k): flat(v) for k, v in out.items()}, 'turin turret_in seat': {'1': flat(seat), '2': flat(hand), '3': flat(ring), '4': flat(pane)}, 'turin gun_in slide': {'1': flat(slide), '2': flat(belt)}, 'turin platform hatch': {'1': flat(hatch), **{str(k): flat(v) for k, v in feet.items()}}, 'front front_in given': {'1': flat(given), '2': flat(still), '6': flat(lens)}}, open(sys.argv[2], 'w'))

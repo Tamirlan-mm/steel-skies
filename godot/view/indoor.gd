@@ -2,8 +2,6 @@ class_name Indoor extends MeshInstance3D
 ## The smoke in the fighting compartment as the man in it sees it: shaders/indoor.gdshader,
 ## told every frame what sim/fumes.gd says is in the air.
 
-const BREECH := Vector3(0, 0, -1.25)        ## behind the block, in the gun's frame
-const WAYS := [Vector3(-0.55, 0.96, -0.76), Vector3(0.545, 1.12, -0.39), Vector3(-0.65, 0.94, 0.33)]  ## fan, cupola, loader's lid, in the turret's
 static var _air: ImageTexture3D
 var _mat := ShaderMaterial.new()
 var _t := 0.0
@@ -51,7 +49,7 @@ func setup(cam: Camera3D) -> Indoor:
 	return self
 
 
-func step(dt: float, on: bool, tank: Tank, view: TigerView) -> void:
+func step(dt: float, on: bool, tank: Tank, view: Node3D) -> void:
 	_t += dt
 	var f := tank.fumes
 	visible = on and (rehearse or f.haze + f.plume > 0.004)
@@ -63,8 +61,8 @@ func step(dt: float, on: bool, tank: Tank, view: TigerView) -> void:
 	_mat.set_shader_parameter("haze", f.haze)
 	# thrown back from the breech, it slows, climbs to the roof and drifts to the fan
 	var s := f.since
-	var from: Vector3 = hull * view.frames.gun.global_transform * (BREECH + Vector3(0, 0, -0.55 * (1.0 - exp(-s * 1.6))))
-	var roof: Vector3 = turret * (WAYS[0] + Vector3(0.25, -0.22, 0.1))
+	var from: Vector3 = hull * view.frames.gun.global_transform * (view.BREECH + Vector3(0, 0, -0.05 - 0.55 * (1.0 - exp(-s * 1.6))))
+	var roof: Vector3 = turret * (view.VENTS[0][1] + Vector3(0.25, -0.22, 0.1))
 	var wide := 0.16 + 0.42 * (1.0 - exp(-s * 0.7)) + 0.05 * s
 	_mat.set_shader_parameter("heart", from.lerp(roof, 1.0 - exp(-s / 5.0)))
 	_mat.set_shader_parameter("wide", wide)
@@ -73,6 +71,6 @@ func step(dt: float, on: bool, tank: Tank, view: TigerView) -> void:
 	var k := [0.9 if f.fan else 0.0, tank.hatches.k.cupola_lid, tank.hatches.k.loader_lid]
 	var ways: Array[Vector4] = []
 	for i in 3:
-		var p: Vector3 = turret * (WAYS[i] as Vector3)
+		var p: Vector3 = turret * (view.VENTS[i][1] as Vector3)
 		ways.append(Vector4(p.x, p.y, p.z, k[i]))
 	_mat.set_shader_parameter("pull", ways)

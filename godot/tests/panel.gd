@@ -32,6 +32,7 @@ func _run() -> void:
 	var m: Node = load("res://main.gd").new()
 	m.name = "Main"
 	m.menu.quality = 1
+	m.menu.tank = "tiger"
 	m.straight = true
 	root.add_child(m)
 	while m._busy or m.battle == null or m.hud == null: await process_frame
@@ -40,8 +41,8 @@ func _run() -> void:
 	b.manned = false
 	m.hud.help = false
 	m.hud.visible = false
-	var t := b.tiger
-	var v := b.tiger_view
+	var t := b.own
+	var v := b.own_view
 	b.player.take(Player.Seat.DRIVER)
 	var sp := b._clear_spot(Vector2(-60, -20))
 	t.place(sp.x, sp.y, 0.6)

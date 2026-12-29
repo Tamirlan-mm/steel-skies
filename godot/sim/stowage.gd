@@ -41,6 +41,7 @@ class Cell:
 	var col: int
 	var kind := ""
 	var at: Transform3D
+	var turns := false      ## its place goes round with the turret
 
 class Bin:
 	var key: String
@@ -54,6 +55,10 @@ var version := 0            ## counts up whenever a round is taken or put back
 
 
 func _init(ammo: Dictionary, in_gun: String) -> void:
+	_build(ammo, in_gun)
+
+
+func _build(ammo: Dictionary, in_gun: String) -> void:
 	for b: String in NAMES:
 		var o := Bin.new()
 		o.key = b

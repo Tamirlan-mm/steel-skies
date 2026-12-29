@@ -102,7 +102,7 @@ func _clear(text: String) -> void:
 	world = null
 	desk = null
 	hangar = null
-	wait.text = "Tiger 131\n" + text
+	wait.text = ("Т-34-85" if menu.tank == "t34" else "Tiger 131") + "\n" + text
 	wait.visible = true
 	for i in 3: await get_tree().process_frame
 
@@ -113,11 +113,14 @@ func enter() -> void:
 	hangar = Hangar.new()
 	hangar.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(hangar)
-	hangar.setup()
+	hangar.setup(menu.tank)
 	desk = HangarUi.new().setup(hangar)
 	desk.process_mode = Node.PROCESS_MODE_PAUSABLE
 	glass.add_child(desk)
 	desk.fight.connect(begin)
+	desk.shown.connect(func(k: String) -> void:
+		menu.tank = k
+		menu.save())
 	desk.menu.connect(pause.bind(true))
 	desk.foes_chosen.connect(func(n: int) -> void: menu.choose_foes(n))
 	glass.move_child(menu, -1)
@@ -146,6 +149,11 @@ func _rehearse() -> void:
 
 func begin() -> void:
 	if _busy: return
+	var mine := "t34" if "--t34" in OS.get_cmdline_user_args() else "tiger" if measuring else menu.tank
+	if mine == "t34" and not T34View.has_inside():
+		if desk: hangar.say("Нет файла data/t34.pck с Т-34-85 внутри: в бой на нём не сесть")
+		mine = "tiger"
+		if desk: return
 	await _clear("Загружаю карту…")
 	world = World.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -155,7 +163,7 @@ func begin() -> void:
 	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(battle)
 	if measuring: seed(Bench.FIGHT)
-	battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes)
+	battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes, mine)
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
 	battle.ended.connect(func(won: bool) -> void: if hud: hud.result = "Победа" if won else "Танк потерян")
@@ -166,7 +174,8 @@ func begin() -> void:
 	if rehearsal and DisplayServer.get_name() != "headless": await _rehearse()
 	wait.visible = false
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	battle.tell("Найди и подбей Т-34-85" if battle.foes.size() == 1 else "Найди и подбей все Т-34-85, их %d" % battle.foes.size(), "plain", ["begin"])
+	var them := "Т-34-85" if battle.foe.id == "t34" else "«Тигр»" if battle.foes.size() == 1 else "«Тигры»"
+	battle.tell("Найди и подбей %s" % them if battle.foes.size() == 1 else "Найди и подбей все %s, их %d" % [them, battle.foes.size()], "plain", ["begin"])
 	_busy = false
 	if measuring and get_node_or_null("bench") == null:
 		var m := Bench.new()
@@ -179,7 +188,7 @@ func settle() -> void:
 	if battle:
 		battle.player.sens = menu.sens
 		battle.player.jolt = menu.shake
-		battle.voices.lang = ["de", "ru", ""][menu.speech]
+		battle.voices.lang = [battle.own_view.VOICE, "ru", ""][menu.speech]
 	wing.sens = menu.sens
 	if hangar: hangar.wing.sens = menu.sens
 	if hud: hud.show_fps = menu.show_fps

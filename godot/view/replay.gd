@@ -143,7 +143,7 @@ func _dress() -> void:
 	_view.process_mode = Node.PROCESS_MODE_ALWAYS
 	_view.set_physics_process(false)
 	_view.wreck(false)
-	if _view is TigerView: (_view as TigerView).shot_age = 99.0
+	_view.shot_age = 99.0
 	_view._process(0.0)
 	_hidden = []
 	for o: Node in [battle.effects] + battle.fires.values():

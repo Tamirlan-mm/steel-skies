@@ -14,12 +14,13 @@ func _run() -> void:
 	var m: Node = load("res://main.gd").new()
 	m.name = "Main"
 	m.menu.quality = 1
+	m.menu.tank = "tiger"
 	m.straight = true
 	root.add_child(m)
 	while m._busy or m.battle == null or m.hud == null: await process_frame
 	var b: Battle = m.battle
 	var p: Player = b.player
-	var t := b.tiger
+	var t := b.own
 	b.bots.clear()
 	b.manned = false
 	m.hud.visible = false

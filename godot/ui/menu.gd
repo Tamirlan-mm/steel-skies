@@ -13,10 +13,11 @@ var sens := 1.0
 var sound := 0.8
 var quality := 2            ## 0 fast, 1 middle, 2 best
 var show_fps := true
-var foes := 1               ## how many T-34-85 stand against us in the next fight
+var tank := "tiger"         ## which of the two is ours in the next fight; the other one is the enemy
+var foes := 1               ## how many stand against us there
 var shake := 1.0            ## how much of the jolts the eye is given
 var films := 0              ## the kill cam: after every tank, only at the end, never
-var speech := 0            ## the crew speaks German, Russian, or only in letters
+var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
 var _head: Label
 var _again: Button
 var _home: Button
@@ -33,6 +34,7 @@ func _init() -> void:
 		show_fps = c.get_value("a", "fps", show_fps)
 		speech = c.get_value("a", "speech", speech)
 		foes = clampi(c.get_value("a", "foes", foes), 1, MOST)
+		tank = "t34" if c.get_value("a", "tank", tank) == "t34" else "tiger"
 		shake = c.get_value("a", "shake", shake)
 		films = c.get_value("a", "films", films)
 
@@ -45,6 +47,7 @@ func save() -> void:
 	c.set_value("a", "fps", show_fps)
 	c.set_value("a", "speech", speech)
 	c.set_value("a", "foes", foes)
+	c.set_value("a", "tank", tank)
 	c.set_value("a", "shake", shake)
 	c.set_value("a", "films", films)
 	c.save(FILE)
@@ -84,7 +87,7 @@ func _ready() -> void:
 	_foes = _choice(box, "Врагов в следующем бою", range(1, MOST + 1).map(func(n: int) -> String: return str(n)), foes - 1, func(i: int) -> void: foes = i + 1)
 	_choice(box, "Графика", ["Быстрая", "Средняя", "Лучшая"], quality, func(i: int) -> void: quality = i)
 	_choice(box, "Килкам", ["После каждого танка", "Только в конце боя", "Выключен"], films, func(i: int) -> void: films = i)
-	_choice(box, "Экипаж говорит", ["По-немецки", "По-русски", "Только текстом"], speech, func(i: int) -> void: speech = i)
+	_choice(box, "Экипаж говорит", ["На своём языке", "По-русски", "Только текстом"], speech, func(i: int) -> void: speech = i)
 	var f := CheckButton.new()
 	f.text = "Показывать кадры в секунду"
 	f.button_pressed = show_fps

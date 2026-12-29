@@ -131,7 +131,8 @@ func near(kind: String, on: Node3D, at: Vector3, db := 0.0, pitch := 1.0) -> voi
 
 
 ## The oil drive of the turret, as long as it turns.
-func hum(on: Node3D, rate: float) -> void:
+## `full` is the turret speed, tenths of a radian a second, at which the drive is loudest.
+func hum(on: Node3D, rate: float, full := 1.0, pitch := 1.0) -> void:
 	if not _bank.has("mot_turn"): return
 	if _hum == null or not is_instance_valid(_hum):
 		_hum = AudioStreamPlayer3D.new()
@@ -143,9 +144,9 @@ func hum(on: Node3D, rate: float) -> void:
 		_hum.position = Vector3(0, -0.5, 0.2)
 		on.add_child(_hum)
 		_hum.play()
-	var k := clampf(absf(rate) / 0.10, 0.0, 1.0)
+	var k := clampf(absf(rate) / 0.10 * full, 0.0, 1.0)
 	_hum.volume_db = lerpf(_hum.volume_db, linear_to_db(0.0008 + 0.55 * sqrt(k)), 0.15)
-	_hum.pitch_scale = lerpf(_hum.pitch_scale, 0.72 + 0.5 * k, 0.1)
+	_hum.pitch_scale = lerpf(_hum.pitch_scale, (0.72 + 0.5 * k) * pitch, 0.1)
 
 
 func play(kind: String, at: Vector3, db := 0.0, pitch := 1.0, far := 900.0, late := true) -> void:

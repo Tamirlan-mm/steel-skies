@@ -4,7 +4,7 @@ class_name Hands extends RefCounted
 
 const REACH := 1.5
 const DRIVER := Vector3(0.42, 1.60, 1.45)      ## his back, seen from the turret
-const KINDS := {"AP": "бронебойный", "HE": "осколочный", "APCR": "подкалиберный"}
+const KINDS := Spec.ROUNDS
 
 var tank: Tank
 var man: Loader
@@ -19,6 +19,11 @@ func _init(t: Tank) -> void:
 	man = t.loader
 
 
+## Those that know their way about this tank.
+static func of(t: Tank) -> Hands:
+	return HandsT34.new(t) if t.loader is LoaderT34 else Hands.new(t)
+
+
 ## `eye` and `d` in the hull's own frame.
 func look(eye: Vector3, d: Vector3) -> void:
 	what = ""
@@ -26,22 +31,8 @@ func look(eye: Vector3, d: Vector3) -> void:
 	bin = ""
 	cell = null
 	if not tank.vitals.staffed("loader") or not tank.alive(): return
-	var best := REACH
+	var best := _breech(eye, d)
 	var r := man.racks
-	# the breech
-	var m := man.mouth(0.02)
-	var t := (m - eye).dot(d)
-	if t > 0.0 and t < REACH and (eye + d * t).distance_to(m) < 0.17:
-		best = t - 0.1
-		if man.hands != "" and man.chamber == "":
-			what = "load"
-			hint = "дослать %s" % KINDS[man.hands]
-		elif man.chamber != "":
-			what = "none"
-			hint = "В стволе %s. Другой — только после выстрела" % KINDS[man.chamber]
-		else:
-			what = "none"
-			hint = "Казённик пуст. Возьми снаряд из укладки"
 	for b: String in Stowage.NAMES:
 		if b == "k": continue
 		var o: Stowage.Bin = r.bins[b]
@@ -77,6 +68,23 @@ func look(eye: Vector3, d: Vector3) -> void:
 			what = "ask"
 			hint = "попросить у мехвода бронебойный, у него %d" % n
 	if what in ["open", "shut", "take", "back", "load", "ask"]: hint = "Левая кнопка — " + hint
+
+
+## The mouth of the breech, if he looks at it: how near it is.
+func _breech(eye: Vector3, d: Vector3) -> float:
+	var m := man.mouth(0.02)
+	var t := (m - eye).dot(d)
+	if t <= 0.0 or t >= REACH or (eye + d * t).distance_to(m) >= 0.17: return REACH
+	if man.hands != "" and man.chamber == "":
+		what = "load"
+		hint = "дослать %s" % KINDS[man.hands]
+	elif man.chamber != "":
+		what = "none"
+		hint = "В стволе %s. Другой — только после выстрела" % KINDS[man.chamber]
+	else:
+		what = "none"
+		hint = "Казённик пуст. Возьми снаряд из укладки"
+	return t - 0.1
 
 
 ## How far along the look the cover of that bin is met, where it stands now.

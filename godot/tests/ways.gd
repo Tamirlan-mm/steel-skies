@@ -1,6 +1,6 @@
 extends SceneTree
 ## Walks through the game by its keys and buttons: hangar, seats, lids, the fight, the pause,
-## back again. godot --headless --path godot --fixed-fps 30 --script res://tests/ways.gd
+## back again. godot --headless --path godot --fixed-fps 30 --script res://tests/ways.gd -- [t34: only the fight in that one]
 var bad := 0
 var n := 0
 var m: Node
@@ -42,8 +42,14 @@ func until(what: Callable, frames: int) -> void:
 func _run() -> void:
 	await process_frame
 	m = load("res://main.tscn").instantiate() if ResourceLoader.exists("res://main.tscn") else load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	m.menu.tank = "tiger"
 	root.add_child(m)
 	await until(func() -> bool: return m.hangar != null and not m._busy, 200)
+	if "t34" in OS.get_cmdline_user_args():
+		await _t34()
+		printerr("мимо: %d из %d" % [bad, n])
+		quit()
+		return
 	var h: Hangar = m.hangar
 	ok("игра начинается в ангаре, танк снаружи", h != null and h.seat == Hangar.OUTSIDE and m.battle == null)
 	for i in 3: await process_frame
@@ -51,7 +57,7 @@ func _run() -> void:
 	for i in 5:
 		await key(KEY_1 + i)
 		await process_frame
-		var s: Array = Player.EYES[i]
+		var s: Array = TigerView.EYES[i]
 		var want: Vector3 = h.view.frames[s[1]].global_transform * (Hangar.BACK.tiger.get(i, s[0]) as Vector3)
 		ok("клавиша %d: %s, глаз на месте" % [i + 1, HangarUi.SEATS[i][0]], h.seat == i and h.cam.global_position.distance_to(want) < 0.02 and m.desk._title.text == HangarUi.SEATS[i][0])
 		if i == 1: continue
@@ -94,15 +100,23 @@ func _run() -> void:
 	ok("Enter: бой, ангара больше нет", m.battle != null and m.hangar == null and not is_instance_valid(h))
 	for i in 60: await process_frame
 	var b: Battle = m.battle
-	ok("командир в бою с головой над люком", b.player.head_out() and b.tiger.hatches.k.cupola_lid == 1.0)
+	ok("командир в бою с головой над люком", b.player.head_out() and b.own.hatches.k.cupola_lid == 1.0)
 	await key(KEY_O, 40)
 	ok("O: люк закрыт, он внутри", not b.player.head_out() and b.player.inside())
+	await key(KEY_L, 40)
+	ok("L: люк открыт, а он внутри", b.own.hatches.k.cupola_lid == 1.0 and b.player.inside() and b.own.hatches.count() == 1)
+	await key(KEY_O, 40)
+	ok("O при открытом люке: голова снаружи", b.player.head_out())
+	await key(KEY_L, 40)
+	ok("L с головой снаружи: сел, люк остался открыт", not b.player.head_out() and b.own.hatches.k.cupola_lid == 1.0)
+	await key(KEY_L, 40)
+	ok("L ещё раз: люк закрыт", b.own.hatches.k.cupola_lid == 0.0)
 	await key(KEY_4)
 	await key(KEY_O, 40)
-	ok("мехвод высунулся", b.player.head_out() and b.tiger.hatches.out.get("driver", false))
+	ok("мехвод высунулся", b.player.head_out() and b.own.hatches.out.get("driver", false))
 	await key(KEY_2)
 	for i in 40: await process_frame
-	ok("пересел к прицелу: люк мехвода закрыт", b.tiger.hatches.k.lid_driver == 0.0 and not b.tiger.hatches.out.get("driver", false))
+	ok("пересел к прицелу: люк мехвода закрыт", b.own.hatches.k.lid_driver == 0.0 and not b.own.hatches.out.get("driver", false))
 	await _killed(m, b)
 	await key(KEY_ESCAPE)
 	ok("Esc в бою: пауза с «Новым боем» и «В ангар»", m.menu.visible and m.menu._again.visible and m.menu._home.visible and laid_out(m.menu))
@@ -113,10 +127,54 @@ func _run() -> void:
 	quit()
 
 
+## The same from the T-34: it is ours now and the Tiger is the enemy.
+func _t34() -> void:
+	await key(KEY_T, 3)
+	ok("T: в ангаре Т-34-85, и он выбран для боя", m.hangar.kind == "t34" and m.menu.tank == "t34")
+	await key(KEY_ENTER)
+	await until(func() -> bool: return m.battle != null and not m._busy, 400)
+	for i in 60: await process_frame
+	var b: Battle = m.battle
+	ok("бой на Т-34-85, враг Tiger", b.own.id == "t34" and b.foe.id == "tiger" and b.own_view is T34View and b.voices.lang in ["ru", ""])
+	ok("командир с головой над люком", b.player.head_out() and b.own.hatches.k.cupola_lid == 1.0)
+	for i in 5:
+		await key(KEY_1 + i)
+		for k in 30: await process_frame
+		var at: Vector3 = b.own_view.global_transform.affine_inverse() * b.player.cam.global_position
+		ok("клавиша %d: %s, глаз в танке %s" % [i + 1, Hud.seat_name("t34", i), at.snapped(Vector3.ONE * 0.01)], b.player.seat == i and absf(at.x) < 1.0 and at.y > 1.0 and at.y < 3.1 and absf(at.z) < 2.9)
+		if i in [1, 4]:
+			ok("   у прицела", b.player.sight and b.player.glass() == b.own_view.GLASS[0 if i == 1 else 1])
+			var stood: float = b.own.hatches.k.lid_driver
+			await key(KEY_O, 40)
+			ok("   O: своего люка нет, остался на месте", not b.player.up and not b.player.head_out() and b.own.hatches.k.lid_driver == stood)
+	await key(KEY_4)
+	await key(KEY_O, 40)
+	ok("мехвод открыл люк: смотрит в проём, но не высунулся", b.player.leans() and not b.player.head_out() and b.player.inside() and b.own.hatches.k.lid_driver == 1.0)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var from := b.own.position
+	Input.action_press("ahead")
+	for i in 400: await physics_frame
+	Input.action_release("ahead")
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: ok("с открытым люком едет: %.1f м" % b.own.position.distance_to(from), b.own.position.distance_to(from) > 1.5)
+	await key(KEY_L, 40)
+	ok("L: люк мехвода закрыт", not b.player.leans() and b.own.hatches.k.lid_driver == 0.0)
+	await key(KEY_X)
+	ok("X: просит осколочный", b.own.orders.shell == "HE")
+	await key(KEY_V)
+	ok("V: просит каморный", b.own.orders.shell == "APHE")
+	await _killed(m, b)
+	await key(KEY_ESCAPE)
+	m.menu._home.pressed.emit()
+	await until(func() -> bool: return m.hangar != null and not m._busy, 200)
+	ok("«В ангар»: снова Т-34-85 на месте", m.hangar.kind == "t34")
+	await key(KEY_T, 3)
+	ok("T: Tiger, и он выбран для боя", m.hangar.kind == "tiger" and m.menu.tank == "tiger")
+
+
 ## A tank is knocked out: the film comes by itself, ends by itself or by a key, and gives everything back.
 func _killed(m: Node, b: Battle) -> void:
 	var t: Tank = b.foe
-	var who := b.tiger
+	var who := b.own
 	m.menu.films = 0
 	b.bots.clear()
 	b.manned = false
@@ -131,7 +189,7 @@ func _killed(m: Node, b: Battle) -> void:
 		b.shells.fire({"pos": from, "dir": (to - from).normalized(), "shell": shell, "type": "AP", "shooter": who})
 		shots += 1
 		for i in 30: await physics_frame
-	ok("Т-34 подбит с %d-го попадания" % shots, not t.alive() and b.over and b.won)
+	ok("%s подбит с %d-го попадания" % [t.id, shots], not t.alive() and b.over and b.won)
 	await until(func() -> bool: return m.replay.on, 200)
 	ok("килкам пошёл сам, бой стоит, приборы убраны", m.replay.on and paused and Engine.time_scale == 0.0 and not m.hud.visible and m.words.visible and root.get_camera_3d() == m.replay.cam)
 	var from_ := Time.get_ticks_msec()

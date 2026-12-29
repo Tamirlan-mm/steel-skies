@@ -126,14 +126,15 @@ func _run() -> void:
 	var m: Node = load("res://main.gd").new()
 	m.name = "Main"
 	m.menu.quality = 0
+	m.menu.tank = "tiger"
 	m.straight = true
 	root.add_child(m)
 	while m._busy or m.battle == null or m.hud == null: await process_frame
 	var b: Battle = m.battle
 	b.bots.clear()
 	b.manned = false
-	t = b.tiger
-	v = b.tiger_view
+	t = b.own
+	v = b.own_view
 	d = v.dials
 	if d == null:
 		print("BAD: no instruments")

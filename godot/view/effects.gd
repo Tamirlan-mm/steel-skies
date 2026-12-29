@@ -434,6 +434,17 @@ func smoke_screen(from: Transform3D, land: Vector3) -> void:
 			_once(c, p))
 
 
+## A canister lit on the stern: thick white smoke that stays where it came out while the tank goes on.
+func smoke_pot(hull: Node3D, at: Vector3, long := 25.0) -> void:
+	var c := _cloud({"n": 260, "once": false, "burst": 0.0, "life": 13.0, "dir": Vector3(0.1, 0.35, -1.0), "spread": 24.0, "speed": [0.8, 3.0], "size": [1.1, 2.3], "damp": 0.7, "alpha": 0.8, "colour": Color(0.80, 0.80, 0.78)})
+	hull.add_child(c)
+	c.position = at
+	c.emitting = true
+	var w: WeakRef = weakref(c)         # a new fight may clear it away before its time
+	get_tree().create_timer(long, false).timeout.connect(func() -> void: if w.get_ref(): w.get_ref().emitting = false)
+	get_tree().create_timer(long + 14.0, false).timeout.connect(func() -> void: if w.get_ref(): w.get_ref().queue_free())
+
+
 # ---- tracers
 
 ## The burning base of a round leaves a streak as long as the eye holds on to it, some twelve

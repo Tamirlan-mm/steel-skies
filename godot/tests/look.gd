@@ -15,6 +15,7 @@ func _run() -> void:
 	var m: Node = load("res://main.gd").new()
 	m.name = "Main"
 	m.menu.quality = 1
+	m.menu.tank = "tiger"
 	m.straight = true
 	root.add_child(m)
 	while m._busy or m.battle == null or m.hud == null: await process_frame
@@ -22,10 +23,11 @@ func _run() -> void:
 	var b: Battle = m.battle
 	var p: Player = b.player
 	b.bots.clear()
+	for q0: Tank in b.foes: q0.orders = Orders.new()
 	b.manned = false
 	physics_frame.connect(func() -> void: p._nod(1.0 / 120.0))     # the head still hangs on its neck
 	m.hud.help = what == "help"
-	var t := b.tiger
+	var t := b.own
 	var far := {"marks": 16.0, "burst": 60.0, "end": 60.0, "sight": 300.0, "mg": 400.0, "kick": 300.0, "still": 300.0, "glare": 300.0, "edge": 300.0, "lean": 300.0, "glass": 300.0, "ride": 300.0, "near": 300.0}
 	# somewhere at that range that can be seen from the turret
 	var face := 2.4
@@ -52,7 +54,7 @@ func _run() -> void:
 	var seats := {"commander": 0, "glass": 0, "closed": 0, "gunner": 1, "sight": 1, "mg": 1, "kick": 1, "still": 1, "glare": 1, "edge": 1, "lean": 1, "loader": 2, "driver": 3, "radio": 4, "bow": 4, "shot": 1, "ride": 1, "near": 1, "fumes": 0, "candle": 0, "bush": 2, "hedge": 0, "inwards": 2, "blast": 0, "help": 2}
 	p.take(int(seats.get(what, 0)) as Player.Seat)
 	if what in ["gunner", "radio"]: p.sight = false
-	if what == "closed": b.tiger.hatches.open("commander", false)
+	if what == "closed": b.own.hatches.open("commander", false)
 	if what == "closed": p.up = false
 	if what in ["lean", "glass", "near"]: Input.action_press("zoom")
 	var aim := Bot.middle(b.foe)
@@ -88,7 +90,7 @@ func _run() -> void:
 		p.set_process(false)
 		p.head_out()
 		p.cam.fov = fov
-		p.cam.look_at_from_position(b.tiger_view.global_transform * at, b.tiger_view.global_transform * to)
+		p.cam.look_at_from_position(b.own_view.global_transform * at, b.own_view.global_transform * to)
 	match what:
 		"mg":
 			# a burst with the triangle on the target: how far off its middle goes by

@@ -82,6 +82,7 @@ var shake := 0.0
 var recoil_z := 0.0
 var recoil_vel := 0.0
 var shell := "AP"
+const STERN := Vector3(0, 1.25, -3.05)     ## the canisters on a T-34, hull frame
 var ammo := {}
 var mg_ammo := 0
 var mg_shots := {"coax": 0, "bow": 0}      ## how many each gun has fired: its belt goes by that
@@ -91,7 +92,7 @@ var reload_total := 1.5
 var _breech := 0.0          ## seconds until the breech opens on the last round
 var fired_n := 0
 var hatches: Hatches
-var loader: Loader          ## the man at the breech and his racks; only the Tiger's are built
+var loader: Loader          ## the man at the breech and his racks; those of the T-34 are LoaderT34's
 var _said := 100.0          ## s since something in the gun's way was last called out
 var _holes := 0
 var _coax_t := 0.0
@@ -113,6 +114,7 @@ func setup(tank_id: String, land: Ground, seed_n := 0) -> Tank:
 	for s: String in spec.shells: ammo[s] = int(spec.shells[s].count)
 	mg_ammo = int(spec.mg.ammo)
 	if id.begins_with("tiger"): loader = Loader.new(self)
+	elif id == "t34": loader = LoaderT34.new(self)
 	vitals.load_time = _load_seconds()
 	reload = 1.5
 	revs = spec.engine.idle
@@ -218,7 +220,8 @@ func _physics_process(dt: float) -> void:
 	vitals.step(dt, orders)
 	if alive() and orders.smoke and vitals.kit.smoke > 0:
 		vitals.kit.smoke -= 1
-		var f := turret_transform().basis.z
+		# grenades off the turret go ahead of it; a T-34 has canisters on its stern and hides by driving on
+		var f := turret_transform().basis.z if spec.get("smoke", "") != "stern" else -basis.z
 		f = Vector3(f.x, 0, f.z).normalized()
 		smoke_laid.emit(position + f * 14.0, f)
 	orders.clear_buttons()
@@ -661,7 +664,8 @@ func steady() -> bool:
 
 
 ## Seconds for the next round from a good place; what the others cost more the Tiger's loader
-## knows himself (Loader.extra), a T-34 just runs out of the rounds at hand.
+## knows himself (Loader.extra). For a T-34 it is counted: the twenty in the turret, then the
+## floor. Its loader spreads his work over what comes out of this.
 func _load_seconds() -> float:
 	var l: Dictionary = spec.load
 	var s: float = l.quick + float(l.spread) * rng.randf()

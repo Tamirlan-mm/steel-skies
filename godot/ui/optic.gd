@@ -10,11 +10,12 @@ const KWK := [0.0, 2.6, 5.4, 8.3, 11.4, 14.6, 17.9, 21.4, 25.0, 28.8, 32.6, 36.6
 const MG := [216.3, 222.2, 228.5, 235.7, 243.8, 253.1, 263.6, 275.5, 288.8, 303.4, 319.2, 336.1]
 const LEVER := 200.0            ## degrees a second the ring goes round when he swings the lever over
 const STRICH := TAU / 6400.0
+const WHEEL := 25.0             ## thousandths a second the plate of the TSh-16 goes under his hand
 ## kind: half field, tangent of the half field the eye sees, radius of the beam in mm
-const GLASS := {1: [12.0, 0.554, 3.0], 2: [9.0, 0.285, 2.5], 3: [4.25, 0.446, 2.5]}
+const GLASS := {1: [12.0, 0.554, 3.0], 2: [9.0, 0.285, 2.5], 3: [4.25, 0.446, 2.5], 4: [8.0, 0.562, 2.75], 5: [12.5, 0.255, 2.3]}
 
 var player: Player
-const FRONT := {1: 7.5, 2: 5.0, 3: 15.0}      ## half opening of the front glass, mm
+const FRONT := {1: 7.5, 2: 5.0, 3: 15.0, 4: 11.0, 5: 2.65}      ## half opening of the front glass, mm
 
 var _m := ShaderMaterial.new()
 var _sun := 0.0             ## how much of the sun gets to the outer glass past trees and hills
@@ -35,6 +36,7 @@ func setup(p: Player) -> Optic:
 	process_priority = 5
 	_m.shader = load("res://shaders/optic.gdshader")
 	_m.set_shader_parameter("plate_ring", load("res://ui/tzf9b.png"))
+	_m.set_shader_parameter("scales", load("res://ui/tsh16.png"))
 	material = _m
 	visible = false
 	return self
@@ -68,7 +70,9 @@ func _process(dt: float) -> void:
 	_m.set_shader_parameter("more", more)
 	_m.set_shader_parameter("slip", player.slip)
 	var field := per * tan(deg_to_rad(g[0]))
-	var strich := per * tan(STRICH)
+	var mil: float = player.view.MIL
+	var strich := per * tan(mil)
+	_m.set_shader_parameter("gaze", per * player.gaze)
 	var lines := float(get_viewport().size.y)
 	var wide := func(w: float, lo: float, hi: float) -> float: return 0.5 * maxf(1.7, minf(maxf(w * strich * lines, lo * lines / 1440.0), hi * lines / 1440.0))
 	_m.set_shader_parameter("kind", kind)
@@ -81,13 +85,15 @@ func _process(dt: float) -> void:
 	if _ring < 0.0:
 		_ring = to_ring
 		_drop = player.drop
+	var old := _drop
 	# the plates move together, however far the ring has to go
 	var still := absf(to_ring - _ring)
 	_ring = move_toward(_ring, to_ring, LEVER * dt)
 	_drop = lerpf(player.drop, _drop, absf(to_ring - _ring) / still if still > 0.01 else 0.0)
+	if kind == 4: _drop = move_toward(old, player.drop, WHEEL * mil * dt) if old > -1.0 else player.drop
 	var a := deg_to_rad(_ring)
 	_m.set_shader_parameter("ring", Vector2(cos(a), sin(a)))
-	_m.set_shader_parameter("plate", _drop / STRICH if kind == 1 else 0.0)
+	_m.set_shader_parameter("plate", _drop / STRICH if kind == 1 else (_drop - player.view.DIP) / mil if kind == 4 else 0.0)
 	_m.set_shader_parameter("line", Vector2(wide.call(0.45, 1.9, 2.6), maxf(wide.call(0.58, 2.1, 2.9), 0.1 * strich * lines)))
 	# he keeps a little back from the brow pad, more so when it hits him: then a sideways
 	# throw of the head cuts a dark crescent out of one side and not the whole picture
@@ -98,6 +104,7 @@ func _process(dt: float) -> void:
 	var half := tan(deg_to_rad(g[0]))
 	var q := cam.global_basis.inverse() * (player.tank.muzzle() - cam.global_position)
 	var at := Vector2(q.x, q.y) / maxf(-q.z, 0.5) / half
+	at.y += player.gaze / half
 	at = at.limit_length(2.2)
 	_m.set_shader_parameter("blaze", Vector3(at.x, at.y, _burn if _burn > 0.004 else 0.0))
 	_m.set_shader_parameter("tired", _tired if _tired > 0.004 else 0.0)
@@ -112,7 +119,7 @@ func _process(dt: float) -> void:
 		_look_t = 0.08
 		_free = 1.0 if player.battle.sees(cam.global_position + to * 0.6, cam.global_position + to * 400.0) else 0.0
 	_sun = move_toward(_sun, _free, dt * 7.0)
-	_m.set_shader_parameter("sun", Vector3(-s.x / s.z / half, -s.y / s.z / half, near * _sun) if near > 0.0 else Vector3(0, 9, 0))
+	_m.set_shader_parameter("sun", Vector3(-s.x / s.z / half, (-s.y / s.z + player.gaze) / half, near * _sun) if near > 0.0 else Vector3(0, 9, 0))
 	# the muzzle of his own gun, five metres off, in a glass focused far away: every point of it
 	# spreads as wide as the front glass is
 	if player.sight:

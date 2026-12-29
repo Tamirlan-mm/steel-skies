@@ -14,7 +14,11 @@ const A_TURN := 12.0       ## links the sprocket takes in a turn: six rollers, o
 const EXHAUST := [Vector3(0.496, 1.104, -2.88), Vector3(-0.496, 1.104, -2.88)]
 const BOX_HULL := AABB(Vector3(-1.5, 0.36, -3.0), Vector3(3.0, 1.2, 6.0))
 const BOX_TURRET := AABB(Vector3(-1.0, 0.0, -1.5), Vector3(2.0, 0.85, 2.75))
-## [shut, open] in degrees about the hinge of the model
+
+# ---- what a person in one of its seats has before him: the same names in TigerView
+const NAME := "Т-34-85"
+const VOICE := "ru"
+const WIDE := 3.0
 ## The men's eyes: place, frame, field of view, which way each faces when he sits down; and with the hatch open. The driver of
 ## a T-34 does not climb out of his: he looks through the opening, still inside.
 const EYES := {
@@ -26,12 +30,46 @@ const OUT := {
 	Player.Seat.COMMANDER: ["turret", Vector3(0.371, 1.40, -0.43)], Player.Seat.LOADER: ["turret", Vector3(-0.436, 1.17, -0.36)],
 	Player.Seat.DRIVER: ["hull", Vector3(0.228, 1.33, 1.56)],
 }
+const PEEK := [Player.Seat.DRIVER]
+const DRIVES_OUT := true         ## with his lid up is how a T-34 was driven whenever nobody fired at it
+const SIGHT := Vector3(0.374, -0.002, 0.45)      ## the TSh-16's window in the mantlet, gun frame
+const BOW_EYE := Vector3(-0.052, 0.085, 0.40)    ## the PPU-8T goes with its gun, a little to the left of it
+const GLASS := [4, 5]
+## TSh-16: 4 times, 16 degrees; PPU-8T: 1.15 times, 25 degrees (manual of 1945, part 1, p. 19). Shown so large
+## that things grow against the TZF 9b as they do in the glass.
+const TELE := [[12.5, 5.9], [17.0, 10.6]]
+const MIL := TAU / 6000.0
+const DIP := 61.0 * MIL                          ## the tip of the TSh-16's middle chevron stands that high in the field at no range: a photograph through one
+const GAZE := [18.0 * MIL, 50.0 * MIL]           ## where he looks in it: at the chevrons and the scales over them
+const FAR := 5200.0
+const MG_FAR := 1500.0
+## the middle between the two fan domes at the turret's rear, then the lids
+const VENTS := [["fan", Vector3(-0.092, 0.90, -1.03), 0.16], ["cupola_lid", Vector3(0.371, 1.09, -0.42), 0.16], ["loader_lid", Vector3(-0.436, 0.90, -0.33), 0.17]]
+const BREECH := Vector3(0, 0, -1.12)
+const BLOW := Vector3(0, -0.15, -1)
+const TRACK := [1.25, 0.5]
+const CLEAR := -0.34
+
+
+## As in TigerView: the loader bends to the boxes on the floor, the driver sits back from his mirrors.
+static func bend(s: Player.Seat, low: bool, d: Vector3) -> Vector3:
+	match s:
+		Player.Seat.LOADER:
+			# the guard hides the breech from where he sits: to load he stands behind it and looks
+			# over the wall of the case catcher. To the floor he bends by how far down he looks
+			var flat := Vector2(d.x, d.z).normalized()
+			var gun := smoothstep(0.35, 0.75, flat.x) * smoothstep(-0.6, -0.1, flat.y)
+			var up := Vector3(0.05 * d.x, 0.0, 0.08 * d.z).lerp(Vector3(0.09, -0.01, -0.34), gun)
+			return up.lerp(Vector3(0.10, -0.50, 0.10 + 0.30 * d.z), smoothstep(0.45, 0.75, -d.y))
+		Player.Seat.DRIVER: return Vector3(-0.05 * d.x, 0.05, -0.20) * smoothstep(0.90, 0.55, d.z)
+	return Vector3.ZERO
 ## Glass to look out through: the cupola's five blocks, the slit in the right wall, the driver's two mirrors in his lid (they lift
 ## the view by a hand's breadth, which is left out here). The places are those of the workshop's sheets.
 const CUP := Vector3(0.371, 0.883, -0.418)
 ## The wall leans, so the glass of its slit does too; the cut through the armour is level.
 const SLIT_WALL := ["turret", Vector3(-0.7539, 0.5172, 0.1709), -1.268, 0.0, 0.129, 0.031, 0.41]
 const MIRRORS := [["lid", Vector3(0.378, 1.247, 1.728), 0.087, 0.0, 0.120, 0.027], ["lid", Vector3(0.166, 1.247, 1.728), 0.0, 0.0, 0.120, 0.027]]
+## [shut, open] in degrees about the hinge of the model
 const LIDS := {"cupola_lid": [0.0, 98.0], "loader_lid": [0.0, 105.0], "lid_driver": [0.0, 62.0], "deck_hatch": [0.0, -70.0], "rear_hatch": [0.0, -110.0]}
 
 var tank: Tank
@@ -50,10 +88,16 @@ var lids := {}             ## name -> {node, p, a, k}
 var slits: Array = []
 var within := false
 var dials: T34Dials        ## needles, levers, wheels and the breech
+var loading: T34Loading    ## the rounds, the boxes of the floor and the empty case
 var shot_age := INF
 var ran := [INF, INF]
 var _was := {}
 var _now := {}
+
+
+## Its inside comes in a pack of its own.
+static func has_inside() -> bool:
+	return ResourceLoader.exists(DIR + "turin.glb")
 
 
 func setup(t: Tank) -> T34View:
@@ -87,6 +131,9 @@ func setup(t: Tank) -> T34View:
 		_windows()
 		dials = T34Dials.new().setup(self)
 		add_child(dials)
+		if t.loader is LoaderT34:
+			loading = T34Loading.new().setup(self, t.loader)
+			add_child(loading)
 	_belts()
 	_snap()
 	_was = _now
@@ -220,7 +267,6 @@ func set_inside(on: bool) -> void:
 ## Seen from outside with a lid open, or through a hole: what is behind it has to be there.
 func open_up(on: bool) -> void:
 	set_inside(on)
-	within = false
 	for s: Array in slits: s[0].visible = false
 	for m: ShaderMaterial in mats + inside_mats: m.set_shader_parameter("looking_out", 0.0)
 	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("from_outside", 1.0 if on else 0.0)

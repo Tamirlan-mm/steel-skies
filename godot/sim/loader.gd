@@ -43,7 +43,17 @@ var _step := 0
 func _init(t: Tank) -> void:
 	tank = t
 	chamber = t.shell
-	racks = Stowage.new(t.ammo, chamber)
+	racks = _stow()
+
+
+## The places for the rounds; a T-34 has its own (LoaderT34).
+func _stow() -> Stowage:
+	return Stowage.new(tank.ammo, chamber)
+
+
+## Where a round's place is now, in the hull's own frame.
+func where(c: Stowage.Cell) -> Transform3D:
+	return c.at
 
 
 ## The mouth of the breech in the hull's own frame, wherever the turret has turned it.
@@ -78,7 +88,7 @@ func take(c: Stowage.Cell) -> bool:
 	taking = 1.0
 	# the man's own way there is in his time already; a person feels how deep it lies
 	draw = TAKE + maxf(0.0, deep(c)) if by_hand else TAKE
-	did.emit("take", c.at.origin)
+	did.emit("take", where(c).origin)
 	return true
 
 
@@ -148,7 +158,7 @@ func put_back(c: Stowage.Cell) -> bool:
 	c.kind = hands
 	hands = ""
 	racks.version += 1
-	did.emit("back", c.at.origin)
+	did.emit("back", where(c).origin)
 	return true
 
 
@@ -245,13 +255,13 @@ func _man() -> void:
 				if next == null: return
 				if racks.bins[next.bin].want < 1.0:
 					racks.open(next.bin, true)
-					did.emit("open", next.at.origin)
+					did.emit("open", where(next).origin)
 				var more := extra(next)
 				if absf(more) > 0.3:
 					tank.reload += more
 					tank.reload_total += more
 		1:
-			if gone > tank.reload_total * 0.35:
+			if gone > tank.reload_total * 0.35 and _bared(next, gone):
 				_step = 2
 				if next == null or next.kind != tank.shell or not racks.loose(next): next = racks.nearest(tank.shell, _cost)
 				if next == null or not take(next): hands = tank.shell
@@ -259,6 +269,11 @@ func _man() -> void:
 			if tank.reload < RAM + 0.1 and taking <= 0.0 and ram < 0.0:
 				shut = false
 				if load_gun(): _step = 3         # else the block is still on its way down
+
+
+## Is the cover out of the way of his hand? The Tiger's always are by then.
+func _bared(_c: Stowage.Cell, _gone: float) -> bool:
+	return true
 
 
 func _away(kind: String) -> void:

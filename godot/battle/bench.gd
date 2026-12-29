@@ -27,7 +27,7 @@ func setup(m: Node) -> Bench:
 	var b: Battle = m.battle
 	b.manned = false
 	m.hud.help = false
-	mine = Bot.new(b.tiger, b.foes, b)
+	mine = Bot.new(b.own, b.foes, b)
 	RenderingServer.viewport_set_measure_render_time(m.get_viewport().get_viewport_rid(), true)
 	lines.append("%s, %s, картинка %s, качество %d" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(), m.get_viewport().get_visible_rect().size if DisplayServer.get_name() == "headless" else Vector2(DisplayServer.window_get_size()), m.menu.quality])
 	_next()
@@ -80,7 +80,7 @@ func _physics_process(dt: float) -> void:
 	# where the last bump threw it, and the sight is black for the rest of the run
 	main.battle.player._nod(dt)
 	# the smoke of a shot is a good part of the load, and the bot may not find its target in this minute
-	if _t > WARM + 1.5 and _shots == 0 and main.battle.tiger.try_fire(): _shots = 1
+	if _t > WARM + 1.5 and _shots == 0 and main.battle.own.try_fire(): _shots = 1
 
 
 func _process(_dt: float) -> void:

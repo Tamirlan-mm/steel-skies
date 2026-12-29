@@ -99,7 +99,7 @@ func setup(v: TigerView, l: Loader) -> Loading:
 		view.inner.erase(view.parts[n])
 		view.parts[n].visible = false
 	_case = MeshInstance3D.new()
-	_case.mesh = _brass()
+	_case.mesh = brass(CASE, 11)
 	_case.layers = 4
 	_case.visible = false
 	view.nodes.recoil.add_child(_case)
@@ -121,15 +121,19 @@ static func _table(name_: String) -> ImageTexture:
 	return ImageTexture.create_from_image(Image.create_from_data(1024, n / 1024, false, Image.FORMAT_R8, raw.slice(4).decompress(n, FileAccess.COMPRESSION_ZSTD)))
 
 
-## The empty case, by the outline of the 88 x 571 R: open in front, sooty round the mouth.
-func _brass() -> ArrayMesh:
-	var line := [[0.0, 0.0], [0.0002, 0.0535], [0.0022, 0.0559], [0.0052, 0.0553], [0.0085, 0.0494], [0.0165, 0.0517], [0.10, 0.0513], [0.40, 0.0500], [0.47, 0.0494], [0.50, 0.0472], [0.515, 0.0452], [0.571, 0.0448], [0.571, 0.0437], [0.515, 0.0440], [0.40, 0.0485], [0.03, 0.0490], [0.03, 0.0]]
+## The empty case of the 88 x 571 R.
+const CASE := [[0.0, 0.0], [0.0002, 0.0535], [0.0022, 0.0559], [0.0052, 0.0553], [0.0085, 0.0494], [0.0165, 0.0517], [0.10, 0.0513], [0.40, 0.0500], [0.47, 0.0494], [0.50, 0.0472], [0.515, 0.0452], [0.571, 0.0448], [0.571, 0.0437], [0.515, 0.0440], [0.40, 0.0485], [0.03, 0.0490], [0.03, 0.0]]
+
+
+## An empty case by its outline (along it, radius), of which what comes after `lip` is its
+## inner side: open in front, sooty round the mouth.
+static func brass(line: Array, lip: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in line.size() - 1:
 		var a: Array = line[i]
 		var b: Array = line[i + 1]
-		var inside := i > 11
+		var inside := i > lip
 		for j in 28:
 			var u := TAU * j / 28.0
 			var w := TAU * (j + 1) / 28.0
@@ -193,8 +197,8 @@ func _covers() -> bool:
 	_bay.set_shader_parameter("bin_open", Vector4(now[0], now[1], now[2], now[3]))
 	_bay.set_shader_parameter("bin_left", Vector4(now[4], now[5], now[6], now[7]))
 	_bay.set_shader_parameter("hatch", Vector3(now[8], cos(man.tank.turret_yaw), sin(man.tank.turret_yaw)))
-	var door: Array[Projection] = [Projection(Stowage.leaf("floor", 0, now[8]))]
-	_hatch.set_shader_parameter("lid_move", door)
+	view.floor_moves[0] = Projection(Stowage.leaf("floor", 0, now[8]))
+	_hatch.set_shader_parameter("lid_move", view.floor_moves)
 	_hatch.set_shader_parameter("bin_open", Vector4(now[8], 0, 0, 0))
 	return true
 

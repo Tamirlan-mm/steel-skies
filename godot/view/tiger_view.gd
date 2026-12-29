@@ -15,6 +15,53 @@ const EXHAUST := [Vector3(0.373, 1.99, -2.957), Vector3(-0.373, 1.99, -2.957)]
 const BOX_HULL := AABB(Vector3(-1.86, 0.38, -3.05), Vector3(3.72, 1.46, 6.1))
 const BOX_TURRET := AABB(Vector3(-1.08, 0.0, -1.55), Vector3(2.16, 0.92, 2.75))
 
+# ---- what a person in one of its seats has before him: the same names in T34View
+const NAME := "Tiger 131"
+const VOICE := "de"
+const WIDE := 3.7
+## the men's eyes: place, frame, field of view, which way each faces when he sits down
+const EYES := {
+	Player.Seat.COMMANDER: [Vector3(0.545, 0.9395, -0.422), "turret", 70.0, 0.0], Player.Seat.GUNNER: [Vector3(0.52, 0.54, 0.218), "turret", 72.0, 0.3],
+	Player.Seat.LOADER: [Vector3(-0.62, 0.57, -0.382), "turret", 72.0, 0.8], Player.Seat.DRIVER: [Vector3(0.505, 1.577, 2.28), "hull", 66.0, 0.0],
+	Player.Seat.RADIO: [Vector3(-0.52, 1.62, 1.56), "hull", 70.0, 0.0],
+}
+## and with the head out of the hatch
+const OUT := {
+	Player.Seat.COMMANDER: ["turret", Vector3(0.545, 1.52, -0.42)], Player.Seat.LOADER: ["turret", Vector3(-0.653, 1.4, -0.098)],
+	Player.Seat.DRIVER: ["hull", Vector3(0.9, 2.36, 1.916)], Player.Seat.RADIO: ["hull", Vector3(-0.9, 2.36, 1.916)],
+}
+const PEEK := []                 ## who looks out of an open hatch without putting his head through it
+const DRIVES_OUT := false        ## the driver's seat, raised, has nothing to hold it up: the British found it cannot be driven so
+const SIGHT := Vector3(0.44, 0.068, 1.15)        ## the TZF 9b's window in the mantlet, gun frame
+const BOW_EYE := Vector3(0.06, 0.05, 0.12)       ## the KZF 2 beside its gun
+const GLASS := [1, 2]            ## which glasses Optic draws for the gunner and the bow gunner
+## Fields of view as built; "leaning in" shows the middle of the picture as large as the eye at the
+## eyepiece had it, on a screen half a metre away. TZF 9b: 2.5 times, 24 degrees, the round field a
+## little wider than the screen is high; KZF 2: 1.8 times, 18 degrees.
+const TELE := [[16.4, 9.4], [12.2, 7.6]]
+const MIL := TAU / 6400.0
+const DIP := 0.0
+const GAZE := [0.0, 0.0]
+const FAR := 4000.0              ## m on the ring for the gun
+const MG_FAR := 1200.0           ## the ring of the TZF 9b has a second scale, for the machine gun
+## where the smoke gets out, and how wide the way is: the roof fan, then the lids
+const VENTS := [["fan", Vector3(-0.55, 0.96, -0.76), 0.10], ["cupola_lid", Vector3(0.545, 1.12, -0.39), 0.16], ["loader_lid", Vector3(-0.65, 0.94, 0.33), 0.18]]
+const BREECH := Vector3(0, 0, -1.2)              ## behind the block, gun frame
+const BLOW := Vector3(0, 1, -0.25)               ## which way the exhaust goes
+const TRACK := [1.4, 0.72]       ## half the gauge, width of a track
+const CLEAR := -0.36             ## a round in the loader's arms keeps this far to the right of the gun
+
+
+## Where a man's head goes from its place when he looks along `d` (his frame's): the loader bends
+## down to his racks and up again, the driver takes his face from the slit to read what hangs
+## beside him, the commander sinks beneath the ring of hours to see it.
+static func bend(s: Player.Seat, low: bool, d: Vector3) -> Vector3:
+	match s:
+		Player.Seat.LOADER: return Vector3(0.16, -0.50, 0.10 + 0.22 * d.z) if low else Vector3(0.05 * d.x, 0.0, 0.10 * d.z)
+		Player.Seat.DRIVER: return Vector3(-0.10 * d.x, 0.05, -0.17) * smoothstep(0.80, 0.35, d.z)
+		Player.Seat.COMMANDER: if low: return Vector3(0.0, -0.36, 0.10)
+	return Vector3.ZERO
+
 ## The slits with their glass: frame, middle of the inner face, yaw, pitch, width, height.
 ## Five round the cupola, one in either turret wall, the driver's visor.
 const SLITS := [
@@ -36,6 +83,11 @@ var parts := {}             ## name -> MeshInstance3D or MultiMeshInstance3D
 var inner: Array = []       ## what is only drawn with the eye inside
 var mats: Array = []
 var inside_mats: Array = []
+var floor_moves: Array[Projection] = [Projection.IDENTITY, Projection.IDENTITY, Projection.IDENTITY, Projection.IDENTITY, Projection.IDENTITY]    ## the hatch in the turret floor; the gunner's pedals: the left one with the shaft, the right one, the machine gun's, the rod
+var _foot := 0.0            ## how far the traverse pedal is down: 1 to the left, -1 to the right
+var _foot_mg := 0.0
+var _mg_seen := 0
+var _mg_t := 9.0
 var turret_moves: Array[Projection] = [Projection.IDENTITY, Projection.IDENTITY, Projection.IDENTITY, Projection.IDENTITY]    ## his seat, the hand of the clock, the ring of hours, the clock's glass
 var dials: Dials
 var holes: Array = []        ## shot through it: Breach, the newest last
@@ -453,6 +505,7 @@ func _process(dt: float) -> void:
 	if within:
 		cut_slits(slits, mats + inside_mats, frames.turret, inside_mats)
 		_hands(f)
+		_feet(dt)
 	if not holes.is_empty(): Breach.tell(holes, mats + inside_mats)
 	var th: Transform3D = nodes.hull.global_transform.affine_inverse()
 	var tt: Transform3D = nodes.turret.global_transform.affine_inverse()
@@ -472,6 +525,37 @@ func _hands(f: float) -> void:
 		var p := Spec.v3(h[0])
 		var turn := Basis(Spec.v3(h[1]).normalized(), fmod(q[1], TAU))
 		parts[q[0]].transform = Transform3D(turn, p - turn * p)
+
+
+## The gunner's feet. The drive of the turret hangs on one shaft with two pedals: the left one is
+## fast to it and pressed forward turns the turret to the left; the right one stands tipped
+## forward, and its heel pressed down turns to the right and takes the shaft back with it. On the
+## same shaft hangs the small pedal of the machine gun (https://tiger1.info/EN/Gunners-pedals.html).
+## How far they go is by eye.
+const PEDAL := deg_to_rad(13.0)
+func _feet(dt: float) -> void:
+	var to := 0.0
+	if tank.running and tank.alive() and not tank.orders.hold_gun or absf(tank.turret_vel) > 0.004 and tank.running:
+		var share := tank.turret_vel / maxf(0.01, tank.traverse_top())
+		to = signf(share) * sqrt(clampf(absf(share), 0.0, 1.0)) if absf(share) > 0.01 else 0.0
+	_mg_t = 0.0 if tank.mg_shots.coax != _mg_seen else _mg_t + dt
+	_mg_seen = tank.mg_shots.coax
+	var was := Vector2(_foot, _foot_mg)
+	_foot = move_toward(_foot, to, dt * 7.0)
+	_foot_mg = move_toward(_foot_mg, 1.0 if _mg_t < 0.12 else 0.0, dt * 12.0)
+	if was == Vector2(_foot, _foot_mg): return
+	var axle := Vector3(0.949, 0.0, 0.316).normalized()
+	var on := Vector3(0.363, 1.2215, 0.710) + Vector3(-0.316, 0.0, 0.949) * 0.030
+	var tip := func(a: float) -> Transform3D:
+		var b := Basis(axle, a)
+		return Transform3D(b, on - b * on)
+	var shaft: Transform3D = tip.call(PEDAL * _foot)
+	var eye := on - axle * 0.224 + Vector3(0, 0.065, 0)
+	floor_moves[1] = Projection(shaft)
+	floor_moves[2] = Projection(tip.call(PEDAL * (_foot if _foot < 0.0 else _foot * 0.25)))
+	floor_moves[3] = Projection(tip.call(deg_to_rad(-9.0) * _foot_mg))
+	floor_moves[4] = Projection(Transform3D(Basis.IDENTITY, shaft * eye - eye))
+	(parts.platform.material_override as ShaderMaterial).set_shader_parameter("lid_move", floor_moves)
 
 
 ## The barrel lays the aerial down where it sweeps over the right rear corner.

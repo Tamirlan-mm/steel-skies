@@ -23,6 +23,7 @@ func fight(seed_n: int, many: int, stops: Array, secs: float) -> Array:
 	var m: Node = load("res://main.gd").new()
 	m.name = "Main"
 	m.menu.quality = 0
+	m.menu.tank = "tiger"
 	m.menu.foes = many
 	m.straight = true
 	root.add_child(m)
@@ -38,7 +39,7 @@ func fight(seed_n: int, many: int, stops: Array, secs: float) -> Array:
 	b.setup(m.world, seed_n, many)
 	m.hud = Hud.new().setup(b)
 	m.glass.add_child(m.hud)
-	var mine := Bot.new(b.tiger, b.foes, b)
+	var mine := Bot.new(b.own, b.foes, b)
 	b.manned = false
 	var ticks := [0]
 	var step := func() -> void:
@@ -46,7 +47,7 @@ func fight(seed_n: int, many: int, stops: Array, secs: float) -> Array:
 		mine.step(1.0 / 120.0)
 		ticks[0] += 1
 		# a round in the air for the second pause
-		if ticks[0] == 2400: b.tiger.try_fire()
+		if ticks[0] == 2400: b.own.try_fire()
 	physics_frame.connect(step)
 	var next := 0
 	var at := []
@@ -59,12 +60,12 @@ func fight(seed_n: int, many: int, stops: Array, secs: float) -> Array:
 			m.fly(true)
 			ok("the camera is free", m.wing.on and paused and Engine.time_scale == 0.0 and root.get_camera_3d() == m.wing_cam, "at %.1f s, rounds in the air %d" % [b.clock, b.shells.live.size()])
 			# far off, through the armour of both, and a good while of it
-			for p: Vector3 in [b.tiger.transform * Vector3(0.2, 1.4, 1.0), b.foe.transform * Vector3(0, 1.2, 0), Vector3(200, 60, 200), b.tiger.transform * Vector3(0, 2.3, 0.2), b.tiger.position + Vector3(8, 3, 8)]:
+			for p: Vector3 in [b.own.transform * Vector3(0.2, 1.4, 1.0), b.foe.transform * Vector3(0, 1.2, 0), Vector3(200, 60, 200), b.own.transform * Vector3(0, 2.3, 0.2), b.own.position + Vector3(8, 3, 8)]:
 				m.wing.at = p
 				for i in 40:
 					m.wing.go(Vector3(0, 0, 1), false, false, 1.0 / 60.0)
 					await process_frame
-				if p == b.tiger.transform * Vector3(0.2, 1.4, 1.0): ok("inside is drawn when he is inside", b._inside_was == 2 or m.wing.at.distance_to(p) > 1.4, "%d" % b._inside_was)
+				if p == b.own.transform * Vector3(0.2, 1.4, 1.0): ok("inside is drawn when he is inside", b._inside_was == 2 or m.wing.at.distance_to(p) > 1.4, "%d" % b._inside_was)
 			ok("nothing has moved", state(b) == before and b.effects.get_child_count() == smoke)
 			m.fly(false)
 			ok("back in the seat", not paused and Engine.time_scale == 1.0 and root.get_camera_3d() == b.player.cam and b.watcher == null)

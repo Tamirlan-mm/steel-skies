@@ -2,7 +2,7 @@ extends SceneTree
 ## A player who cannot sit still: pauses, flies, skips films, changes seats, dies, starts
 ## again, goes home and comes back, at moments drawn from a seed. Now and then he lets go of
 ## everything, and then the game has to be as it always is.
-## godot --headless --path godot --fixed-fps 60 --script res://tests/restless.gd -- <seed> [acts] [enemies]
+## godot --headless --path godot --fixed-fps 60 --script res://tests/restless.gd -- <seed> [acts] [enemies] [t34]
 
 class Ears extends Logger:
 	var heard: Array[String] = []
@@ -93,7 +93,7 @@ func act() -> String:
 		if r < 0.70: m.menu.free.emit(); return "полёт из меню"
 		if r < 0.80: m.menu.again.emit(); await process_frame; await ready_(); return "новый бой из меню"
 		if r < 0.86: m.menu.home.emit(); await process_frame; await ready_(); homes += 1; return "в ангар"
-		if r < 0.93: shoot_at(b.tiger, b.foe); return "попадание при меню"
+		if r < 0.93: shoot_at(b.own, b.foe); return "попадание при меню"
 		m.menu.shake = rng.randf(); m.menu.changed.emit(); return "ползунок"
 	if m.replay.on:
 		var film: Dictionary = m.replay.film
@@ -120,10 +120,10 @@ func act() -> String:
 		if r < 0.52: await tap(KEY_ESCAPE); return "полёт: меню"
 		if r < 0.60: await tap(KEY_K); return "полёт: K"
 		if r < 0.70:
-			m.wing.at = b.tiger.transform * Vector3(rng.randf_range(-0.5, 0.5), 1.4, rng.randf_range(-1.0, 1.5))
+			m.wing.at = b.own.transform * Vector3(rng.randf_range(-0.5, 0.5), 1.4, rng.randf_range(-1.0, 1.5))
 			return "полёт: внутрь"
-		if r < 0.78: shoot_at(b.tiger, b.foe); return "полёт: попадание в нас"
-		if r < 0.86: shoot_at(b.foes[rng.randi() % b.foes.size()], b.tiger); return "полёт: попадание в них"
+		if r < 0.78: shoot_at(b.own, b.foe); return "полёт: попадание в нас"
+		if r < 0.86: shoot_at(b.foes[rng.randi() % b.foes.size()], b.own); return "полёт: попадание в них"
 		if r < 0.90: m.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT); return "полёт: другое окно"
 		if r < 0.94: m.begin(); await process_frame; await ready_(); return "полёт: новый бой"
 		return "полёт"
@@ -138,8 +138,8 @@ func act() -> String:
 	if r < 0.80: await tap(KEY_K); return "K"
 	if r < 0.83: await tap(KEY_ENTER); await process_frame; await ready_(); return "Enter"
 	if r < 0.86: m.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT); return "другое окно"
-	if r < 0.94: shoot_at(b.foes[rng.randi() % b.foes.size()], b.tiger); return "попадание в них"
-	if r < 0.975: shoot_at(b.tiger, b.foe); return "попадание в нас"
+	if r < 0.94: shoot_at(b.foes[rng.randi() % b.foes.size()], b.own); return "попадание в них"
+	if r < 0.975: shoot_at(b.own, b.foe); return "попадание в нас"
 	await tap(KEY_T); return "показать"
 
 func ok(what: String, yes: bool) -> void:
@@ -182,9 +182,9 @@ func rest() -> void:
 		ok("%s: слой фильма снят" % t.spec.id, v.find_children("*", "GeometryInstance3D", true, false).all(func(o: GeometryInstance3D) -> bool: return o.material_overlay == null))
 		ok("%s: броня цела на вид" % t.spec.id, v.mats.all(func(q: ShaderMaterial) -> bool: var w: Variant = q.get_shader_parameter("bare"); return w == null or w == Vector4.ZERO))
 		ok("%s: ход времени обычный" % t.spec.id, v.process_mode == Node.PROCESS_MODE_INHERIT and v.is_physics_processing())
-	ok("нутро «Тигра» видно, когда глаз внутри", b.tiger_view.within == (b._inside_was > 0))
-	for w: String in ["hull_inner", "turret_inner"]: ok("стены внутри на месте", b.tiger_view.parts[w].visible == b.tiger_view.within)
-	ok("лампа фильма погашена", b.tiger_view.inside_mats.all(func(q: ShaderMaterial) -> bool: var w: Variant = q.get_shader_parameter("study"); return w == null or w == 0.0))
+	ok("нутро своего танка видно, когда глаз внутри", b.own_view.within == (b._inside_was > 0))
+	for w: Node3D in ([b.own_view.parts.hull_inner, b.own_view.parts.turret_inner] if b.own.id != "t34" else []): ok("стены внутри на месте", w.visible == b.own_view.within)
+	ok("лампа фильма погашена", b.own_view.inside_mats.all(func(q: ShaderMaterial) -> bool: var w: Variant = q.get_shader_parameter("study"); return w == null or w == 0.0))
 
 func _run() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -198,6 +198,7 @@ func _run() -> void:
 	m = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
 	m.menu.films = 0
 	m.menu.foes = int(a[2]) if a.size() > 2 else 5
+	m.menu.tank = "t34" if a.has("t34") else "tiger"
 	root.add_child(m)
 	await ready_()
 	var was: Object = null

@@ -1,33 +1,15 @@
 class_name Player extends Node3D
-## The person in one of the five seats of Tiger 131: his eye, his hands and what stands on
+## The person in one of the five seats of our tank: his eye, his hands and what stands on
 ## his instruments. There is no eye outside the tank. He writes the tank's `Orders`; the
-## men in the other seats are Battle's business.
+## men in the other seats are Battle's business. What differs from tank to tank (places of the
+## eyes, glasses, hatches) stands in TigerView and T34View under the same names.
 
 enum Seat { COMMANDER, GUNNER, LOADER, DRIVER, RADIO }
-const SIGHT := Vector3(0.44, 0.068, 1.15)        ## the TZF 9b's window in the mantlet, gun frame
-## eye, frame, field of view, which way he faces when he sits down
-const EYES := {
-	Seat.COMMANDER: [Vector3(0.545, 0.9395, -0.422), "turret", 70.0, 0.0], Seat.GUNNER: [Vector3(0.52, 0.54, 0.218), "turret", 72.0, 0.3],
-	Seat.LOADER: [Vector3(-0.62, 0.57, -0.382), "turret", 72.0, 0.8], Seat.DRIVER: [Vector3(0.505, 1.577, 2.28), "hull", 66.0, 0.0],
-	Seat.RADIO: [Vector3(-0.52, 1.62, 1.56), "hull", 70.0, 0.0],
-}
-const NAMES := {"AP": "бронебойный", "HE": "осколочный", "APCR": "подкалиберный"}
 const ROLES := ["commander", "gunner", "loader", "driver", "radio"]
-## the eye with the head out of the hatch: frame, place
-const OUT := {
-	Seat.COMMANDER: ["turret", Vector3(0.545, 1.52, -0.42)], Seat.LOADER: ["turret", Vector3(-0.653, 1.4, -0.098)],
-	Seat.DRIVER: ["hull", Vector3(0.9, 2.36, 1.916)], Seat.RADIO: ["hull", Vector3(-0.9, 2.36, 1.916)],
-}
 const STEP := 50.0
 const FINE := 25.0               ## with Ctrl held
 const NEAR := 100.0
-const FAR := 4000.0
-const MG_FAR := 1200.0           ## the ring of the TZF 9b has a second scale, for the machine gun
-## The glasses. Fields of view as built; "leaning in" shows the middle of the picture as
-## large as the eye at the eyepiece had it, on a screen half a metre away.
-const TZF := [16.4, 9.4]         ## TZF 9b, 2.5 times, 24 degrees: the round field a little wider than the screen is high, and leaning in
 const BOW_ZERO := 200.0          ## m: the bow gun and its telescope meet there
-const KZF := [12.2, 7.6]         ## KZF 2, 1.8 times, 18 degrees
 const FIELD_GLASS := 8.5         ## 6 x 30
 const ROUGH := 0.45              ## m/s2 of shaking for every m/s over the field: by feel, no document
 ## The knocks. A shot of his own gun throws the head of a seated man by about a degree and
@@ -36,11 +18,13 @@ const ROUGH := 0.45              ## m/s2 of shaking for every m/s over the field
 const THROW := 0.62              ## rad/s the head is given by the recoil of an 88
 const NECK := 16.0               ## rad/s it swings back with
 const SWAY := [0.010, 0.012, 0.014, 0.012, 0.012]    ## rad, full speed over the field, by seat
+const BRACED := [0.14, 4.0]       ## with the glasses up his elbows are on the rim of the cupola and his arms give way: this share of the knocks gets through, and this fast (1/s)
 const MARGIN := 1.06             ## in a telescope that much more is drawn than is seen: room for it to jump about
 const LEAD := 0.30               ## rad the hand may run ahead of the turret: the pedal at its stop
 
 var tank: Tank
-var view: Node3D
+var view: Node3D            ## TigerView or T34View
+var rounds: Array           ## what Z, X and V call for
 var battle: Battle
 var cam := Camera3D.new()
 var seat := Seat.COMMANDER
@@ -58,6 +42,7 @@ var lay := Vector2.ZERO     ## where the gunner wants turret and gun, against th
 var bow := Vector2.ZERO     ## the bow gun in its ball
 var fall := Vector3.ZERO    ## where the round passes at the range that is set: the triangle's tip
 var drop := 0.0             ## tangent that far below the axis of the telescope
+var gaze := 0.0             ## tangent he looks above the middle of the glass
 var head := Vector3.ZERO    ## how far his head has been thrown from its place, m, as he sees it: right, up, back
 var flash := 0.0            ## his own muzzle flash in the glass
 var sens := 1.0
@@ -70,6 +55,7 @@ var _jar_v := Vector3.ZERO
 var _ring := 0.0            ## rad, how strongly everything rattles just now
 var _breath := 2.0         ## until he coughs next, in the worst of the smoke
 var _ring_t := 0.0
+var _held := Vector3.ZERO   ## what is left of the knocks in the field glasses
 var _sway := Vector3.ZERO   ## the rolling of the way, the same three
 var _sway_was := Vector3.ZERO
 var _facing := 0.0
@@ -113,16 +99,17 @@ func setup(t: Tank, v: Node3D, b: Battle) -> Player:
 	t.hatches.k.cupola_lid = 1.0
 	t.hatches.climb("commander", 0.0, 0.0)
 	t.fired.connect(_on_fired)
-	if t.loader != null: hands = Hands.new(t)
+	if t.loader != null: hands = Hands.of(t)
+	rounds = Spec.rounds(t.id)
 	return self
 
 
 static func bind() -> void:
 	var keys := {
 		"ahead": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "coax": [KEY_SPACE], "sight": [KEY_SHIFT],
-		"ap": [KEY_Z], "he": [KEY_X], "apcr": [KEY_V], "extinguish": [KEY_F], "aid": [KEY_H], "smoke": [KEY_G], "seat": [KEY_C],
+		"ap": [KEY_Z], "he": [KEY_X], "third": [KEY_V], "extinguish": [KEY_F], "aid": [KEY_H], "smoke": [KEY_G], "seat": [KEY_C],
 		"seat_0": [KEY_1], "seat_1": [KEY_2], "seat_2": [KEY_3], "seat_3": [KEY_4], "seat_4": [KEY_5],
-		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "own_gear": [KEY_R], "free": [KEY_P], "mg_scale": [KEY_B], "reel": [KEY_K], "help": [KEY_F1], "again": [KEY_ENTER, KEY_KP_ENTER],
+		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "lid": [KEY_L], "own_gear": [KEY_R], "free": [KEY_P], "mg_scale": [KEY_B], "reel": [KEY_K], "help": [KEY_F1], "again": [KEY_ENTER, KEY_KP_ENTER],
 	}
 	for a: String in keys:
 		if InputMap.has_action(a): continue
@@ -145,7 +132,13 @@ func inside() -> bool:
 
 ## He stands in his hatch and looks over the top of it.
 func head_out() -> bool:
-	return OUT.has(seat) and tank.hatches.up(ROLES[seat])
+	return leans() and not seat in view.PEEK
+
+
+## He has gone to the opening: with his head through it, or, as the driver of a T-34 does,
+## only up to it.
+func leans() -> bool:
+	return view.OUT.has(seat) and tank.hatches.up(ROLES[seat])
 
 
 ## He sits at the breech and has his hands free for it.
@@ -153,24 +146,15 @@ func works() -> bool:
 	return seat == Seat.LOADER and hands != null and inside()
 
 
-## To see into the racks he bends down and towards the middle; to load he stands up again.
+## He leans to what he looks at: see `bend` in the views.
 func _stoop(dt: float) -> void:
 	var to := Vector3.ZERO
-	if works():
-		if pitch < -0.32: _low = true
-		elif pitch > 0.02: _low = false
-		var d := Basis(Vector3.UP, -_frame_yaw()) * look_dir()
-		if _low: to = Vector3(0.16, -0.50, 0.10 + 0.22 * d.z)
-		else: to = Vector3(0.05 * d.x, 0.0, 0.10 * d.z)
-	elif seat == Seat.DRIVER and inside():
-		# he takes his face from the slit to read what hangs beside him
-		var d: Vector3 = (view.frames.hull.global_basis as Basis).inverse() * look_dir()
-		to = Vector3(-0.10 * d.x, 0.05, -0.17) * smoothstep(0.80, 0.35, d.z)
-	elif seat == Seat.COMMANDER and inside():
-		# the ring of hours is under the roof, below his eyes: looking up he sinks beneath it
-		if pitch > 0.45: _low = true
-		elif pitch < 0.20: _low = false
-		if _low: to = Vector3(0.0, -0.36, 0.10)
+	if inside() and not leans() and (seat != Seat.LOADER or works()):
+		var most := 0.02 if seat == Seat.LOADER else 0.45
+		var least := -0.32 if seat == Seat.LOADER else 0.20
+		if seat == Seat.LOADER: _low = pitch < least or _low and pitch <= most
+		else: _low = pitch > most or _low and pitch >= least
+		to = view.bend(seat, _low, (view.frames[view.EYES[seat][1]].global_basis as Basis).inverse() * look_dir())
 	_bend = _bend.lerp(to, 1.0 - exp(-dt * 5.0))
 
 
@@ -180,7 +164,7 @@ func glasses() -> bool:
 
 ## Which glass is before the eye, as Optic counts them.
 func glass() -> int:
-	return (1 if seat == Seat.GUNNER else 2) if sight else 3 if glasses() else 0
+	return int(view.GLASS[0 if seat == Seat.GUNNER else 1]) if sight else 3 if glasses() else 0
 
 
 func look_dir() -> Vector3:
@@ -189,15 +173,15 @@ func look_dir() -> Vector3:
 
 func take(s: Seat) -> void:
 	# he ducks and pulls his lid shut behind him; the commander's place is taken by the next man
-	if s != seat and seat != Seat.COMMANDER and OUT.has(seat): tank.hatches.open(ROLES[seat], false)
+	if s != seat and seat != Seat.COMMANDER and up: tank.hatches.open(ROLES[seat], false)
 	seat = s
 	_low = false
-	up = OUT.has(s) and float(tank.hatches.want[tank.hatches.of[ROLES[s]]]) > 0.5
+	up = bool(tank.hatches.out.get(ROLES[s], false))
 	sight = s == Seat.GUNNER or s == Seat.RADIO
 	zoom = false
 	_near = false
 	_facing = _frame_yaw()
-	yaw = wrapf(_facing + float(EYES[s][3]), -PI, PI)
+	yaw = wrapf(_facing + float(view.EYES[s][3]), -PI, PI)
 	pitch = -0.04
 	if s == Seat.GUNNER: lay = Vector2(tank.turret_yaw, tank.gun_pitch)
 	else: tank.orders.by_hand = false
@@ -226,16 +210,14 @@ func input(e: InputEvent) -> void:
 	elif e.is_action_pressed("farther") or e.is_action_pressed("nearer"):
 		if seat == Seat.GUNNER:
 			var by := (FINE if Input.is_key_pressed(KEY_CTRL) else STEP) * (1.0 if e.is_action_pressed("farther") else -1.0)
-			if on_mg: mg_hand = clampf(mg_hand + by, NEAR, MG_FAR)
-			else: hand = clampf(hand + by, NEAR, FAR)
+			if on_mg: mg_hand = clampf(mg_hand + by, NEAR, view.MG_FAR)
+			else: hand = clampf(hand + by, NEAR, view.FAR)
 	elif e.is_action_pressed("mg_scale") and seat == Seat.GUNNER: on_mg = not on_mg
 	elif e.is_action_pressed("up") or e.is_action_pressed("down"):
 		var way := 1 if e.is_action_pressed("up") else -1
 		if seat == Seat.DRIVER: _lever(way)
-	elif e.is_action_pressed("hatch") and OUT.has(seat):
-		up = not up
-		sight = false
-		tank.hatches.open(ROLES[seat], up)
+	elif e.is_action_pressed("hatch"): _go_out()
+	elif e.is_action_pressed("lid"): _lid()
 	elif e.is_action_pressed("own_gear"): tank.orders.gear = 0
 	elif e.is_action_pressed("show") and seat == Seat.COMMANDER:
 		shown = _looked_at()
@@ -246,24 +228,52 @@ func input(e: InputEvent) -> void:
 			battle.show_place(shown)
 		battle.order_fire()
 	elif e.is_action_pressed("fire") and works(): hands.press()
-	elif e.is_action_pressed("ap"): _call_for("AP")
-	elif e.is_action_pressed("he"): _call_for("HE")
-	elif e.is_action_pressed("apcr"): _call_for("APCR")
+	elif e.is_action_pressed("ap"): _call_for(rounds[0])
+	elif e.is_action_pressed("he"): _call_for(rounds[1])
+	elif e.is_action_pressed("third"): _call_for(rounds[2])
 	elif e.is_action_pressed("extinguish"): tank.orders.extinguish = true
 	elif e.is_action_pressed("aid"): tank.orders.first_aid = true
 	elif e.is_action_pressed("smoke"): tank.orders.smoke = true
+
+
+## Out of his hatch, or back in with the lid shut behind him.
+func _go_out() -> void:
+	if not view.OUT.has(seat):
+		battle.said.emit("Своего люка на этом месте нет", "plain")
+		return
+	up = not up
+	sight = false
+	tank.hatches.open(ROLES[seat], up)
+
+
+## The lid alone: it is opened to the air and the light, or shut, and he stays in his seat. If
+## he is out he comes in and leaves it open. Those without one of their own ask whoever sits
+## under the nearest.
+func _lid() -> void:
+	var h := tank.hatches
+	var role: String = ROLES[seat]
+	if not h.of.has(role): role = "commander" if seat == Seat.GUNNER else "driver"
+	var lid: String = h.of[role]
+	var there: bool = h.out.get(role, false)
+	h.out[role] = false
+	if role == ROLES[seat]: up = false
+	if there and not ROLES.find(role) in view.PEEK:
+		battle.said.emit("Голова внутри, люк %s открыт" % Battle.OWNER[lid], "plain")
+		return
+	h.want[lid] = 0.0 if h.want[lid] > 0.5 else 1.0
+	battle.said.emit("Люк %s: %s" % [Battle.OWNER[lid], "открываю" if h.want[lid] > 0.5 else "закрываю"], "plain")
 
 
 ## Which round he wants. What already lies in the gun stays there and has to be fired.
 func _call_for(k: String) -> void:
 	var in_ := tank.shell == k and tank.chambered()
 	if int(tank.ammo.get(k, 0)) <= (1 if in_ else 0):
-		battle.said.emit("%s: больше нет" % NAMES[k].capitalize(), "warn")
+		battle.said.emit("%s: больше нет" % Battle.first_up(Spec.ROUNDS[k]), "warn")
 		return
 	if tank.orders.shell == k and tank.shell == k: return
 	tank.orders.shell = k
-	if tank.chambered() and tank.shell != k: battle.said.emit("В стволе %s. Следующий — %s" % [NAMES[tank.shell], NAMES[k]], "plain")
-	elif tank.chambered(): battle.said.emit("Следующий тоже %s" % NAMES[k], "plain")
+	if tank.chambered() and tank.shell != k: battle.said.emit("В стволе %s. Следующий — %s" % [Spec.ROUNDS[tank.shell], Spec.ROUNDS[k]], "plain")
+	elif tank.chambered(): battle.said.emit("Следующий тоже %s" % Spec.ROUNDS[k], "plain")
 
 
 ## The selector of the Olvar gearbox: a step up or down from what is in.
@@ -367,15 +377,13 @@ func command() -> void:
 	o.coax = false
 	o.bow = false
 	_told = maxf(0.0, _told - get_physics_process_delta_time())
-	# with his head out the driver's seat has nothing to hold it up: the British found it
-	# cannot be driven so
-	if up and seat == Seat.DRIVER and (o.throttle != 0.0 or o.steer != 0.0):
+	if up and seat == Seat.DRIVER and not view.DRIVES_OUT and (o.throttle != 0.0 or o.steer != 0.0):
 		o.throttle = 0.0
 		o.steer = 0.0
 		if _told <= 0.0:
 			_told = 6.0
 			battle.said.emit("С головой снаружи не поехать: сиденье не держится. O — спрячься", "warn")
-	if up and OUT.has(seat): tank.hatches.climb(ROLES[seat], tank.turret_yaw, tank.gun_pitch)
+	if up and view.OUT.has(seat): tank.hatches.climb(ROLES[seat], tank.turret_yaw, tank.gun_pitch)
 	if away: return
 	if seat == Seat.GUNNER:
 		# the pedal and the two wheels: the mouse says where the gun should lie against the
@@ -399,7 +407,7 @@ func _bow_dir() -> Vector3:
 
 
 func _frame_yaw() -> float:
-	var z: Vector3 = view.frames[EYES[seat][1]].global_transform.basis.z
+	var z: Vector3 = view.frames[view.EYES[seat][1]].global_transform.basis.z
 	return atan2(z.x, z.z)
 
 
@@ -423,17 +431,17 @@ func _process(dt: float) -> void:
 		var g: Transform3D
 		if seat == Seat.GUNNER:
 			g = view.frames.gun.global_transform
-			eye = g * SIGHT
-			want = TZF[1] if zoom else TZF[0]
+			eye = g * view.SIGHT
+			want = view.TELE[0][1 if zoom else 0]
 			d = _along(g, eye)
 		else:
 			g = hull
-			eye = hull * (Spec.v3(tank.spec.mgMounts.hull) + Vector3(0.06, 0.05, 0.12))
+			eye = hull * (Spec.v3(tank.spec.mgMounts.hull) + view.BOW_EYE)
 			d = hull.basis * _bow_dir()
-			want = KZF[1] if zoom else KZF[0]
+			want = view.TELE[1][1 if zoom else 0]
 		top = g.basis.y
 	else:
-		var s: Array = EYES[seat]
+		var s: Array = view.EYES[seat]
 		var f: Transform3D = view.frames[s[1]].global_transform
 		if inside():
 			# behind the armour his body turns with the seat, and his head with it
@@ -442,22 +450,29 @@ func _process(dt: float) -> void:
 			_facing = now
 		else: _facing = _frame_yaw()
 		_stoop(dt)
-		eye = f * (OUT[seat][1] if head_out() else s[0] + _bend) + off
+		eye = f * (view.OUT[seat][1] if leans() else s[0] + _bend) + off
 		d = look_dir()
 		want = FIELD_GLASS if glasses() else 38.0 if zoom else s[2]
 	_fov = lerpf(_fov, want, minf(1.0, dt * 14.0)) if absf(_fov - want) > 0.02 else want
+	gaze = 0.0
+	if sight and seat == Seat.GUNNER and view.DIP > 0.0:
+		# the middle of the TSh-16 looks below the bore, for its chevrons begin high in the field: he
+		# looks up to them, more so when he leans in
+		gaze = lerpf(view.GAZE[0], view.GAZE[1], clampf(inverse_lerp(view.TELE[0][0], view.TELE[0][1], _fov), 0.0, 1.0))
+		d = d.rotated(d.cross(top).normalized(), atan(gaze) - atan(view.DIP))
 	cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(_fov * 0.5)) * MARGIN)) if sight else _fov
 	cam.attributes = _focus if sight or glasses() else null
 	var q := Basis.looking_at(d, top)
 	# inside he sits as the tank lies, so the slit stays before him on a slope; in the
 	# hatch he keeps his head up and only gives way a little
 	var up_ := hull.basis.y if inside() else Vector3.UP.slerp(hull.basis.y, 0.25)
-	_lean = _lean.slerp(up_, 1.0 - exp(-dt * (16.0 if inside() else 6.0))).normalized()
+	_lean = _lean.slerp(up_, 1.0 - exp(-dt * (16.0 if inside() else 1.2 if glasses() else 6.0))).normalized()
 	if not sight and _lean.dot(Vector3.UP) < 0.99999: q = Basis(Quaternion(Vector3.UP, _lean)) * q
 	# at a telescope the picture stays true to the bore: it is the eyepiece, marks and all,
 	# that jumps before the eye. Everywhere else the head turns, and the world with it
 	slip = Vector2(jar.y + jar.z * 0.6, -jar.x) * 1.2 if sight else Vector2.ZERO
-	if not sight: q = q * Basis.from_euler(jar * (0.6 if glasses() else 1.0))
+	_held = _held.lerp(jar * BRACED[0], 1.0 - exp(-dt * BRACED[1])) if glasses() else jar * BRACED[0]
+	if not sight: q = q * Basis.from_euler(_held if glasses() else jar)
 	cam.global_transform = Transform3D(q, eye)
 	head = q.inverse() * off
 	if hands != null:
@@ -498,5 +513,5 @@ func _arms() -> Transform3D:
 	var d := f.basis.inverse() * -cam.global_basis.z
 	var flat := Vector3(d.x, 0, d.z).normalized()
 	var at := f.affine_inverse() * cam.global_position + flat * 0.40 + Vector3(0, -0.30 + 0.12 * clampf(d.y, -1.0, 0.4), 0)
-	at.x = minf(at.x, -0.36)
+	at.x = minf(at.x, view.CLEAR)
 	return f * Transform3D(Basis(Vector3.RIGHT, -0.12) * Basis(Vector3.UP, 0.10 * flat.x), at)
