@@ -5,6 +5,7 @@ class_name Finder extends RefCounted
 signal changed
 
 const PORT := 27340
+const SEVERAL := 3               ## games on one machine that can each be found: every one listens at a port of its own
 const MAGIC := 0x54333430
 const PAUSE := 1500              ## ms between two calls
 const FORGET := 6000             ## ms after which a room that is silent is gone
@@ -16,7 +17,7 @@ var _next := 0
 var _host := false
 var _on := false
 var _room: Callable              ## at the host: () -> [port, name, people, in a fight]
-var _key := randi()              ## so as not to find oneself
+var _key := hash([OS.get_process_id(), Time.get_ticks_usec(), Time.get_unix_time_from_system()]) & 0xffffffff      ## one room is one, however often it is heard; not randi(): whoever plays alone from a known seed gets the same fight
 
 
 ## Look for rooms.
@@ -34,7 +35,7 @@ func tell(room: Callable) -> void:
 	_host = true
 	_udp.set_broadcast_enabled(true)
 	_on = _udp.bind(0) == OK
-	_ear.bind(PORT)             # taken by another game on this machine: then it is found by its own calls alone
+	for i in SEVERAL: if _ear.bind(PORT + i) == OK: break
 	_next = 0
 
 
@@ -53,7 +54,7 @@ func step() -> void:
 	var now := Time.get_ticks_msec()
 	if now >= _next:
 		_next = now + PAUSE
-		if not _host: for a in _everywhere(): _put(a, PORT, _word(false))
+		if not _host: for a in _everywhere(): for i in SEVERAL: _put(a, PORT + i, _word(false))
 	if _host:
 		while _ear.is_bound() and _ear.get_available_packet_count() > 0:
 			var r := Wire.new(_ear.get_packet())

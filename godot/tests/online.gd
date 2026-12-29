@@ -97,7 +97,7 @@ func _compare(dir: String, guests: int) -> void:
 		if not f.ends_with(".txt"): continue
 		var told := {}
 		for line in FileAccess.get_file_as_string(dir.path_join(f)).split("\n"):
-			if not "ERROR" in line or told.has(line) or "resources still in use" in line: continue
+			if not "ERROR" in line or told.has(line) or "resources still in use" in line or "create an ENet host" in line: continue      # the last: another game has the usual port
 			told[line] = true
 			_fault("%s: %s" % [f, line.left(220)])
 	for q: Array in truth.notes: if q[0] == "bad": _fault("хозяин: %s" % q[1])

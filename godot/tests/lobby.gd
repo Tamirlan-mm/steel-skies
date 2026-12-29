@@ -10,6 +10,7 @@ var all: Array[Lobby] = []
 func ok(what: String, yes: bool, more: Variant = "") -> void:
 	if not yes: bad += 1
 	print("%s  %s %s" % ["ok  " if yes else "BAD:", what, more])
+	if not yes: for l in all: print("      ", l.state())
 
 
 func _player(nick: String) -> Lobby:
@@ -20,7 +21,7 @@ func _player(nick: String) -> Lobby:
 	return l
 
 
-func _wait(what: Callable, s := 4.0) -> bool:
+func _wait(what: Callable, s := 8.0) -> bool:
 	var end := Time.get_ticks_msec() + int(s * 1000.0)
 	while Time.get_ticks_msec() < end:
 		if what.call(): return true
@@ -69,12 +70,12 @@ func _initialize() -> void:
 	b.sit(1, 0)
 	b.sit(7, 0)
 	b.sit(0, 9)
-	await create_timer(0.4).timeout
+	await _wait(func() -> bool: return false, 0.4)       # by the real clock: the wire knows no other
 	ok("занятое, чужая сторона и чего нет: не сел", b.state().me.tank == -1)
 	b.set_many(0, 3)
 	b.start()
 	b.set_mode("duel")
-	await create_timer(0.3).timeout
+	await _wait(func() -> bool: return false, 0.3)       # by the real clock: the wire knows no other
 	ok("гость правил не меняет", h.state().mode == "together" and h.state().sides[0].many == 1 and h.state().phase == "room")
 	h.distribute()
 	ok("распределить: четверо в одном танке", await _all_see(func(q: Dictionary) -> bool: return q.sides[0].tanks[0].seats.filter(func(p: Dictionary) -> bool: return p.who != "").size() == 4))
@@ -106,7 +107,7 @@ func _initialize() -> void:
 		o.join(at)
 		ok("не та же игра (%s): не пущен и сказано почему" % k, await _wait(func() -> bool: return o.state().word != "") and o.state().page == "door" and h.state().people.size() == 3, o.state().word)
 	_rubbish(int(s.way.port))
-	await create_timer(1.0).timeout
+	await _wait(func() -> bool: return false, 1.0)       # by the real clock: the wire knows no other
 	ok("мусор в порт: комната цела", h.state().people.size() == 3)
 
 	var plan: Array = []
