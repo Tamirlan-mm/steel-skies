@@ -7,6 +7,8 @@ var me: Tank
 var foe: Tank:
 	get: return crew.foe
 var place := 0              ## his number among his own: each takes a wider way round
+var hold := false           ## he waits where he stands till he has somebody before him (Roster)
+var goal := Vector3.INF     ## where he is to go as long as he has not; there he waits
 var battle: Battle
 var crew: Crew
 var rng := RandomNumberGenerator.new()
@@ -29,13 +31,27 @@ var _refuge := Vector3.INF  ## where he hides without a gun
 var _dwell := 0.0           ## s he has gone on standing for a shot that does not come
 
 
-func _init(tank: Tank, enemies: Array, b: Battle) -> void:
+## `had`: the men who have worked in this tank so far, with what they know.
+func _init(tank: Tank, enemies: Array, b: Battle, had: Crew = null) -> void:
 	me = tank
 	battle = b
-	crew = Crew.new(tank, enemies, b)
+	crew = had if had != null else Crew.new(tank, enemies, b)
 	rng.seed = randi()      # so that a fight started from a known seed can be run again
 	_side = 1.0 if rng.randf() < 0.5 else -1.0
-	for f: Tank in enemies: crew.sights[f].last = f.position + Vector3(rng.randf_range(-90, 90), 0, rng.randf_range(-90, 90))
+	for f: Tank in enemies: if had == null or crew.sights[f].last == Vector3.INF: hear_of(f)
+
+
+## He is told roughly where one of them has come up.
+func hear_of(f: Tank) -> void:
+	crew.meet(f)
+	crew.sights[f].last = f.position + Vector3(rng.randf_range(-90, 90), 0, rng.randf_range(-90, 90))
+
+
+## What he is to do: Roster.Entry.hint.
+func told(hint: Dictionary) -> void:
+	hold = hint.get("do", "") == "hold"
+	goal = Vector3.INF
+	if hint.get("do", "") == "go" and hint.has("to"): goal = Vector3(hint.to.x, 0, hint.to.y)
 
 
 static func middle(t: Tank) -> Vector3:
@@ -43,10 +59,14 @@ static func middle(t: Tank) -> Vector3:
 
 
 ## A round struck home: they fall back, or pop smoke.
-func struck(result: String) -> void:
+func struck(result: String, by: Tank = null) -> void:
 	_shaken = 6.0 if result == "pen" else maxf(_shaken, 1.5)
-	crew.noticed = 1.0
-	crew.last_seen = foe.position
+	if by == null or by.team == me.team: by = foe
+	if by == null or not crew.sights.has(by): return
+	# the flash has shown him where it came from; he turns to that one, if he has not another before him
+	if by != foe and not crew.knows(): crew.turn_to(by)
+	crew.sights[by].noticed = 1.0
+	crew.sights[by].last = by.position
 
 
 func step(dt: float) -> void:
@@ -54,7 +74,7 @@ func step(dt: float) -> void:
 	o.fire = false
 	o.coax = false
 	crew.choose()
-	if not me.alive() or not foe.alive():
+	if not me.alive() or foe == null or not foe.alive():
 		o.throttle = 0.0
 		o.steer = 0.0
 		return
@@ -124,6 +144,7 @@ func _drive(dt: float, d: float) -> void:
 	if known and _halt <= 0.0 and me.reload < 2.5 and _move <= 0.0 and d < 900.0:
 		_halt = rng.randf_range(7.0, 11.0)      # to stop, lay and fire takes that long
 		_move = _halt + rng.randf_range(3.5, 7.0)
+	if hold and known and _move <= 0.0: _halt = maxf(_halt, 1.0)       # from an ambush one shoots till one is shot at
 	if crew.masked > 2.5:
 		# the gun cannot reach him from here: drive on
 		crew.masked = 0.0
@@ -148,6 +169,15 @@ func _drive(dt: float, d: float) -> void:
 	if d < 520.0 and known:
 		var flank := Vector3(cos(bear), 0, -sin(bear)) * _side
 		to = foe.position + flank * (130.0 + 45.0 * place) - Vector3(sin(bear), 0, cos(bear)) * 40.0
+	if not known and goal != Vector3.INF:
+		if Vector2(goal.x - me.position.x, goal.z - me.position.z).length() > 15.0: to = goal
+		else:
+			goal = Vector3.INF
+			hold = true
+	if hold and not known:
+		o.throttle = _brake()
+		o.steer = 0.0
+		return
 	if me.position.distance_to(last_seen) < 40.0 and not seen:
 		crew.last_seen = foe.position + Vector3(rng.randf_range(-120, 120), 0, rng.randf_range(-120, 120))
 	var edge := battle.world.half - 65.0

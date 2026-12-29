@@ -115,7 +115,7 @@ func setup(t: Tank, v: Node3D, b: Battle) -> Player:
 		if c != null: rise[i] = c.mean
 	climb = Climb.of(v, seat)
 	way = climb.mean
-	t.vitals.mine = ROLES[seat]
+	t.vitals.held[ROLES[seat]] = true
 	t.vitals.patience = 8.0
 	t.fired.connect(_on_fired)
 	if t.loader != null: hands = Hands.of(t)
@@ -229,8 +229,9 @@ func look_dir() -> Vector3:
 func take(s: Seat) -> void:
 	# he ducks and pulls his lid shut behind him; the commander's place is taken by the next man
 	if s != seat and seat != Seat.COMMANDER and up and tank.vitals.staffed(ROLES[seat]): tank.hatches.open(ROLES[seat], false)
+	tank.vitals.held.erase(ROLES[seat])
+	tank.vitals.held[ROLES[s]] = true
 	seat = s
-	tank.vitals.mine = ROLES[s]
 	_asked = -1
 	_low = false
 	climb = Climb.of(view, s)
