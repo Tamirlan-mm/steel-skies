@@ -38,7 +38,7 @@ func ask(at: int) -> void:
 static func _work(job: Dictionary) -> Dictionary:
 	var u: UPNP = job.upnp
 	var got := u.discover(2500, 2, "InternetGatewayDevice")
-	if got != UPNP.UPNP_RESULT_SUCCESS or u.get_gateway() == null or not u.get_gateway().is_valid_gateway():
+	if got != UPNP.UPNP_RESULT_SUCCESS or u.get_device_count() == 0 or u.get_gateway() == null or not u.get_gateway().is_valid_gateway():
 		return {"upnp": null, "why": "Роутер не отвечает на просьбу открыть порт: UPnP в нём выключен или его нет", "address": ""}
 	var out := u.query_external_address()
 	var e := u.add_port_mapping(job.port, job.port, NAME, "UDP", LEASE)

@@ -41,12 +41,21 @@ func _broke(what: String) -> void:
 	quit(1)
 
 
+## By the wall clock: with --fixed-fps a fast machine lives through minutes in a second.
+func _limit() -> void:
+	var end := Time.get_ticks_msec() + int(LONG * 1000.0)
+	while Time.get_ticks_msec() < end: await process_frame
+	_broke("not through after %d s" % int(LONG))
+
+
 func _run() -> void:
 	await process_frame            # before that nothing is ready that is put into the tree
 	var guard := Guard.new()
 	guard.test = self
 	OS.add_logger(guard)
-	create_timer(LONG).timeout.connect(_broke.bind("not through after %d s" % int(LONG)))
+	Port.mute = true               # the router of whoever runs this is not to be bothered
+	Finder.near = true
+	_limit()
 	menu = Menu.new()
 	root.add_child(menu)
 	menu.visible = false
