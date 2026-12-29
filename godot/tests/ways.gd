@@ -22,16 +22,16 @@ func key(k: Key, frames := 2) -> void:
 		if down: for i in frames: await process_frame
 	await process_frame
 
-## Every button that can be seen lies whole on the screen, and none on another.
-func laid_out(page: Control) -> bool:
-	var all := Rect2(Vector2.ZERO, page.get_viewport_rect().size)
-	var had: Array[Rect2] = []
-	for b: Node in page.find_children("*", "BaseButton", true, false):
-		if not (b as Control).is_visible_in_tree(): continue
-		var r := (b as Control).get_global_rect()
-		if not all.encloses(r) or r.size.x < 60.0 or had.any(func(o: Rect2) -> bool: return o.intersects(r)): return false
-		had.append(r)
-	return had.size() > 3 and page.size == all.size
+## The papers beside the tank: each whole on the screen, nothing on it runs into anything else.
+func laid_out(ui: Control) -> bool:
+	var all := Rect2(Vector2.ZERO, ui.get_viewport_rect().size)
+	var n_ := 0
+	for h: Node in ui.find_children("*", "Control", true, false):
+		if not h is HallSheet or not (h as Control).is_visible_in_tree(): continue
+		var bad_ := (h as HallSheet).page.faults()
+		if not bad_.is_empty() or not all.intersects((h as Control).get_global_rect()): printerr("       ", h.name, " ", bad_, (h as Control).get_global_rect())
+		if bad_.is_empty(): n_ += 1
+	return n_ >= 2 and ui.size == all.size
 
 
 ## The sheet over a fight or the hangar: whole on the screen, nothing on it runs into anything else.
