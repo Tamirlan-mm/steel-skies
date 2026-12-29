@@ -94,6 +94,7 @@ var inside_mats: Array = []
 var glows: Array = []      ## [material, how strong]: armour whose inner sides the lamps reach
 var holes: Array = []      ## shot through it: Breach, the newest last
 var chains: Array = []
+var tracks: ThrownTrack    ## what becomes of them when they part
 var spins: Array = []
 var lids := {}             ## name -> {node, p, a, k}
 var slits: Array = []
@@ -155,6 +156,8 @@ func setup(t: Tank) -> T34View:
 	ruin = Ruin.new().setup(self)
 	add_child(ruin)
 	_belts()
+	tracks = ThrownTrack.new().setup(self)
+	add_child(tracks)
 	_snap()
 	_was = _now
 	return self
@@ -359,15 +362,16 @@ func _process(dt: float) -> void:
 	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
 	frames.recoil.position.z = -TigerView.recoil_travel(shot_age, RECOIL, HOME)
 	var way := [TigerView._between(_was.l, _now.l, f), TigerView._between(_was.r, _now.r, f)]
-	if absf(way[0] - ran[0]) + absf(way[1] - ran[1]) > 1e-5 or not visible:
+	if absf(way[0] - ran[0]) + absf(way[1] - ran[1]) > 1e-5 or not visible or tracks.stirs():
 		ran = way
-		for i in 2: chains[i].write(way[i] / chains[i].pitch)
+		for i in 2: if not tracks.holds(i): chains[i].write(way[i] / chains[i].pitch)
+		tracks.draw(f, [way[0] / chains[0].pitch, way[1] / chains[1].pitch])
 		var wheel := [TigerView._between(_was.wl, _now.wl, f), TigerView._between(_was.wr, _now.wr, f)]
 		for s: Dictionary in spins:
 			for i: int in s.rest.size():
 				var t: Transform3D = s.rest[i]
 				var side := 0 if t.origin.x > 0.0 else 1
-				var a: float = way[side] / chains[side].pitch / A_TURN * TAU if s.name == "sprocket" else (way[side] if s.name == "idler" else wheel[side]) / float(s.r)
+				var a: float = (way[side] + tracks.spun(side, true)) / chains[side].pitch / A_TURN * TAU if s.name == "sprocket" else (way[side] + tracks.spun(side, false) if s.name == "idler" else wheel[side]) / float(s.r)
 				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin - Vector3(0, (TYRE.x - TYRE.y) * bare_rims if s.name.begins_with("wheel") else 0.0, 0)))
 	var open_: Dictionary = _now.get("lids", tank.hatches.k)      # in a film: as they were
 	for l: String in lids: if open_.has(l) and not torn.has(l): swing(l, open_[l])

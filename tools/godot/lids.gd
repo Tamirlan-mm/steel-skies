@@ -1,10 +1,11 @@
 extends SceneTree
 ## Turns the places found by lids.py into a table by corner number, as the game's own copy
 ## of the mesh counts them: assets/extra/{lids,seat,hatch,given,slide}.bin.
-## godot --headless --path godot --script ../tools/godot/lids.gd -- <lids.json>
+## godot --headless --path godot --script ../tools/godot/lids.gd -- <lids.json> [only=given]
 func _initialize() -> void:
 	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
-	for k: String in all: _table(k.split(" "), all[k])
+	var a := OS.get_cmdline_user_args()
+	for k: String in all: if a.size() < 2 or a[1] == "only=" + k.get_slice(" ", 2): _table(k.split(" "), all[k])
 	quit()
 
 
@@ -29,8 +30,10 @@ func _table(what: PackedStringArray, d: Dictionary) -> void:
 				n[ids[i]] = int(n.get(ids[i], 0)) + 1
 				break
 	print(what[1], ": corners ", at.size(), " in lids ", n, " places wanted ", want.size(), " met ", met.size())
-	var f := FileAccess.open("res://assets/extra/%s.bin" % what[2], FileAccess.WRITE)
+	var to := ProjectSettings.globalize_path("res://assets/extra/%s.bin" % what[2])
+	var f := FileAccess.open(to + ".new", FileAccess.WRITE)      # the old file may be shared with another copy of the game
 	f.store_32(ids.size())
 	f.store_buffer(ids.compress(FileAccess.COMPRESSION_ZSTD))
 	f.close()
+	DirAccess.rename_absolute(to + ".new", to)
 	scene.free()

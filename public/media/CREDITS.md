@@ -185,6 +185,8 @@ All were changed: cut, slowed or quickened, filtered, levelled and laid over one
 | 212460 | Hits 4 Metal, unfa | hits heard from inside |
 | 329515 | Big stereo metal hit, LPA134 | hits heard from inside |
 | 530209 | Debris Falling on Tank 1, Richard27 | penetration |
+| 611673 | heavy_chain_211112-152243.WAV, genel | a track that parts and falls |
+| 734608 | Chains - heavy, Vrymaa | a track that parts and drags |
 | 483191 | Metal Door Slam, craigsmith | hatches, block |
 | 438133 | Factory Overhead Crane, craigsmith | the turret drive |
 | 675211 | S23-32 Army tank starts drives, craigsmith | body of the Tiger's engine |

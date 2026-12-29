@@ -128,6 +128,7 @@ func stop() -> void:
 	_view.process_mode = Node.PROCESS_MODE_INHERIT
 	_view.set_physics_process(true)
 	if battle.fires.has(film.target): battle.fires[film.target].whole(false)
+	_view.tracks.film_end()
 	_view.wreck(false)          # its Pyre paints it again as it is
 	for o: Node3D in _hidden: if is_instance_valid(o): o.visible = true
 	_hidden = []
@@ -149,6 +150,7 @@ func _dress() -> void:
 	_view.set_physics_process(false)
 	_view.wreck(false)
 	_view.shot_age = 99.0
+	_view.tracks.film(film.film)
 	_view._process(0.0)
 	_hidden = []
 	for o: Node in [battle.effects] + battle.fires.values():
@@ -595,6 +597,7 @@ func step(dt: float) -> void:
 	t += dt
 	_shade(t >= marks_at.plate)
 	var m := marks_at
+	_view.tracks.film_to(t - m.touch)
 	var r := round_at(t)
 	var cal: float = film.film.caliber * 0.001
 	_round.visible = not r.is_empty()
