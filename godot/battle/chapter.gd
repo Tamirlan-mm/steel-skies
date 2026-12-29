@@ -93,6 +93,9 @@ func step(dt: float) -> void:
 	time += dt
 	for s: Dictionary in _left.duplicate():
 		if battle.over: return
+		if s.has("unless") and _done.has(s.unless):      # too late for that: the fight has moved on
+			_left.erase(s)
+			continue
 		if not s.has("when") or _is(s.when): _do(s)
 
 
@@ -119,6 +122,10 @@ func _is(w: Dictionary) -> bool:
 	return true
 
 
+## "by": whose voice it is. The dead say nothing, what there is to do stays.
+static func _speaks(t: Tank) -> bool: return t.vitals.alive and not t.off
+
+
 func _do(s: Dictionary) -> void:
 	_left.erase(s)
 	if s.has("name"): _done[s.name] = time
@@ -126,7 +133,7 @@ func _do(s: Dictionary) -> void:
 	for k: String in s.get("order", {}):
 		for b: Bot in battle.bots: if b.me == tank(k) and b.me.alive(): b.told(order(s.order[k]))
 	for k: String in s.get("leave", []): battle.leave(tank(k))
-	if s.has("say"): for line: Variant in s.say if s.say is Array else [s.say]: battle.said.emit(line, s.get("tone", "plain"))
+	if s.has("say") and (not s.has("by") or _speaks(tank(s.by))): for line: Variant in s.say if s.say is Array else [s.say]: battle.said.emit(line, s.get("tone", "plain"))
 	if s.has("task"):
 		task = s.task
 		tasked.emit(task)

@@ -5,6 +5,7 @@ func _initialize() -> void: _run()
 func _run() -> void:
 	var a := PackedStringArray()      # --data=: where the project has no models, the packs of a finished game
 	for q in OS.get_cmdline_user_args():
+		if q == "--clean": continue
 		if not q.begins_with("--data="): a.append(q)
 		else: for f: String in DirAccess.get_files_at(q.trim_prefix("--data=")):
 			if f.ends_with(".pck"): ProjectSettings.load_resource_pack(q.trim_prefix("--data=").path_join(f), false)
@@ -23,6 +24,7 @@ func _run() -> void:
 	glass.add_child(page)
 	var what: String = a[1]
 	var own := ""
+	if "--clean" in OS.get_cmdline_user_args(): glass.visible = false          # the tank alone
 	if what.begins_with("t34_"):      # the same looks at the other tank
 		own = "t34_"
 		what = what.trim_prefix("t34_")

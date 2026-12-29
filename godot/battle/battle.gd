@@ -910,7 +910,7 @@ func _dies(t: Tank, data: Dictionary) -> void:
 	var ours := t.team == own.team
 	if t != own and (left > 0 or coming[t.team] > 0):
 		# the smoke of a burning tank stands over the trees for all to see
-		if ours: said.emit("Потерян свой %s. " % views[t].NAME + ("Нас осталось %d" % left if left > 1 else "Своих больше нет"), "bad")
+		if ours: said.emit("Потерян свой %s. " % views[t].NAME + ("Остальные ещё на подходе" if coming[t.team] > 0 else "Нас осталось %d" % left if left > 1 else "Своих больше нет"), "bad")
 		elif seen(t): tell(("Готов! " if not blown else "Горит боеукладка! ") + ("Осталось %d" % left if left > 0 else ""), "good")
 		else: said.emit("Подбит %s. " % views[t].NAME + ("Осталось %d" % left if left > 0 else ""), "good")
 		return

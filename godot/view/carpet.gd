@@ -57,18 +57,18 @@ func material(kind: String, ring: int) -> ShaderMaterial:
 	return _mat[key]
 
 
-func tufts(kind: String, ring: int, v: int) -> MultiMesh:
-	var key := "%s %d %d" % [kind, ring, v]
+func tufts(kind: String, ring: int, v: int, level: int) -> MultiMesh:
+	var key := "%s %d %d %d" % [kind, ring, v, level]
 	if not _mm.has(key):
 		var k: Dictionary = kit[kind]
 		var side: float = RINGS[ring][0]
 		var share: float = 1.0 / int(k.many) if ring == 0 else 1.0
 		var n := int(float(k.per_m2[ring]) * side * side * thick * share)
 		var rng := RandomNumberGenerator.new()
-		rng.seed = hash(key)
+		rng.seed = hash("%s %d %d" % [kind, ring, v])
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh["%s_%d_leaf_%d" % [kind, v, ring]]
+		mm.mesh = mesh["%s_%d_leaf_%d" % [kind, v, level]]
 		mm.instance_count = n
 		var per := ceili(sqrt(float(n)))
 		for i in n: mm.set_instance_transform(i, Transform3D(Basis(), Vector3((i % per + rng.randf()) / per * side, 0, (i / per + rng.randf()) / per * side)))
@@ -106,12 +106,13 @@ func follow(eye: Vector3) -> void:
 					var many := int(kit[kind].many)
 					var y := ground.height((k.x + 0.5) * side, (k.y + 0.5) * side)
 					for v: int in (range(many) if r == 0 else [posmod(k.x * 7 + k.y * 13, many)]):
-						var o := MultiMeshInstance3D.new()
-						o.multimesh = tufts(kind, r, v)
-						o.material_override = material(kind, r)
-						o.position = Vector3(k.x * side, 0, k.y * side)
-						o.custom_aabb = AABB(Vector3(-1, y - 14.0, -1), Vector3(side + 2.0, 30.0, side + 2.0))
-						o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if r == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-						add_child(o)
-						got.append(o)
+						for part: int in (2 if r == 0 else 1):        # near by the shadow is thrown by the light middle picture
+							var o := MultiMeshInstance3D.new()
+							o.multimesh = tufts(kind, r, v, 1 if part == 1 else r)
+							o.material_override = material(kind, r)
+							o.position = Vector3(k.x * side, 0, k.y * side)
+							o.custom_aabb = AABB(Vector3(-1, y - 14.0, -1), Vector3(side + 2.0, 30.0, side + 2.0))
+							o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if part == 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+							add_child(o)
+							got.append(o)
 			_tiles[r][k] = got
