@@ -64,14 +64,14 @@ func _advance(s: Dictionary, h: float) -> bool:
 		wall = scenery.wall_hit(a, b, s.wood)
 		while s.solid and not wall.is_empty() and not wall.rock:      # logs and boards do not hold a solid round
 			s.wood[wall.key] = true
-			impact.emit("wood", {"shell": s, "point": wall.point, "normal": wall.normal, "dir": s.vel.normalized()})
+			impact.emit("wood", {"shell": s, "point": wall.point, "normal": wall.normal, "dir": s.vel.normalized(), "key": wall.key})
 			wall = scenery.wall_hit(a, b, s.wood)
 		if not wall.is_empty(): b = wall.point
 		var tree := scenery.tree_hit(a, b)
 		if not tree.is_empty() and tree.key != s.tree:
 			s.tree = tree.key
-			scenery.fell(tree.key, s.vel, s.shell.caliber)
-			impact.emit("tree", {"point": tree.point, "shell": s})
+			scenery.fell(tree.key, s.vel, s.shell.caliber * (2.0 if s.kind == "HE" else 1.0), tree.point.y - scenery.find_tree(tree.key).pos.y)
+			impact.emit("tree", {"point": tree.point, "shell": s, "dir": s.vel.normalized(), "key": tree.key})
 	_listen(s, a, b)
 
 	var best := {}
@@ -98,7 +98,7 @@ func _advance(s: Dictionary, h: float) -> bool:
 
 	if not wall.is_empty():
 		s.pos = wall.point + wall.normal * 0.2
-		impact.emit("wall", {"shell": s, "point": s.pos, "normal": wall.normal, "dir": s.vel.normalized(), "rock": wall.rock})
+		impact.emit("wall", {"shell": s, "point": s.pos, "normal": wall.normal, "dir": s.vel.normalized(), "rock": wall.rock, "key": wall.key})
 		if s.kind == "HE": _burst(s)
 		return true
 

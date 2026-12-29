@@ -14,7 +14,7 @@ const LOOK := 4              ## parts looked at every tick for something new
 const PRIVATE := ["in_the_way", "loaded", "hot", "cool", "seized", "lost", "started", "broke", "fitted", "repaired", "fire_out", "fire_held", "tied", "bled", "dazed", "burnt", "killed", "down", "swap", "swap_done", "healed", "throttle", "shift"]
 
 ## What a letter is made of.
-enum Ev { PART, FIRED, HIT, FILM, FATE, EVENT, SMOKE, BREECH, DID, SAID, FELL, CRUSH, COME, COMING, BITS, END, LINE, TASK, OFF, MARKS }
+enum Ev { PART, FIRED, HIT, FILM, FATE, EVENT, SMOKE, BREECH, DID, SAID, FELL, CRUSH, COME, COMING, BITS, END, LINE, TASK, OFF, MARKS, WOUND }
 
 class Seat_:                 ## somebody at another machine who is in this fight
 	var id: int
@@ -37,7 +37,8 @@ var _sent := {}              ## tank -> what was last told of each part
 var _pose := {}              ## tank -> [bytes, how many snaps it has been so]
 var _lids := {}              ## tank -> [the lids as they stood, ticks since they moved]
 var _fates := {}             ## rounds that struck something this tick: number -> round
-var _down := {}              ## trees that lie: key -> push
+var _down := {}              ## trees that lie: key -> [push, where it broke]
+var _wounds := 0             ## how many of those of the houses have been told
 var _flat: Array = []        ## [tank, how it stood, which way it went] wherever something went down under it
 var _tracks := {}            ## tank -> where it has gone, every two metres
 var _bullets: Array = []     ## [tick, number, bytes]
@@ -439,14 +440,22 @@ func _after(_dt: float) -> void:
 ## What nobody calls out.
 func _news() -> void:
 	for f: Dictionary in battle.world.scenery.felled:
-		if _down.has(f.key): continue
-		_down[f.key] = f.push
+		if _down.has(f.key) and _down[f.key][1] == f.high: continue
+		_down[f.key] = [f.push, f.high]
 		var w := Wire.new()
 		w.u8(Ev.FELL)
 		w.u32(f.key)
 		w.u32(f.key >> 32)
 		w.v3(f.push)
+		w.f32(f.high)
 		_all.append([w, null])
+	var wounds := battle.world.scenery.wounds
+	while _wounds < wounds.size():
+		var w := Wire.new()
+		w.u8(Ev.WOUND)
+		w.any(wounds[_wounds])
+		_all.append([w, null])
+		_wounds += 1
 	for id: int in _fates:
 		var w := Wire.new()
 		w.u8(Ev.FATE)
@@ -698,8 +707,10 @@ func full(id: int) -> void:
 	for key: int in _down:
 		w.u32(key)
 		w.u32(key >> 32)
-		w.s8(_down[key].x, 1.0)
-		w.s8(_down[key].z, 1.0)
+		w.s8(_down[key][0].x, 1.0)
+		w.s8(_down[key][0].z, 1.0)
+		w.f32(_down[key][1])
+	w.any(battle.world.scenery.wounds.slice(0, _wounds))
 	w.many(_flat.size())
 	for b: PackedByteArray in _flat: w.b.append_array(b)
 	w.any(battle._smokes)

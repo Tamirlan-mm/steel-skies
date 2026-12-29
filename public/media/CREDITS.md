@@ -210,6 +210,15 @@ All were changed: cut, slowed or quickened, filtered, levelled and laid over one
 | 587443 | Scrap metal dropping / crashing, SamsterBirdies | iron coming down, bits on the walls, shell bursts heard inside |
 | 381645 | RockFall1b.wav, AlanCat | earth and stones coming down |
 | 275727 | throwing_pebbles_onto_metal11.wav, wjoojoo, CC BY 4.0 | splinters on the armour, heard inside |
+| 487142 | R29-04-Crashing Collapse of Wood Building.wav, craigsmith | houses coming down |
+| 675967 | S10-19 Falling wooden beam; big interior crash; house collapses; long.wav, craigsmith | houses coming down |
+| 675851 | S10-23 Wood and glass crash.wav, craigsmith | walls torn open, rounds through logs |
+| 811116 | log collapse 1, Logicogonist | houses coming down, trees |
+| 794523 | Wooden Structure Breaking, modusmogulus | rounds through logs and stems |
+| 376035 | Falling Plank.MP3, Relenzo2 | rounds through logs |
+| 494071 | Big Tree Fall in Forest, Kinoton | falling trees |
+| 515313 | timber tree falling 1, matt_beer | falling trees |
+| 139952 | A Tree Falling Down.wav, ecfike | breaking stems |
 | https://www.nps.gov/yell/learn/photosmultimedia/sounds-fire.htm | Maple Fire, 14 August 2016, 10 am and 12 pm, National Park Service / Jennifer Jerrett, public domain | the fire of a burning tank, powder |
 | https://archive.org/details/aporee_32724_37608 | Machar municipal landfill, Canada - Refuse pile burning, Matt Rogalsky, public domain ([mark 1.0](http://creativecommons.org/publicdomain/mark/1.0/)) | crackle of the fire, powder |
 | https://archive.org/details/aporee_61868_71182 | 5225 Rue Roland le Preux, 46500 Rocamadour, France - Hot Air Balloon, kaoss012, public domain (mark 1.0) | powder burning off |

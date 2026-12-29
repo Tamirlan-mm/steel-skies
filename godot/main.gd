@@ -261,6 +261,7 @@ func _rehearse() -> void:
 	battle.indoor.rehearse = false
 	p.chart.rehearse = false
 	p.chart.put_down(true)
+	battle.havoc.rehearse(p.cam)
 	await battle.effects.rehearse(p.cam)
 	hud.visible = true
 

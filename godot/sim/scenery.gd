@@ -1,9 +1,30 @@
 class_name Scenery extends RefCounted
 ## Houses, rocks, fences and trees as things a round can strike (scenery.js).
 ## Stone stops a round dead; a tree or a wooden wall is chipped and lets a solid one through.
+## A stem breaks where it is struck; a house takes so much and then comes down (class House). Who decides that is the
+## host of a fight (struck, burst); everybody else is told of every wound in its turn (take).
 
 const CELL := 32.0
 const ROW := 4096       ## cells in a row of the grid's keys: far more than any map has
+
+# How much things bear. All of this is by feel, there is no source for it: the sizes of the buildings are estimates too.
+# The measure is a high explosive shell of 88 mm that bursts on the wall: that is 1.
+const BEARS := 0.9          ## a house of no size at all
+const BEARS_M2 := 0.025     ## and more for every square metre it stands on
+const FLIMSY := 0.7         ## a shed of thin boards, against logs
+const STOUT := 1.4          ## a church, framed out of heavy beams
+const SOLID := 0.2          ## a solid round that only goes through
+const NEAR := 0.8           ## a burst in the open right beside the wall, less with every metre
+const NEAR_M := 4.0         ## and nothing from here on
+const HALF_DOWN := 0.5      ## with less than this share left a part of the roof is down
+const THIN := 0.36          ## m: a stem that one round of 88 mm breaks; what it takes grows with the thickness to the power of 1.5
+const THICKEST := 4.6       ## and never more rounds than this
+const FELLS := 240.0        ## what a burst of 88 mm does to a stem beside it, in the millimetres of a round
+const FELLS_M := 7.0        ## and how far
+const STOVES := {"house_0": [Vector2(0.36, 0.38)], "house_1": [Vector2(-0.30, 1.23)], "house_2": [Vector2(0.32, -0.55)], "house_3": [Vector2(-0.40, 0.93)],
+	"house_4": [Vector2(0.32, 0.83)], "house_big_0": [Vector2(0.5, 1.6), Vector2(-0.6, -2.6)]}     ## under the chimneys of the models
+const STOVE := Vector3(0.72, 0.85, 0.62)      ## half its size
+const HEAP := 0.34          ## how high the heap of a fallen house lies in its middle, as a share of the walls
 
 class Solid:
 	var key: int
@@ -13,6 +34,21 @@ class Solid:
 	var rock: bool
 	var hp: float
 	var up := true
+
+class House:
+	var n: int            ## its place in `houses`, the same in every game
+	var model: String
+	var at: Transform3D
+	var foot: Rect2       ## the ground its walls stand on, in its own frame
+	var top: float        ## of the walls
+	var stoves: Array = []
+	var keys: Array[int] = []      ## of its walls
+	var roof := -1
+	var full := 1.0
+	var hp := 1.0
+	var stage := 0        ## 0 whole, 1 with holes, 2 a part of the roof is down, 3 a heap
+	var heap: Array = []  ## what it is to the ground now (Ground.heap)
+	var last := -1        ## the last round that has gone through it: it counts once
 
 class Stem:
 	var key: int
@@ -24,10 +60,15 @@ class Stem:
 	var dense := 0.28     ## how much of what lies behind it a metre of its leaves hides (depth)
 	var hp: float
 	var up := true
+	var stump := 0.0      ## m that still stand of a broken one
 
+var ground: Ground          ## for the heaps; may be null
+var houses: Array[House] = []
+var wounds: Array[Dictionary] = []       ## all that has been done to houses, in its order: {h, how, at, d, cal, seed, hp, stage}
+var _house_of := {}         ## key of a wall -> House
 var solids: Array = []
 var trees: Array = []
-var felled: Array = []      ## keys knocked down since the last look
+var felled: Array = []      ## knocked down since the last look: {key, push, high: where it broke; -1: a stump goes over}
 var roofs: Array = []       ## [into its frame, half along the ridge, half across, eaves, ridge, the ridge lies along x]
 var _tops := {}           ## cell -> which roofs
 var _walls := {}          ## cell -> keys of what stands there
@@ -63,6 +104,7 @@ func add_roof(at: Transform3D, half: Vector2, eaves: float, ridge: float) -> voi
 func roofed(a: Vector3, b: Vector3, room := 0.0) -> bool:
 	for k: int in _near(_tops, a, b):
 		var r: Array = roofs[k]
+		if r.is_empty(): continue
 		var p: Vector3 = r[0] * a
 		var q: Vector3 = r[0] * b
 		if r[5]:
@@ -93,7 +135,12 @@ func holds(p: Vector3, room := 0.0) -> bool:
 	return false
 
 
-func add_tree(foot: Vector3, r: float, h: float, hp := 30.0, dense := 0.28) -> int:
+## What a stem of that radius bears, in millimetres of the rounds that go through it.
+static func stem_bears(r: float) -> float:
+	return 88.0 * minf(THICKEST, pow(2.0 * r / THIN, 1.5))
+
+
+func add_tree(foot: Vector3, r: float, h: float, hp := 0.0, dense := 0.28) -> int:
 	var t := Stem.new()
 	t.key = _next
 	_next += 1
@@ -101,7 +148,7 @@ func add_tree(foot: Vector3, r: float, h: float, hp := 30.0, dense := 0.28) -> i
 	t.r = maxf(0.12, r * 0.35)
 	t.h = h
 	t.crown = r
-	t.hp = hp
+	t.hp = hp if hp > 0.0 else stem_bears(t.r)
 	t.dense = dense
 	trees.append(t)
 	_stem_of[t.key] = t
@@ -170,7 +217,7 @@ func tree_hit(a: Vector3, b: Vector3) -> Dictionary:
 	var out := {}
 	for key: int in near:
 		var t: Stem = _stem_of.get(key)
-		if t == null or not t.up: continue
+		if t == null or not t.up and t.stump <= 0.0: continue
 		var k := _stem(a, b, t)
 		if k < 0.0 or k >= best: continue
 		best = k
@@ -193,21 +240,29 @@ func _stem(a: Vector3, b: Vector3, t: Stem) -> float:
 	if k < 0.0: k = (-qb + sqrt(disc)) / (2.0 * qa)
 	if k < 0.0 or k > 1.0: return -1.0
 	var y: float = o.y + d.y * k
-	return k if y >= 0.0 and y <= t.h else -1.0
+	return k if y >= 0.0 and y <= (t.h if t.up else t.stump) else -1.0
 
 
 func find_tree(key: int) -> Stem:
 	return _stem_of.get(key)
 
 
-## A round has gone through it: a tree takes damage and may come down.
-func fell(key: int, push: Vector3, damage: float) -> bool:
+## A round has gone through it `high` metres over its foot: a tree takes damage and may break there. A tank presses
+## it over from the foot, and a stump too.
+func fell(key: int, push: Vector3, damage: float, high := 0.0) -> bool:
 	var t := find_tree(key)
-	if t == null or not t.up: return false
+	if t == null: return false
+	var way := Vector3(push.x, 0, push.z).normalized()
+	if not t.up:
+		if t.stump <= 0.0 or damage < 1e6: return false
+		t.stump = 0.0
+		felled.append({"key": key, "push": way, "high": -1.0})
+		return true
 	t.hp -= damage
 	if t.hp > 0.0: return false
 	t.up = false
-	felled.append({"key": key, "push": Vector3(push.x, 0, push.z).normalized()})
+	t.stump = minf(high, t.h * 0.7) if high > 0.4 else 0.0
+	felled.append({"key": key, "push": way, "high": t.stump})
 	return true
 
 
@@ -220,7 +275,7 @@ func shove(at: Transform3D, half: Vector2, thick: float) -> Dictionary:
 	var far := at.basis.z * half.y
 	for key: int in _near(_woods, at.origin - far, at.origin + far):
 		var t: Stem = _stem_of.get(key)
-		if t == null or not t.up: continue
+		if t == null or not t.up and t.stump < 0.45: continue        # what is lower goes under the belly
 		var q := inv * t.pos
 		if absf(q.x) > half.x + t.r or absf(q.z) > half.y + t.r: continue
 		if t.r > thick: stop = t
@@ -262,13 +317,85 @@ func leaves(a: Vector3, b: Vector3) -> float:
 	return got
 
 
-## Everything within `r` of a burst: trees come down, nothing else does.
-func blast(at: Vector3, r: float, damage: float) -> void:
-	for t: Stem in about(at, r):
+# ---- what shells do to houses and stems
+
+## A house out of walls that stand already. `thin`: nothing but boards.
+func add_house(model: String, at: Transform3D, foot: Rect2, top: float, keys: Array[int], roof: int, thin := false, stout := false) -> House:
+	var h := House.new()
+	h.n = houses.size()
+	h.model = model
+	h.at = at
+	h.foot = foot
+	h.top = top
+	h.keys = keys
+	h.roof = roof
+	h.stoves = STOVES.get(model, [])
+	h.full = (BEARS + BEARS_M2 * foot.get_area() * at.basis.x.length_squared()) * (FLIMSY if thin else STOUT if stout else 1.0)
+	h.hp = h.full
+	houses.append(h)
+	for k in keys: _house_of[k] = h
+	return h
+
+
+static func weight(cal: float) -> float: return (cal / 88.0) * (cal / 88.0)
+
+
+## A round has met a wall: a solid one has gone through it, a high explosive one has burst on it.
+func struck(info: Dictionary) -> void:
+	var h: House = _house_of.get(info.get("key", 0))
+	if h == null or h.stage >= 3: return
+	var s: Dictionary = info.shell
+	var he: bool = s.kind == "HE"
+	var hurt := weight(s.shell.caliber) * (1.0 if he else SOLID)
+	if s.id == h.last: hurt = 0.0
+	h.last = s.id
+	_wound(h, "burst" if he else "shot", info.point, info.dir, s.shell.caliber, hurt)
+
+
+## High explosive has burst there: stems break, and houses near by that it has not struck itself feel it too.
+func burst(at: Vector3, cal: float, struck_ := 0) -> void:
+	var k := weight(cal)
+	for t: Stem in about(at, FELLS_M + 2.0):
 		if not t.up: continue
 		var d := Vector2(t.pos.x - at.x, t.pos.z - at.z).length()
-		if d > r + t.crown or at.y > t.pos.y + t.h + r or at.y < t.pos.y - r: continue
-		fell(t.key, Vector3(t.pos.x - at.x, 0, t.pos.z - at.z), damage * maxf(0.0, 1.0 - d / (r + t.crown)))
+		if d > FELLS_M + 3.0 or at.y > t.pos.y + t.h + 3.0 or at.y < t.pos.y - 3.0: continue
+		t.dense *= 1.0 - bared(d, cal)
+		if d < FELLS_M: fell(t.key, Vector3(t.pos.x - at.x, 0, t.pos.z - at.z), FELLS * k * pow(1.0 - d / FELLS_M, 1.5), clampf(at.y - t.pos.y, 0.3, 6.0) + 0.9 * fposmod(t.key * 0.618, 1.0))
+	var own: House = _house_of.get(struck_)
+	for h in houses:
+		if h == own or h.stage >= 3 or h.at.origin.distance_squared_to(at) > 900.0: continue
+		var q := h.at.affine_inverse() * at
+		var on := Vector3(clampf(q.x, h.foot.position.x, h.foot.end.x), clampf(q.y, 0.3, h.top), clampf(q.z, h.foot.position.y, h.foot.end.y))
+		var d := h.at.basis.x.length() * q.distance_to(on)
+		if d < NEAR_M: _wound(h, "near", h.at * on, h.at.basis * (on - q), cal, k * NEAR * (1.0 - d / NEAR_M))
+
+
+## The share of its leaves a tree loses to a burst so far from its stem.
+static func bared(d: float, cal: float) -> float:
+	return clampf(0.75 * weight(cal) * (1.0 - d / (FELLS_M + 3.0)), 0.0, 0.7)
+
+
+func _wound(h: House, how: String, at: Vector3, d: Vector3, cal: float, hurt: float) -> void:
+	var left := h.hp - hurt
+	if left < 0.02: left = 0.0
+	var stage := 3 if left <= 0.0 else 2 if left < h.full * HALF_DOWN else 1
+	var inv := h.at.affine_inverse()
+	take({"h": h.n, "how": how, "at": inv * at, "d": (inv.basis * d).normalized(), "cal": cal, "seed": randi() & 0xffff, "hp": left, "stage": maxi(stage, h.stage)})
+
+
+## One wound more, decided here or in the host's game.
+func take(w: Dictionary) -> void:
+	var h := houses[w.h]
+	h.hp = w.hp
+	var fell_: bool = w.stage >= 3 and h.stage < 3
+	h.stage = w.stage
+	wounds.append(w)
+	if not fell_: return
+	for k in h.keys:
+		(_solid[k] as Solid).up = false
+	if h.roof >= 0: roofs[h.roof] = []
+	for q: Vector2 in h.stoves: add_solid(h.at * Transform3D(Basis(), Vector3(q.x, STOVE.y + 0.4, q.y)), STOVE)
+	if ground != null: h.heap = ground.heap(h.at, h.foot, h.top * HEAP)
 
 
 ## Does anything block the line? (the AI's eyes; trees count as half-screens)
