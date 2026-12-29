@@ -368,8 +368,8 @@ func free_way(t: Tank, yaw: float, side: float) -> float:
 			b.y = world.ground.height(b.x, b.z) + 1.0
 			if not world.scenery.wall_hit(a, b).is_empty() or not world.scenery.tree_hit(a, b).is_empty(): ok = false
 		for o_: Tank in shells.tanks:
-			# round his own, and round what burns
-			if o_ == t or o_.team != t.team and o_.alive(): continue
+			# round every other tank, whoever's it is and whether it burns: twenty-five tons are not to be pushed aside
+			if o_ == t or o_.off: continue
 			var near := Geometry3D.get_closest_point_to_segment(o_.position, t.position + d * 4.0, t.position + d * 22.0).distance_to(o_.position)
 			if near < 5.5 and near < t.position.distance_to(o_.position) - 1.0: ok = false
 		var p := t.position + d * 13.0

@@ -65,10 +65,11 @@ func _run() -> void:
 				return "%s%s" % [k, "×" if not t.vitals.alive else "~" if t.off else ":%d,%d" % [t.position.x, t.position.z]]))])
 	var lost := {"de": 0, "ru": 0}
 	for k: String in c.men: if not (b.made[c.men[k]] as Tank).vitals.alive: lost[c.data.units[k].side] += 1
-	print("потеряно %s, ушли %d, конец «%s», %.0f с боя за %.0f с, мимо %d" % [lost, b.gone.size(), c.end, b.clock, (Time.get_ticks_msec() - real) / 1000.0, bad])
+	print("потеряно %s, ушли %d, конец «%s», %.0f с боя за %.0f с, мимо %d" % [lost, b.gone.size(), c.result().title if b.over else "", b.clock, (Time.get_ticks_msec() - real) / 1000.0, bad])
 	quit(bad)
 
 
 func _spy(b: Battle, t: Tank) -> void:
 	for o: Bot in b.bots: if o.me == t:
+		print("        башня %.2f из %.2f по %.1f°/с, %d об/мин, ствол %.3f, заклинило %d, рядом: %s" % [t.turret_yaw, t.turret_yaw + t.to_go(), rad_to_deg(t.traverse_top()), t.revs, t.gun_pitch, t.vitals.works.jam, ", ".join(b.tanks.filter(func(q: Tank) -> bool: return q != t and not q.off and q.position.distance_to(t.position) < 25.0).map(func(q: Tank) -> String: return "%s %.0f м, %.1f м/с" % [b.made.find_key(q).name, q.position.distance_to(t.position), q.speed]))])
 		print("        %5.1f (%.0f, %.0f) %.1f м/с газ %.1f руль %.1f | цель %s видит %s знает %s заслон %.1f навёлся %.1f | стой %.1f езжай %.1f назад %.1f вперёд %.1f | путь %s спит %.0f заряжен %.1f | гусеницы %s пушка %s чинят «%s» потрясён %.1f ждёт %s" % [b.clock, t.position.x, t.position.z, t.speed, t.orders.throttle, t.orders.steer, "%.0f м" % o.foe.position.distance_to(t.position) if o.foe else "нет", o.crew.seen, o.crew.knows(), o.crew.masked, o.crew.on_target, o._halt, o._move, o._back, o._ahead, "%.0f,%.0f" % [o.goal.x, o.goal.z] if o.goal != Vector3.INF else "нет", o.asleep, t.reload, t.vitals.ok.tracks, not o.toothless(), t.vitals.works.job(), o._shaken, o.hold])

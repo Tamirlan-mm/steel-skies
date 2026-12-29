@@ -67,7 +67,7 @@ static func game() -> String:
 ## A print of all numbers the two games have to share: armour, shells, the parts, the map.
 static func print_of() -> int:
 	var all := PackedByteArray()
-	for f: String in ["data/real.json", "data/tanks.json", "data/anatomy_tiger.json", "data/anatomy_t34.json", "data/shape_tiger.bin", "data/shape_t34.bin", "assets/places/malinava/place.json", "assets/places/malinava/kinds.bin", "assets/flora/kit.json", "assets/village/kit.json"]:
+	for f: String in ["data/real.json", "data/tanks.json", "data/anatomy_tiger.json", "data/anatomy_t34.json", "data/shape_tiger.bin", "data/shape_t34.bin", "assets/places/malinava/place.json", "assets/places/malinava/kinds.bin", "assets/places/malinava/height.f32", "assets/flora/kit.json", "assets/village/kit.json"]:
 		all.append_array(FileAccess.get_md5("res://" + f).to_utf8_buffer())
 	return hash(all) & 0xffffffff
 

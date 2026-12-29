@@ -28,9 +28,8 @@ var box: BlackBox           ## what he did last, for the day the video driver fa
 var measuring := OS.get_cmdline_user_args().has("--bench")
 
 
-## The models, land and sounds come in packs of their own, so that a new version of the
-## game is a small file. They lie in data beside the program, or in data of a folder beside
-## its own (two archives unpacked each to a place of its own).
+## The packs lie in data beside the program, or in data of a folder beside its own
+## (two archives unpacked each to a place of its own).
 func _init() -> void:
 	var home := OS.get_executable_path().get_base_dir()
 	var dirs := [home.path_join("data")]
@@ -39,11 +38,7 @@ func _init() -> void:
 	for d: String in DirAccess.get_directories_at(up):
 		if d.begins_with("Tiger131"): dirs.append(up.path_join(d).path_join("data"))
 	Sound.homes = dirs
-	var had := {}
-	for dir: String in dirs:
-		if not DirAccess.dir_exists_absolute(dir): continue
-		for f: String in DirAccess.get_files_at(dir):
-			if f.ends_with(".pck") and not had.has(f): had[f] = ProjectSettings.load_resource_pack(dir.path_join(f), false)
+	Packs.mount(dirs)
 
 
 ## The way to the video card is chosen before the first picture: the game starts itself anew with the other one.

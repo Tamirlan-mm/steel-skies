@@ -7,8 +7,7 @@ func _run() -> void:
 	for q in OS.get_cmdline_user_args():
 		if q == "--clean": continue
 		if not q.begins_with("--data="): a.append(q)
-		else: for f: String in DirAccess.get_files_at(q.trim_prefix("--data=")):
-			if f.ends_with(".pck"): ProjectSettings.load_resource_pack(q.trim_prefix("--data=").path_join(f), false)
+		else: Packs.mount([q.trim_prefix("--data=")])
 	root.disable_3d = true          # nothing is drawn until the picture is set; needs --fixed-fps
 	await process_frame
 	Player.bind()
@@ -32,6 +31,9 @@ func _run() -> void:
 		page._card_for()
 	match what:
 		"back": h.yaw = 3.6; h.pitch = -0.35; h.away = 6.0
+		"kit_l": h.yaw = 1.15; h.pitch = -0.42; h.away = 3.4; h.aim = Vector3(0.6, 1.3, -0.3)
+		"kit_r": h.yaw = -1.15; h.pitch = -0.42; h.away = 3.4; h.aim = Vector3(-0.6, 1.3, -0.3)
+		"kit_b": h.yaw = 3.5; h.pitch = -0.4; h.away = 3.4; h.aim = Vector3(0, 1.3, -1.6)
 		"side": h.yaw = 1.62; h.pitch = -0.05; h.away = 6.5
 		"near": h.yaw = 0.35; h.pitch = -0.2; h.away = 1.2; h.aim = Vector3(0.4, 1.6, 2.0)
 		"jam":

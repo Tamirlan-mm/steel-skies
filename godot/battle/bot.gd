@@ -117,7 +117,7 @@ func step(dt: float) -> void:
 		if int(me.ammo.get(k, 0)) > 0:
 			o.shell = k
 			break
-	if crew.knows(): o.fire = crew.lay(dt)
+	if crew.knows(): o.fire = crew.lay(dt) and d < reach() * 1.2      # nobody spends his rounds and shows himself at what he cannot hurt
 	else: crew.point(crew.last_seen + Vector3.UP * 1.4)
 	_drive(dt, d)
 	var v := me.vitals
@@ -147,7 +147,8 @@ func toothless() -> bool:
 	return not w.gun_ok or w.elev == 0.0 or int(me.ammo.get(me.orders.shell, 0)) <= 0
 
 
-## m at which he stops to shoot at a tank: the long gun with the better glass begins farther off.
+## m at which he stops to shoot at a tank: the long gun with the better glass begins farther off. (The Tigerfibel
+## has the 88 open at T-34s from the front at 800 m and from the side at 1500; the 85 was told to wait for 800-1000.)
 func reach() -> float:
 	return 1300.0 if me.spec.id == "tiger" else 900.0
 
@@ -214,7 +215,7 @@ func _drive(dt: float, d: float) -> void:
 	if d < 520.0 and known:
 		var flank := Vector3(cos(bear), 0, -sin(bear)) * _side
 		to = foe.position + flank * (130.0 + 45.0 * place) - Vector3(sin(bear), 0, cos(bear)) * 40.0
-	if goal != Vector3.INF and (not known or d > reach()):       # one too far off to be hit does not keep him from his way
+	if goal != Vector3.INF:       # who has been sent somewhere goes there between his shots; only one who hunts works his way round
 		_reached()
 		if goal != Vector3.INF: to = goal
 	if hold and not known:

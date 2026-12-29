@@ -7,8 +7,7 @@ func _run() -> void:
 	var a := PackedStringArray()      # --data=: the packs of a finished game
 	for q in OS.get_cmdline_user_args():
 		if not q.begins_with("--data="): a.append(q)
-		else: for f: String in DirAccess.get_files_at(q.trim_prefix("--data=")):
-			if f.ends_with(".pck"): ProjectSettings.load_resource_pack(q.trim_prefix("--data=").path_join(f), false)
+		else: Packs.mount([q.trim_prefix("--data=")])
 	RenderingServer.render_loop_enabled = false          # no picture until the place is set; needs --fixed-fps
 	root.disable_3d = true
 	await process_frame

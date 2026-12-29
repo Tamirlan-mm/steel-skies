@@ -24,7 +24,8 @@ def poly(ps, n=S, m=1., pad=H):
 
 
 def nearest_on(lines, n=S, pad=H):
-    """Distance to the nearest of the lines, which one, how far along, on which side (metres, 1 m cells)."""
+    """Distance to the nearest of the lines, which one, how far along, on which side (metres, 1 m cells), and the distance again
+    without the steps of the cells: what a bank or an edge must be cut by, or it comes out as a washboard."""
     im = np.zeros((n, n), 'i4'); al = np.zeros((n, n), 'f4'); tx = np.zeros((n, n), 'f4'); tz = np.zeros((n, n), 'f4'); px = np.zeros((n, n), 'f4'); pz = np.zeros((n, n), 'f4')
     for k, q in enumerate(lines, 1):
         q = np.array(q); d = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; s = np.arange(0, d[-1], .5)
@@ -35,31 +36,44 @@ def nearest_on(lines, n=S, pad=H):
     r, (jj, ii) = nd.distance_transform_edt(im == 0, return_indices=True)
     Z, X = np.mgrid[0:n, 0:n] + .5 - pad; g = lambda a: a[jj, ii]
     side = (X - g(px)) * -g(tz) + (Z - g(pz)) * g(tx)            # square to the way
-    return np.where(r < 3, np.minimum(np.abs(side), r + 1.5), r).astype('f4'), g(im), g(al), side
+    return np.where(r < 3, np.minimum(np.abs(side), r + 1.5), r).astype('f4'), g(im), g(al), side, np.where(r < 24, np.clip(np.abs(side), r - 1.5, r + 1.5), r).astype('f4')
 
 
-def heights(clean, roads, gates):
+def rounded(at, deep, soft):
+    """A bank as grass and rain leave it, and as points a metre apart can show it."""
+    u = np.arange(0, 20, .1); return u, nd.gaussian_filter1d(np.interp(u, at, deep), soft * 10, mode='nearest')
+
+
+def bank(way, land, a, foot, steep):
+    """Up or down from the bottom of the ditch to the land as it lies, no steeper than a spade leaves it."""
+    room = np.maximum(a - foot, 0) * steep; return np.where(a < foot, way, np.clip(land, way - room, way + room))
+
+
+DITCH = rounded([0, 4.5, 6.6, 20], [0, 0, 1.2, 1.2], .7)
+SIDE = rounded([0, 2.4, 3.4, 20], [0, .04, .36, .36], .5)
+
+
+def heights(clean, roads):
     """The ways of 1944 laid over the healed land: the raised highway between its ditches, the others hardly more than worn."""
     h = np.load(clean)['h'][P - 1:P + S + 1, P - 1:P + S + 1] - BASE           # cell middles, one more on every side
     h = .25 * (h[:-1, :-1] + h[1:, :-1] + h[:-1, 1:] + h[1:, 1:])              # the corners between them: 2049 x 2049
-    n = S + 1; out = h.astype('f8')
+    n = S + 1; out = h.astype('f8'); edge = np.zeros((n, n)); over = np.zeros((n, n))
     for kind in ('track', 'road', 'highway'):
         for k, (c, w, _) in ROADS.items():
             if c != kind: continue
-            q = np.array(roads[k]); r, _, al, side = nearest_on([q], n, H + .5)
+            q = np.array(roads[k]); _, _, al, _, a = nearest_on([q], n, H + .5)
             d = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; s = np.arange(0, d[-1] + 4, 4.)
             mid = nd.map_coordinates(out, [np.interp(s, d, q[:, 1]) + H, np.interp(s, d, q[:, 0]) + H], order=1, mode='nearest')
             mid = nd.gaussian_filter1d(mid, {'highway': 9, 'road': 5, 'track': 2}[kind], mode='nearest'); level = np.interp(al, s, mid)
-            a = np.abs(r)
             if kind == 'highway':
                 top = level + .62 - .02 * np.minimum(a, 4.4)                     # crowned, falling two in a hundred
-                ditch = np.interp(a, [0, 4.4, 6.6, 7.4, 9.6, 14], [0, 0, 1.12, 1.12, .5, .5]); prof = top - ditch * (1 - .8 * gates[0]) + .0
-                k_ = np.interp(a, [0, 9, 17], [1, 1, 0]); want = np.where(a < 9.6, prof, prof); base = np.where(a > 7.4, np.maximum(prof, out), prof)
-                out = out * (1 - k_) + base * k_
+                cut = bank(top - np.interp(a, *DITCH), out, a, 7.2, .62)
+                ease = np.interp(a, [4.2, 11.5], [0, 1]); ease = ease * ease * (3 - 2 * ease)      # where a way comes in the ditch is filled and it climbs to the highway
+                out = cut * (1 - over) + (top * (1 - ease) + out * ease) * over; edge = np.maximum(edge, np.interp(a, [3.8, 5, 11, 13], [0, 1, 1, 0]))
             elif kind == 'road':
-                prof = level + .16 - np.interp(a, [0, w / 2, 3.4, 4.1, 5.4], [0, .04, .34, .34, .12]); k_ = np.interp(a, [0, 4.6, 9], [1, 1, 0]); out = out * (1 - k_) + np.where(a > 4.1, np.maximum(prof, out), prof) * k_
-            else: out = out * (1 - np.interp(a, [0, 1.6, 4], [.8, .8, 0])) + (level - .05) * np.interp(a, [0, 1.6, 4], [.8, .8, 0])
-    return out.astype('f4')
+                out = bank(level + .16 - np.interp(a, *SIDE), out, a, 3.8, .45); edge = np.maximum(edge, np.interp(a, [2, 2.8, 6.5, 8], [0, 1, 1, 0])); over = np.maximum(over, np.interp(a, [0, w / 2 + 1, w / 2 + 3.6], [1, 1, 0]))
+            else: out = out * (1 - np.interp(a, [0, 1.6, 4], [.8, .8, 0])) + (level - .05) * np.interp(a, [0, 1.6, 4], [.8, .8, 0]); over = np.maximum(over, np.interp(a, [0, w / 2 + .6, w / 2 + 3], [1, 1, 0]))
+    return (out + (nd.gaussian_filter(out, .7) - out) * edge).astype('f4')
 
 
 def strips(arable, ways, orient, narrow=True, first=0):
@@ -106,9 +120,8 @@ def cover(farwood, F, m, R):
 
 def main(clean, roads, orient, far, farwood, out):
     os.makedirs(out, exist_ok=True); R = json.load(open(roads)); O = np.load(orient)
-    gates = [np.zeros((S + 1, S + 1), 'f4')]
-    h = heights(clean, R, gates); h.tofile(out + '/height.f32'); print('height', h.shape, h.min(), h.max())
-    r, which, al, side = nearest_on([R[k] for k in ROADS]); names = list(ROADS); cls = np.array([''] + [ROADS[k][0] for k in names]); wid = np.array([0] + [ROADS[k][1] for k in names], 'f4')
+    h = heights(clean, R); h.tofile(out + '/height.f32'); print('height', h.shape, h.min(), h.max())
+    r, which, al, side, exact = nearest_on([R[k] for k in ROADS]); names = list(ROADS); cls = np.array([''] + [ROADS[k][0] for k in names]); wid = np.array([0] + [ROADS[k][1] for k in names], 'f4')
     kind = cls[which]; half = wid[which] / 2
     margin = np.select([kind == 'highway', kind == 'road', kind == 'track'], [9.5, 4.6, 1.8]); ways = r < margin
     wood, marsh, meadow, garden = poly(WOOD), poly(MARSH), poly(MEADOW), poly(GARDENS)
@@ -134,7 +147,7 @@ def main(clean, roads, orient, far, farwood, out):
     bare = np.zeros((S, S), 'f4')
     for x, z in FARMS: bare = np.maximum(bare, np.clip(1.15 - np.hypot(X - x, Z - z) / 17, 0, 1))
     bare = np.clip(bare * (.75 + wob * .05), 0, 1); wet = nd.gaussian_filter(marsh.astype('f4'), 6)
-    a = np.dstack([bare * 255, wet * 255, np.clip(r / 16, 0, 1) * 255, nd.gaussian_filter(wood.astype('f4'), 2) * 255, ]).astype('u1')
+    a = np.dstack([bare * 255, wet * 255, np.clip(exact / 16, 0, 1) * 255, nd.gaussian_filter(wood.astype('f4'), 2) * 255, ]).astype('u1')
     b = np.dstack([crop * 12, np.clip(far_edge / 10, 0, 1) * 255, row / np.pi * 255, number]).astype('u1')
     Image.fromarray(a, 'RGBA').save(out + '/ground_a.png'); Image.fromarray(b, 'RGBA').save(out + '/ground_b.png')
     # 8 km around
