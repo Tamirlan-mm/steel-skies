@@ -5,14 +5,16 @@ class_name Desk extends Control
 ## view: x to the right, y towards you. Nothing is drawn while nothing moves.
 
 signal back                       ## Esc on a page that knows no better
-signal heard(what: String)        ## for whoever has sounds: "pencil", "stamp", "paper"
+signal heard(what: String)        ## for whoever has sounds: see DeskSound
 
 const MM := 0.01
 const SEEN := Vector2(424.0, 239.0)     ## mm of the table that have to be seen, whatever the shape of the screen
 const PLATE := Vector2(352.0, 226.0)    ## and of the board that is held over a fight
-const DEAF := 0.4                 ## s in which a new table hears no click: the second of a double click was for the old one
+const DEAF := 0.4                 ## s in which a new table hears no second click of a double one: that was for the old table
 const FOV := 25.0
-const TIME := 0.5                 ## s to bend over a thing
+const TIME := 0.45                ## s to bend over a thing
+const DROP := 1.2                 ## mm a sheet is held up for every mm it still has to go: so it passes over all that lies there
+const RAISE := 0.5                ## s to pull a sheet out from under others and lay it on them
 const TILT := 13.0                ## degrees the eye is off the plumb line
 
 static var _maps := {}            ## it takes most of a second to make one small enough
@@ -40,6 +42,19 @@ var _stopped: Viewport = null
 var plate := false                ## no table but a board of plywood held in the hand; what lies behind it can be seen
 var row: Array[Sheet] = []        ## sheets that go on one from another: from the last line of one the arrows go to the first of the next
 var deaf := DEAF
+var pan := Vector2.ZERO           ## mm the eye is off its place, on its way from another table
+var dip := 0.0                    ## and how much higher it goes there, units
+var veil := Vector3.ZERO          ## the way of that and where the old table still covers this one, as in desk_glide
+var picked: Sheet                 ## what has been pulled out from under others and lies on them for now
+var _picked_was: Sheet            ## its shape before that
+var _job := -1                    ## the thread that finds out how it will lie there
+var _twins: Array[Sheet] = []
+var _play: Tween                  ## the sheets on the move
+var _end := Callable()            ## what brings them to where they go, at once
+var _fly := {}                    ## sheet or thing -> mm it is over its place
+var _held := {}                   ## sheet somebody holds up -> {mm, with: what lies on it}
+var _hands := {}                  ## stamp of a page -> the tool for it
+var _jolted := {}                 ## sheet -> how much it still shakes
 
 
 func _init(whose := "de", board := false) -> void:
@@ -117,6 +132,7 @@ func _ready() -> void:
 	_fit()
 	_cover()
 	grab_focus()
+	give_back()
 
 
 ## As many px as the screen really has, whatever the game's own units are.
@@ -149,6 +165,12 @@ func _exit_tree() -> void:
 	RenderingServer.positional_soft_shadow_filter_set_quality(int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality")) as RenderingServer.ShadowQuality)
 
 
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE: return
+	if _job >= 0: WorkerThreadPool.wait_for_task_completion(_job)
+	for q: Sheet in _twins: if is_instance_valid(q): q.free()
+
+
 func stir() -> void:
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	redrawn += 1
@@ -163,9 +185,17 @@ func put(p: Page, at: Vector2, turn := 0.0, high := 0) -> Sheet:
 	view.add_child(p)                    # drawn before the table that shows it
 	p.drawn.connect(stir)
 	p.heard.connect(func(w: String) -> void: heard.emit(w))
-	p.knocked.connect(func(_a: Vector2, force: float) -> void: _shake = force)
 	p.back.connect(_back)
-	return _add(Sheet.of_page(p), at, turn, high)
+	var s := _add(Sheet.of_page(p), at, turn, high)
+	p.knocked.connect(func(_a: Vector2, force: float) -> void:
+		_shake = force
+		_jolted[s] = [force, s.position, s.rotation.y])
+	for m: Node in p.body.get_children(): if m is Pieces.Stamp and (m as Pieces.Stamp).focus_mode == Control.FOCUS_ALL:
+		var h := Stamper.new(side, m as Pieces.Stamp, s)
+		view.add_child(h)
+		_hands[m] = h
+		if is_inside_tree(): _park(h)
+	return s
 
 
 ## A photograph, size in mm.
@@ -198,6 +228,7 @@ func set_down(o: Node3D, at: Vector2, turn := 0.0) -> Node3D:
 	for i in 9: up = maxf(up, height(at + Vector2.from_angle(deg_to_rad(turn)) * long * (i / 8.0 - 0.5)))
 	o.position += Vector3(at.x, up, at.y) * MM
 	o.rotation_degrees.y = -turn
+	o.set_meta("y", o.position.y)
 	_things.append(o)
 	stir()
 	return o
@@ -205,16 +236,23 @@ func set_down(o: Node3D, at: Vector2, turn := 0.0) -> Node3D:
 
 ## Another sheet comes down here: the pencil and whatever else would lie across it is taken into the hand, and put back when it goes.
 func make_room(s: Sheet) -> void:
-	for o: Node3D in _things:
-		var long: float = maxf(20.0, o.get_meta("long", 20.0))
-		for i in 9:
-			var q := (Vector2(o.position.x, o.position.z) / MM + Vector2.from_angle(-o.rotation.y) * long * (i / 8.0 - 0.5) - Vector2(s.position.x, s.position.z) / MM).rotated(s.rotation.y) + s.mm * 0.5
-			if Rect2(Vector2.ZERO, s.mm).grow(3.0).has_point(q): o.visible = false
+	for o: Node3D in _things: if _touches(o, s): o.visible = false
+	for m: Pieces.Stamp in _hands: if (_hands[m] as Stamper).sheet != s and _touches(_hands[m], s): (_hands[m] as Stamper).put_by()
 	stir()
+
+
+## Does a thing lie on a sheet anywhere?
+func _touches(o: Node3D, s: Sheet) -> bool:
+	var long: float = maxf(20.0, o.get_meta("long", 20.0))
+	for i in 9:
+		var q := (Vector2(o.position.x, o.position.z) / MM + Vector2.from_angle(-o.rotation.y) * long * (i / 8.0 - 0.5) - Vector2(s.position.x, s.position.z) / MM).rotated(s.rotation.y) + s.mm * 0.5
+		if Rect2(Vector2.ZERO, s.mm).grow(3.0).has_point(q): return true
+	return false
 
 
 func give_back() -> void:
 	for o: Node3D in _things: o.visible = true
+	for m: Pieces.Stamp in _hands: _park(_hands[m])
 	stir()
 
 
@@ -223,13 +261,14 @@ func height(at: Vector2) -> float:
 	var h := 0.0
 	for s: Sheet in sheets:
 		var q := (at - Vector2(s.position.x, s.position.z) / MM).rotated(s.rotation.y) + s.mm * 0.5
-		if Rect2(Vector2.ZERO, s.mm).has_point(q): h = maxf(h, s.position.y / MM + s.lift(q))
+		if Rect2(Vector2.ZERO, s.mm).has_point(q): h = maxf(h, s.base + s.lift(q))
 	return h
 
 
 func _add(s: Sheet, at: Vector2, turn: float, high: int) -> Sheet:
 	view.add_child(s)
-	s.position = Vector3(at.x, high * Sheet.THICK, at.y) * MM
+	s.base = high * Sheet.THICK
+	s.position = Vector3(at.x, s.base, at.y) * MM
 	s.rotation_degrees.y = -turn
 	s.settle(sheets)
 	sheets.append(s)
@@ -238,7 +277,13 @@ func _add(s: Sheet, at: Vector2, turn: float, high: int) -> Sheet:
 
 
 func take_away(s: Sheet) -> void:
+	hurry()
+	if picked: lay_back(true)
 	sheets.erase(s)
+	for a: Dictionary in [_fly, _held, _jolted]: a.erase(s)
+	if s.page: for m: Node in s.page.body.get_children(): if _hands.has(m):
+		(_hands[m] as Node).queue_free()
+		_hands.erase(m)
 	row.erase(s)
 	if on == s: rest()
 	if _keys == s: _keys = null
@@ -246,6 +291,244 @@ func take_away(s: Sheet) -> void:
 	if s.page: s.page.queue_free()
 	s.queue_free()
 	stir()
+
+
+# ---- sheets on the move: none ever goes through another
+
+## Everything at the height at which it is held just now.
+func _level() -> void:
+	for s: Sheet in sheets: s.position.y = (s.base + _up_by(s)) * MM
+	for o: Node3D in _things: o.position.y = float(o.get_meta("y")) + _up_by(o) * MM
+	stir()
+
+
+func _up_by(o: Node3D) -> float:
+	var h: float = _fly.get(o, 0.0)
+	for q: Sheet in _held: if o == q or o in _held[q].with: h = maxf(h, _held[q].mm)
+	return h
+
+
+## What lies on a sheet, and on that, and so on.
+func _on_it(s: Sheet) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	var under_: Array[Sheet] = [s]
+	for q: Sheet in sheets.slice(sheets.find(s) + 1): if under_.any(func(u: Sheet) -> bool: return q.over(u, 3.0)):
+		under_.append(q)
+		out.append(q)
+	for o: Node3D in _things: if under_.any(func(u: Sheet) -> bool: return _touches(o, u)): out.append(o)
+	return out
+
+
+## mm at which a sheet passes over all the others but those.
+func _over_all(s: Sheet, but: Array = []) -> float:
+	var h := 0.0
+	for q: Sheet in sheets: if q != s and not q in but: h = maxf(h, q.base + q.tallest)
+	for o: Node3D in _things: if o.visible and not o in but: h = maxf(h, float(o.get_meta("y")) / MM + 8.0)
+	return h + 0.6 - s.base
+
+
+## Takes a sheet up by so many mm with whatever lies on it, or lets it down again.
+func hoist(s: Sheet, up: float, time := 0.16) -> void:
+	if not _held.has(s): _held[s] = {"mm": 0.0, "with": _on_it(s)}
+	var h: Dictionary = _held[s]
+	if h.has("way"): (h.way as Tween).kill()
+	var t := s.create_tween()
+	h.way = t
+	t.tween_method(func(v: float) -> void:
+		h.mm = v
+		_level(), float(h.mm), up, time).set_trans(Tween.TRANS_SINE)
+
+
+## A sheet comes to its place from `by` mm beside it.
+func bring(s: Sheet, by: Vector2, turn: float, time: float) -> void:
+	var to := s.position
+	var way := s.rotation.y
+	var up := _over_all(s)
+	var round_ := absf(deg_to_rad(turn)) * s.mm.length() * 0.5
+	var step := func(k: float) -> void:
+		var at := by * (1.0 - k)
+		s.position.x = to.x + at.x * MM
+		s.position.z = to.z + at.y * MM
+		s.rotation.y = way - deg_to_rad(turn) * (1.0 - k)
+		_fly[s] = minf(up, DROP * (at.length() + round_ * (1.0 - k)))
+		_level()
+	step.call(0.0)
+	s.create_tween().tween_method(step, 0.0, 1.0, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+## What is on the move is at its place now.
+func hurry() -> void:
+	if _play: _play.kill()
+	_play = null
+	var then := _end
+	_end = Callable()
+	if then.is_valid(): then.call()
+
+
+func _run(step: Callable, time: float, at_once: bool) -> void:
+	_end = func() -> void:
+		step.call(1.0)
+		_fly.clear()
+		_level()
+	if at_once or not is_inside_tree():
+		hurry()
+		return
+	_play = create_tween()
+	_play.tween_method(step, 0.0, 1.0, time)
+	_play.tween_callback(hurry)
+
+
+## Pulls a sheet out from under those that cover a part of it and lays it on them. The one that was picked before goes back.
+func pick(s: Sheet, at_once := false) -> void:
+	if picked == s: return
+	hurry()
+	if picked: lay_back(true)
+	var on_it := _on_it(s)
+	var papers: Array = on_it.filter(func(o: Node3D) -> bool: return o is Sheet)
+	if papers.is_empty(): return
+	picked = s
+	_picked_was = s.twin()
+	_picked_was.mesh = s.mesh
+	_picked_was._shade = MeshInstance3D.new()
+	_picked_was.add_child(_picked_was._shade)
+	_picked_was._shade.mesh = s._shade.mesh
+	var new_ := s.twin()
+	new_.base = 0.0
+	new_.position.y = 0.0
+	var below: Array[Sheet] = []
+	for q: Sheet in sheets: if q != s: below.append(q.twin())
+	_twins.append_array(below + ([new_, _picked_was] as Array[Sheet]))
+	_job = WorkerThreadPool.add_task(func() -> void: new_.settle(below))
+	var done := func() -> void:
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
+		s.take(new_)
+		s.base = 0.0
+		for q: Sheet in below + ([new_] as Array[Sheet]):
+			_twins.erase(q)
+			q.free()
+	_pull(s, papers, on_it, done, true, at_once)
+	heard.emit("paper")
+
+
+## And back under them.
+func lay_back(at_once := false) -> void:
+	if picked == null: return
+	hurry()
+	if picked == null: return
+	var s := picked
+	var was := _picked_was
+	picked = null
+	_picked_was = null
+	var on_it := _on_it(s)
+	_pull(s, on_it.filter(func(o: Node3D) -> bool: return o is Sheet), on_it, func() -> void:
+		s.take(was)
+		s.base = was.base
+		_twins.erase(was)
+		was.free(), false, at_once)
+
+
+## `s` leaves from under `papers` sideways and comes back over them, or the other way round; on the way `shape` gives it the new one.
+func _pull(s: Sheet, papers: Array, on_it: Array[Node3D], shape: Callable, up: bool, at_once: bool) -> void:
+	var from := Vector2(s.position.x, s.position.z)
+	var out := _way_out(s, papers) * MM
+	var low := _over_all(s, on_it)
+	var mid := low + s.tallest + 4.0
+	var high := mid + 6.0
+	for q: Sheet in papers: high = maxf(high, mid + q.base + q.tallest + 5.0)
+	var got := [false]
+	_run(func(k: float) -> void:
+		var t := k if up else 1.0 - k
+		var held := smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.82, 1.0, t))
+		var off := smoothstep(0.17, 0.46, t) * (1.0 - smoothstep(0.54, 0.83, t))
+		if k >= 0.5 and not got[0]:
+			got[0] = true
+			shape.call()
+		s.position.x = from.x + out.x * off
+		s.position.z = from.y + out.y * off
+		for o: Node3D in on_it: if is_instance_valid(o): _fly[o] = mid * held
+		_fly[s] = lerpf(low, high, smoothstep(0.46, 0.54, t)) * held
+		_level(), RAISE, at_once)
+
+
+## The shortest way on which a sheet comes out from under others, mm.
+func _way_out(s: Sheet, papers: Array) -> Vector2:
+	var q := s.twin()
+	var best := Vector2(0.0, -500.0)
+	for i in 32:
+		var d := Vector2.from_angle(TAU * i / 32.0)
+		var far := 4.0
+		while far < best.length():
+			q.position = s.position + Vector3(d.x, 0.0, d.y) * far * MM
+			if not papers.any(func(o: Sheet) -> bool: return q.over(o, 2.0)): break
+			far += 4.0
+		if far < best.length(): best = d * far
+	q.free()
+	return best
+
+
+## `low` goes to `to` [x, z in the table's units, turn] and lies over `high`, which goes to `there`: until now it was the other
+## way round. `shapes` gives everything its new shape and order, called once, while all of it is up.
+func trade(low: Sheet, high: Sheet, to: Vector3, there: Vector3, shapes: Callable, at_once := false) -> void:
+	hurry()
+	var on_it := _on_it(low).filter(func(o: Node3D) -> bool: return o != high)
+	for o: Node3D in _on_it(high): if not o in on_it: on_it.append(o)
+	var free_ := _over_all(low, on_it + [high])
+	var second := free_ + maxf(low.tallest, high.tallest) + 6.0
+	var third := second + maxf(low.tallest, high.tallest) + 6.0
+	var a := Vector3(low.position.x, low.position.z, low.rotation.y)
+	var b := Vector3(high.position.x, high.position.z, high.rotation.y)
+	var out := Vector3(-(high.mm.x + 14.0) * MM, 0.0, 0.0)
+	var got := [false]
+	_run(func(k: float) -> void:
+		if k > 0.45 and not got[0]:
+			got[0] = true
+			shapes.call()
+		var held := smoothstep(0.0, 0.14, k) * (1.0 - smoothstep(0.88, 1.0, k))
+		var p := a.lerp(to, smoothstep(0.34, 0.66, k))
+		var q := b.lerp(there, smoothstep(0.40, 0.56, k)) + out * (smoothstep(0.12, 0.40, k) - smoothstep(0.58, 0.88, k))
+		for o: Array in [[low, p], [high, q]]:
+			(o[0] as Sheet).position.x = o[1].x
+			(o[0] as Sheet).position.z = o[1].y
+			(o[0] as Sheet).rotation.y = o[1].z
+		var change := smoothstep(0.42, 0.56, k)
+		_fly[low] = lerpf(free_, second, change) * held
+		_fly[high] = lerpf(second, free_, change) * held
+		for o: Node3D in on_it: if is_instance_valid(o): _fly[o] = third * held
+		_level(), 0.7, at_once)
+
+
+# ---- the hand stamps
+
+func _park(h: Stamper) -> void: h.park(self)
+
+
+## Is there bare table, map or picture round a place, mm, so that a thing may lie there? `turn` and `mm`: how it lies.
+func bare(at: Vector2, mm: Vector2, turn: float, but: Node3D = null) -> bool:
+	var pts: PackedVector2Array = []
+	for i in 5: for k in 4: pts.append(at + (Vector2(i / 4.0 - 0.5, k / 3.0 - 0.5) * mm).rotated(turn))
+	for s: Sheet in sheets: if s.page and s.page.name != "Chart":
+		var words_: Array = s.page.inked()
+		for p: Vector2 in pts:
+			var q := (p - Vector2(s.position.x, s.position.z) / MM).rotated(s.rotation.y) + s.mm * 0.5
+			for r: Rect2 in words_: if r.has_point(q): return false
+	var mine := _strip(at, mm, turn)
+	for o: Node3D in _things: if o != but:
+		var its := _strip(Vector2(o.position.x, o.position.z) / MM, Vector2(maxf(30.0, o.get_meta("long", 30.0)), 14.0), -o.rotation.y)
+		if not Geometry2D.intersect_polygons(mine, its).is_empty(): return false
+	return true
+
+
+func _strip(at: Vector2, mm: Vector2, turn: float) -> PackedVector2Array:
+	var o := PackedVector2Array()
+	for c: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]: o.append(at + (c * mm).rotated(turn))
+	return o
+
+
+## The part of the table that is seen when the eye has come to rest, mm.
+func seen() -> Rect2:
+	var high := (_to[0] as Vector3).distance_to(_to[1]) * tan(deg_to_rad(_to[2] * 0.5)) * 2.0 / MM
+	return Rect2(Vector2(_to[1].x, _to[1].z) / MM - Vector2(high * _shape(), high) * 0.5, Vector2(high * _shape(), high))
 
 
 # ---- the eye
@@ -313,8 +596,21 @@ func _where(s: Sheet) -> Array:
 	return _aim(Vector2(s.position.x, s.position.z) / MM + Vector2(0.0, _slide - r.y * 0.5), r.x, 7.0, FOV * 0.84)
 
 
+## The same for whoever moves the table along.
+func look() -> void: _look()
+
+
+## The picture of it.
+func glass() -> TextureRect: return _glass
+
+
+## How much of its way the eye has gone, 0..1.
+func gone() -> float: return _k
+
+
 func _look() -> void:
-	eye.look_at_from_position(_now[0], _now[1], Vector3.FORWARD)
+	var off := Vector3(pan.x, 0.0, pan.y) * MM
+	eye.look_at_from_position(_now[0] + off + (_now[0] - _now[1]).normalized() * dip, _now[1] + off, Vector3.FORWARD)
 	eye.fov = _now[2]
 	stir()
 
@@ -335,10 +631,17 @@ func _process(dt: float) -> void:
 		_shake = maxf(0.0, _shake - dt / 0.16)
 		eye.h_offset = 0.006 * _shake * sin(_shake * 31.0)
 		eye.v_offset = 0.010 * _shake * cos(_shake * 27.0)
+		for s: Sheet in _jolted:                 # the sheet itself gives a little under the blow
+			var j: Array = _jolted[s]
+			var k := _shake * float(j[0])
+			s.position.x = j[1].x + 0.0035 * k * sin(_shake * 23.0)
+			s.position.z = j[1].z + 0.0045 * k * sin(_shake * 19.0)
+			s.rotation.y = j[2] + 0.0026 * k * sin(_shake * 21.0)
+		if _shake <= 0.0: _jolted.clear()
 		stir()
 
 
-## Is the eye on its way? A click then cuts it short.
+## Is the eye on its way? What is pressed then counts all the same.
 func moving() -> bool: return _k < 1.0 and not _soft
 
 
@@ -379,16 +682,14 @@ func _gui_input(e: InputEvent) -> void:
 		return
 	accept_event()
 	var b := e as InputEventMouseButton
-	if b and b.pressed and moving() and b.button_index == MOUSE_BUTTON_LEFT:
-		_k = 1.0
-		_now = _to.duplicate()
-		_look()
-		return
+	var there := (e as InputEventMouse).position / size - Vector2(0.5, 0.5)
+	if veil != Vector3.ZERO and there.dot(Vector2(veil.x, veil.y)) < veil.z: return       # the old table still lies there
+	if b and b.pressed and b.double_click and deaf > 0.0: return
 	var u := under((e as InputEventMouse).position)
 	var s: Sheet = u[0] if u.size() > 0 else null
 	_leave(s)
 	mouse_default_cursor_shape = s.page.pointer(u[1]) if s and s.page else Control.CURSOR_ARROW
-	if s == null or s.page == null or b and b.pressed and deaf > 0.0: return
+	if s == null or s.page == null: return
 	s.page.mouse(e as InputEventMouse, u[1])
 	if b and b.pressed:
 		_keys = s

@@ -7,9 +7,7 @@ class Line extends Pieces.Choice:
 	signal other                    ## the right button
 	signal rolled(way: int)         ## the wheel
 	var usable := true
-	var out := false                ## struck out with blue: there is nothing of the kind here
-	var _blue: Stroke
-	var _red: Stroke
+	var _ring: Stroke
 
 	func _warm(on: bool) -> void:
 		if _line_ == null:
@@ -17,51 +15,39 @@ class Line extends Pieces.Choice:
 			var end := cols() * pitch * U
 			_line_ = stroke(sweep(Vector2(-pitch * 4.0, y), Vector2(end + pitch * 2.0, y - pitch * U * 0.06), 0.008), pitch * U * 0.22, LEAD, "lead", 0.0)
 		_line_.grow(1.0 if on else 0.0)
-		if on and page: page.heard.emit("pencil")
 
-	## Red: this one holds.
+	## A red ring: this one holds.
 	func pick(on := true) -> void:
 		if on == picked: return
 		picked = on
-		if _red == null or not is_instance_valid(_red): _red = _across(pitch * U * 0.62, RED, 0.40, 0.0)
-		_red.grow(1.0 if on else 0.0)
+		_round()
+		if on and page and is_inside_tree(): page.heard.emit("ring")
 
-	func _across(y: float, ink_: Color, wide_: float, grown: float) -> Stroke:
+	func _round(at_once := false) -> void:
+		if _ring and is_instance_valid(_ring): _ring.leave()
+		_ring = null
+		if not picked: return
 		var n := left.length() if dots == "" or right == "" else cols()
-		return stroke(sweep(Vector2(-pitch * 3.0, rise + y), Vector2(n * pitch * U + pitch * 2.0, rise + y - pitch * 0.8), 0.010), pitch * U * wide_, ink_, "crayon", grown)
+		_ring = ring(Rect2(0.0, rise - pitch * U * 0.92, n * pitch * U, pitch * U * 1.06), pitch * U * 0.30)
+		if at_once: _ring.grown = 1.0
+		else: _ring.grow(1.0, ROUND)
 
-	## Can it be used here? If not it is pale, and struck out where `strike` says so.
-	func can(yes: bool, strike := false) -> void:
-		strike = strike and not yes
-		if yes == usable and strike == out: return
+	## Can it be used here? If not it is pale; paler still where there is `none` of the kind.
+	func can(yes: bool, none := false) -> void:
+		var a := 1.0 if yes else 0.32 if none else 0.55
+		if yes == usable and is_equal_approx(colour.a, a): return
 		usable = yes
 		mouse_filter = Control.MOUSE_FILTER_STOP if yes else Control.MOUSE_FILTER_IGNORE
 		focus_mode = Control.FOCUS_ALL if yes else Control.FOCUS_NONE
-		colour.a = 1.0 if yes else 0.55
-		out = strike
-		_strike()
+		colour.a = a
 		stir()
-
-	func _strike() -> void:
-		if out == (_blue != null and is_instance_valid(_blue)): return
-		if out:
-			_blue = _across(-pitch * U * 0.34, BLUE, 0.40, 1.0)
-			_blue.show_behind_parent = false
-		else:
-			_strokes.erase(_blue)
-			_blue.queue_free()
-			_blue = null
 
 	func change(l: String, r: String) -> void:
 		if l == left and r == right: return
 		if _line_ == null: _warm(false)          # so that the parent clears all strokes, which are as long as the old words
 		super(l, r)
-		_blue = null
-		_red = null
-		_strike()
-		if picked:
-			picked = false
-			pick()
+		_ring = null
+		_round(true)
 		if hot: _warm(true)
 
 	func _gui_input(e: InputEvent) -> void:

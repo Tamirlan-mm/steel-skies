@@ -14,9 +14,10 @@ const MOST := 5
 const FILE := "user://settings.cfg"
 const SIDE := {"tiger": "de", "t34": "ru"}
 const KEYS := {"show_fps": "fps"}       ## what has another name in the file
-const ALL := ["sens", "sound", "quality", "show_fps", "speech", "foes", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "whose", "nick", "hud", "tips"]
+const ALL := ["sens", "sound", "music", "quality", "show_fps", "speech", "foes", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "whose", "nick", "hud", "tips"]
 var sens := 1.0
 var sound := 0.8
+var music := 0.35           ## the gramophone at the table and in the hangar; 0: silent
 var quality := 2            ## 0 fast, 1 middle, 2 best
 var show_fps := true
 var tank := "tiger"         ## which of the two is ours in the next fight; the other one is the enemy
@@ -41,6 +42,7 @@ var where := "fight"        ## what it lies over: "fight", a fight with others: 
 var pages: Array[Page] = []  ## the two sheets, while they are shown
 var lines := {}             ## what can be done from it, by name
 var pieces := {}            ## what can be set on it, by name
+var hands := DeskSound.new() ## what they are heard to do
 var board: Desk             ## what they are clipped to
 
 
@@ -55,6 +57,7 @@ func _init() -> void:
 		if tank != "t34": tank = "tiger"
 		if not whose in ["de", "ru"]: whose = ""
 		night = clampf(night, 0.0, 15.0)
+		music = clampf(music, 0.0, 1.0)
 
 
 func save() -> void:
@@ -98,6 +101,7 @@ func _ready() -> void:
 	dim.material = m
 	add_child(dim)
 	visibility_changed.connect(_turn)
+	add_child(hands)
 
 
 ## In a fight it is a pause; over the hangar there is nothing to go back to but the hangar.
@@ -110,6 +114,7 @@ func show_for(fight: bool, paper := "", others := false, host := false) -> void:
 ## The sheets are written when they are asked for, so that they say what holds now, and taken away afterwards.
 func _turn() -> void:
 	if visible == (board != null): return
+	hands.play("page" if not visible else "paper")
 	if not visible:
 		board.queue_free()
 		board = null
@@ -120,6 +125,7 @@ func _turn() -> void:
 	pages = SettingsPage.pages(side, self, where, _do, lines, pieces)
 	board = Desk.new(side, true)
 	SettingsPage.lay(board, pages)
+	board.heard.connect(hands.play)
 	board.back.connect(func() -> void: go_on.emit())
 	add_child(board)
 	pages[0].first()

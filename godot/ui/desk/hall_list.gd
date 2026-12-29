@@ -54,6 +54,7 @@ func write(side: String, then: Callable) -> void:
 		y += LINE + 0.3
 	p.typed(LEFT, 157.0, "Enter")
 	stamp = p.stamp(LEFT + 6.6 * PITCH, 151.5, "В БОЙ", _go, 12.5, Mark.RED, -3.5)
+	arm(stamp, side)
 
 
 func _go() -> void:

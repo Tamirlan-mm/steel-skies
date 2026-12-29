@@ -2,7 +2,7 @@ class_name HallRounds extends RefCounted
 ## The pieces of the ammunition form.
 
 
-## A number of the form in pencil. What was there as usual is struck out and can still be read beside it.
+## A number of the form in pencil. What is there as usual stands beside it, rubbed out but still to be read.
 class Tally extends Mark:
 	signal turned(way: int)         ## one more or one less
 	const TALL := 70                ## units
@@ -57,13 +57,12 @@ class Tally extends Mark:
 		var now := str(value) if value > 0 else "–"
 		var w := f.get_string_size(now, HORIZONTAL_ALIGNMENT_LEFT, -1, TALL).x
 		var x := size.x * 0.5 - w * 0.5
-		if usual != value and usual > 0:       # a dash struck out would look like a minus
+		if usual != value and usual > 0:       # rubbed out, but it can still be read
 			var old := str(usual)
 			var o := f.get_string_size(old, HORIZONTAL_ALIGNMENT_LEFT, -1, TALL - 6).x
 			x = size.x * 0.5 - (w - o - 26.0) * 0.5
 			var from := x - o - 26.0
-			draw_string(f, Vector2(from, y), old, HORIZONTAL_ALIGNMENT_LEFT, -1, TALL - 6, Color(LEAD, 0.6))
-			for i in 2: draw_line(Vector2(from - 8.0, y - 13.0 + i), Vector2(from + o + 8.0, y - 24.0 + i), Color(LEAD, 0.85), 3.4, true)
+			draw_string(f, Vector2(from, y), old, HORIZONTAL_ALIGNMENT_LEFT, -1, TALL - 6, Color(LEAD, 0.34))
 		for i in 2: draw_string(f, Vector2(x + i * 1.2, y + i * 0.8), now, HORIZONTAL_ALIGNMENT_LEFT, -1, TALL, LEAD)
 
 

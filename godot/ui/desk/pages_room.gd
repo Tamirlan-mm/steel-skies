@@ -135,10 +135,8 @@ func _swap(s: Dictionary) -> void:
 		var i := sheets.find(_lists[1])
 		sheets[i] = _lists[0]
 		sheets[i + 1] = _lists[1]
-		for side in 2:
-			(_lists[side].page as CrewList).side_ = side
-			_move(_lists[side], side)
-		_settle()
+		for side in 2: (_lists[side].page as CrewList).side_ = side
+		_trade()
 		return
 	for side in 2: if is_[side] != want[side]:
 		var i := sheets.find(_lists[side])
@@ -158,24 +156,27 @@ func _settle() -> void:
 		q.settle(under)
 		under.append(q)
 	d.sheets = under
-	d.stir()
+	d.give_back()
 
 
-func _move(q: Sheet, side: int) -> void:
-	var p: Array = PLACES[side]
-	var from := q.position
-	var to := Vector3(p[0].x, 0, p[0].y) * Desk.MM
-	var way := q.rotation_degrees.y
+## The two change places. Their shapes go by where they will lie, and are given to them while nothing touches them.
+func _trade() -> void:
 	var d := table.desk
-	var bent: bool = d.on != null and d.on == _zones[q]
-	_zones[q] = _seen(p[0], LIST, SHOWN, p[1])
-	var step := func(v: float) -> void:
-		q.position = from.lerp(to, v) + Vector3(0, 0.09 * sin(v * PI) * (1 + side), 0)
-		q.rotation_degrees.y = lerpf(way, -float(p[1]), v)
-		d.stir()
-	if bent: d.lean(_zones[q])
-	if TablePages.still: step.call(1.0)
-	else: q.create_tween().tween_method(step, 0.0, 1.0, TablePages.SLIDE).set_trans(Tween.TRANS_SINE)
+	var bent := -1
+	for side in 2: if d.on and d.on == _zones[_lists[side]]: bent = side
+	d.lay_back(true)
+	var to: Array[Vector3] = []
+	for side in 2:
+		var p: Array = PLACES[side]
+		to.append(Vector3(p[0].x * Desk.MM, p[0].y * Desk.MM, deg_to_rad(-float(p[1]))))
+		_zones[_lists[side]] = _seen(p[0], LIST, SHOWN, p[1])
+	d.trade(_lists[1], _lists[0], to[1], to[0], func() -> void:
+		for side in 2:
+			_lists[side].position = Vector3(to[side].x, 0.0, to[side].y)
+			_lists[side].rotation.y = to[side].z
+		_settle(), TablePages.still)
+	if bent >= 0: d.lean(_zones[_lists[bent]])
+	d.heard.emit("paper")
 
 
 # ---- the table under them
@@ -201,6 +202,12 @@ func _lie(p: Paper, at: Vector2, turn: float, shown := 0.0) -> Sheet:
 		table.row = []
 		d.keys(s)
 	return s
+
+
+## The sheet that is looked at lies on the others as long as it is.
+func _bow(s: Sheet) -> void:
+	table.desk.lean(_zones[s])
+	table.desk.pick(s, TablePages.still)
 
 
 func _seen(at: Vector2, mm: Vector2, shown: float, turn: float) -> Sheet: return _frame_at(at - Vector2(0, (mm.y - shown) * 0.5).rotated(deg_to_rad(turn)), Vector2(mm.x, shown), turn)
@@ -232,7 +239,7 @@ func _meant(_m: Control, s: Sheet) -> void:
 ## A click beside everything, or the wheel: down to that sheet; the wheel back or the right button: up again.
 func _pointer(e: InputEvent, d: Desk) -> void:
 	var b := e as InputEventMouseButton
-	if b == null or not b.pressed or table.desk != d or table.top or d.moving(): return
+	if b == null or not b.pressed or table.desk != d or table.top: return
 	var u := d.under(b.position)
 	var s: Sheet = u[0] if u.size() > 0 else null
 	var bent: bool = d.on in _zones.values()
@@ -241,7 +248,7 @@ func _pointer(e: InputEvent, d: Desk) -> void:
 			if not _zones.has(s) or d.on == _zones[s]: return
 			var m := _at(s.page, u[1])
 			if m is Pieces.Live and not m is Line or b.button_index == MOUSE_BUTTON_LEFT and m != null: return
-			d.lean(_zones[s])
+			_bow(s)
 		MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_RIGHT:
 			if not bent or _zones.has(s) and _at(s.page, u[1]) is Pieces.Number: return
 			_rise()
@@ -258,6 +265,7 @@ func _rise() -> void:
 	var d := table.desk
 	if d.has_meta("frame"): d.lean(d.get_meta("frame"))
 	else: d.rest()
+	d.lay_back(TablePages.still)
 
 
 ## Esc: up from a sheet; at the door away, in the room only to the line that leads out.
@@ -307,7 +315,7 @@ func _to(m: Control) -> void:
 	m.grab_focus()
 	table.desk.keys(s)
 	if table.desk.on in _zones.values() or table.desk.is_inside_tree() and table.desk.view.size.y < SMALL:
-		if table.desk.on != _zones[s]: table.desk.lean(_zones[s])
+		if table.desk.on != _zones[s]: _bow(s)
 
 
 ## Where a thing lies on the table, mm.
@@ -595,7 +603,7 @@ class Big extends Pieces.Stamp:
 	func use(yes: bool) -> void:
 		if on == yes: return
 		on = yes
-		self_modulate.a = 1.0 if yes else 0.42
+		self_modulate.a = 1.0 if yes else 0.62
 		RoomPages.able(self, yes)
 		stir()
 
@@ -804,7 +812,6 @@ class Call extends Mark:
 	func _warm(on: bool) -> void:
 		if _line == null: _line = stroke(sweep(Vector2(-14, rise + 20), Vector2(size.x - 20, rise + 14), 0.004), 13.0, RED, "crayon", 0.0)
 		_line.grow(1.0 if on and mouse_filter == MOUSE_FILTER_STOP else 0.0)
-		if on and page: page.heard.emit("pencil")
 
 	func _gui_input(e: InputEvent) -> void:
 		if mouse_filter != MOUSE_FILTER_STOP or not RoomPages.pressed(e): return
@@ -830,9 +837,9 @@ class Form extends Paper:
 			var at := 12.0
 			var f := Mark.font("block")
 			for i in 4:
-				printed(at, 13, words[i] + ("  -" if i < 3 else ""), 8.6, "block")
+				printed(at, 13, words[i], 8.6, "block")
 				var w := f.get_string_size(words[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 86).x / Mark.U
-				if i != 2: draw(PackedVector2Array([Vector2(at - 1.0, 11.4), Vector2(at + w * 0.5, 10.6), Vector2(at + w + 1.0, 10.2)]), 1.0, Mark.BLUE)
+				if i == 2: ring(Rect2(at, 6.8, w, 6.4))
 				at += w + 9.0
 			put(Rules.new([["-", 10, 17, 212], ["-", 10, 28, 212], ["-", 10, 17, 11, "|"], ["-", 70, 17, 11, "|"], ["-", 98, 17, 11, "|"], ["-", 136, 17, 11, "|"], ["-", 172, 17, 11, "|"], ["-", 222, 17, 11, "|"], ["#", 8, 33, 216]]), 0, 0)
 			for a: Array in [[11.5, "Nachr.-Stelle"], [71.5, "Nr."], [99.5, "Tag"], [137.5, "Zeit"], [173.5, "durch"]]: printed(a[0], 20.8, a[1], 4.0, "form")
@@ -896,14 +903,13 @@ class CrewList extends Paper:
 	const TOP := 32.0
 	var side_ := 0
 	var nation := ""
-	var land: Pieces.Strike             ## whose tanks these are; the host strikes out what they are not
+	var land: Pieces.Strike             ## whose tanks these are; the host puts the ring round another
 	var name_: Pieces.Typed             ## the same for whoever may not
 	var who: Pieces.Typed
 	var many: Pieces.Number
 	var tanks: Array[Tank_] = []
 	var seats: Array = []               ## of each line the five seats
 	var empty: Array[Hand] = []         ## what is written across a line nobody can sit in
-	var outs: Array[Mark.Stroke] = []
 	var _free := false
 
 	func _init(k: String, of: RoomPages, n: int, o: Dictionary) -> void:
@@ -944,12 +950,10 @@ class CrewList extends Paper:
 				line.append(put(q, X + s * WIDE, y) as Seat)
 			seats.append(line)
 			empty.append(pencil(X + 7.0, y, 5.6, 120.0))
-			outs.append(draw(PackedVector2Array([Vector2(8.5, y - 0.7), Vector2(20, y - 1.5), Vector2(34, y - 1.2), Vector2(X - 1.0, y - 1.9)]), 1.3, Mark.BLUE))
-			outs[-1].grown = 0.0
 
 	func _own() -> int: return Room.book().find_custom(func(q: Dictionary) -> bool: return q.id == nation)
 
-	## Another nation is left standing: the book is turned on until it is that one's. The two sides may have to change places for it.
+	## The ring goes round another nation: the book is turned on until it is that one's. The two sides may have to change places for it.
 	func _other(i: int) -> void:
 		for n in posmod(i - Room.book().find_custom(func(q: Dictionary) -> bool: return q.id == room.lobby.state().sides[side_].nation), Room.book().size()): room.lobby.next_nation(side_)
 
@@ -993,13 +997,10 @@ class CrewList extends Paper:
 				var p: Dictionary = {} if t.is_empty() else t.seats[k]
 				(seats[i][k] as Seat).tell(RoomPages.post(t.get("id", "tiger"), k), p if not shut else {}, s.nick, s.phase == "room")
 			empty[i].write("" if t.is_empty() else "подбит" if t.lost else "не вышел" if off else "ведут боты" if not t.open else "")
-			var gone := 1.0 if t.get("lost", false) else 0.0
-			if outs[i].grown != gone and not outs[i].has_meta("to") or outs[i].get_meta("to", gone) != gone:
-				outs[i].set_meta("to", gone)
-				outs[i].grow(gone, 0.0 if TablePages.still else 0.5)
+			tanks[i].fade(0.45 if t.get("lost", false) else 1.0)
 
 
-## Which tank stands in the line; where the nation has several, a click takes the next.
+## Which tank stands in the line, pale when it is lost; where the nation has several, a click takes the next.
 class Tank_ extends Pieces.Typed:
 	var index := -1
 	var on := false
@@ -1009,6 +1010,11 @@ class Tank_ extends Pieces.Typed:
 		super(what, mach, wide)
 		alive()
 		RoomPages.able(self, false)
+
+	func fade(to: float) -> void:
+		if is_equal_approx(colour.a, to): return
+		colour.a = to
+		stir()
 
 	func use(yes: bool) -> void:
 		if yes == on: return
@@ -1042,7 +1048,6 @@ class Seat extends Mark:
 	var _empty: Mark                    ## what stands where nobody sits
 	var _under: Stroke
 	var _tick: Stroke
-	var _out: Stroke
 	var _here: Stroke                   ## red, while the pointer or the keys are on it
 
 	func _init(k: String, wide: float, high: float) -> void:
@@ -1081,7 +1086,6 @@ class Seat extends Mark:
 			_strokes.erase(_under)
 			if mine: _under = stroke(sweep(Vector2(58, rise + 15), Vector2(80 + _long(), rise + 9)), 10.0, RED, "crayon", 0.0)
 			if _under: _under.grow()
-			_cross(false)
 		var yes: bool = p.get("ready", false) and who != ""
 		if yes != set_:
 			set_ = yes
@@ -1096,7 +1100,7 @@ class Seat extends Mark:
 	func _write() -> void:
 		var ghost := hot and can and who == ""
 		_name.write(who if not ghost else _me if _me != "" else "ты")
-		var pale := 0.45 if ghost else 1.0
+		var pale := 0.45 if ghost or mine and hot and can else 1.0       # a click would give the seat up
 		if _name.modulate.a != pale:
 			_name.modulate.a = pale
 			stir()
@@ -1105,24 +1109,9 @@ class Seat extends Mark:
 			_empty.visible = bare
 			stir()
 
-	## His own name is struck out while a click would give the seat up; not at once when he has just sat down.
-	func _cross(on: bool) -> void:
-		if _out == null and on:
-			_out = stroke(sweep(Vector2(60, rise - 10), Vector2(80 + _long(), rise - 17), 0.03), 9.0, BLUE, "crayon", 0.0)
-			_out.show_behind_parent = false
-		if _out:
-			_out.grow(1.0 if on else 0.0)
-			if not on:
-				_strokes.erase(_out)
-				_out.queue_free()
-				_out = null
-				stir()
-
 	func _warm(on: bool) -> void:
-		if mine: _cross(on and can)
 		if _here == null and on: _here = stroke(sweep(Vector2(24, rise + 17), Vector2(size.x - 30, rise + 11), 0.006), 10.0, RED, "crayon", 0.0)
 		if _here: _here.grow(1.0 if on and can and not mine else 0.0)
-		if on and can and page: page.heard.emit("pencil")
 		_write()
 
 	func _gui_input(e: InputEvent) -> void:
@@ -1166,11 +1155,11 @@ class People extends Paper:
 			var i := _ids.find(0)
 			if not id in _ids and i >= 0: _ids[i] = id
 		var may: bool = s.host and room.lobby.has_method("kick")
-		note_(hint, "Лишнего вычеркни: щёлкни по имени, потом ещё раз" if may and by.size() > 1 else "")
+		note_(hint, "Лишнего обведи: щёлкни по имени, потом ещё раз" if may and by.size() > 1 else "")
 		for i in men.size(): men[i].tell(by.get(_ids[i], {}), s.phase, may)
 
 
-## One of them. The host can strike him out: the first click asks, only the second does it.
+## One of them. The host can send him away: the first click puts a ring round him and asks, only the second does it.
 class Man extends Mark:
 	const SURE := 400                   ## ms between the two, so that a double click is not both
 	var id := 0
@@ -1178,7 +1167,7 @@ class Man extends Mark:
 	var _state := ""
 	var _may := false
 	var _asked := 0                     ## when he was asked; 0: not
-	var _cut: Stroke
+	var _cut: Stroke                    ## the ring
 	var _name: Hand
 	var _what: Hand
 	var _tick: Stroke
@@ -1194,8 +1183,6 @@ class Man extends Mark:
 			add_child(a[0])
 		_tick = stroke(PackedVector2Array([Vector2(16, rise - 20), Vector2(27, rise - 4), Vector2(50, rise - 47)]), 7.0, LEAD, "lead", 0.0)
 		_under = stroke(PackedVector2Array(), 9.0, RED, "crayon", 0.0)
-		_cut = stroke(PackedVector2Array(), 9.0, BLUE, "crayon", 0.0)
-		_cut.show_behind_parent = false
 		alive()
 		RoomPages.able(self, false)
 
@@ -1210,9 +1197,13 @@ class Man extends Mark:
 			stir()
 		_what.write("точно?" if _asked else "выгнать?" if hot and _may else _state)
 		var to := 1.0 if _asked else 0.0
-		if _cut.get_meta("to", 0.0) != to:
-			_cut.set_meta("to", to)
-			_cut.grow(to)
+		if to > 0.0 and _cut == null:
+			_cut = ring(Rect2(64.0, rise - 34.0, _name.long(), 40.0))
+			_cut.grow(1.0, ROUND)
+			if page: page.heard.emit("ring")
+		elif to == 0.0 and _cut:
+			_cut.leave()
+			_cut = null
 
 	## A click on the table takes the keys away for a moment and gives them back: only who has really gone is forgotten.
 	func _forget() -> void:
@@ -1224,7 +1215,6 @@ class Man extends Mark:
 		if not on and _asked:
 			_forget.call_deferred()
 			return
-		if on and _may and page: page.heard.emit("pencil")
 		_write()
 
 	func _gui_input(e: InputEvent) -> void:
@@ -1250,9 +1240,7 @@ class Man extends Mark:
 			_name.write(p.get("name", ""))
 			var end := 70.0 + _name.long()                    # both lines are as long as he is called
 			_under.points = PackedVector2Array([Vector2(52, rise + 14), Vector2(end * 0.6, rise + 11), Vector2(end, rise + 8)])
-			_cut.points = PackedVector2Array([Vector2(54, rise - 12), Vector2(end * 0.6, rise - 17), Vector2(end, rise - 15)])
 			_under.queue_redraw()
-			_cut.queue_redraw()
 		_state = what
 		_write()
 		for a: Array in [[_tick, what in ["готов", "хозяин"]], [_under, p.get("me", false)]]:

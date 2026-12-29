@@ -160,7 +160,6 @@ class Choice extends Typed:
 			_more = stroke(sweep(Vector2(end * 0.54, y + pitch * U * 0.42), Vector2(end + pitch * 2.0, y + pitch * U * 0.16)), pitch * U * 0.50, RED, "crayon", 0.0)
 		_line_.grow(1.0 if on or picked else 0.0)
 		_more.grow(1.0 if on or picked else 0.0)
-		if on and page: page.heard.emit("pencil")
 
 	## Chosen for good, or let go again.
 	func pick(on := true) -> void:
@@ -206,7 +205,6 @@ class Live extends Mark:
 			if e.is_action_pressed(a[0], true):
 				accept_event()
 				by_key(a[1])
-				if page: page.heard.emit("pencil")
 				return
 		if e is InputEventMouse: by_mouse(e as InputEventMouse)
 
@@ -218,37 +216,26 @@ class Live extends Mark:
 		used.emit()
 
 
-## Some words, of which only one holds: the others are struck out. "Ненужное зачеркнуть."
-class Strike extends Live:
+## Words of which one holds: it has a ring of red crayon round it. The old ring goes away when another word is taken.
+class Among extends Live:
 	var words: PackedStringArray
 	var index := 0
-	var between := " / "
-	var _word: Array[Typed] = []
-	var _out: Array[Stroke] = []
+	var _spots: Array[Rect2] = []       ## where each of them is written
+	var _ring: Stroke
 
-	func _init(list: PackedStringArray, now := 0, mach := "de", wide := 2.54) -> void:
+	func _init(list: PackedStringArray, now: int) -> void:
 		super()
 		words = list
 		index = now
-		var x := 0.0
-		for i in list.size():
-			var t := Typed.new(list[i] + (between if i < list.size() - 1 else ""), mach, wide)
-			t.position.x = x
-			add_child(t)
-			_word.append(t)
-			rise = t.rise
-			chance.seed = hash(list[i]) + i
-			var w := list[i].length() * wide * U
-			var y := rise - wide * U * 0.36
-			_out.append(t.stroke(sweep(Vector2(-6, y + 4), Vector2(w + 6, y - 4), 0.03), wide * U * 0.46, BLUE, "crayon", 0.0 if i == now else 1.0))
-			_out[-1].show_behind_parent = false
-			_out[-1].press = 1.0
-			x += t.wants().x
-			size.y = t.wants().y
-		size.x = x
-		custom_minimum_size = size
 
-	func wants() -> Vector2: return Vector2(_word.reduce(func(a: float, t: Typed) -> float: return a + t.wants().x, 0.0), size.y)
+	func _round(at_once := false) -> void:
+		if _ring: _ring.leave()
+		_ring = null
+		if index < 0 or index >= _spots.size(): return
+		chance.seed = hash(words[index]) + index
+		_ring = ring(_spots[index])
+		if at_once: _ring.grown = 1.0
+		else: _ring.grow(1.0, ROUND)
 
 	func says() -> String: return words[index]
 
@@ -256,32 +243,54 @@ class Strike extends Live:
 		i = clampi(i, 0, words.size() - 1)
 		if i == index: return
 		index = i
-		for k in _out.size(): _out[k].grow(0.0 if k == i else 1.0)
+		_round(not is_inside_tree())
+		if hot and page: page.heard.emit("ring")
 		tell(i)
 
 	func by_key(way: int) -> void: choose(posmod(index + (way if way != 0 else 1), words.size()))
 
 	func by_mouse(e: InputEventMouse) -> void:
 		if not (e is InputEventMouseButton and e.pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT): return
-		for i in _word.size(): if e.position.x < _word[i].position.x + _word[i].size.x or i == _word.size() - 1:
-			choose(i if words.size() > 2 or i != index else 1 - i)
-			return
+		var best := 0                    # what is nearest, for the hand is not exact
+		for i in _spots.size(): if _far(i, e.position.x) < _far(best, e.position.x): best = i
+		choose(best)
+
+	func _far(i: int, x: float) -> float: return maxf(_spots[i].position.x - x, x - _spots[i].end.x)
 
 
-## Words of which one holds: the pencil has gone under it. Typed if `machine` is told, else printed: "нужное подчеркнуть".
-class Pick extends Live:
-	var words: PackedStringArray
-	var index := 0
+## Typed words with room between them.
+class Strike extends Among:
+	const ROOM := 3                     ## letters between two of them
+	var _word: Array[Typed] = []
+
+	func _init(list: PackedStringArray, now := 0, mach := "de", wide := 2.54) -> void:
+		super(list, now)
+		var x := 0.0
+		for i in list.size():
+			var t := Typed.new(list[i], mach, wide)
+			t.position.x = x
+			add_child(t)
+			_word.append(t)
+			rise = t.rise
+			_spots.append(Rect2(x, rise - t.big() * 0.52, t.wants().x, t.big() * 0.60))
+			x += t.wants().x + (ROOM * wide * U if i < list.size() - 1 else 0.0)
+			size.y = t.wants().y
+		size.x = x
+		custom_minimum_size = size
+		_round(true)
+
+	func wants() -> Vector2: return Vector2(_word[-1].position.x + _word[-1].wants().x, size.y)
+
+
+## The same with room to one's liking. Typed if `machine` is told, else printed.
+class Pick extends Among:
 	var _x := PackedFloat32Array()
-	var _line: Array[Stroke] = []
 	var _face := "book"
 	var _px := 44
 	var _typed := false
 
 	func _init(list: PackedStringArray, now := 0, mach := "", wide := 2.54, gap := 4.5, tall := 4.4, kind := "book") -> void:
-		super()
-		words = list
-		index = now
+		super(list, now)
 		_typed = mach != ""
 		_face = kind
 		_px = int(tall * U)
@@ -290,39 +299,24 @@ class Pick extends Live:
 		var x := 0.0
 		for i in list.size():
 			var w := font(_face).get_string_size(list[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _px).x
+			var high := _px * 0.70
 			if _typed:
 				var t := Typed.new(list[i], mach, wide)
 				t.position.x = x
 				add_child(t)
 				rise = t.rise
 				w = t.wants().x
+				high = t.big() * 0.55
 				size.y = t.wants().y + 8.0
 			_x.append(x)
-			chance.seed = hash(list[i]) + i
-			_line.append(stroke(sweep(Vector2(x - 5.0, rise + 10.0), Vector2(x + w + 6.0, rise + 6.0), 0.025), 8.5, LEAD, "lead", 1.0 if i == now else 0.0))
+			_spots.append(Rect2(x, rise - high, w, high * 1.12))
 			x += w + gap * U
 		size.x = x - gap * U
 		if not _typed: size.y = tall * U * 1.5
 		custom_minimum_size = size
+		_round(true)
 
 	func wants() -> Vector2: return size
-
-	func says() -> String: return words[index]
-
-	func choose(i: int) -> void:
-		i = clampi(i, 0, words.size() - 1)
-		if i == index: return
-		index = i
-		for k in _line.size(): _line[k].grow(1.0 if k == i else 0.0)
-		tell(i)
-
-	func by_key(way: int) -> void: choose(posmod(index + (way if way != 0 else 1), words.size()))
-
-	func by_mouse(e: InputEventMouse) -> void:
-		if not (e is InputEventMouseButton and e.pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT): return
-		for i in range(_x.size() - 1, -1, -1): if e.position.x >= _x[i] - 18.0:
-			choose(i)
-			return
 
 	func _draw() -> void:
 		if not _typed: for i in words.size(): draw_string(font(_face), Vector2(_x[i], rise), words[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _px, PRINT)
@@ -367,6 +361,7 @@ class Scale extends Live:
 		if is_equal_approx(v, value): return
 		value = v
 		_mark.position.x = _x()
+		if hot and page: page.heard.emit("pencil")
 		tell(v)
 
 	func by_key(way: int) -> void: put(value + way * maxf(notch, (hi - lo) / 20.0))
@@ -394,15 +389,16 @@ class Scale extends Live:
 		if show_number: scrawl(Vector2(w + 66.0, rise + 12.0), how.call(value), 62, LEAD, "quick")
 
 
-## A number written by hand. The old one is struck out and can still be read beside the new.
+## A number written by hand. The old one is rubbed out when another is written.
 class Number extends Live:
 	var value := 0
 	var lo := 0
 	var hi := 99
-	var was := -1
-	var room := 16.0                ## mm for both numbers
+	var room := 16.0                ## mm
 	var tall := 5.6                 ## mm
-	var _struck: Stroke
+	var _old := 0                   ## what has just been rubbed out, and how much of it is still there
+	var _left := 0.0
+	var _gone: Tween
 
 	func _init(now: int, least := 0, most := 99, wide := 16.0) -> void:
 		super()
@@ -422,18 +418,16 @@ class Number extends Live:
 	func put(v: int) -> void:
 		v = clampi(v, lo, hi)
 		if v == value: return
-		if was < 0: was = value
+		_old = value
 		value = v
-		if was == value: was = -1
-		if _struck:
-			_strokes.erase(_struck)
-			_struck.queue_free()
-			_struck = null
-		if was >= 0:
-			var w := _w(str(was))
-			_struck = stroke(sweep(Vector2(-6, rise - 10), Vector2(w + 8, rise - 26), 0.05), 5.0, LEAD, "lead", 0.0)
-			_struck.show_behind_parent = false
-			_struck.grow()
+		if _gone: _gone.kill()
+		_left = 0.0
+		if is_inside_tree():
+			_gone = create_tween()
+			_gone.tween_method(func(a: float) -> void:
+				_left = a
+				stir(), 1.0, 0.0, PALE)
+		if hot and page: page.heard.emit("pencil")
 		tell(v)
 
 	func _w(t: String) -> float: return _hand_wide(t, int(tall * U * 1.3), "quick")
@@ -450,11 +444,8 @@ class Number extends Live:
 
 	func _draw() -> void:
 		var px := int(tall * U * 1.3)
-		var x := 0.0
-		if was >= 0:
-			scrawl(Vector2(0, rise), str(was), px, Color(LEAD, 0.75), "quick")
-			x = _w(str(was)) + 22.0
-		scrawl(Vector2(x, rise), str(value), px, LEAD, "quick")
+		if _left > 0.0: scrawl(Vector2(0, rise), str(_old), px, Color(LEAD, 0.55 * _left), "quick")
+		scrawl(Vector2(0, rise), str(value), px, Color(LEAD, 1.0 - _left * 0.8), "quick")
 
 
 ## A dotted line of a form that is written on with the keyboard.
@@ -608,7 +599,8 @@ class Sign extends Mark:
 			await get_tree().create_timer(time / _strokes.size()).timeout
 
 
-## The rubber stamp: the one big button of a page. It hangs over the paper, comes down with its weight and leaves its ink.
+## The rubber stamp: the one big button of a page. At rest there is only the dry trace of an old one, and the tool lies beside
+## the sheet; pressed, that comes down with its weight and leaves its ink, never quite on the trace.
 class Stamp extends Mark:
 	var text := ""
 	var tall := 9.0                 ## mm of its letters
@@ -619,6 +611,12 @@ class Stamp extends Mark:
 	var framed := true              ## else it has a heavy line under it
 	var _air := 1.0                 ## 1 it hangs there, 0 it has struck
 	var _near := 0.0
+	var tool: Stamper               ## the thing itself, where there is one
+	var slip := Vector2.ZERO        ## how far beside its place it has come down, units
+	var skew_ := 0.0                ## and how much askew
+	var _wet := 0.0                 ## how much of the last impression is still there once it may be used again
+	var _dry: Tween
+	var _blot := 0                  ## which of its impressions this is: each takes the ink otherwise
 	var _way: Tween                 ## how it comes nearer under the pointer; the blow has one of its own
 
 	func _init(what: String, high := 9.0, ink := RED, tilt := -5.0, button := true, frame := true) -> void:
@@ -672,17 +670,33 @@ class Stamp extends Mark:
 		if down: return
 		down = true
 		if _way: _way.kill()
-		var blow := create_tween()
-		blow.tween_method(_fall, 1.0, 0.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		await blow.finished
+		if _dry: _dry.kill()
+		_wet = 0.0
+		slip = Vector2(randf_range(-9.0, 9.0), randf_range(-6.0, 6.0))
+		skew_ = randf_range(-0.026, 0.026)
+		_blot = randi()
+		if is_instance_valid(tool): await tool.press()
+		else:
+			var blow := create_tween()
+			blow.tween_method(_fall, 1.0, 0.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			await blow.finished
+		_fall(0.0)
 		if page:
 			page.heard.emit("stamp")
 			page.knocked.emit(position + size * 0.5, 1.0)
-		await get_tree().create_timer(0.28).timeout
+		await get_tree().create_timer(0.24).timeout
 		used.emit()
 
-	## Clean again, for a page that is shown a second time.
+	## To be used again, for a page that is shown a second time. The impression goes slowly.
 	func lift() -> void:
+		if _dry: _dry.kill()
+		if down and _air <= 0.0 and is_visible_in_tree():
+			_wet = 1.0
+			_dry = create_tween()
+			_dry.tween_interval(0.8)
+			_dry.tween_method(func(v: float) -> void:
+				_wet = v
+				stir(), 1.0, 0.0, 0.5)
 		down = false
 		_air = 1.0
 		stir()
@@ -693,13 +707,19 @@ class Stamp extends Mark:
 
 	## The hand never comes down quite level: one side takes more ink than the other.
 	func _press(at: Vector2) -> float:
-		var way := Vector2.from_angle(hash(text) % 628 / 100.0)
-		return 1.0 - 0.42 * smoothstep(-0.15, 0.75, way.dot((at - size * 0.5) / maxf(size.x, size.y)))
+		var way := Vector2.from_angle((hash(text) + _blot) % 628 / 100.0)
+		return 1.0 - 0.46 * smoothstep(-0.15, 0.75, way.dot((at - size * 0.5) / maxf(size.x, size.y)))
 
 	func _draw() -> void:
-		var k := 1.0 + (0.05 * _near + 0.16 * (1.0 - absf(_air * 2.0 - 1.0))) * (1.0 if _air > 0.0 else 0.0)
-		draw_set_transform(size * 0.5 * (1.0 - k), 0.0, Vector2(k, k))
-		var c := Color(colour, 0.95 if _air <= 0.0 else 0.72 + 0.20 * _near)
+		if _air > 0.0 or focus_mode != Control.FOCUS_NONE and slip != Vector2.ZERO:
+			var k := 1.0 + 0.16 * (1.0 - absf(_air * 2.0 - 1.0))
+			draw_set_transform(size * 0.5 * (1.0 - k), 0.0, Vector2(k, k))
+			_print(Color(colour, 0.44 + 0.26 * _near if _air > 0.0 else 0.10))
+		if _air <= 0.0 or _wet > 0.0:
+			draw_set_transform_matrix(Transform2D(skew_, size * 0.5 + slip) * Transform2D(0.0, -size * 0.5))
+			_print(Color(colour, 1.0 if _air <= 0.0 else _wet))
+
+	func _print(c: Color) -> void:
 		var t := tall * U
 		if framed:
 			var r := Rect2(Vector2.ZERO, size).grow(-t * 0.07)

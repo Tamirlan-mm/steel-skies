@@ -184,7 +184,7 @@ class Head extends Mark:
 	var army := ""                  ## what the army itself calls it
 	var on := false
 	var _line_: Stroke
-	var _red: Stroke
+	var _ring: Stroke
 
 	func _init(k: String, own: String, what: String, wide: float) -> void:
 		super()
@@ -208,8 +208,12 @@ class Head extends Mark:
 	func pick(yes := true) -> void:
 		if yes == on: return
 		on = yes
-		if _red == null: _red = _under(13.0, RED, "crayon")
-		_red.grow(1.0 if yes else 0.0)
+		if _ring: _ring.leave()
+		_ring = null
+		if yes:
+			_ring = ring(Rect2(18, 12, size.x - 36, 92), 9.0)
+			_ring.grow(1.0, ROUND)
+			if page: page.heard.emit("ring")
 		if _line_ and yes: _line_.grow(0.0)
 
 	func _gui_input(e: InputEvent) -> void:
