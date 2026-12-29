@@ -121,6 +121,7 @@ func _run() -> void:
 	v.crew.gunner = 1.0
 	v.kill_man("loader")
 	await process_frame
+	p.night = 5.0        # whatever the profile says
 	b._doubt = 0.0      # three are left, and they would leave the tank now (tests/death.gd): here they stay
 	await wait(48)
 	ok("убит сам: темно (%.2f), клавиши молчат" % p.dark(), p.dark() > 0.95 and not p.able())
