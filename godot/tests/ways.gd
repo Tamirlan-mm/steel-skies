@@ -43,6 +43,7 @@ func _run() -> void:
 	await process_frame
 	m = load("res://main.tscn").instantiate() if ResourceLoader.exists("res://main.tscn") else load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
 	m.menu.tank = "tiger"
+	m.menu.foes = 1          # whatever is left in the settings of whoever runs this
 	root.add_child(m)
 	await until(func() -> bool: return m.hangar != null and not m._busy, 200)
 	if "t34" in OS.get_cmdline_user_args():

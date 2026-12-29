@@ -269,7 +269,8 @@ func _travel(dt: float) -> void:
 		_way_t = 0.3
 		_way = battle.free_way(me, atan2(goal.x - me.position.x, goal.z - me.position.z), _side)
 	me.orders.steer = _steer(_way)
-	me.orders.throttle = 1.0 if absf(wrapf(_way - me.heading(), -PI, PI)) < 0.5 else 0.45
+	# with the steering gear gone one brake pulls him round, and only while he rolls
+	me.orders.throttle = 1.0 if absf(wrapf(_way - me.heading(), -PI, PI)) < 0.5 or not me.vitals.works.wheel_ok else 0.45
 	_wedged(dt)
 
 

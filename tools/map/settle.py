@@ -49,7 +49,7 @@ def fence(p, model, a, b, gap=0.):
     d = (b - a) / L; turn = np.arctan2(-d[1], d[0]); open_ = False
     for i in range(n + 1):
         q = a + d * (i + .5) * L / n
-        gone = i == n or rng.random() < gap or p.at(p.r, *q) < 3.2 or p.at(p.taken, *q)
+        gone = i == n or rng.random() < gap or p.at(p.r, *q) < 3.2 or p.at(p.crop, *q) >= 17 or p.at(p.taken, *q)          # 17 and on: the ways
         if not gone: p.build(model, q[0], q[1], turn, scale=round(L / n / 3, 3))
         elif open_: q = a + d * i * L / n; p.build(model[:-2] + '_end' + model[-2:], q[0], q[1], turn)
         open_ = not gone
@@ -75,21 +75,21 @@ def yard(p, x, z, f, side, rich, street, row=0):
         if m == 'shed_0' and rng.random() < .4: p.build('leanto_0', q[0] - np.sin(w) * 4.3 + np.cos(w) * 3, q[1] - np.cos(w) * 4.3 - np.sin(w) * 3, w + np.pi)
     if rng.random() < .8: p.build('barn_1' if rich > .5 and rng.random() < .5 else 'barn_0', *at(8 + j(1), 19 + j(3)), turn + np.pi / 2 * side + j(), 5)
     if rich > .55: p.build(pick('hay_shed_0', 'hay_shed_0', 'rija_0'), *at(3 + j(2), 46 + j(4)), turn + j(), 9)
-    if rng.random() < .85: p.build(pick('bath_0', 'bath_1'), *at(j(6), (72 if street else 40) + rng.uniform(0, 25)), turn + j(.3), 4)
+    if rng.random() < .85: p.build(pick('bath_0', 'bath_1'), *at(j(6), (72 if street else 40) + rng.uniform(0, 25)), turn + j(.3), 4, road=5.)
     if rng.random() < (.4 if street else .95): p.build('well_0', *at(3.5 + j(.6), 6 + j(1)), turn - np.pi / 2 + j(.2), 2); p.take(*at(3.5, 9.5), 2)          # the butt of the sweep swings towards the back of the yard
     if rng.random() < .8: p.build('woodpile_0', *at(pick(-2.6, 10.5) + j(.3), rng.uniform(5, 14)), turn + np.pi / 2 + j(.05), 1.5)
     if rng.random() < .8: p.build('privy_0', *at(rng.uniform(4, 11), rng.uniform(30, 37)), turn + np.pi / 2 * pick(-1, 1) + j(.1), 1.2)
     if rng.random() < .55: p.build('kennel_0', *at(rng.uniform(-2.4, 0), rng.uniform(-3, 9)), inward - np.pi / 2 + j(.3), 1)
     if rng.random() < .25: p.build('cart_0', *at(rng.uniform(1, 9), rng.uniform(9, 30)), turn + rng.uniform(0, 6.28), 2)
-    if rng.random() < .22: p.build('hives_0', *at(rng.uniform(-11, 11), rng.uniform(52, 66)), turn + np.pi + j(.2), 2)
+    if rng.random() < .22: p.build('hives_0', *at(rng.uniform(-11, 11), rng.uniform(52, 66)), turn + np.pi + j(.2), 2, road=5.)
     return at
 
 
-def village(p, plot, a, b):
-    a, b = np.array(a, float), np.array(b, float); d = (b - a) / np.hypot(*(b - a)); n = np.array([-d[1], d[0]]); L = np.hypot(*(b - a)); homes = 0
+def village(p, highway):
+    a, d, n, L, swing = street(highway); plot = PLOT; homes = 0
     for side in (1, -1):
         for i in range(int(L / plot)):
-            q = a + d * (i + .5) * plot; e = lambda t, o: tuple(q + d * t + n * side * o)
+            u = (i + .5) * plot; e = lambda t, o: tuple(a + d * (u + t) + n * (side * o + swing(u + t)))
             if not p.at(p.garden, *e(0, 22)) or min(p.at(np.where(p.which == p.at(p.which, *e(0, 1)), 99, p.r), *e(t, o)) for t in (-9, 0, 9) for o in (14, 24, 36)) < 7: continue
             homes += 1; front = 15.5 + rng.uniform(-1.5, 3); f = tuple(-n * side); at = yard(p, *e(rng.uniform(-1, 1), front + 4), f, pick(1, -1), rng.random(), True, side)
             m = pick('picket_0', 'picket_0', 'poles_0', 'pales_0', 'wattle_0'); gate = m != 'poles_0' and rng.random() < .7; w = 2.1 if gate else 2.8
@@ -325,10 +325,10 @@ def pack(p, d, kit):
 
 
 if __name__ == '__main__':
-    d = sys.argv[1]; p = Place(d); R = json.load(open(sys.argv[2])); axis = json.load(open(d + '/axis.json')); kit = json.load(open(sys.argv[3])); models = json.load(open(sys.argv[4]))['models'] if len(sys.argv) > 4 else {}
+    d = sys.argv[1]; p = Place(d); R = json.load(open(sys.argv[2])); kit = json.load(open(sys.argv[3])); models = json.load(open(sys.argv[4]))['models'] if len(sys.argv) > 4 else {}
     ROAD_POINTS = list(R.values())
     church(p, -172, -118, -np.pi / 2)          # the altar looks east
-    n = village(p, axis['plot'], *axis['axis']); farms(p); signs(p, R); waysides(p, R); wild(p); harvest(p); far, stands = horizon(p, d); weeds(p, R, models); beds(p, d)
+    n = village(p, R['highway']); farms(p); signs(p, R); waysides(p, R); wild(p); harvest(p); far, stands = horizon(p, d); weeds(p, R, models); beds(p, d)
     built = [[m] + b[1:] for b in p.built if (m := b[0] if b[0] in models else next((o for o in (b[0][:-1] + '0', STANDS_IN.get(b[0].rsplit('_', 1)[0])) if o in models), None))]
     farmland, more = beyond(p, d); far += more; farmland = [b for b in farmland if b[0] in models]
     json.dump(dict(name='Малинава', date='22.07.1944', sun=dict(azimuth=196, height=53), starts=STARTS, plants=p.plants, weeds=pack(p, d, kit), built=built, horizon=far, stands=stands, beyond=farmland), open(d + '/place.json', 'w'), separators=(',', ':'))

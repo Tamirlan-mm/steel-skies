@@ -131,8 +131,8 @@ def main(clean, roads, orient, far, farwood, out):
     arable = ~(wood | marsh | meadow | garden | ways)
     field, crop, row = strips(arable, ways, O)
     # the gardens: a strip behind every house, square to the highway; the near end is the kitchen garden, then potatoes, the rest rye, oats, flax
-    q = np.array(R['highway']); t = (q[-1] - q[0]) / np.hypot(*(q[-1] - q[0])); Z, X = np.mgrid[0:S, 0:S] + .5 - H
-    along = (X - q[0][0]) * t[0] + (Z - q[0][1]) * t[1]; off = np.abs((X - q[0][0]) * -t[1] + (Z - q[0][1]) * t[0]); left = ((X - q[0][0]) * -t[1] + (Z - q[0][1]) * t[0]) > 0
+    q0, t, n, _, swing = street(R['highway']); Z, X = np.mgrid[0:S, 0:S] + .5 - H
+    along = (X - q0[0]) * t[0] + (Z - q0[1]) * t[1]; off = (X - q0[0]) * n[0] + (Z - q0[1]) * n[1] - swing(along); left = off > 0; off = np.abs(off)
     lots = np.floor(along / PLOT).astype(int) + 200 * left; g = garden & ~ways; far_end = {}
     for l in np.unique(lots[g]):
         m = g & (lots == l); z0, z1 = rng.uniform(62, 78), rng.uniform(92, 125); lo = off[m]
@@ -157,11 +157,9 @@ def main(clean, roads, orient, far, farwood, out):
     at = (m == H); F[at] = low[np.clip(CZ[at] + H, 0, S), np.clip(CX[at] + H, 0, S)]; F[m < H] -= 2.
     F.astype('f4').tofile(out + '/far.f32')
     cover(farwood, F, m, R).save(out + '/far_cover.png')
-    json.dump(dict(plot=PLOT, axis=[q[0].tolist(), q[-1].tolist()]), open(out + '/axis.json', 'w'))
     np.savez_compressed(out + '/work.npz', crop=crop, field=field, r=r, which=which, wood=wood, marsh=marsh, meadow=meadow, garden=garden)
     print({k: round(float((crop == v).mean()), 3) for k, v in CROP.items()})
 
 
-PLOT = 27.5            # m of the street to a household: 98 of them on 1.35 km, both sides
 CUT = .7               # share of the meadows mown by the 22nd of July
 if __name__ == '__main__': main(*sys.argv[1:7])

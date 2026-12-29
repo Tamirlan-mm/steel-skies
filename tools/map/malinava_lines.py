@@ -64,3 +64,14 @@ FAR_WAYS = [[(-1828, -4096), (-2363, -3151), (-2836, -2458), (-3340, -1576), (-4
             [(472, 1197), (882, 1764), (1134, 2205), (1575, 1701), (2583, 1323), (2898, 945), (3150, 567), (4095, 189)],
             [(-882, 1606), (-63, 1764), (756, 1953), (1134, 2205)],
             [(-1261, 2835), (-567, 3213), (-315, 3402), (441, 3213), (1260, 3024)]]
+
+
+PLOT = 27.5            # m of the street to a household: 98 of them on 1.35 km, both sides
+
+
+def street(q):
+    """The village street as a straight line and how far the real highway swings off it: start, direction, square to it, and the swing in
+    metres for so many metres along. The yards were measured along the line; they stand along the highway."""
+    import numpy as np
+    q = np.array(q, float); L = np.hypot(*(q[-1] - q[0])); t = (q[-1] - q[0]) / L; n = np.array([-t[1], t[0]]); u, v = (q - q[0]) @ t, (q - q[0]) @ n
+    return q[0], t, n, L, lambda a: np.interp(a, u, v)
