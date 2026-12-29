@@ -65,6 +65,7 @@ func strike(t: Tank, who: Tank, a: Vector3, to: Vector3) -> void:
 	h.dist = a.distance_to(h.point)
 	h.pen_mul = 1.0
 	var res := t.take(h, shell, s.vel.normalized())
+	if res.result in ["none", "dead"]: return        # as the shells themselves do
 	b._on_impact("tank", {"shell": s, "target": t, "hit": h, "result": res, "point": h.point, "normal": h.normal, "dir": s.vel.normalized()})
 
 func shoot_at(t: Tank, who: Tank) -> void:
@@ -170,9 +171,11 @@ func rest() -> void:
 		return
 	var b: Battle = m.battle
 	var p := b.player
-	ok("глаз в танке", root.get_camera_3d() == p.cam and b.watcher == null and not p.away)
+	var lost := b.onlooker != null        # his tank is gone: he looks at it from outside
+	if lost: ok("глаз снаружи у потерянного танка", root.get_camera_3d() == b.onlooker.cam and p.away)
+	else: ok("глаз в танке", root.get_camera_3d() == p.cam and b.watcher == null and not p.away)
 	ok("приборы на месте", m.hud.visible)
-	ok("дым внутри едет с глазом", b.indoor.get_parent() == p.cam)
+	if not lost: ok("дым внутри едет с глазом", b.indoor.get_parent() == p.cam)
 	ok("тени как всегда", is_equal_approx(m.world.sun.directional_shadow_max_distance, 420.0))
 	for i in 3: await process_frame
 	if m.replay.on: return      # a tank that died a moment ago: its film has just begun, the next rest will see
@@ -182,9 +185,9 @@ func rest() -> void:
 		ok("%s: слой фильма снят" % t.spec.id, v.find_children("*", "GeometryInstance3D", true, false).all(func(o: GeometryInstance3D) -> bool: return o.material_overlay == null))
 		ok("%s: броня цела на вид" % t.spec.id, v.mats.all(func(q: ShaderMaterial) -> bool: var w: Variant = q.get_shader_parameter("bare"); return w == null or w == Vector4.ZERO))
 		ok("%s: ход времени обычный" % t.spec.id, v.process_mode == Node.PROCESS_MODE_INHERIT and v.is_physics_processing())
-	ok("нутро своего танка видно, когда глаз внутри", b.own_view.within == (b._inside_was > 0))
+	if not lost: ok("нутро своего танка видно, когда глаз внутри", b.own_view.within == (b._inside_was > 0))
 	for w: Node3D in ([b.own_view.parts.hull_inner, b.own_view.parts.turret_inner] if b.own.id != "t34" else []): ok("стены внутри на месте", w.visible == b.own_view.within)
-	ok("лампа фильма погашена", b.own_view.inside_mats.all(func(q: ShaderMaterial) -> bool: var w: Variant = q.get_shader_parameter("study"); return w == null or w == 0.0))
+	if b.own.alive(): ok("лампа фильма погашена", b.own_view.inside_mats.all(func(q: ShaderMaterial) -> bool: var w: Variant = q.get_shader_parameter("study"); return w == null or w == 0.0))
 
 func _run() -> void:
 	var a := OS.get_cmdline_user_args()

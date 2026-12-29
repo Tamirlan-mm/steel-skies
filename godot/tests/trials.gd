@@ -153,7 +153,7 @@ func _gun(id: String) -> void:
 	else:
 		var s := [0.0, 0.0]
 		for k in 2:
-			t.fired_n = 40 * k
+			if k == 1: for q: Stowage.Cell in t.loader.racks.cells: if q.turns: q.kind = ""
 			for i in 400: s[k] += t._load_seconds() / 400.0
 		cmp("выстрелов в минуту из укладки в башне (та же пушка на Т-44)", 60.0 / s[0], 9.2, 1.5)
 		cmp("выстрелов в минуту из ящиков на полу", 60.0 / s[1], 5.4, 1.0)

@@ -1,7 +1,8 @@
 extends SceneTree
 ## Our tank is lost: the shot, the film, the view from outside, the fire and the burst, a film again
 ## at the end, and a new fight. Prints what comes when; every "<<<" is a fault.
-## godot --headless --path godot --fixed-fps 60 --script res://tests/lost.gd -- <tiger|t34> <seed> [now|late|never]
+## godot --headless --path godot --fixed-fps 60 --script res://tests/lost.gd -- <tiger|t34> <seed> [now|late|never] [folder]
+## With a folder (and without --headless) two pictures: from outside half a minute after, and the film.
 func _initialize() -> void: _run()
 
 var bad := 0
@@ -10,6 +11,17 @@ var bad := 0
 func _fault(s: String) -> void:
 	bad += 1
 	print("  <<< ", s)
+
+
+func _photo(to: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	for p: GPUParticles3D in root.find_children("*", "GPUParticles3D", true, false):
+		if p.emitting and p.is_visible_in_tree():
+			p.preprocess = p.lifetime * 0.98
+			p.restart(true)
+	for i in 4: await process_frame
+	root.get_texture().get_image().save_png(to)
+	RenderingServer.render_loop_enabled = false
 
 
 func _run() -> void:
@@ -45,7 +57,9 @@ func _run() -> void:
 		"never": u._at = -1.0
 	var was := ""
 	var films := 0
-	while clock[0] < 30.0:
+	var pics := a[3] if a.size() > 3 else ""
+	RenderingServer.render_loop_enabled = pics == ""      # needs --fixed-fps
+	while clock[0] < (30.0 if pics == "" else 7.0):
 		await process_frame
 		if not paused: clock[0] += 1.0 / 60.0
 		var cam := root.get_camera_3d()
@@ -59,10 +73,16 @@ func _run() -> void:
 			films += 1
 			if films == 90: m.replay.finish()
 	if was != "outside": _fault("he is not outside")
+	if pics != "": await _photo("%s/lost_%s_out.png" % [pics, a[0]])
 	if not b.reel.is_empty():
 		var before: Vector3 = b.own_view.frames.turret.global_position
 		m.roll(b.reel.size() - 1)
 		for i in 30: await process_frame
+		if pics != "":
+			for i in 60: await process_frame
+			await _photo("%s/lost_%s_film.png" % [pics, a[0]])
+			quit()
+			return
 		if b.own_view.frames.turret.global_position.distance_to(t.turret_transform().origin) > 0.6: _fault("in the film the turret is %.1f m from its hull" % b.own_view.frames.turret.global_position.distance_to(t.turret_transform().origin))
 		m.replay.finish()
 		for i in 3: await process_frame
