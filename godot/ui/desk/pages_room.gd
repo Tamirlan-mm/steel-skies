@@ -743,7 +743,8 @@ class Calls extends Paper:
 				room.lobby.enter(c.key))
 			lines.append(put(c, 12, y + i * 9.9) as Call)
 			_keys.append("")
-		none = note(15, 58, "Пока никого не слышно. Комнаты тех, кто сидит\nс тобой в одной сети, появятся здесь сами.", 7.6, Mark.LEAD, -1.0)
+		# the Soviet table is ruled: the pencil keeps to its first column
+		none = note(15, 58, RoomPages.by_hand("Пока никого не слышно. Комнаты тех, кто сидит с тобой в одной сети, появятся здесь сами.", 7.6, 96.0 if k == "ru" else 142.0, k), 7.6, Mark.LEAD, -1.0)
 		more = note(172, 104, "", 5.6, Mark.LEAD, -1.0)
 
 	func show(s: Dictionary) -> void:
