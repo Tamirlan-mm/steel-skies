@@ -1,7 +1,7 @@
 class_name Chapter extends RefCounted
 ## One chapter of the campaign: a real place on a real day, for either side. The file says who stood
 ## where, what each side had been told, and what comes when (data/chapters). It makes the Roster, and
-## during the fight it sends the messages, brings up those who come later and says when it is over.
+## during the fight it sends the messages (a place in them stands as {x,z} and is said as a square of the map), brings up those who come later and says when it is over.
 
 const DIR := "res://data/chapters/"
 const ALL := ["malinava"]
@@ -126,7 +126,7 @@ func _do(s: Dictionary) -> void:
 	for k: String in s.get("order", {}):
 		for b: Bot in battle.bots: if b.me == tank(k) and b.me.alive(): b.told(order(s.order[k]))
 	for k: String in s.get("leave", []): battle.leave(tank(k))
-	if s.has("say"): for line: Variant in s.say if s.say is Array else [s.say]: battle.said.emit(line, s.get("tone", "plain"))
+	if s.has("say"): for line: Variant in s.say if s.say is Array else [s.say]: battle.said.emit(Chart.named(line, side), s.get("tone", "plain"))
 	if s.has("task"):
 		task = s.task
 		tasked.emit(task)

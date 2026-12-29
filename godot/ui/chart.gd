@@ -7,7 +7,7 @@ class_name Chart extends Node3D
 signal drawn(marks: Array)
 
 const DIR := "res://assets/places/malinava/"
-const SIDE := {"t34": "rkka", "tiger": "heer"}
+const SIDE := {"t34": "rkka", "tiger": "heer", "ru": "rkka", "de": "heer"}      ## by the tank or by the side of a chapter
 ## the case, mm: its size, the window in it (middle, half the size), whether there is celluloid over
 ## the sheet, how near the eye can come, m; and what each army drew with: its own, the enemy
 const CASE := {
@@ -89,7 +89,7 @@ static func grid(p: Vector2, of: String) -> Vector2:
 ## round from the upper left corner with 9 in the middle: «квадрат 0680, по улитке 5». The Wehrmacht's
 ## Planquadrat goes the other way, right and then up, and its lines stand two kilometres apart: «квадрат 80/06».
 static func square(x: float, z: float, close := false, of := "") -> String:
-	if of == "": of = mine
+	of = mine if of == "" else SIDE.get(of, of)
 	var s := sheet(of)
 	if s.is_empty(): return "квадрат неизвестен"
 	var g := grid(Vector2(x, z), of) / 1000.0
@@ -105,6 +105,57 @@ static func square(x: float, z: float, close := false, of := "") -> String:
 
 static func _tenth(v: float) -> String:
 	return ("%04.1f" % fposmod(floorf(v * 10.0) / 10.0, 100.0)).replace(".", ",")
+
+
+## A message with places in it, {x,z} in metres of the game, as that army says them:
+## «Танки, {-500,860}!» -> «Танки, квадрат 0680!»
+static func named(text: String, of := "") -> String:
+	for m: RegExMatch in RegEx.create_from_string("\\{(-?\\d+), ?(-?\\d+)\\}").search_all(text): text = text.replace(m.get_string(), square(m.get_string(1).to_float(), m.get_string(2).to_float(), false, of))
+	return text
+
+
+## The sheet lying flat with pencil marks on it, for a page of the menu: no tank and nobody to hold it.
+## `of`: "ru" or "de"; `marks` as they stand in a player's `marks`; `wide`: px across, nought for all there is.
+static func picture(of: String, all: Array = [], wide := 2048) -> Texture2D:
+	of = SIDE.get(of, of)
+	var f := DIR + "chart_%s.webp" % of
+	if not ResourceLoader.exists(f): return null
+	var t: Texture2D = load(f)
+	if wide <= 0: wide = t.get_width()
+	if all.is_empty() and wide >= t.get_width(): return t
+	var i := t.get_image()
+	if i.is_compressed(): i.decompress()
+	while i.get_width() >= wide * 2: i.shrink_x2()
+	i.clear_mipmaps()
+	i.convert(Image.FORMAT_RGBA8)
+	if i.get_width() > wide: i.resize(wide, roundi(float(i.get_height()) * wide / i.get_width()), Image.INTERPOLATE_LANCZOS)
+	for m: Dictionary in all: _pencil_on(i, m, of)
+	i.generate_mipmaps()
+	return ImageTexture.create_from_image(i)
+
+
+static func _pencil_on(i: Image, m: Dictionary, of: String) -> void:
+	var px := i.get_width() / float(sheet(of).mm[0])
+	var r := maxf(LINE * 0.5 * px, 0.7) * (1.7 if m.points.size() == 1 else 1.0)
+	var cover := {}
+	var from := on_paper(m.points[0], of) * px
+	for q: Vector2 in m.points:
+		var to := on_paper(q, of) * px
+		var n := maxi(1, ceili(from.distance_to(to) / 8.0))
+		for k in n:
+			var a := from.lerp(to, float(k) / n)
+			var b := from.lerp(to, float(k + 1) / n)
+			var box := Rect2(a, Vector2.ZERO).expand(b).grow(r + 1.0)
+			for y in range(maxi(0, floori(box.position.y)), mini(i.get_height(), ceili(box.end.y))):
+				for x in range(maxi(0, floori(box.position.x)), mini(i.get_width(), ceili(box.end.x))):
+					var p := Vector2(x + 0.5, y + 0.5)
+					var c := clampf(r + 0.5 - p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)), 0.0, 1.0)
+					if c > cover.get(Vector2i(x, y), 0.0): cover[Vector2i(x, y)] = c
+		from = to
+	for p: Vector2i in cover:
+		var was := i.get_pixelv(p)
+		var on_ := was.lerp(WAX.get(m.colour, WAX.red), cover[p] * (0.62 + 0.30 * fposmod(sin(p.x * 41.3 + p.y * 289.1) * 43758.5, 1.0)))
+		i.set_pixelv(p, Color(on_, was.a))
 
 
 # ---- taking it up and putting it down
