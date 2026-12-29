@@ -6,44 +6,10 @@ burst_1..2  high explosive on the plates or beside them: one deep blow, then spl
 ears.bin    the ringing afterwards, 4 to 6 kHz, not the same in both ears: a loop of 4 s, bare 16-bit
             samples for two sides at 32 kHz
 usage: python3 tools/godot/ears.py godot/assets/extra"""
-import os, subprocess, sys
+import os, sys
 import numpy as np
+from sfx import R, click, mp3, plate
 OUT = sys.argv[1]
-R = 44100
-
-
-def mp3(name, y):
-    y = np.tanh(y / np.abs(y).max() * 1.6) / np.tanh(1.6) * .94
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(R), '-ac', '1', '-i', '-', '-b:a', '112k', '-f', 'mp3', f'{OUT}/snd_{name}.bin'], input=y.astype(np.float32).tobytes(), check=True)
-
-
-def band(y, low, high):
-    F = np.fft.rfft(y); f = np.fft.rfftfreq(len(y), 1 / R)
-    return np.fft.irfft(F / np.sqrt(1 + (low / np.maximum(f, 1)) ** 6) / np.sqrt(1 + (f / high) ** 6), len(y))
-
-
-def plate(rng, a, b, thick, long, t60):
-    """struck at a place of its own: that sets which modes sound"""
-    n = int(long * R); t = np.arange(n) / R; y = np.zeros(n)
-    x0, y0, x1, y1 = rng.uniform(.18, .82, 4)
-    base = .4535 * 5400 * thick
-    for i in range(1, 9):
-        for k in range(1, 7):
-            f = base * ((i / a) ** 2 + (k / b) ** 2) * rng.uniform(.97, 1.03)
-            if f > 9000: continue
-            g = np.sin(i * np.pi * x0) * np.sin(k * np.pi * y0) * np.sin(i * np.pi * x1) * np.sin(k * np.pi * y1)
-            fall = 6.91 / (t60 * (300 / f) ** .62)
-            y += g * np.sqrt(f / base) / (1 + (f / 5200) ** 2) * np.sin(2 * np.pi * f * t + rng.uniform(0, .6)) * np.exp(-fall * t)
-    return y / np.abs(y).max()
-
-
-def click(rng, n, ms, low, high):
-    """a blow of so many thousandths of a second"""
-    t = np.arange(n) / R
-    y = band(rng.standard_normal(n) * np.exp(-t / (ms / 1000)), low, high)
-    return y / np.abs(y).max()
-
-
 rng = np.random.default_rng(34)
 for i, (a, b, thick, t60) in enumerate([(1.5, 1.0, .080, 1.9), (1.9, .85, .080, 1.6), (1.3, 1.1, .100, 2.1)]):
     n = int(2.6 * R)
@@ -51,7 +17,7 @@ for i, (a, b, thick, t60) in enumerate([(1.5, 1.0, .080, 1.9), (1.9, .85, .080, 
     t = np.arange(n) / R
     y += np.sin(2 * np.pi * (62 - 14 * np.minimum(t, .3)) * t) * np.exp(-t / .11) * .8      # the hull itself gives
     y[-R // 4:] *= np.linspace(1, 0, R // 4) ** 2
-    mp3(f'bell_{i + 1}', y)
+    mp3(OUT, f'bell_{i + 1}', y)
 for i in range(3):
     n = int(2.0 * R); t = np.arange(n) / R
     y = click(rng, n, 2.4, 200, 16000) * 1.5 + click(rng, n, 28, 40, 900) * 1.1 + plate(rng, 1.5, 1.0, .08, 2.0, .9) * .5
@@ -61,7 +27,7 @@ for i in range(3):
         s = np.arange(m) / R; f = rng.uniform(1900, 7600)
         y[at:at + m] += (np.sin(2 * np.pi * f * s) + .6 * np.sin(2 * np.pi * f * 1.53 * s)) * np.exp(-s / rng.uniform(.004, .018)) * rng.uniform(.05, .32) * np.exp(-at / R / .5)
     y[-R // 4:] *= np.linspace(1, 0, R // 4) ** 2
-    mp3(f'rip_{i + 1}', y)
+    mp3(OUT, f'rip_{i + 1}', y)
 for i in range(2):
     n = int(2.2 * R); t = np.arange(n) / R
     f = 44 - 6 * i; y = np.sin(2 * np.pi * (f * t + 26 * .05 * (1 - np.exp(-t / .05)))) * np.exp(-t / .24) * 1.5
@@ -72,7 +38,7 @@ for i in range(2):
         q = np.arange(m) / R; f = rng.uniform(900, 3200)
         y[at:at + m] += np.sin(2 * np.pi * f * q) * np.exp(-q / rng.uniform(.003, .010)) * rng.uniform(.04, .20)
     y[-R // 4:] *= np.linspace(1, 0, R // 4) ** 2
-    mp3(f'burst_{i + 1}', y)
+    mp3(OUT, f'burst_{i + 1}', y)
 # the ringing: a few high notes that beat against each other, over a narrow hiss. Whole turns
 # in four seconds, so that the loop has no seam
 r, long = 32000, 4; n = r * long; t = np.arange(n) / r; sides = []

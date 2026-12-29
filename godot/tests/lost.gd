@@ -1,0 +1,82 @@
+extends SceneTree
+## Our tank is lost: the shot, the film, the view from outside, the fire and the burst, a film again
+## at the end, and a new fight. Prints what comes when; every "<<<" is a fault.
+## godot --headless --path godot --fixed-fps 60 --script res://tests/lost.gd -- <tiger|t34> <seed> [now|late|never]
+func _initialize() -> void: _run()
+
+var bad := 0
+
+
+func _fault(s: String) -> void:
+	bad += 1
+	print("  <<< ", s)
+
+
+func _run() -> void:
+	var a := OS.get_cmdline_user_args()
+	await process_frame
+	seed(int(a[1]))
+	var m: Node = load("res://main.gd").new()
+	m.menu.tank = a[0]
+	m.straight = true
+	root.add_child(m)
+	while m._busy or m.battle == null or m.hud == null: await process_frame
+	m.menu.films = 0
+	var b: Battle = m.battle
+	var t := b.own
+	b.bots.clear()
+	for q: Tank in b.foes: q.orders = Orders.new()
+	for i in 60: await physics_frame
+	var clock := [0.0]
+	t.event.connect(func(kind: String, d: Dictionary) -> void:
+		if kind not in ["pop", "crackle", "scratch"]: print("  %5.1f s  %s %s" % [clock[0], kind, str(d).left(90)]))
+	var to := t.turret_transform() * Vector3(-0.9, 0.45, 0.1)
+	var from := to + t.turret_transform().basis * Vector3(-9.0, 1.4, 2.5)
+	var shell: Dictionary = b.foe.spec.shells.AP.duplicate()
+	shell.pen = 400.0
+	b.shells.fire({"pos": from, "dir": (to - from).normalized(), "shell": shell, "type": "AP", "shooter": b.foe})
+	for i in 20: await physics_frame
+	if t.alive(): t.vitals.destroy(true)
+	var u := t.burn
+	if not u.popping: u._catch(true)
+	match a[2] if a.size() > 2 else "now":
+		"now": u._at = u.left
+		"late": u._at = u.left - 6
+		"never": u._at = -1.0
+	var was := ""
+	var films := 0
+	while clock[0] < 30.0:
+		await process_frame
+		if not paused: clock[0] += 1.0 / 60.0
+		var cam := root.get_camera_3d()
+		var now := "film" if m.replay.on else "outside" if b.onlooker != null and cam == b.onlooker.cam else "seat"
+		if now != was:
+			print("  %5.1f s  he sees: %s, turret %s" % [clock[0], now, "away" if u.burst > 1 else "tipped" if u.burst == 1 else "on"])
+			was = now
+			if now == "film" and b.own_view.off: _fault("the film shows a torn turret")
+			if now == "outside" and b.own_view.off != (u.burst > 0): _fault("the turret is not where the burst left it")
+		if now == "film":
+			films += 1
+			if films == 90: m.replay.finish()
+	if was != "outside": _fault("he is not outside")
+	if not b.reel.is_empty():
+		var before: Vector3 = b.own_view.frames.turret.global_position
+		m.roll(b.reel.size() - 1)
+		for i in 30: await process_frame
+		if b.own_view.frames.turret.global_position.distance_to(t.turret_transform().origin) > 0.6: _fault("in the film the turret is %.1f m from its hull" % b.own_view.frames.turret.global_position.distance_to(t.turret_transform().origin))
+		m.replay.finish()
+		for i in 3: await process_frame
+		if b.own_view.frames.turret.global_position.distance_to(before) > 0.3: _fault("after the film the turret lies elsewhere")
+	else: print("  no film: nothing was fired")
+	m.fly(true)
+	for i in 5: await process_frame
+	m.fly(false)
+	for i in 5: await process_frame
+	if root.get_camera_3d() != b.onlooker.cam: _fault("after flying he is not back outside")
+	m.begin()
+	for i in 10: await process_frame
+	while m._busy or m.battle == null or m.hud == null: await process_frame
+	for i in 30: await process_frame
+	if m.battle.onlooker != null or root.get_camera_3d() != m.battle.player.cam: _fault("the new fight does not start in the seat")
+	print(a[0], " ", a.slice(1), "  faults ", bad)
+	quit()

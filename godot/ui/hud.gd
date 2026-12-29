@@ -105,7 +105,7 @@ func _process(dt: float) -> void:
 	_hurt = maxf(0.0, _hurt - dt * 1.4)
 	var k := player.shock
 	var white := k.blaze if player.dazzle else k.blaze * 0.25
-	_daze.visible = k.daze > 0.02 or white > 0.01 or k.after > 0.0 or k.lids > 0.0
+	_daze.visible = battle.onlooker == null and (k.daze > 0.02 or white > 0.01 or k.after > 0.0 or k.lids > 0.0)
 	_copy.visible = _daze.visible
 	if _daze.visible:
 		var m := _daze.material as ShaderMaterial
@@ -135,6 +135,11 @@ func _on_screen(p: Vector3) -> Vector2:
 func _draw() -> void:
 	if battle == null: return
 	_u = size.y / 1080.0
+	if battle.onlooker != null:           # outside there are no instruments, only words
+		_feed()
+		if help: _help()
+		if result != "": _end()
+		return
 	var t := battle.own
 	var night := player.dark()
 	if night > 0.0:
@@ -340,7 +345,7 @@ func _help() -> void:
 
 
 func _end() -> void:
-	var c := size * 0.5
+	var c := size * (Vector2(0.5, 0.5) if battle.onlooker == null else Vector2(0.5, 0.84))      # the wreck stands in the middle
 	draw_rect(Rect2(0, c.y - 150 * _u, size.x, 270 * _u), Color(0.03, 0.035, 0.03, 0.8))
 	_text(c + Vector2(0, -62) * _u, result, 64, GOOD if battle.won else BAD, true, 1)
 	var n := battle.tally

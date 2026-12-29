@@ -18,7 +18,6 @@ uniform mat4 to_hull;
 uniform mat4 to_turret;
 uniform float is_turret = 0.0;
 uniform float links = 0.0;
-uniform float burn = 0.0;
 uniform float dust = 0.35;
 uniform vec3 dust_colour : source_color = vec3(0.47, 0.40, 0.30);
 // what the lamps of the fighting compartment leave on the armour's own inner sides: the undersides
@@ -50,8 +49,17 @@ varying vec3 n_turret;
 varying vec3 own;
 varying vec3 own_n;
 varying float one;
+varying vec3 own_wheel;
+
+#include "res://shaders/noise.gdshaderinc"
+#include "res://shaders/wreck.gdshaderinc"
 
 void vertex() {
+	own_wheel = VERTEX;
+	if (tyre.x > 0.0 && ash > 0.0) {
+		float r = length(VERTEX.yz);
+		if (r > tyre.y) VERTEX.yz *= mix(1.0, (tyre.y + (r - tyre.y) * 0.08) / r, ash);
+	}
 	vec4 w = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	in_world = w.xyz;
 	vec3 n = normalize(mat3(MODEL_MATRIX) * NORMAL);
@@ -62,19 +70,6 @@ void vertex() {
 	one = fract(float(INSTANCE_ID) * 0.754877 + 0.31);
 	own = VERTEX + fract(vec3(0.3719, 0.6187, 0.8303) * float(INSTANCE_ID)) * 2.0;
 	own_n = NORMAL;
-}
-
-float hash(vec3 p) {
-	p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.13));
-	p *= 17.0;
-	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-
-float noise(vec3 x) {
-	vec3 i = floor(x), f = fract(x);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 
 float sky_at(sampler3D t, vec3 lo, vec3 size, vec3 p, vec3 n, float mine) {
@@ -123,15 +118,7 @@ void fragment() {
 	c = mix(c, dust_colour * (0.8 + 0.4 * g.g), d);
 	metal *= 1.0 - d;
 	rough = mix(rough, 0.94, d);
-	if (burn > 0.0) {
-		float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-		float n = noise(at_hull * 1.7) * 0.65 + noise(at_hull * 6.3) * 0.35;
-		c = mix(c, l * vec3(1.12, 0.98, 0.88), 0.55 * burn) * mix(1.0, mix(0.1, 0.42, n), burn);
-		float r = smoothstep(0.52, 0.74, noise(at_hull * 3.1 + 7.0) * 0.7 + g.g * 0.3);
-		c = mix(c, l * vec3(1.1, 0.45, 0.2), 0.5 * r * burn);
-		rough = mix(rough, 0.95, burn);
-		metal *= 1.0 - 0.8 * burn;
-	}
+	if (burn > 0.0) c = burnt(c, tyre.x > 0.0 || links > 0.0 ? at_hull : own, is_turret > 0.5 ? at_turret : at_hull, is_turret, nh, g.g, pad, rough, metal);
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	METALLIC = metal;

@@ -66,7 +66,7 @@ func step(dt: float) -> void:
 	else: crew.point(crew.last_seen + Vector3.UP * 1.4)
 	_drive(dt, d)
 	var v := me.vitals
-	if v.burning: o.extinguish = true
+	if v.burning and me.burn.since > 3.5: o.extinguish = true       # till somebody has the bottle in his hands
 	if _shaken > 0.0 and v.fitness() < 0.75: o.first_aid = true
 	if _shaken > 3.0 and v.kit.smoke > 0 and _smoked <= 0.0 and v.fitness() < 0.7:
 		o.smoke = true

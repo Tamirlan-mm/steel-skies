@@ -28,6 +28,7 @@ func setup(v: Node3D) -> Ruin:
 
 ## How much light the lamps still give.
 func lamps() -> float:
+	if view.tank.burn.room > 0.35 or view.tank.burn.burst > 0: return 0.0
 	var n := f.many("lamp")
 	return 1.0 if n == 0 else 1.0 - float(f.count("lamp")) / n
 

@@ -45,6 +45,8 @@ var speed := 0.0        ## the tank tells: a crew mends only what stands still
 var film := {}
 var hands := 1.0        ## how well the men can work: fouled air takes it down
 var fittings: Fittings  ## the sight, the glass, the lamps, the radio
+var blaze_at := "bay"   ## and where
+var blaze := 0.0        ## 0..1 how big the fire is, as Burn has it
 var stun := 0.0         ## 0..1: a blow on the armour has knocked the wits out of them for a while
 
 # what the crew and the machinery leave of the tank's abilities
@@ -274,16 +276,21 @@ func _step_repair(dt: float) -> void:
 		repairing = ""
 
 
-func ignite() -> void:
+func ignite(seat := "bay") -> void:
 	burning = true
 	smother = 0.0
 	burn_tick = 2.0
-	event.emit("fire", {})
+	event.emit("fire", {"seat": seat})
 
 
 func use_extinguisher() -> bool:
 	if not alive or not burning or kit.fpe <= 0: return false
 	kit.fpe -= 1
+	if blaze > 0.55:
+		# one bottle does not put out a fire that has taken its room, it only holds it down
+		smother = maxf(smother, 0.4)
+		event.emit("fire_held", {})
+		return true
 	burning = false
 	event.emit("fire_out", {})
 	return true
@@ -312,7 +319,7 @@ func _step_fire(dt: float) -> void:
 		burn_tick = FIRE_TICK
 		hurt(_some_man(), 0.42)
 		if not alive: return
-		if ok.engine and rng.randf() < 0.22: break_module("engine")
+		if ok.engine and rng.randf() < 0.22 and blaze_at != "room": break_module("engine")
 	var rate := (1.0 if absf(speed) < 1.2 else 0.22) * fitness()
 	smother += dt / FIRE_SMOTHER * rate
 	if smother >= 1.0:
@@ -477,6 +484,7 @@ func _wreck(hits: Array, ev: Array, kind: String) -> Dictionary:
 	var hurt_n := 0
 	var fuel := false
 	var eng := false
+	var seat := "bay"
 	for h: Dictionary in hits:
 		var e: float = h.energy
 		match h.kind:
@@ -493,7 +501,9 @@ func _wreck(hits: Array, ev: Array, kind: String) -> Dictionary:
 				if ok.barrel and rng.randf() < clampf(e / 90.0, 0.1, 0.55):
 					break_module("barrel")
 					ev.append("barrel")
-			"fuel": fuel = true
+			"fuel":
+				fuel = true
+				for b: Internals.Box in Internals.build(spec): if b.key == h.key and b.pos.z > -0.55: seat = "room"
 			"ammo":
 				if _rack(ev, kind, e): return {"result": "kill", "events": ev, "modules": mods}
 			"crew":
@@ -509,7 +519,7 @@ func _wreck(hits: Array, ev: Array, kind: String) -> Dictionary:
 					return {"result": "kill", "events": ev, "modules": mods}
 	var chance := 0.55 if fuel else 0.2 if eng else 0.0
 	if chance > 0.0 and not burning and rng.randf() < chance:
-		ignite()
+		ignite(seat)
 		ev.append("fire")
 	if ev.size() == before and lost == 0 and hurt_n == 0 and rng.randf() < 0.25:
 		var o := hurt(_some_man(), 0.35)

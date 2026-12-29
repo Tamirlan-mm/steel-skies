@@ -59,7 +59,7 @@ func _process(dt: float) -> void:
 		_burn = maxf(_burn, player.flash)
 		_tired = maxf(_tired, player.flash)
 		player.flash = 0.0
-	var kind := player.glass()
+	var kind := player.glass() if not player.away else 0
 	visible = kind > 0
 	if kind == 0: return
 	_m.set_shader_parameter("crack_seed", player.tank.vitals.fittings.luck)

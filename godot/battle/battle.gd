@@ -24,6 +24,7 @@ var reel: Array = []         ## the last telling hit on every tank, for the kill
 var won := false
 var clock := 0.0
 var tally := {"shots": 0, "hits": 0, "pens": 0, "taken": 0}
+var onlooker: Onlooker      ## the eye outside, once our own tank is lost
 var fires := {}
 var running: Array = []     ## per tank: dust, exhaust, motor
 var _step_at := {}
@@ -438,6 +439,7 @@ func look_round() -> void:
 	world.follow(at)
 	var how := 2 if player.inside() else 1 if player.head_out() else 0
 	if watcher != null: how = 2 if own_view.holds(at) else 1 if own.hatches.count() > 0 else 0
+	if not own.alive() and how < 2 and watcher != null: how = 0          # the fire lights it up (Pyre)
 	if how != _inside_was:
 		_inside_was = how
 		if how == 1: own_view.open_up(true)
@@ -469,8 +471,17 @@ func hold_still() -> void:
 	indoor.step(0.0, _inside_was == 2, own, own_view)      # the eye may have gone out through the armour
 
 
+## The tank is lost, there is no seat to go back to: from now on he looks at it from outside.
+func go_out() -> void:
+	if onlooker != null: return
+	onlooker = Onlooker.new().setup(own, -own.global_basis.x)
+	add_child(onlooker)
+	if watcher == null: watch_from(null)
+
+
 ## A free camera takes over, or (null) the man in the seat looks again.
 func watch_from(c: Camera3D) -> void:
+	if c == null and onlooker != null: c = onlooker.cam
 	watcher = c
 	player.away = c != null
 	indoor.reparent(c if c != null else player.cam, false)
@@ -711,12 +722,24 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 	match kind:
 		"destroyed": _dies(t, data.exploded)
 		"fire":
-			if not fires.has(t): fires[t] = effects.burn(_view(t).frames.hull, Vector3(0, 1.75, -1.6), false)
+			pyre(t)
 			if t != own and crew.sights[t].seen: tell("Горит!", "good", ["burns"])
-		"fire_out":
-			if fires.has(t) and t.alive():
-				fires[t].queue_free()
-				fires.erase(t)
+		"caught": pyre(t)
+		"cooks":
+			pyre(t).force(0.75)
+			sound.play("powder", t.position, 8.0, 1.0, 900.0)
+			if t == own: said.emit("В танке рвутся снаряды", "bad")
+			elif crew.sights[t].seen: said.emit("У него рвутся снаряды!", "good")
+		"crackle": sound.play("crack", t.position + Vector3.UP * 1.5, -4.0, randf_range(0.9, 1.1), 400.0)
+		"pop":
+			pyre(t).pop()
+			sound.play("cook", t.position, 4.0, randf_range(0.85, 1.15), 1500.0)
+		"burst":
+			if t == own: go_out()
+			pyre(t).burst(data.how)
+			sound.play("explosion", t.position, 12.0, 0.7, 5000.0)
+			for near: Tank in shells.tanks: if near != t and near.position.distance_to(t.position) < 25.0: near.add_shake(1.6)
+			if t != own and crew.sights[t].seen: said.emit("Боекомплект взорвался!", "good")
 	if t != own: return
 	match kind:
 		"in_the_way":
@@ -755,13 +778,14 @@ func _broke(keys: Array) -> void:
 	if not said_.is_empty(): said.emit(first_up(", ".join(PackedStringArray(said_.keys()))), "bad")
 
 
+## What is to be seen of the fire in a tank.
+func pyre(t: Tank) -> Pyre:
+	if not fires.has(t): fires[t] = Pyre.new().setup(_view(t), effects, sound)
+	return fires[t]
+
+
 func _dies(t: Tank, blown: bool) -> void:
-	var v := _view(t)
-	if fires.has(t): fires[t].queue_free()
-	fires[t] = effects.burn(v.frames.hull, Vector3(0, 1.8, 0.1 if blown else -1.4), true)
-	v.wreck()
-	if blown: effects.blow_up(t.position + Vector3.UP * 1.5)
-	sound.play("explosion", t.position, 10.0, 0.8, 3000.0)
+	pyre(t)
 	if over: return
 	get_tree().create_timer(1.5, false).timeout.connect(func() -> void:
 		for i in reel.size():
@@ -771,12 +795,12 @@ func _dies(t: Tank, blown: bool) -> void:
 	var left := foes.filter(func(f: Tank) -> bool: return f.alive()).size()
 	if t != own and left > 0:
 		# the smoke of a burning tank stands over the trees for all to see
-		if crew.sights[t].seen: tell(("Готов! " if not blown else "Взорвался! ") + "Осталось %d" % left, "good", ["dead"])
-		else: said.emit("Над деревьями столб дыма: горит %s. Осталось %d" % [views[t].NAME, left], "good")
+		if crew.sights[t].seen: tell(("Готов! " if not blown else "Горит боеукладка! ") + "Осталось %d" % left, "good", ["dead"])
+		else: said.emit("Подбит %s. Осталось %d" % [views[t].NAME, left], "good")
 		return
 	over = true
 	won = t != own
-	if not won and not blown: tell("Экипаж покидает машину", "bad", ["bail"])
-	if not won and blown: voices.hush()
-	if won and crew.sights[t].seen: tell("Готов! Экипаж бросает машину" if not blown else "Взорвался!", "good", ["dead"])
+	if not won: tell("Экипаж покидает машину" if t.vitals.men() > 0 else "Экипаж погиб", "bad", ["bail"] if t.vitals.men() > 0 else [])
+	if won and crew.sights[t].seen: tell(("Готов!" if not blown else "Горит боеукладка!") + (" Экипаж бросает машину" if t.vitals.men() > 0 else ""), "good", ["dead"])
+	if not won: get_tree().create_timer(3.0, false).timeout.connect(go_out)
 	get_tree().create_timer(3.2, false).timeout.connect(func() -> void: ended.emit(won))

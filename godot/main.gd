@@ -192,6 +192,7 @@ func settle() -> void:
 		battle.player.dazzle = menu.flash
 		battle.voices.lang = [battle.own_view.VOICE, "ru", ""][menu.speech]
 	wing.sens = menu.sens
+	if battle and battle.onlooker: battle.onlooker.sens = menu.sens
 	if hangar: hangar.wing.sens = menu.sens
 	if hud: hud.show_fps = menu.show_fps
 	if desk: desk.count(menu.foes)
@@ -315,4 +316,5 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("help"): hud.help = not hud.help
 	elif e.is_action_pressed("again") and battle.over: begin()
 	elif e.is_action_pressed("reel") and battle.over: roll(battle.reel.size() - 1)
+	elif battle.onlooker != null: battle.onlooker.input(e)
 	else: battle.player.input(e)

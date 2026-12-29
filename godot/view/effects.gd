@@ -11,6 +11,8 @@ var _smoke_mat: ShaderMaterial
 var _fire_mat: ShaderMaterial
 var _spark_mat: StandardMaterial3D
 var _flame_mat: ShaderMaterial
+var _blaze_mat: ShaderMaterial
+var _lamp_mat: ShaderMaterial
 var _tracer_mat: StandardMaterial3D
 var _indoor_mat: ShaderMaterial
 var _curves := {}
@@ -40,6 +42,22 @@ func setup(w: World) -> Effects:
 		_marks[k] = []
 		for i in 3: _marks[k].append([load("res://assets/marks/%s_%d_c.png" % [k, i]), load("res://assets/marks/%s_%d_n.png" % [k, i]), load("res://assets/marks/%s_%d_o.png" % [k, i])])
 	return self
+
+
+## The tongues of an open fire.
+func blaze_mat(blown := false) -> ShaderMaterial:
+	if _blaze_mat == null:
+		_blaze_mat = ShaderMaterial.new()
+		_blaze_mat.shader = load("res://shaders/blaze.gdshader")
+		_lamp_mat = _blaze_mat.duplicate()       # powder gas under pressure: long, straight and brighter
+		for q: Array in [["tall", 3.4], ["wind", Vector3(0.25, 0, 0.14)], ["bright", 2.7]]: _lamp_mat.set_shader_parameter(q[0], q[1])
+	return _lamp_mat if blown else _blaze_mat
+
+
+## One of the places a burning tank stands in flames at, about `r` wide.
+func open_flame(r: float) -> GPUParticles3D:
+	return _cloud({"n": 15, "once": false, "burst": 0.0, "life": 0.8, "dir": Vector3.UP, "spread": 25.0, "speed": [0.1, 0.9], "size": [r * 2.2, r * 4.2], "damp": 0.3, "alpha": 0.95, "colour": Color.WHITE, "g": 0.9,
+		"box": Vector3(r * 0.9, 0.02, r * 0.9), "material": blaze_mat(), "grow": [Vector2(0, 0.55), Vector2(0.3, 1.0), Vector2(1, 0.75)], "fade": [Vector2(0, 0.95), Vector2(0.6, 0.95), Vector2(1, 0.0)]})
 
 
 ## A picture kept as it is, not squeezed for the graphics card (assets/extra).
@@ -439,27 +457,6 @@ func track_dust(on: Node3D, at: Vector3) -> GPUParticles3D:
 	return p
 
 
-func burn(on: Node3D, at: Vector3, big: bool) -> Node3D:
-	var root := Node3D.new()
-	on.add_child(root)
-	root.position = at
-	var k := 1.0 if big else 0.6
-	var fire := _cloud({"n": 40, "once": false, "burst": 0.0, "life": 0.9, "dir": Vector3.UP, "spread": 14.0, "speed": [1.0, 3.2], "size": [0.7 * k, 1.4 * k], "damp": 0.4, "alpha": 0.85, "colour": Color(0.09, 0.07, 0.06), "g": 2.4, "box": Vector3(0.6, 0.1, 0.8) * k, "material": _fire_mat, "grow": [Vector2(0, 0.7), Vector2(1, 0.9)]})
-	var smoke := _cloud({"n": 110, "once": false, "burst": 0.0, "life": 9.0, "dir": Vector3.UP, "spread": 9.0, "speed": [1.6, 3.4], "size": [1.4 * k, 2.4 * k], "damp": 0.1, "alpha": 0.6, "colour": Color(0.055, 0.052, 0.05), "g": 0.35, "box": Vector3(0.5, 0.2, 0.7) * k, "grow": [Vector2(0, 0.5), Vector2(1, 4.0)]})
-	smoke.visibility_aabb = AABB(Vector3(-40, -5, -40), Vector3(80, 70, 80))
-	for p: GPUParticles3D in [fire, smoke]:
-		root.add_child(p)
-		p.emitting = true
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.55, 0.22)
-	l.light_energy = 5.0 * k
-	l.omni_range = 10.0
-	l.position.y = 1.0
-	root.add_child(l)
-	_lights.append([l, 5.0 * k, -1.0, 0.0])
-	return root
-
-
 func blow_up(at: Vector3) -> void:
 	_burst(at + Vector3.UP, Vector3.UP, 1.9, false)
 	_once(_cloud({"n": 50, "life": 1.4, "dir": Vector3.UP, "spread": 22.0, "speed": [6.0, 22.0], "size": [1.4, 3.2], "damp": 5.0, "alpha": 0.95, "colour": Color(0.1, 0.08, 0.07), "g": 3.0, "material": _fire_mat}), at + Vector3.UP)
@@ -635,7 +632,10 @@ func rehearse(cam: Camera3D) -> void:
 	_dirt(at, Vector3.UP, 0.3)
 	barrel_smoke(self, at, 1.0)
 	breech_smoke(self, at)
-	var fire := burn(self, at, false)
+	var fire := open_flame(0.3)
+	add_child(fire)
+	fire.global_position = at
+	fire.emitting = true
 	var trace := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.material = _tracer_mat

@@ -12,6 +12,7 @@ const BACK := 0.07
 const HOME := 1.2
 const EXHAUST := [Vector3(0.373, 1.99, -2.957), Vector3(-0.373, 1.99, -2.957)]
 ## what a leaf cannot be inside: the hull with its tracks, and the turret round its own middle
+const TYRE := Vector2(0.400, 0.3415)       ## a road wheel: over the rubber, over the rim that carries it
 const BOX_HULL := AABB(Vector3(-1.86, 0.38, -3.05), Vector3(3.72, 1.46, 6.1))
 const BOX_TURRET := AABB(Vector3(-1.08, 0.0, -1.55), Vector3(2.16, 0.92, 2.75))
 
@@ -79,6 +80,10 @@ const SLITS := [
 const SLIT_DEEP := 0.34
 
 var tank: Tank
+var embers := 0.0            ## how much fire lights the inside
+var bare_rims := 0.0         ## 0..1 the rubber has burnt off: the wheels have come down on the track by its thickness
+var torn := {}               ## lids that lie somewhere else
+var off := false             ## the turret has been blown off and goes its own way
 var ruin: Ruin               ## what is broken inside
 var loading: Loading         ## the rounds, the covers and the breech at work
 var slits: Array = []        ## [Node3D at the inner face, box half sizes]
@@ -242,6 +247,7 @@ func _many(name_: String, mesh: Mesh, at: Array) -> MultiMeshInstance3D:
 		var b := Chain.new(mm, rest, half, half)
 		chains = [a, b] if a.x > b.x else [b, a]
 	elif meta.roll.has(name_): spins.append({"mm": mm, "rest": rest, "r": float(meta.roll[name_]), "name": name_})
+	if name_.begins_with("wheel"): o.set_instance_shader_parameter("tyre", TYRE)
 	return o
 
 
@@ -434,15 +440,32 @@ func light_inside(day: float, open: float, haze: float, lamp := 0.9) -> void:
 	lamp *= ruin.lamps()
 	for h: Breach in holes: h.lit(true, Vector3(1.0, 0.86, 0.66) * lamp * (1.0 - 0.6 * haze), day)
 	for m: ShaderMaterial in inside_mats:
-		m.set_shader_parameter("lamps", Vector3(1.0, 0.86, 0.66) * lamp)
+		m.set_shader_parameter("lamps", Vector3(1.0, 0.86, 0.66) * lamp + Vector3(1.0, 0.40, 0.10) * embers)
 		m.set_shader_parameter("shut", Vector3(0.92, 0.97, 1.0) * 2.6 * day)
 		m.set_shader_parameter("open", Vector3(0.95, 0.98, 1.0) * 2.4 * open * day)
 		m.set_shader_parameter("haze", haze)
 
 
 func wreck(on := true) -> void:
+	char_(1.0 if on else 0.0, 1.0 if on else 0.0)
+
+
+## How far the fire has got with the paint and the rubber.
+func char_(burn: float, ash: float, within_ := -1.0) -> void:
 	for m: ShaderMaterial in mats:
-		m.set_shader_parameter("burn", 1.0 if on else 0.0)
+		m.set_shader_parameter("burn", burn)
+		m.set_shader_parameter("ash", ash)
+	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("burn", within_ if within_ >= 0.0 else burn)
+	if bare_rims != ash:
+		bare_rims = ash
+		ran = [INF, INF]
+
+
+## The openings the flame comes out of: Vector4 in the frame of the model, w the reach of the soot, less than 0 on the turret.
+func flues(list: Array[Vector4]) -> void:
+	for m: ShaderMaterial in mats:
+		m.set_shader_parameter("flues", mini(9, list.size()))
+		m.set_shader_parameter("flue", list.slice(0, 9))
 
 
 static func recoil_travel(t: float, far := TRAVEL, home := HOME) -> float:
@@ -485,7 +508,7 @@ func _process(dt: float) -> void:
 	var f := Engine.get_physics_interpolation_fraction()
 	if shot_age < 30.0: shot_age += dt
 	transform = midway(_was.at, _now.at, f)
-	frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
+	if not off: frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
 	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
 	frames.recoil.position.z = -recoil_travel(shot_age)
 	var l := _between(_was.l, _now.l, f)
@@ -503,10 +526,10 @@ func _process(dt: float) -> void:
 				var t: Transform3D = s.rest[i]
 				var side := 0 if t.origin.x > 0.0 else 1
 				var a: float = phase[side] / teeth * TAU if teeth > 0.0 else (ran[side] if driven else wheel[side]) / float(s.r)
-				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin))
+				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin - Vector3(0, (TYRE.x - TYRE.y) * bare_rims if s.name.begins_with("wheel") else 0.0, 0)))
 	for k: String in lids:
 		var o: Dictionary = lids[k]
-		if o.k == tank.hatches.k[k]: continue
+		if o.k == tank.hatches.k[k] or torn.has(k): continue
 		o.k = tank.hatches.k[k]
 		var turn := Basis(o.a, lerpf(o.shut, o.open, smoothstep(0.0, 1.0, o.k)))
 		o.node.transform = Transform3D(turn, o.p - turn * o.p)

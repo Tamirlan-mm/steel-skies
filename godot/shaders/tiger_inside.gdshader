@@ -48,6 +48,7 @@ varying float burns;                   // the lens of the driver's lamp when it 
 uniform float shine = 0.0;
 varying vec3 own;
 varying vec3 in_world;
+uniform float burn = 0.0;               // 0..1 what the fire has left of it
 varying vec3 whole;                    // where it was before it was beaten in
 void vertex() {
 	own = VERTEX;
@@ -121,6 +122,13 @@ void fragment() {
 	c *= mix(1.0, 0.16, black_nose * smoothstep(0.715, 0.720, own.z));
 	float wet = 0.0;
 	if (scars > 0) c = scarred(whole, c, g, wet);
+	if (burn > 0.0) {
+		// soot from the roof down, pale ash on what lies low, the paint in scales
+		float n = scar_noise(own * 5.0) * 0.6 + scar_noise(own * 17.0) * 0.4;
+		float off = smoothstep(0.0, 0.06, burn * 1.3 - 0.35 - 0.6 * n);
+		c = mix(c, mix(c * vec3(0.30, 0.24, 0.20), vec3(0.30, 0.27, 0.24) * (0.5 + g), off), smoothstep(0.0, 0.35, burn));
+		c = mix(c, vec3(0.036, 0.033, 0.030) * (0.5 + g), smoothstep(0.1, 0.7, burn) * smoothstep(0.25, 0.75, n + 0.22 * (own.y - 0.9)) * 0.92);
+	}
 	vec3 lit = c * e * mix(1.0, m.r, 0.45);
 	if (wet > 0.0) {
 		// facets of torn metal, and oil: the picture has no normals of its own for what has been bent

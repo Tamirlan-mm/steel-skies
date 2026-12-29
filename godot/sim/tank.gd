@@ -92,6 +92,8 @@ var reload_total := 1.5
 var _breech := 0.0          ## seconds until the breech opens on the last round
 var fired_n := 0
 var hatches: Hatches
+var burn: Burn              ## the fire in it, alive or dead
+var _hung := 0.0            ## where the gun stood when nobody held it any more
 var loader: Loader          ## the man at the breech and his racks; those of the T-34 are LoaderT34's
 var _said := 100.0          ## s since something in the gun's way was last called out
 var _holes := 0
@@ -113,6 +115,9 @@ func setup(tank_id: String, land: Ground, seed_n := 0) -> Tank:
 	vitals.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	for s: String in spec.shells: ammo[s] = int(spec.shells[s].count)
 	mg_ammo = int(spec.mg.ammo)
+	burn = Burn.new(self)
+	burn.event.connect(_on_burn)
+	event.connect(_tell_burn)
 	if id.begins_with("tiger"): loader = Loader.new(self)
 	elif id == "t34": loader = LoaderT34.new(self)
 	vitals.load_time = _load_seconds()
@@ -224,6 +229,8 @@ func _physics_process(dt: float) -> void:
 		var f := turret_transform().basis.z if spec.get("smoke", "") != "stern" else -basis.z
 		f = Vector3(f.x, 0, f.z).normalized()
 		smoke_laid.emit(position + f * 14.0, f)
+	vitals.blaze = maxf(burn.bay, burn.room)
+	burn.step(dt)
 	orders.clear_buttons()
 	_air(dt)
 	var surf := ground.surface(position.x, position.z)
@@ -232,6 +239,8 @@ func _physics_process(dt: float) -> void:
 	gauges.step(self, dt)
 	if not alive():
 		_leave(dt)
+		# the elevating gear holds by itself; burnt out or blown apart it lets the gun down on its stop
+		if burn.sag > 0.0: gun_pitch = lerpf(_hung, elev_min(turret_yaw), burn.sag * burn.sag)
 		return
 	_lay_gun(dt)
 	shake = maxf(0.0, shake - dt)
@@ -250,6 +259,25 @@ func _physics_process(dt: float) -> void:
 		if loader != null: loader.other()
 	if orders.fire: try_fire()
 	_machine_guns(dt)
+
+
+func _tell_burn(kind: String, data: Dictionary) -> void:
+	match kind:
+		"fire":
+			burn.start(data.seat)
+			vitals.blaze_at = data.seat
+		"fire_out": burn.out()
+		"fire_held":
+			burn.bay *= 0.45
+			burn.room *= 0.45
+		"destroyed":
+			_hung = gun_pitch
+			burn.left_alone(data.exploded)
+
+
+func _on_burn(kind: String, data: Dictionary) -> void:
+	if alive() and kind in ["bail", "too_hot"]: vitals.destroy(false)
+	event.emit(kind, data)
 
 
 ## The living get out, each by his own hatch, unless the barrel holds it down.
@@ -863,6 +891,7 @@ func _plate(a: Vector3, b: Vector3) -> Dictionary:
 	var parts := skin(spec.id)
 	var frames := {"hull": transform, "turret": turret_transform(), "gun": gun_transform()}
 	for part: String in parts:
+		if burn.burst > 1 and part != "hull": continue       # the turret lies somewhere else
 		var t: Transform3D = frames[part]
 		var inv := t.affine_inverse()
 		var h: Dictionary = (parts[part] as TriangleMesh).intersect_segment(inv * a, inv * b)

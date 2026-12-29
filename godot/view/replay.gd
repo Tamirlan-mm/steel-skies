@@ -124,7 +124,8 @@ func stop() -> void:
 		_view._now = _pose[1]
 	_view.process_mode = Node.PROCESS_MODE_INHERIT
 	_view.set_physics_process(true)
-	_view.wreck(not film.target.alive())
+	if battle.fires.has(film.target): battle.fires[film.target].whole(false)
+	_view.wreck(false)          # its Pyre paints it again as it is
 	for o: Node3D in _hidden: if is_instance_valid(o): o.visible = true
 	_hidden = []
 	for o: Node in [_guts, _veil, _round, _streak, _flash]: if o: o.queue_free()
@@ -140,6 +141,7 @@ func _dress() -> void:
 	_pose = [_view._was, _view._now]
 	_view._was = film.film.pose
 	_view._now = film.film.pose
+	if battle.fires.has(film.target): battle.fires[film.target].whole(true)
 	_view.process_mode = Node.PROCESS_MODE_ALWAYS
 	_view.set_physics_process(false)
 	_view.wreck(false)
@@ -709,7 +711,7 @@ func _sound() -> void:
 
 func headline() -> String:
 	var who: String = TANK.get(String(film.target.spec.id), "Танк")
-	if film.film.after.blown: return "%s взорван" % who
+	if film.target.burn.burst > 0: return "%s взорван" % who
 	return "%s %s" % [who, "пробит" if film.film.after.alive and film.why == "" else "подбит"]
 
 
@@ -737,7 +739,8 @@ func place() -> String:
 
 func outcome() -> String:
 	var f: Dictionary = film.film
-	if f.after.blown: return "Снаряды сдетонировали"
+	if film.target.burn.burst > 0: return "Огонь добрался до снарядов, боекомплект взорвался" if not f.after.blown else "Снаряды в боеукладке взорвались"
+	if f.after.blown: return "Загорелся порох в боеукладке"
 	if film.why == "fire": return "Танк сгорел после этого попадания"
 	if film.why == "left": return "Пробит трижды и обездвижен: экипаж бросил машину"
 	if f.after.alive: return "Танк остался в строю"

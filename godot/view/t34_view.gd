@@ -12,6 +12,7 @@ const RECOIL := 0.300      ## m, the manual allows 280 to 320
 const HOME := 0.55         ## s the gun takes to run out again, by eye
 const A_TURN := 12.0       ## links the sprocket takes in a turn: six rollers, one to every second link
 const EXHAUST := [Vector3(0.496, 1.104, -2.88), Vector3(-0.496, 1.104, -2.88)]
+const TYRE := Vector2(0.415, 0.3438)       ## a road wheel: over the rubber, over the rim that carries it
 const BOX_HULL := AABB(Vector3(-1.5, 0.36, -3.0), Vector3(3.0, 1.2, 6.0))
 const BOX_TURRET := AABB(Vector3(-1.0, 0.0, -1.5), Vector3(2.0, 0.85, 2.75))
 
@@ -74,6 +75,10 @@ const MIRRORS := [["lid", Vector3(0.378, 1.247, 1.728), 0.087, 0.0, 0.120, 0.027
 const LIDS := {"cupola_lid": [0.0, 98.0], "loader_lid": [0.0, 105.0], "lid_driver": [0.0, 62.0], "deck_hatch": [0.0, -70.0], "rear_hatch": [0.0, 168.0]}
 
 var tank: Tank
+var embers := 0.0            ## how much fire lights the inside
+var bare_rims := 0.0         ## 0..1 the rubber has burnt off: the wheels have come down on the track by its thickness
+var torn := {}               ## lids that lie somewhere else
+var off := false             ## the turret has been blown off and goes its own way
 var ruin: Ruin               ## what is broken inside
 var meta: Dictionary
 var frames := {}           ## frame -> the moving node (origin on its hinge)
@@ -211,6 +216,7 @@ func _many(name_: String, mesh: Mesh, at: Array) -> MultiMeshInstance3D:
 	o.multimesh = mm
 	o.set_meta("rest", rest)
 	if meta.roll.has(name_): spins.append({"mm": mm, "rest": rest, "r": float(meta.roll[name_]), "name": name_})
+	if name_.begins_with("wheel"): o.set_instance_shader_parameter("tyre", TYRE)
 	return o
 
 
@@ -281,7 +287,7 @@ func light_inside(day: float, open: float, haze: float, lamp := 0.9) -> void:
 	for h: Breach in holes: h.lit(true, Vector3(1.0, 0.86, 0.66) * lamp * (1.0 - 0.6 * haze), day)
 	for g: Array in glows: g[0].set_shader_parameter("glow_by", Vector3(1.0, 0.86, 0.66) * lamp * g[1])
 	for m: ShaderMaterial in inside_mats:
-		m.set_shader_parameter("lamps", Vector3(1.0, 0.86, 0.66) * lamp)
+		m.set_shader_parameter("lamps", Vector3(1.0, 0.86, 0.66) * lamp + Vector3(1.0, 0.40, 0.10) * embers)
 		m.set_shader_parameter("shut", Vector3(0.92, 0.97, 1.0) * 2.6 * day)
 		m.set_shader_parameter("open", Vector3(0.95, 0.98, 1.0) * 2.4 * open * day)
 		m.set_shader_parameter("haze", haze)
@@ -297,7 +303,25 @@ func swing(lid: String, share: float) -> void:
 
 
 func wreck(on := true) -> void:
-	for m: ShaderMaterial in mats: m.set_shader_parameter("burn", 1.0 if on else 0.0)
+	char_(1.0 if on else 0.0, 1.0 if on else 0.0)
+
+
+## How far the fire has got with the paint and the rubber.
+func char_(burn: float, ash: float, within_ := -1.0) -> void:
+	for m: ShaderMaterial in mats:
+		m.set_shader_parameter("burn", burn)
+		m.set_shader_parameter("ash", ash)
+	for m: ShaderMaterial in inside_mats: m.set_shader_parameter("burn", within_ if within_ >= 0.0 else burn)
+	if bare_rims != ash:
+		bare_rims = ash
+		ran = [INF, INF]
+
+
+## The openings the flame comes out of: Vector4 in the frame of the model, w the reach of the soot, less than 0 on the turret.
+func flues(list: Array[Vector4]) -> void:
+	for m: ShaderMaterial in mats:
+		m.set_shader_parameter("flues", mini(9, list.size()))
+		m.set_shader_parameter("flue", list.slice(0, 9))
 
 
 func _snap() -> void:
@@ -314,7 +338,7 @@ func _process(dt: float) -> void:
 	var f := Engine.get_physics_interpolation_fraction()
 	if shot_age < 90.0: shot_age += dt
 	transform = TigerView.midway(_was.at, _now.at, f)
-	frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
+	if not off: frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
 	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
 	frames.recoil.position.z = -TigerView.recoil_travel(shot_age, RECOIL, HOME)
 	var way := [TigerView._between(_was.l, _now.l, f), TigerView._between(_was.r, _now.r, f)]
@@ -327,8 +351,8 @@ func _process(dt: float) -> void:
 				var t: Transform3D = s.rest[i]
 				var side := 0 if t.origin.x > 0.0 else 1
 				var a: float = way[side] / chains[side].pitch / A_TURN * TAU if s.name == "sprocket" else (way[side] if s.name == "idler" else wheel[side]) / float(s.r)
-				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin))
-	for l: String in lids: if tank.hatches.k.has(l): swing(l, tank.hatches.k[l])
+				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin - Vector3(0, (TYRE.x - TYRE.y) * bare_rims if s.name.begins_with("wheel") else 0.0, 0)))
+	for l: String in lids: if tank.hatches.k.has(l) and not torn.has(l): swing(l, tank.hatches.k[l])
 	if within: TigerView.cut_slits(slits, mats + inside_mats, frames.turret, inside_mats)
 	if not holes.is_empty(): Breach.tell(holes, mats + inside_mats)
 	var th: Transform3D = nodes.hull.global_transform.affine_inverse()

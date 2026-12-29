@@ -211,6 +211,20 @@ func _start(kind: String, at: Vector3, db: float, pitch: float, far: float) -> v
 	p.play()
 
 
+## A loop that goes along with `on`; whoever asked for it starts and stops it.
+func ring_of(kind: String, on: Node3D) -> AudioStreamPlayer3D:
+	if not _bank.has(kind): return null
+	var p := AudioStreamPlayer3D.new()
+	p.stream = _bank[kind][0]
+	p.unit_size = 9.0
+	p.max_distance = 500.0
+	p.attenuation_filter_cutoff_hz = 9000.0
+	p.bus = "Outside"
+	p.position = Vector3(0, 1.6, -0.6)
+	on.add_child(p)
+	return p
+
+
 ## who = "tiger" or "t34": the loops of its engine, each made at its own revolutions.
 func motor(on: Node3D, who: String) -> Motor:
 	var m := Motor.new()
