@@ -153,6 +153,10 @@ func _pen(c: String, face: String) -> Font: return font("quick" if c in "0123456
 func _tall(c: String, px: int, face: String) -> int: return int(px * 1.25) if c in "0123456789" and (face if face != "" else hand()) == "hand" else px
 
 
+## Where the letter `i` begins: what is drawn together with the one before it (Та, Го, Wo) stands nearer to that.
+func _hand_at(t: String, i: int, px: int, face := "") -> float: return _hand_wide(t.left(i + 1), px, face) - _hand_wide(t[i], px, face)
+
+
 ## Words by hand: no letter stands quite on the line, none is pressed like the last, and the line itself climbs and sinks.
 func scrawl(at: Vector2, t: String, px: int, c: Color, face := "") -> void:
 	var r := RandomNumberGenerator.new()
@@ -164,7 +168,7 @@ func scrawl(at: Vector2, t: String, px: int, c: Color, face := "") -> void:
 			up = up * 0.5 + r.randfn(0.0, px * 0.030)
 			hard = r.randf_range(0.74, 1.0)
 			continue
-		var x := _hand_wide(t.left(i), px, face)
+		var x := _hand_at(t, i, px, face)
 		hard = clampf(hard + r.randfn(0.0, 0.07), 0.62, 1.0)
 		up += r.randfn(0.0, px * 0.007)
 		for k in 2: draw_string(_pen(t[i], face), at + Vector2(x + k * px * 0.010, up + k * px * 0.006), t[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _tall(t[i], px, face), Color(c, c.a * hard * (1.0 if k == 0 else 0.55)))
