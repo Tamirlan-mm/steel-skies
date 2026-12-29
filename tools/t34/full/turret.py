@@ -107,7 +107,9 @@ def drape(o,W,axis,off=.0007):
     bm=bmesh.new();bm.from_mesh(o.data);bm.normal_update();bad=[f for f in bm.faces if f.normal.dot(d)>0];bmesh.ops.reverse_faces(bm,faces=bad);bm.to_mesh(o.data);bm.free();o.data.update();return o
 def flatmark(name,poly,M,mat,edge=.012):
     """thin sheet cut to a 2D outline, meshed finely enough to be draped"""
-    bm=bmesh.new();vs=[bm.verts.new(M@Vector((a,0,b))) for a,b in poly];bm.faces.new(vs);bmesh.ops.triangulate(bm,faces=bm.faces);o=obj(name,bm,mat);o['lo']=0;return o
+    bm=bmesh.new();vs=[bm.verts.new(M@Vector((a,0,b))) for a,b in poly];bm.faces.new(vs);bm.normal_update()       # without the normal the cutter fills the notches of a star
+    bmesh.ops.triangulate(bm,faces=bm.faces);A=abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(poly,poly[1:]+poly[:1])))/2;B=sum(f.calc_area() for f in bm.faces);assert abs(A-B)<.001*A,(name,'is not its outline',A,B)
+    o=obj(name,bm,mat);o['lo']=0;return o
 def digits(name,s,M,size,mat,W,axis,width=None,edge=.02,depth=.0004):      # FREESANS: where FreeSans Bold (or its three figures) lies on this computer
     o=text(name,s,M,size,mat,depth,os.environ.get('FREESANS','/usr/share/fonts/truetype/freefont/FreeSansBold.ttf'),width=width);bm=bmesh.new();bm.from_mesh(o.data);n=(M.to_3x3()@Vector((0,1,0))).normalized();bm.normal_update()
     bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.normal.dot(n)<.5],context='FACES')
@@ -254,8 +256,8 @@ def build(M):
     else:
         for s in(1,-1):
             MS=lambda v,z:frame(P(s*1.3,v,z),(s,0,0));axis=(-s,0,0);T.append(digits('num','340',MS(.392 if s>0 else .300,2.270),.375,M['inkwhite'],W,axis,width=.495))
-            for nm,R,mat in(('starw',.093,'inkwhite'),('starr',.078,'red')):
-                v_=-.246 if s>0 else -.330;poly=[((R if k%2==0 else R*.42)*math.sin(k*math.pi/5),(R if k%2==0 else R*.42)*math.cos(k*math.pi/5)) for k in range(10)];o=flatmark(nm,poly,MS(v_,2.285),M[mat]);bm=bmesh.new();bm.from_mesh(o.data)
+            for nm,R,mat in(('starw',.111,'inkwhite'),('starr',.090,'red')):              # size and place off photo 08 (its ten corners fit a regular star within 2 to 6 mm; there it leans 4 degrees, here it stands straight)
+                v_=-.246 if s>0 else -.330;poly=[((R if k%2==0 else R*.382)*math.sin(k*math.pi/5),(R if k%2==0 else R*.382)*math.cos(k*math.pi/5)) for k in range(10)];o=flatmark(nm,poly,MS(v_,2.273),M[mat]);bm=bmesh.new();bm.from_mesh(o.data)
                 for _ in range(4): bmesh.ops.subdivide_edges(bm,edges=[e for e in bm.edges if e.calc_length()>.018],cuts=1);bmesh.ops.triangulate(bm,faces=bm.faces)
                 bm.to_mesh(o.data);bm.free();drape(o,W,axis,.0007 if nm=='starw' else .0013);T.append(o)
     # dust lip between collar and hull roof
