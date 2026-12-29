@@ -8,7 +8,7 @@ var world: World
 var kit := {}
 var _mesh := {}
 var _skin := {}
-var _fence := {}           ## 4 m cell -> [[key, Transform3D, half length], ...]: what a tank breaks
+var _fence := {}           ## 4 m cell -> [[key, Transform3D, stands, half length, is a fence], ...]: what a tank breaks
 var _slots := {}
 var _keys := 0
 
@@ -27,22 +27,25 @@ func setup(w: World) -> Village:
 		var m: Dictionary = kit.models[name_]
 		var at := Transform3D(Basis(Vector3.UP, q[3]).scaled(Vector3.ONE * float(q[4])), Vector3(q[1], w.ground.height(q[1], q[2]) + float(q[5]), q[2]))
 		var key := 0
-		if m.role == "fence":
+		var breaks: bool = m.role == "fence" or m.role == "small" and not name_.begins_with("well")
+		if breaks:
 			_keys -= 1
 			key = _keys
 			_slots[key] = []
+			var cell := cell_of(at)
+			if not _fence.has(cell): _fence[cell] = []
+			_fence[cell].append([key, at, true, float(m.get("length", m.foot[0])) * 0.47, m.role == "fence"])
+		if m.role == "fence":
 			# a stretch of fence goes with the slope
 			var e := at.basis.x.normalized()
 			var up := w.ground.height(at.origin.x + e.x * 1.4, at.origin.z + e.z * 1.4) - w.ground.height(at.origin.x - e.x * 1.4, at.origin.z - e.z * 1.4)
 			at.basis.x += Vector3.UP * up / 2.8 * at.basis.x.length()
-			var cell := Vector2i(floori(at.origin.x / 4.0), floori(at.origin.z / 4.0))
-			if not _fence.has(cell): _fence[cell] = []
-			_fence[cell].append([key, at, true])
+			_fence[cell_of(at)][-1][1] = at
 		else:
 			for b: Array in m.boxes:
 				var frame := at * Transform3D(Basis(), Vector3(b[0], b[1], b[2]))
 				var size := Vector3(b[3], b[4], b[5]) * float(q[4])
-				if b[6] != "thin": wall(Transform3D(frame.basis.orthonormalized(), frame.origin), size)
+				if b[6] != "thin" and not breaks: wall(Transform3D(frame.basis.orthonormalized(), frame.origin), size)
 				world.scenery.add_solid(frame, Vector3(b[3], b[4], b[5]), b[6] == "stone")
 		if not by.has(name_): by[name_] = []
 		by[name_].append([at, Color.WHITE, key])
@@ -60,6 +63,9 @@ func setup(w: World) -> Village:
 	_wires(w.data.built)
 	_beyond(w.data.get("beyond", []))
 	return self
+
+
+static func cell_of(at: Transform3D) -> Vector2i: return Vector2i(floori(at.origin.x / 4.0), floori(at.origin.z / 4.0))
 
 
 ## The wires from pole to pole, in the order in which the list has the poles.
@@ -153,19 +159,19 @@ func wall(at: Transform3D, half: Vector3) -> void:
 	add_child(b)
 
 
-## A tank goes through a fence: the stretch under it lies down. How many.
+## A tank goes through a fence or over a cart, a kennel, a stack of wood: what is under it lies down. How many.
 func crush(at: Transform3D, half: Vector2, ahead := 1.0) -> int:
 	var n := 0
 	var inv := at.affine_inverse()
-	var c := Vector2i(floori(at.origin.x / 4.0), floori(at.origin.z / 4.0))
+	var c := cell_of(at)
 	for dx in range(-1, 2):
 		for dz in range(-1, 2):
 			for f: Array in _fence.get(c + Vector2i(dx, dz), []):
 				if not f[2]: continue
 				var t: Transform3D = f[1]
 				var hit := false
-				for s: float in [-1.4, -0.7, 0.0, 0.7, 1.4]:
-					var q: Vector3 = inv * (t * Vector3(s, 0.4, 0))
+				for s: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+					var q: Vector3 = inv * (t * Vector3(s * float(f[3]), 0.4, 0))
 					if absf(q.x) < half.x + 0.05 and absf(q.z) < half.y + 0.1: hit = true
 				if not hit: continue
 				f[2] = false
@@ -173,5 +179,7 @@ func crush(at: Transform3D, half: Vector2, ahead := 1.0) -> int:
 				# flat on the ground, the way the tank goes, a little askew
 				var way := (at.basis.z * ahead).normalized()
 				var fall := Basis(t.basis.x, way * t.basis.y.length() * 0.96 + Vector3.UP * 0.06, Vector3.UP * t.basis.z.length() * 0.6).rotated(Vector3.UP, randf_range(-0.12, 0.12))
+				# what is no fence is pressed into a heap of boards where it stood
+				if not f[4]: fall = t.basis * Basis(Vector3(1.12, 0, 0), Vector3(randf_range(-0.2, 0.2), randf_range(0.1, 0.2), randf_range(-0.2, 0.2)), Vector3(0, 0, 1.12))
 				for s: Array in _slots[f[0]]: s[0].set_instance_transform(s[1], Transform3D(fall, t.origin + Vector3.UP * 0.05 - s[2]))
 	return n

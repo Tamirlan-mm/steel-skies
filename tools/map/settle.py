@@ -39,29 +39,45 @@ def pick(*a): return a[rng.integers(len(a))]
 
 
 def fence(p, model, a, b, gap=0.):
-    """A run of three-metre stretches from a to b."""
+    """A run of three-metre stretches from a to b. A stretch has its post at the -x end only: one more closes the run, and stands before every gap."""
     a, b = np.array(a, float), np.array(b, float); L = np.hypot(*(b - a)); n = int(L / 3)
     if n < 1: return
-    d = (b - a) / L; turn = np.arctan2(-d[1], d[0])
-    for i in range(n):
+    d = (b - a) / L; turn = np.arctan2(-d[1], d[0]); open_ = False
+    for i in range(n + 1):
         q = a + d * (i + .5) * L / n
-        if rng.random() < gap or p.at(p.r, *q) < 3.2 or p.at(p.taken, *q): continue
-        p.build(model, q[0], q[1], turn, scale=round(L / n / 3, 3))
+        gone = i == n or rng.random() < gap or p.at(p.r, *q) < 3.2 or p.at(p.taken, *q)
+        if not gone: p.build(model, q[0], q[1], turn, scale=round(L / n / 3, 3))
+        elif open_: q = a + d * i * L / n; p.build(model[:-2] + '_end' + model[-2:], q[0], q[1], turn)
+        open_ = not gone
 
 
-def yard(p, x, z, f, side, rich, street):
+FARMHOUSE = {}          # what the last yards on either side of the street got: neighbours do not look alike
+
+
+def house(rich, row):
+    """A poor man's is small, thatched and bare, a rich one's boarded under iron; most are in between."""
+    names = ['house_0', 'house_1', 'house_3', 'house_4'] + (['house_2', 'house_2'] if rich < .45 else []) + (['house_big_0'] if rich > .8 else []); last = FARMHOUSE.setdefault(row, [])
+    m = pick(*[n for n in names if n not in last] or names); FARMHOUSE[row] = (last + [m])[-2:]; return m
+
+
+def yard(p, x, z, f, side, rich, street, row=0):
     """A farmyard: f is the way it faces (towards the road), the house in front, gable to the road and its door to the yard, the rest
     behind it. `side`: which way the yard opens. In the models a house has its door at +x, a shed or a barn at +z."""
     f = np.array(f, float); s = np.array([-f[1], f[0]]) * side; at = lambda a, b: (x + s[0] * a - f[0] * b, z + s[1] * a - f[1] * b)
-    turn = np.arctan2(f[0], f[1]); j = lambda v=.05: rng.normal(0, v); back = turn + np.pi
-    p.build(pick('house_0', 'house_1', 'house_2') if rich < .8 else pick('house_big_0', 'house_1'), *at(-7, 0), turn + (np.pi if side > 0 else 0) + j(.03), 6)
-    if rng.random() < .93: p.build(pick('shed_0', 'shed_1'), *at(-6 + j(1), 24 + j(2)), turn - pick(0, np.pi / 2) * side + j(), 6)
-    if rng.random() < .8: p.build(pick('barn_0', 'barn_1'), *at(8 + j(1), 19 + j(3)), turn + np.pi / 2 * side + j(), 5)
-    if rich > .55: p.build(pick('hay_shed_0', 'rija_0'), *at(4 + j(2), 44 + j(4)), turn + pick(0, np.pi / 2) + j(), 8)
+    turn = np.arctan2(f[0], f[1]); j = lambda v=.05: rng.normal(0, v); inward = turn + (np.pi if side > 0 else 0)          # +x of a model looks into the yard
+    m = house(rich, row); p.build(m, *at(-7.4 if m == 'house_big_0' else -7, 0), inward + j(.03), 6)
+    if rng.random() < .93:
+        m = pick('shed_0', 'shed_0', 'shed_1'); w = turn - pick(0, np.pi / 2) * side + j(); q = at(-6 + j(1), 25 + j(2)); p.build(m, *q, w, 6)
+        if m == 'shed_0' and rng.random() < .4: p.build('leanto_0', q[0] - np.sin(w) * 4.3 + np.cos(w) * 3, q[1] - np.cos(w) * 4.3 - np.sin(w) * 3, w + np.pi)
+    if rng.random() < .8: p.build('barn_1' if rich > .5 and rng.random() < .5 else 'barn_0', *at(8 + j(1), 19 + j(3)), turn + np.pi / 2 * side + j(), 5)
+    if rich > .55: p.build(pick('hay_shed_0', 'hay_shed_0', 'rija_0'), *at(3 + j(2), 46 + j(4)), turn + j(), 9)
     if rng.random() < .85: p.build(pick('bath_0', 'bath_1'), *at(j(6), (72 if street else 40) + rng.uniform(0, 25)), turn + j(.3), 4)
-    if rng.random() < (.4 if street else .95): p.build('well_0', *at(3.5 + j(1), 7 + j(2)), turn + j(1), 2)
-    for m, c in (('woodpile_0', .8), ('privy_0', .7), ('kennel_0', .4), ('cart_0', .22), ('hives_0', .15)):
-        if rng.random() < c: p.build(m, *at(rng.uniform(-12, 11), rng.uniform(9, 34)), turn + pick(0, 1.571, 3.142) + j(.1), 1.5)
+    if rng.random() < (.4 if street else .95): p.build('well_0', *at(3.5 + j(.6), 6 + j(1)), turn - np.pi / 2 + j(.2), 2); p.take(*at(3.5, 9.5), 2)          # the butt of the sweep swings towards the back of the yard
+    if rng.random() < .8: p.build('woodpile_0', *at(pick(-2.6, 10.5) + j(.3), rng.uniform(5, 14)), turn + np.pi / 2 + j(.05), 1.5)
+    if rng.random() < .8: p.build('privy_0', *at(rng.uniform(4, 11), rng.uniform(30, 37)), turn + np.pi / 2 * pick(-1, 1) + j(.1), 1.2)
+    if rng.random() < .55: p.build('kennel_0', *at(rng.uniform(-2.4, 0), rng.uniform(-3, 9)), inward - np.pi / 2 + j(.3), 1)
+    if rng.random() < .25: p.build('cart_0', *at(rng.uniform(1, 9), rng.uniform(9, 30)), turn + rng.uniform(0, 6.28), 2)
+    if rng.random() < .22: p.build('hives_0', *at(rng.uniform(-11, 11), rng.uniform(52, 66)), turn + np.pi + j(.2), 2)
     return at
 
 
@@ -71,9 +87,11 @@ def village(p, plot, a, b):
         for i in range(int(L / plot)):
             q = a + d * (i + .5) * plot; e = lambda t, o: tuple(q + d * t + n * side * o)
             if not p.at(p.garden, *e(0, 22)) or min(p.at(np.where(p.which == p.at(p.which, *e(0, 1)), 99, p.r), *e(t, o)) for t in (-9, 0, 9) for o in (14, 24, 36)) < 7: continue
-            homes += 1; front = 15.5 + rng.uniform(-1.5, 3); f = tuple(-n * side); at = yard(p, *e(rng.uniform(-1, 1), front + 4), f, pick(1, -1), rng.random(), True)
-            fence(p, pick('picket_0', 'picket_0', 'poles_0'), e(-plot / 2, 11.5), e(-3, 11.5), .03); fence(p, pick('picket_0', 'poles_0'), e(3, 11.5), e(plot / 2, 11.5), .03)
-            fence(p, pick('poles_0', 'poles_0', 'wattle_0'), e(-plot / 2, 11.5), e(-plot / 2, rng.uniform(70, 120)), .08)
+            homes += 1; front = 15.5 + rng.uniform(-1.5, 3); f = tuple(-n * side); at = yard(p, *e(rng.uniform(-1, 1), front + 4), f, pick(1, -1), rng.random(), True, side)
+            m = pick('picket_0', 'picket_0', 'poles_0', 'pales_0', 'wattle_0'); gate = m != 'poles_0' and rng.random() < .7; w = 2.1 if gate else 2.8
+            fence(p, m, e(-plot / 2, 11.5), e(-w, 11.5), .02); fence(p, m, e(w, 11.5), e(plot / 2, 11.5), .02)
+            if gate and p.at(p.r, *e(0, 11.5)) > 3.2: p.build('gate_0', *e(0, 11.5), np.arctan2(-d[1], d[0]) + (np.pi if side > 0 else 0))
+            fence(p, 'poles_0', e(-plot / 2, 11.5), e(-plot / 2, rng.uniform(70, 120)), .08)
             for _ in range(rng.integers(3, 9)): p.plant('fruit', *e(rng.uniform(-14, 14), rng.uniform(50, 118)), rng.uniform(3.2, 5.8), own=2)
             for _ in range(rng.poisson(1.1)): p.plant(pick('lime', 'birch', 'maple', 'birch', 'ash'), *e(rng.uniform(-15, 15), pick(12.8, 30, 48, 60) + rng.uniform(0, 3)), rng.uniform(9, 19), own=2)
             for _ in range(rng.poisson(1.6)): p.plant(pick('lilac', 'lilac', 'currant', 'currant', 'raspberry'), *e(rng.uniform(-14, 14), pick(13, 14, 34, 55, 70)), rng.uniform(1.2, 3.2), own=1)
@@ -93,6 +111,21 @@ def farms(p):
         for i in range(rng.integers(4, 14)): p.plant('fruit', *at(u + (i % 3) * 5.5 * np.sign(u) + rng.normal(0, .5), v + (i // 3) * 5.5 + rng.normal(0, .5)), rng.uniform(3.2, 5.6), own=2)
         for _ in range(rng.poisson(2.5)): p.plant(pick('lilac', 'currant', 'raspberry', 'lilac'), *at(rng.uniform(-16, 16), rng.uniform(-9, 40)), rng.uniform(1.2, 3.2), own=1)
         fence(p, 'poles_0', at(-17, -9), at(17, -9), .15); fence(p, 'poles_0', at(-17, -9), at(-17, 34), .12); fence(p, 'poles_0', at(17, -9), at(17, 34), .2)
+
+
+def signs(p, R):
+    """The name at both ends of the village, the Germans' arrows at the fork, a cross where the ways part, milk stands by the farm ways."""
+    homes = [b for b in p.built if b[0].startswith('house') and p.at(p.r, b[1], b[2]) < 40]; ends = [min(homes, key=lambda b: b[2])[1:3], max(homes, key=lambda b: b[2])[1:3]]; ends[0][1] -= 25; ends[1][1] += 25
+    s = along(R['highway'], 2., 6.2); t = along(R['highway'], 2., -6.2)
+    for (x, z), sheet, face in ((ends[0], s, 1), (ends[1], t, -1)):          # each looks at who comes from outside
+        k = np.argmin(np.hypot(sheet[:, 0] - x, sheet[:, 1] - z)); go = np.array([np.sin(sheet[k, 2]), np.cos(sheet[k, 2])]); go = go if (go[1] < 0) == (face > 0) else -go
+        p.build('sign_0', sheet[k, 0], sheet[k, 1], np.arctan2(go[0], go[1]))
+    k = np.argmin(np.hypot(s[:, 0] + 99, s[:, 1] + 62)); go = np.array([np.sin(s[k, 2]), np.cos(s[k, 2])]); go = go if go[1] > 0 else -go          # Duenaburg lies to the south
+    p.build('sign_1', s[k, 0], s[k, 1], np.arctan2(-go[1], go[0])); p.build('cross_0', -118., -84., .9)
+    ways = np.vstack([along(R[k], 3., 4.) for k in R if k != 'highway'])
+    for x, z in FARMS:
+        k = np.argmin(np.hypot(ways[:, 0] - x, ways[:, 1] - z))
+        if np.hypot(ways[k, 0] - x, ways[k, 1] - z) < 60 and rng.random() < .4: p.build('milkstand_0', ways[k, 0], ways[k, 1], ways[k, 2] + np.pi / 2, 1, road=1.)
 
 
 def along(q, step, off, start=0.):
@@ -170,7 +203,7 @@ def beyond(p, d):
         for q in yards:
             x, z = q[1] * 8 + 4 - 4096, q[0] * 8 + 4 - 4096; t = rng.uniform(0, 6.283); f = np.array([np.sin(t), np.cos(t)]); e = np.array([-f[1], f[0]])
             if max(abs(x), abs(z)) < H + 30 or max(abs(x), abs(z)) > 4040: continue
-            for m, a, b, u in (('house_0', -7, 0, 0), (pick('shed_0', 'shed_0', 'hay_shed_0'), -6, 26, np.pi / 2), ('barn_0', 9, 20, 0)):
+            for m, a, b, u in ((pick('house_0', 'house_1', 'house_3', 'house_4'), -7, 0, 0), (pick('shed_0', 'shed_0', 'hay_shed_0'), -6, 26, np.pi / 2), ('barn_0', 9, 20, 0)):
                 w = (x + e[0] * a - f[0] * b, z + e[1] * a - f[1] * b); out.append([m, round(w[0], 1), round(y(*w) - .3, 1), round(w[1], 1), round(t + u, 2)])
             for _ in range(rng.integers(2, 7)):
                 w = (x + rng.normal(0, 20), z + rng.normal(0, 20))
@@ -190,7 +223,7 @@ def church(p, x, z, turn):
     """Orthodox, of St Elijah: built anew in 1942, gone since the fifties. A fence of stone posts and poles round it."""
     p.build('church_1', x, z, turn, 14); f = np.array([np.sin(turn), np.cos(turn)]); e = np.array([f[1], -f[0]]); c = [np.array([x, z]) + e * a + f * b for a, b in ((-17, -20), (17, -20), (17, 23), (-17, 23))]
     for a, b in zip(c, c[1:] + c[:1]): fence(p, 'churchpost_0', a, b, .04)
-    for a, b in ((-13, -15), (13, -15), (-13, 2), (13, 4), (-13, 18), (13, 18)): p.plant(pick('lime', 'birch', 'lime', 'maple'), *(np.array([x, z]) + e * a + f * b), rng.uniform(12, 20), 1)
+    for a, b in ((-14.5, -17), (-14.5, 1), (-14, 20), (14, 20), (1, 20.5)): p.plant(pick('lime', 'birch', 'lime', 'maple'), *(np.array([x, z]) + e * a + f * b), rng.uniform(12, 20), 1)          # open towards the highway
 
 
 def swap(kind, have):
@@ -202,8 +235,8 @@ def swap(kind, have):
 if __name__ == '__main__':
     d = sys.argv[1]; p = Place(d); R = json.load(open(sys.argv[2])); axis = json.load(open(d + '/axis.json')); kit = json.load(open(sys.argv[3])); models = json.load(open(sys.argv[4]))['models'] if len(sys.argv) > 4 else {}
     ROAD_POINTS = list(R.values()); nd_parts = np.ones((S, S), bool)
-    church(p, -172, -118, 1.2)
-    n = village(p, axis['plot'], *axis['axis']); farms(p); waysides(p, R); wild(p); harvest(p); far = horizon(p, d)
+    church(p, -172, -118, -np.pi / 2)          # the altar looks east
+    n = village(p, axis['plot'], *axis['axis']); farms(p); signs(p, R); waysides(p, R); wild(p); harvest(p); far = horizon(p, d)
     plants = {}
     for k, v in p.plants.items():
         w = swap(k, kit)
