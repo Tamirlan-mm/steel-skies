@@ -51,6 +51,9 @@ var player: Player
 var help := true
 var feed: Array = []        ## [text, colour, age]
 var result := ""
+var task := ""              ## what he has been told to do, in the campaign
+var next := "Enter — новый бой"
+var _task_t := -1.0
 var fade := 0.0
 var fps := 0.0
 var show_fps := false
@@ -87,6 +90,11 @@ func setup(b: Battle) -> Hud:
 	return self
 
 
+func order(what: String) -> void:
+	task = what
+	_task_t = 22.0
+
+
 static func hands(id: String, s: int) -> String:
 	return HANDS_T34.get(s, HANDS[s]) if id == "t34" else HANDS[s]
 
@@ -106,6 +114,7 @@ func say(text: String, tone := "plain") -> void:
 
 func _process(dt: float) -> void:
 	_hurt = maxf(0.0, _hurt - dt * 1.4)
+	_task_t -= dt
 	var k := player.shock
 	var white := k.blaze if player.dazzle else k.blaze * 0.25
 	_daze.visible = battle.onlooker == null and (k.daze > 0.02 or white > 0.01 or k.after > 0.0 or k.lids > 0.0 or k.blur > 0.0004)
@@ -142,7 +151,7 @@ func _draw() -> void:
 		_feed()
 		if result != "": _end()
 		elif help: _help()
-		if not battle.over: _text(Vector2(size.x * 0.5, size.y - 34 * _u), "Свои ещё в бою. Enter — новый бой, Esc — в ангар", 24, DIM, false, 1)
+		if not battle.over: _text(Vector2(size.x * 0.5, size.y - 34 * _u), "Свои ещё в бою. %s, Esc — в ангар" % next, 24, DIM, false, 1)
 		return
 	var t := battle.own
 	var night := player.dark()
@@ -165,6 +174,7 @@ func _draw() -> void:
 	_ammo(t)
 	_feed()
 	_top()
+	_orders()
 	if help and result == "": _help()
 	elif battle.clock < 40.0: _text(Vector2(size.x - 24 * _u, 40 * _u), "F1 — управление", 19, DIM, false, 2)
 	if result != "": _end()
@@ -219,6 +229,17 @@ func _range() -> void:
 	_text(Vector2(c, y), s, 30, INK, true, 1)
 	draw_rect(Rect2(c - 330 * _u, y + 14 * _u, 660 * _u, 34 * _u), PLATE)
 	_text(Vector2(c, y + 38 * _u), RULE[battle.own.id], 18, DIM, false, 1)
+
+
+## The task, for a while after it was given and whenever he looks at the page of keys.
+func _orders() -> void:
+	if task == "" or result != "" or _task_t < 0.0 and not help: return
+	var a := 1.0 if help else clampf(_task_t / 2.0, 0.0, 1.0)
+	var s := "Задача: " + task
+	var w := _b.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(27 * _u)).x
+	var at := Vector2(size.x * 0.5, size.y * 0.135)
+	draw_rect(Rect2(at.x - w * 0.5 - 20 * _u, at.y - 34 * _u, w + 40 * _u, 48 * _u), Color(PLATE, PLATE.a * a))
+	_text(at, s, 27, Color(WARM, a), true, 1)
 
 
 # ---- the tank
@@ -378,4 +399,4 @@ func _end() -> void:
 	var n := battle.tally
 	_text(c + Vector2(0, -6) * _u, "Подбито %d из %d · %sвыстрелов %d · попаданий %d · пробитий %d · попали в нас %d" % [Battle.lost(battle.foes), battle.foes.size(), "" if battle.friends.is_empty() else "своих потеряно %d из %d · " % [Battle.lost(battle.sides[battle.own.team]), battle.friends.size() + 1], n.shots, n.hits, n.pens, n.taken], 25, INK, false, 1)
 	_text(c + Vector2(0, 28) * _u, "Бой длился %d:%02d" % [int(battle.clock) / 60, int(battle.clock) % 60], 21, DIM, false, 1)
-	_text(c + Vector2(0, 84) * _u, "Enter — новый бой   ·   " + ("K — повтор   ·   " if not battle.reel.is_empty() else "") + "Esc — в ангар и настройки", 28, WARM, true, 1)
+	_text(c + Vector2(0, 84) * _u, next + "   ·   " + ("K — повтор   ·   " if not battle.reel.is_empty() else "") + "Esc — в ангар и настройки", 28, WARM, true, 1)
