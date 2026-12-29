@@ -225,7 +225,9 @@ func papers(on: bool) -> void:
 	if on:
 		desk.fly(false)
 		table.folders(true)
-	else: table.put_away()
+	else:
+		menu.choose_tank(hangar.kind)      # a folder of the other side may have been open: "В бой" here is for the tank that stands here
+		table.put_away()
 	desk.visible = not on
 
 
@@ -382,6 +384,7 @@ func fly(on: bool) -> void:
 		return
 	menu.visible = false
 	hud.visible = false
+	air.side = Menu.SIDE[battle.own.id]
 	air.visible = true
 	wing.floor_ = world.ground.height
 	wing.lo = Vector3(-world.half + 10.0, -40.0, -world.half + 10.0)
@@ -457,6 +460,8 @@ func pause(on: bool) -> void:
 	get_tree().paused = on and net.room == null
 	menu.show_for(battle != null, Menu.SIDE[battle.own.id if battle else hangar.kind], net.room != null, net.hosting())
 	menu.visible = on
+	if hud: hud.visible = not on       # neither the panels of the fight nor the slips of the hall shine through behind the sheet
+	if desk: desk.visible = not on
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on or hangar else Input.MOUSE_MODE_CAPTURED
 
 

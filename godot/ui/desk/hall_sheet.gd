@@ -66,11 +66,7 @@ func _has_point(p: Vector2) -> bool:
 
 
 ## The line, number or stamp at a place of the sheet, mm.
-func live_at(at: Vector2) -> Control:
-	for n: Node in page.body.get_children():
-		var m := n as Control
-		if m and m.visible and m.mouse_filter == Control.MOUSE_FILTER_STOP and not m.is_queued_for_deletion() and Rect2(Vector2.ZERO, m.size).has_point(m.get_transform().affine_inverse() * (at * Mark.U)): return m
-	return null
+func live_at(at: Vector2) -> Control: return page.live_at(at)
 
 
 ## Where a piece is on the screen; for whoever wants to click it.

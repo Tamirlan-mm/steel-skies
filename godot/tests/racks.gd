@@ -251,8 +251,18 @@ func _form(k: String) -> void:
 	# the whole rack by its name
 	await click(b.spot_of(b._brushes.AP))
 	ok(b.brush == "AP" and b._brushes.AP.on and not b._brushes.HE.on, k + ": the head of a column chooses the round")
+	var before := (b.plan[c] as Array).duplicate()
+	point(b.spot_of(b._rows[c]))
+	await process_frame
+	ok(b._bin == a and h.bin == a, k + ": a pointer that passes over a name opens another rack")
+	for m: Control in b._tallies[c].values():
+		point(b.spot_of(m))
+		await process_frame
+	ok(b._bin == a, k + ": and one that passes over its numbers")
 	await click(b.spot_of(b._rows[c]))
-	ok((b.plan[c] as Array).count("AP") == b.plan[c].size(), k + ": the name fills the rack")
+	ok(b._bin == c and h.bin == c and b.plan[c] == before, k + ": the first click on a name only opens the rack")
+	await click(b.spot_of(b._rows[c]))
+	ok((b.plan[c] as Array).count("AP") == b.plan[c].size(), k + ": the second fills it")
 	await click(b.spot_of(b._rows[c]), MOUSE_BUTTON_RIGHT)
 	ok((b.plan[c] as Array).count("") == b.plan[c].size() and h.bin == c, k + ": and empties it")
 	_true(b, k + " emptied")
@@ -294,7 +304,7 @@ func _form(k: String) -> void:
 	if tiger:
 		await click(b.spot_of(b._tallies.k.HE))
 		await tap(u, KEY_X)
-		await click(b.spot_of(b._rows.k))
+		for q in 2: await click(b.spot_of(b._rows.k))
 		ok((b.plan.k as Array).count("HE") == 0, "tiger: HE in the box of the driver")
 		b._go_to("k")
 		ok("93 см" in b._word.says(), "tiger: he is not told why: " + b._word.says())

@@ -1,8 +1,8 @@
 shader_type canvas_item;
 // What lies behind a sheet that is read: the picture that stands still, out of focus and dark.
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear_mipmap;
-uniform float dark = 0.34;
-uniform float soft = 2.6;
+uniform float dark = 0.5;
+uniform float soft = 1.5;
 
 void fragment() {
 	vec3 c = vec3(0.0);

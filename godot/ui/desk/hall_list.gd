@@ -20,9 +20,8 @@ func write(side: String, then: Callable) -> void:
 	_then = then
 	lines = {}
 	var de := side == "de"
-	var paper: Dictionary = Page.PAPERS[side].duplicate()
-	paper.flip = Vector2(-1, 1) if de else Vector2.ONE      # the rust of a clip goes to the right, out of the words
-	var p := Page.new(Vector2(WIDE, 169.0), paper, side)
+	var p := Page.new(Vector2(WIDE, 169.0), side)
+	p.paper.folds = [["h", 0.49, 0.8 if de else -0.8]]
 	p.pitch = PITCH
 	lay(p)
 	if de:
@@ -51,11 +50,9 @@ func write(side: String, then: Callable) -> void:
 	p.typed(LEFT, y, "- ".repeat(12).strip_edges())
 	y += 6.4
 	for q: Array in HANDS:
-		var c := Pieces.Choice.new(q[0], q[1], N, side, PITCH, LINE, "." if de else ". ")      # only for how it is spaced
-		p.typed(LEFT, y, c.text)
-		c.free()
+		p.typed(LEFT, y, Pieces.Choice.line(q[0], q[1], N, "." if de else ". "))
 		y += LINE + 0.3
-	p.typed(LEFT, 155.0, "Enter")
+	p.typed(LEFT, 157.0, "Enter")
 	stamp = p.stamp(LEFT + 6.6 * PITCH, 151.5, "В БОЙ", _go, 12.5, Mark.RED, -3.5)
 
 
@@ -106,4 +103,4 @@ class HallNumber extends Mark:
 		used.emit()
 
 	func _draw() -> void:
-		for i in 2: draw_string(font("quick"), Vector2(26 + i * 1.2, rise + i * 0.8), str(value), HORIZONTAL_ALIGNMENT_LEFT, -1, 72, LEAD)
+		scrawl(Vector2(26, rise), str(value), 72, LEAD, "quick")

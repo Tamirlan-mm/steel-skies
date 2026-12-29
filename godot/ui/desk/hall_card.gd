@@ -57,16 +57,19 @@ func _put_tabs(names: PackedStringArray) -> void:
 	tabs = []
 	var all := 0.0
 	for i in names.size():
-		var t := HallMarks.Tab.new(str(i), names[i])
+		var t := HallMarks.Tab.new(str(i), names[i], page.side)
 		tabs.append(t)
 		all += t.needs()
-	var gap := (WIDE - 3.0 - all) / names.size()
+	var room := WIDE - 3.0 - all                     # what is left goes to them in unequal parts
+	var part := [1.0, 0.6, 1.5, 0.8, 1.3, 0.9]
+	var sum := 0.0
+	for i in names.size(): sum += part[i]
 	var x := 1.5
 	var ends := PackedVector2Array()
 	for i in names.size():
 		var t := tabs[i]
 		t.front = i == seat + 1
-		var wide := t.needs() + gap
+		var wide: float = t.needs() + room * part[i] / sum
 		t.size = Vector2(wide, TAB) * Mark.U
 		t.used.connect(func() -> void: turned_to.emit(i - 1))
 		page.put(t, x, 0.0)

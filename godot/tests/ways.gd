@@ -36,9 +36,13 @@ func laid_out(ui: Control) -> bool:
 
 ## The sheet over a fight or the hangar: whole on the screen, nothing on it runs into anything else.
 func on_paper(menu: Menu) -> bool:
-	if menu.page == null: return false
-	var r: Rect2 = menu._flat.call("place")
-	return Rect2(Vector2.ZERO, menu._flat.size).encloses(r) and menu.page.faults().is_empty() and menu.page.live().size() > 12
+	if menu.board == null: return false
+	var n_ := 0
+	for s: Sheet in menu.board.row:
+		if not s.page.faults().is_empty(): return false
+		for c: Vector2 in [Vector2.ZERO, s.page.mm]: if not Rect2(Vector2.ZERO, menu.board.size).has_point(menu.board.on_screen(s, c)): return false
+		n_ += s.page.live().size()
+	return n_ > 12
 
 
 func until(what: Callable, frames: int) -> void:

@@ -99,7 +99,7 @@ func sheet() -> void:
 	var b: Battle = m.battle
 	await press(KEY_ESCAPE)
 	var before := state(b)
-	ok("Esc: the sheet lies over the fight", paused and m.menu.visible and m.menu.page != null and m.menu.side == "de" and m.menu.where == "fight")
+	ok("Esc: the sheet lies over the fight", paused and m.menu.visible and m.menu.board != null and m.menu.side == "de" and m.menu.where == "fight")
 	var sens: float = m.menu.sens
 	m.menu.pieces.sens.grab_focus()
 	await press(KEY_RIGHT)
@@ -111,7 +111,7 @@ func sheet() -> void:
 	await press(KEY_ESCAPE)
 	ok("Esc from the air: the sheet", m.menu.visible and not m.wing.on and paused and root.get_camera_3d() == b.player.cam)
 	await press(KEY_ESCAPE)
-	ok("Esc: on with the fight", not paused and not m.menu.visible and m.menu.page == null and Engine.time_scale == 1.0)
+	ok("Esc: on with the fight", not paused and not m.menu.visible and m.menu.board == null and Engine.time_scale == 1.0)
 	await press(KEY_ESCAPE)
 	m.menu.lines.free.grab_focus()
 	await press(KEY_ENTER)

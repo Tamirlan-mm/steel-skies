@@ -1,12 +1,16 @@
 class_name Bits extends RefCounted
-## What the pages of the game share: how a machine writes, words by hand that can be chosen,
-## a whole sheet that can be taken, printed words of which one is underlined.
+## What the pages of the game share: how a machine writes, the line that leads away from a sheet,
+## a whole sheet that can be taken.
+
+static var _places := RegEx.create_from_string("(Малиновк|Двинск|Резекне)[а-я]*")
 
 
-## As a typewriter puts it: straight quotes, a hyphen for the dash; the Soviet one has no ё.
+## As a typewriter puts it: straight quotes, a hyphen for the dash; the Soviet one has no ё, and a staff wrote places in capitals.
 static func typist(text: String, side: String) -> String:
 	for a: Array in [["«", "\""], ["»", "\""], ["—", "-"], ["–", "-"]]: text = text.replace(a[0], a[1])
-	return text.replace("ё", "е").replace("Ё", "Е") if side == "ru" else text
+	if side != "ru": return text
+	for m: RegExMatch in _places.search_all(text): text = text.replace(m.get_string(), m.get_string().to_upper())
+	return text.replace("ё", "е").replace("Ё", "Е")
 
 
 ## Lines of at most `n` letters; the first is moved in by `first`, the rest by `rest`.
@@ -36,26 +40,9 @@ static func paragraphs(p: Page, x: float, y: float, n: int, all: Array, step := 
 	return y
 
 
-## Pencil words at the foot of a sheet that can be chosen, for all that needs no form of its own.
-class Word extends Pieces.Note:
-	var _line: Mark.Stroke
-
-	func _init(what: String, high := 6.0, ink_ := LEAD, tilt := -2.0) -> void:
-		super(what, high, ink_, tilt)
-		alive()
-
-	func ink() -> Rect2: return Rect2(Vector2.ZERO, size)
-
-	func _warm(on: bool) -> void:
-		if _line == null: _line = stroke(sweep(Vector2(-10, rise + 14), Vector2(size.x + 12, rise + 8)), 11.0, RED, "crayon", 0.0)
-		_line.grow(1.0 if on else 0.0)
-		if on and page: page.heard.emit("pencil")
-
-	func _gui_input(e: InputEvent) -> void:
-		if e.is_action_pressed("ui_accept") or e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			accept_event()
-			if is_inside_tree(): await get_tree().create_timer(TIME).timeout
-			used.emit()
+## A typed line that leads away from here: words, dots, the key. `letters` in all.
+static func way(p: Page, x: float, y: float, what: String, key: String, then: Callable, letters := 27) -> Pieces.Choice:
+	return p.choice(x, y, what, key, then, x + letters * p.pitch + 0.1, 7.4, "" if key == "" else "." if p.side == "de" else ". ")
 
 
 ## The arrows go from each to the next, and from the last to the first, wherever they lie.
@@ -66,23 +53,6 @@ static func chain(all: Array[Control]) -> void:
 		all[i].focus_next = all[i].focus_neighbor_bottom
 		to.focus_neighbor_top = to.get_path_to(all[i])
 		to.focus_previous = to.focus_neighbor_top
-
-
-## A stamp whose letters leave room under the frame: "В БОЙ" would lose the mark over its Й otherwise.
-class Press extends Pieces.Stamp:
-	func _px() -> int: return int(tall * U * 1.17)
-
-
-static func press(p: Page, x: float, y: float, text: String, then: Callable, tall := 10.0) -> Press:
-	var m := Press.new(text, tall)
-	m.used.connect(then)
-	return p.put(m, x, y) as Press
-
-
-static func word(p: Page, x: float, y: float, what: String, then: Callable, high := 6.4, ink := Mark.LEAD, tilt := -2.0) -> Word:
-	var w := Word.new(what, high, ink, tilt)
-	w.used.connect(then)
-	return p.put(w, x, y) as Word
 
 
 ## The whole sheet is one thing to be taken: a folder, a map to bend over.
@@ -121,62 +91,3 @@ static func whole(p: Page, says: String, then: Callable, lifted := Callable()) -
 	w.used.connect(then)
 	if lifted.is_valid(): w.warmed.connect(lifted)
 	return p.put(w, 0, 0) as Whole
-
-
-## Printed words of a form, the one that holds is underlined in ink: "нужное подчеркнуть".
-class Pick extends Pieces.Live:
-	var words: PackedStringArray
-	var index := 0
-	var tall := 4.4
-	var face := "book"
-	var _x := PackedFloat32Array()
-	var _line: Array[Mark.Stroke] = []
-
-	func _init(list: PackedStringArray, now := 0, high := 4.4, kind := "book", gap := 4.5) -> void:
-		super()
-		words = list
-		index = now
-		tall = high
-		face = kind
-		material = paint("print")
-		rise = tall * U * 0.95
-		var x := 0.0
-		for i in list.size():
-			chance.seed = hash(list[i]) + i
-			var w := _w(list[i])
-			_x.append(x)
-			var s := stroke(sweep(Vector2(x - 4.0, rise + 11.0), Vector2(x + w + 5.0, rise + 8.0), 0.02), 9.0, LEAD, "lead", 1.0 if i == now else 0.0)
-			_line.append(s)
-			x += w + gap * U
-		size = Vector2(x - gap * U, tall * U * 1.5)
-		custom_minimum_size = size
-
-	func wants() -> Vector2: return size
-
-	func _w(t: String) -> float: return font(face).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(tall * U)).x
-
-	func says() -> String: return words[index]
-
-	func choose(i: int) -> void:
-		i = clampi(i, 0, words.size() - 1)
-		if i == index: return
-		index = i
-		for k in _line.size(): _line[k].grow(1.0 if k == i else 0.0)
-		tell(i)
-
-	func by_key(way: int) -> void: choose(posmod(index + (way if way != 0 else 1), words.size()))
-
-	func by_mouse(e: InputEventMouse) -> void:
-		if not (e is InputEventMouseButton and e.pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT): return
-		for i in range(_x.size() - 1, -1, -1): if e.position.x >= _x[i] - 18.0:
-			choose(i)
-			return
-
-	func _draw() -> void:
-		for i in words.size(): draw_string(font(face), Vector2(_x[i], rise), words[i], HORIZONTAL_ALIGNMENT_LEFT, -1, int(tall * U), PRINT)
-
-
-static func pick(p: Page, x: float, y: float, words: PackedStringArray, now: int, then: Callable, high := 4.4) -> Pick:
-	var s := Pick.new(words, now, high)
-	s.changed.connect(then)
-	return p.put(s, x, y) as Pick

@@ -16,16 +16,18 @@ const RU := Vector2(203, 288)                ## the sheet of Soviet staffs
 const RU_HALF := Vector2(144, 203)
 const DENSE := 11.0                          ## px in a mm
 
-## The kinds of paper: its colour, which sheet's wear it has (tex/sheet_*), how much of it, the holes at the left (mm from
-## the upper edge), how ragged its rim is and how much it has curled, mm.
+## The kinds of paper: its colour, how much time has done to it, the holes at the left (mm from the upper edge), how ragged
+## its rim is and how much it has curled, mm. A page may add to its own `paper`: "folds" [["h" across or "v" down, at which part
+## of it, how sharp]], "stains" [[name in Sheet.STAINS, x, y, mm across, turned by, how strong]], "hole", "holes_at", "torn",
+## "stiff", "seed". Which piece of the common wear it shows goes by what is written on it.
 const PAPERS := {
-	"de": {"tint": Color("e8d8bc"), "wear": "sheet_a", "worn": 0.85, "holes": [], "ragged": 0.10, "curl": 5.0},
-	"de_grey": {"tint": Color("d9d5c4"), "wear": "sheet_c", "worn": 0.9, "holes": [], "ragged": 0.10, "curl": 4.0},
-	"de_form": {"tint": Color("e0d6bc"), "wear": "sheet_d", "worn": 0.9, "holes": [], "ragged": 0.08, "curl": 3.5},
-	"ru": {"tint": Color("d9c69f"), "wear": "sheet_b", "worn": 0.75, "holes": [], "ragged": 0.18, "curl": 5.5},
-	"ru_form": {"tint": Color("d9cca9"), "wear": "sheet_c", "worn": 1.0, "holes": [], "ragged": 0.14, "curl": 4.0},
-	"ru_grey": {"tint": Color("cbc5a9"), "wear": "sheet_d", "worn": 1.0, "holes": [], "ragged": 0.14, "curl": 4.0},
-	"telegram": {"tint": Color("ecd79b"), "wear": "sheet_d", "worn": 1.0, "holes": [], "ragged": 0.2, "curl": 3.0},
+	"de": {"tint": Color("f3e5cf"), "worn": 0.95, "holes": [], "ragged": 0.06, "curl": 3.6},
+	"de_grey": {"tint": Color("e8dfcd"), "worn": 0.8, "holes": [], "ragged": 0.06, "curl": 3.0},
+	"de_form": {"tint": Color("ede0c8"), "worn": 0.8, "holes": [], "ragged": 0.05, "curl": 2.6},
+	"ru": {"tint": Color("ecd8b4"), "worn": 1.0, "holes": [], "ragged": 0.13, "curl": 4.0},
+	"ru_form": {"tint": Color("e9d9b9"), "worn": 0.95, "holes": [], "ragged": 0.10, "curl": 3.0},
+	"ru_grey": {"tint": Color("dbceb3"), "worn": 0.95, "holes": [], "ragged": 0.12, "curl": 3.0},
+	"plain": {"tint": Color("e9e5da"), "worn": 0.12, "holes": [], "ragged": 0.0, "curl": 1.4},      # of our own day
 }
 
 var mm := A5
@@ -42,7 +44,7 @@ var _in := false
 ## `size_mm`: the real sheet; `kind`: one of PAPERS, or such a dictionary; `machine`: "de" or "ru".
 func _init(size_mm := A5, kind: Variant = "de", machine := "") -> void:
 	mm = size_mm
-	paper = PAPERS[kind].duplicate() if kind is String else kind
+	paper = PAPERS[kind].duplicate(true) if kind is String else kind
 	side = machine if machine != "" else "ru" if kind is String and (kind as String).begins_with("ru") else "de"
 	name = "Page"
 	disable_3d = true
@@ -90,12 +92,12 @@ func typed(x: float, y: float, text: String, under := false, step := 4.25, wide 
 	return put(t, x, y) as Pieces.Typed
 
 
-## The same in the middle of the sheet, or of the stretch from x0 to x1.
+## The same in the middle of the sheet; of what is left of it beside a margin x0; or of the stretch from x0 to x1.
 func middle(y: float, text: String, under := false, wide := 0.0, x0 := 0.0, x1 := 0.0) -> Pieces.Typed:
 	var w := wide if wide > 0.0 else pitch
 	var n := 0
 	for l: String in text.split("\n"): n = maxi(n, l.length())
-	return typed(((x0 + x1 if x1 > 0.0 else mm.x) - n * w) * 0.5, y, text, under, 4.25, w)
+	return typed((x0 + (x1 if x1 > 0.0 else mm.x - x0 * 0.5) - n * w) * 0.5, y, text, under, 4.25, w)
 
 
 ## The head of a German letter: who writes, his part of it, a row of "="; place and date at the right end `x1`.
@@ -123,11 +125,11 @@ func strike(x: float, y: float, words: PackedStringArray, now: int, then: Callab
 	return put(s, x, y) as Pieces.Strike
 
 
-## Squares to tick. One of them (`then` gets its place) or, with `many`, any of them (`then` gets a list of yes and no).
-func boxes(x: float, y: float, words: PackedStringArray, now: Array, then: Callable, many := false, gap := 6.0) -> Pieces.Boxes:
-	var b := Pieces.Boxes.new(words, now, many, side, pitch, gap)
-	b.changed.connect(then)
-	return put(b, x, y) as Pieces.Boxes
+## Some words side by side, the pencil goes under the one that holds. `then` gets its place. Typed, or printed `tall` mm high.
+func pick(x: float, y: float, words_: PackedStringArray, now: int, then: Callable, tall := 0.0, gap := 4.5) -> Pieces.Pick:
+	var m := Pieces.Pick.new(words_, now, side if tall <= 0.0 else "", pitch, gap, tall if tall > 0.0 else 4.4)
+	m.changed.connect(then)
+	return put(m, x, y) as Pieces.Pick
 
 
 ## A printed scale with a pencil mark on it. `then` gets the number.
@@ -167,8 +169,8 @@ func sign(x: float, y: float, who := 1, wide := 42.0, ink := Mark.NAVY, tilt := 
 	return put(Pieces.Sign.new(who, wide, ink, tilt), x, y) as Pieces.Sign
 
 
-func note(x: float, y: float, text: String, tall := 6.0, ink := Mark.LEAD, tilt := -3.0, hand := "hand") -> Pieces.Note:
-	return put(Pieces.Note.new(text, tall, ink, tilt, hand), x, y) as Pieces.Note
+func note(x: float, y: float, text: String, tall := 6.0, ink := Mark.LEAD, tilt := -3.0, hand := "") -> Pieces.Note:
+	return put(Pieces.Note.new(text, tall, ink, tilt, hand if hand != "" else Mark.HANDS[side]), x, y) as Pieces.Note
 
 
 ## Printed words of a form: face "book", "book_bold", "book_slant", "title", "form" or "block".
@@ -254,6 +256,29 @@ func live() -> Array[Control]:
 	return out
 
 
+## The first `n` things written on it, for whoever has to tell it from the others.
+func words(n: int) -> String:
+	var out := PackedStringArray()
+	for m: Node in body.get_children():
+		if m is Mark and (m as Mark).says() != "": out.append((m as Mark).says())
+		if out.size() >= n: break
+	return "|".join(out)
+
+
+## What can be used at a place of the sheet, mm.
+func live_at(at: Vector2) -> Control:
+	for n: Node in body.get_children():
+		var m := n as Control
+		if m and m.visible and m.mouse_filter == Control.MOUSE_FILTER_STOP and not m.is_queued_for_deletion() and Rect2(Vector2.ZERO, m.size).has_point(m.get_transform().affine_inverse() * (at * U)): return m
+	return null
+
+
+## The shape of the pointer there.
+func pointer(at: Vector2) -> Control.CursorShape:
+	var m := live_at(at)
+	return m.mouse_default_cursor_shape if m else Control.CURSOR_ARROW
+
+
 ## What is wrong with the page, in words: text that is cut, that runs off the sheet or over other text. Empty if all is well.
 func faults() -> PackedStringArray:
 	var out := PackedStringArray()
@@ -316,7 +341,9 @@ class Flat extends Control:
 			if page.key(e): accept_event()
 		else:
 			var r := place()
-			page.mouse(e as InputEventMouse, ((e as InputEventMouse).position - r.position) / r.size * page.mm)
+			var at := ((e as InputEventMouse).position - r.position) / r.size * page.mm
+			page.mouse(e as InputEventMouse, at)
+			mouse_default_cursor_shape = page.pointer(at)
 			accept_event()
 
 	func _unhandled_key_input(e: InputEvent) -> void:

@@ -66,6 +66,9 @@ class Line extends Pieces.Choice:
 
 	func _gui_input(e: InputEvent) -> void:
 		var b := e as InputEventMouseButton
+		if b and b.double_click and b.button_index == MOUSE_BUTTON_LEFT and dots != "":      # one click too many, not a second wish
+			accept_event()
+			return
 		if e.is_action_pressed("ui_accept") or b and b.pressed and b.button_index == MOUSE_BUTTON_LEFT: used.emit()
 		elif b and b.pressed and b.button_index == MOUSE_BUTTON_RIGHT: other.emit()
 		elif b and b.pressed and b.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: rolled.emit(1 if b.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
@@ -73,35 +76,43 @@ class Line extends Pieces.Choice:
 		accept_event()
 
 
-## The tab of an index card: its number and what it is about.
+## The tab of an index card: its number and what it is about, printed for the one army, written by the clerk of the other.
 class Tab extends Mark:
-	const TALL := 5.15              ## mm
+	const TALL := {"de": 3.95, "ru": 3.6}         ## mm; the letters of the hand fill all of theirs
 	var number := ""
 	var text := ""
+	var side := "de"
 	var front := false
+	var low := 0.0                  ## mm it stands lower than the next one
 	var _line_: Stroke
 
-	func _init(n: String, what: String) -> void:
+	func _init(n: String, what: String, whose := "de") -> void:
 		super()
 		number = n
 		text = what
-		material = paint("print")
+		side = whose
 		chance.seed = hash(what)
+		low = chance.randf_range(-0.35, 0.35)
+		material = paint("print" if side == "de" else "script")
 		alive()
 
 	func says() -> String: return number + " " + text
 
+	func _px() -> int: return int(TALL[side] * U)
+
+	func _w(t: String) -> float: return font("form" if side == "de" else "hand").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _px()).x
+
 	## What it needs in width, mm.
-	func needs() -> float: return (_w("block", number) + _w("form", text)) / U + 1.5
+	func needs() -> float: return _w(number + " " + text) / U + 1.0
 
-	func _w(f: String, t: String) -> float: return font(f).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(TALL * U)).x
+	func _base() -> float: return size.y * (0.70 if front else 0.80) + low * U
 
-	func ink() -> Rect2: return Rect2((size.x - needs() * U) * 0.5, size.y * 0.72 - TALL * U * 0.7, needs() * U, TALL * U * 0.8)
+	func ink() -> Rect2: return Rect2((size.x - needs() * U) * 0.5, _base() - 36.0, needs() * U, 42.0)
 
 	func _warm(on: bool) -> void:
 		if _line_ == null:
 			var r := ink()
-			_line_ = stroke(sweep(Vector2(r.position.x - 2.0, r.end.y + 1.0), Vector2(r.end.x + 5.0, r.end.y - 3.0), 0.02), 7.0, LEAD, "lead", 0.0)
+			_line_ = stroke(sweep(Vector2(r.position.x - 2.0, r.end.y + 4.0), Vector2(r.end.x + 5.0, r.end.y), 0.02), 7.0, LEAD, "lead", 0.0)
 		_line_.grow(1.0 if on and not front else 0.0)
 
 	func _gui_input(e: InputEvent) -> void:
@@ -110,8 +121,10 @@ class Tab extends Mark:
 		used.emit()
 
 	func _draw() -> void:
-		var x := ink().position.x
-		var y := size.y * 0.72
-		draw_string(font("block"), Vector2(x, y), number, HORIZONTAL_ALIGNMENT_LEFT, -1, int(TALL * U), RED if front else PRINT)
-		draw_string(font("form"), Vector2(x + _w("block", number) + 15.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(TALL * U), PRINT)
-
+		var at := Vector2(ink().position.x, _base())
+		if side == "de":
+			draw_string(font("form"), at, number, HORIZONTAL_ALIGNMENT_LEFT, -1, _px(), RED if front else PRINT)
+			draw_string(font("form"), at + Vector2(_w(number + " "), 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, _px(), PRINT)
+		else:
+			scrawl(at, number, _px(), RED if front else VIOLET, "hand")
+			scrawl(at + Vector2(_w(number + " "), 0), text, _px(), VIOLET, "hand")

@@ -1,14 +1,14 @@
-"""The stuff of the commander's table: the web of the paper, the wear of single sheets, two table tops, two photographs.
+"""The stuff of the commander's table: the web of the paper, its wear, single stains, two table tops, two photographs.
 paper.py <raw> [name ...]    writes godot/ui/desk/tex/*.webp; no name: all of them
 
 <raw> holds what is not made here and is not kept in the repository:
-  rough_wood_*.jpg, fine_grained_wood_*.jpg   Diffuse and nor_gl 4k, Rough 2k, polyhaven.com, CC0
+  wood_cabinet_worn_long_*.jpg, fine_grained_wood_*.jpg   Diffuse and nor_gl 4k, Rough 2k, polyhaven.com, CC0
   hall_front.png, hall_t34.png                our own hangar, taken from the game
-Every sheet is grown from its own seed, so no stain is met twice. Lengths are in mm.
+Which piece of the wear a sheet shows and what stains it has is said by the game (Sheet.dress). Lengths are in mm.
 """
 import sys, os
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage as nd
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'godot', 'ui', 'desk', 'tex')
@@ -75,7 +75,7 @@ def web():
     save(.5 + .42 * a, 'web', 80)
 
 
-# ---- the wear of a sheet
+# ---- the wear of paper: one tile that every sheet is cut from at another place, and the stains by themselves
 
 def crease(r, z, tone, px, p, q, deep, wide=.5):
     """One sharp fold line from p to q that fades out at its ends, up on one side and down on the other."""
@@ -91,101 +91,97 @@ def crease(r, z, tone, px, p, q, deep, wide=.5):
     tone *= 1 - .035 * fade * np.exp(-(off / .35) ** 2) * np.sign(deep)
 
 
-def thumb(r, h, w, px, at, turn):
+def wrapped(size, k, draw):
+    """Lines drawn on a sheet that goes round: `draw(line)` gets a call that puts them on both ends."""
+    im = Image.new('L', (size * 2, size * 2), 0); d = ImageDraw.Draw(im); n = size * 2
+    def line(pts, fill, width):
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        for ox in (0, -n, n):
+            for oy in (0, -n, n):
+                if max(xs) + ox < 0 or min(xs) + ox > n or max(ys) + oy < 0 or min(ys) + oy > n: continue
+                d.line([(x + ox, y + oy) for x, y in pts], fill=fill, width=width)
+    draw(line)
+    return np.asarray(im.resize((size, size), Image.BOX), 'f4') / 255
+
+
+def wear(mm=300, n=2400):
+    """No stain, no fold and no rim in it: what all paper of a poor year has on it. It goes round, so a sheet may be cut anywhere."""
+    r = np.random.default_rng(1943)
+    px = n / mm
+    grey = np.ones((n, n), 'f4') + .014 * fbm(r, n, n, 5 * px, 3) + .022 * fbm(r, n, n, 45 * px, 4)
+    warm = .055 * fbm(r, n, n, 60 * px, 4) + .03 * fbm(r, n, n, 9 * px, 3)
+    z = .035 * fbm(r, n, n, 9 * px, 3)
+    for _ in range(74):                                 # carried in a pocket
+        p = (r.uniform(8, mm - 8), r.uniform(8, mm - 8)); t, L = r.uniform(0, 6.283), r.exponential(15) + 6
+        q = (float(np.clip(p[0] + L * np.cos(t), 4, mm - 4)), float(np.clip(p[1] + L * np.sin(t), 4, mm - 4)))
+        if np.hypot(q[0] - p[0], q[1] - p[1]) > 4: bump(z, grey, r, px, p, q, r.uniform(.04, .15) * r.choice([-1, 1]))
+
+    def splinters(line):                                # of wood in the pulp
+        for _ in range(int(mm * mm / 44)):
+            a, b, t, L = r.uniform(0, n * 2), r.uniform(0, n * 2), r.uniform(0, 6.283), r.lognormal(-.7, .55) * px * 2
+            line([(a, b), (a + L * .5 * np.cos(t), b + L * .5 * np.sin(t)), (a + L * np.cos(t + .25), b + L * np.sin(t + .25))], int(np.clip(r.lognormal(3.9, .6), 20, 210)), int(r.choice([1, 1, 2, 2, 3])))
+    shive = wrapped(n, px, splinters)
+    grey *= 1 - .50 * shive; warm += .7 * shive
+
+    def rubbed(line):                                   # against other papers and buttons
+        for _ in range(170):
+            a, b, t, L = r.uniform(0, n * 2), r.uniform(0, n * 2), r.uniform(0, 6.283), r.exponential(6) * px * 2
+            for k in range(r.integers(1, 5)): line([(a + k * 5, b + r.uniform(-5, 5)), (a + k * 5 + L * np.cos(t), b + L * np.sin(t))], int(r.uniform(15, 90)), int(r.integers(1, 4)))
+    grey *= 1 - .15 * (nd.gaussian_filter(wrapped(n, px, rubbed), .5, mode='wrap') * np.clip(.5 + .5 * noise(r, n, n, 1.6), 0, 1))
+    spot = np.clip(fbm(r, n, n, 11 * px, 5) - 1.75, 0, 1.2)                                            # where something greasy lay
+    grey *= 1 - .045 * spot; warm += .16 * spot
+    for _ in range(70):                                 # rust brown freckles
+        cx, cy, s = r.uniform(4, mm - 4), r.uniform(4, mm - 4), r.lognormal(-1.2, .45)
+        x0, y0, k = int(cx * px), int(cy * px), int(4 * s * px) + 2
+        ya, yb, xa, xb = max(0, y0 - k), min(n, y0 + k), max(0, x0 - k), min(n, x0 + k)
+        yy, xx = np.mgrid[ya:yb, xa:xb].astype('f4') / px
+        warm[ya:yb, xa:xb] += r.uniform(.12, .42) * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * s * s))
+    save(aged(grey, warm) * NEUTRAL, 'wear', 90)
+    save(normal(nd.gaussian_filter(z, .8, mode='wrap')[::2, ::2], px / 2, 'wrap'), 'wear_n', 95)
+
+
+def aged(grey, warm): return grey[..., None] * (1 - np.clip(warm, -.3, 1.6)[..., None] * np.array([.080, .155, .265], 'f4'))
+
+
+def thumb(r, n, px):
     """A greasy finger: the ridges of the skin where it pressed, nothing between."""
-    y, x = np.mgrid[0:h, 0:w].astype('f4') / px
-    x, y = x - at[0], y - at[1]
-    x, y = x * np.cos(turn) + y * np.sin(turn), y * np.cos(turn) - x * np.sin(turn)
-    warp = fbm(r, h, w, 4 * px, 3)
+    y, x = np.mgrid[0:n, 0:n].astype('f4') / px - n / px / 2
+    warp = fbm(r, n, n, 4 * px, 3)
     d = np.hypot(x / 7.2, y / 10.0)
     ridge = .5 + .5 * np.cos(6.283 * (np.hypot(x, (y - 2.5) * .72) / .56 + .8 * warp))
-    press = np.clip(1.15 - d + .18 * fbm(r, h, w, 3 * px, 3), 0, .4) / .4
-    return press * (.30 + .70 * ridge) * np.clip(.65 + .35 * noise(r, h, w, 1.2 * px), 0, 1)
+    press = np.clip(1.15 - d + .18 * fbm(r, n, n, 3 * px, 3), 0, .4) / .4
+    return press * (.30 + .70 * ridge) * np.clip(.65 + .35 * noise(r, n, n, 1.2 * px), 0, 1)
 
 
-def rust_of_clip(r, h, w, px, at, turn):
+def clip_rust(r, n, px):
     """Where a clip sat through a wet summer."""
-    s = 4
-    im = Image.new('L', (w, h)); d = ImageDraw.Draw(im)
+    im = Image.new('L', (n, n)); d = ImageDraw.Draw(im); c = n / px / 2
     def arc(cx, cy, rad, a0, a1): t = np.linspace(a0, a1, 24); return [(cx + rad * np.cos(v), cy + rad * np.sin(v)) for v in t]
     p = [(-3.4, 8)] + arc(0, -11, 3.4, np.pi, 2 * np.pi) + arc(.4, 12, 3.0, 0, np.pi) + arc(0, -6, 2.6, np.pi, 2 * np.pi) + [(2.6, 7)]
-    q = [((x * np.cos(turn) - y * np.sin(turn) + at[0]) * px, (x * np.sin(turn) + y * np.cos(turn) + at[1]) * px) for x, y in p]
-    d.line(q, fill=255, width=int(1.1 * px), joint='curve')
+    d.line([((x + c) * px, (y + c) * px) for x, y in p], fill=255, width=int(1.1 * px), joint='curve')
     a = np.asarray(im, 'f4') / 255
     a = .75 * nd.gaussian_filter(a, .22 * px) + .5 * nd.gaussian_filter(a, .9 * px)
-    return a * np.clip(.55 + .4 * fbm(r, h, w, 2.5 * px, 4), 0, 1.2)
+    return a * np.clip(.55 + .4 * fbm(r, n, n, 2.5 * px, 4), 0, 1.2)
 
 
-def sheet(name, seed, size=(148, 210), folds=(), dirt=1., tide=0, thumbs=(), clip=None, creases=26, fox=26, corner=None):
-    r = np.random.default_rng(seed)
-    px = 1240 / min(size)
-    w, h = int(size[0] * px), int(size[1] * px)
-    y, x = np.mgrid[0:h, 0:w].astype('f4') / px
-    grey = np.ones((h, w), 'f4') + .014 * fbm(r, h, w, 5 * px, 3) + .020 * dirt * fbm(r, h, w, 45 * px, 4)
-    warm = np.zeros((h, w), 'f4')                       # how far it has gone brown; 1 is a good deal
-    z = np.zeros((h, w), 'f4')
-
-    edge = np.minimum(np.minimum(x, size[0] - x), np.minimum(y, size[1] - y))
-    near = np.clip(edge + 1.6 * fbm(r, h, w, 9 * px, 4) + 1.0 * fbm(r, h, w, 40 * px, 2), 0, None)
-    warm += dirt * (.24 * np.exp(-near / 2.6) + .26 * np.exp(-near / 17.0))
-    grey *= 1 - .10 * dirt * np.exp(-np.clip(edge + .5 * fbm(r, h, w, 3 * px, 3), 0, None) / .8)       # dirt sits on the very rim
-    if corner:                                          # hands turn a page by one corner
-        d = np.hypot(x - corner[0] * size[0], y - corner[1] * size[1]) + 5 * fbm(r, h, w, 14 * px, 4)
-        grey *= 1 - .10 * dirt * np.exp(-np.clip(d, 0, None) / 17); warm += .18 * np.exp(-np.clip(d, 0, None) / 24)
-
-    for _ in range(tide):                               # water has stood here once: a pale lake with a brown shore
-        cx, cy, rad = r.uniform(.15, .85) * size[0], r.choice([r.uniform(-.02, .12), r.uniform(.88, 1.02)]) * size[1], r.uniform(20, 34)
-        f = np.hypot(x - cx, (y - cy) * r.uniform(.8, 1.2)) + 5.5 * fbm(r, h, w, 16 * px, 5) - rad
-        warm += .10 * (f < 0) + .50 * np.exp(-(np.clip(f, -99, 0) / 1.1) ** 2) * (f <= 0) + .30 * np.exp(-(f / .25) ** 2) * (f > 0) + .10 * np.exp(-np.clip(-f, 0, None) / 6) * (f < 0)
-
-    for kind, at, deep in folds:
-        c = at * (size[1] if kind == 'h' else size[0])
-        n = w if kind == 'h' else h
-        wave = nd.gaussian_filter1d(r.normal(0, 1, n), 5 * px); wave = .22 * wave / wave.std()
-        d = (y - c - wave[None, :]) if kind == 'h' else (x - c - wave[:, None])
-        rough = fbm(r, h, w, 1.1 * px, 3); long_ = fbm(r, h, w, 24 * px, 3)
-        z += deep * (.16 * np.exp(-np.abs(d) / .55) + .10 * np.exp(-np.abs(d) / 2.4) + .03 * rough * np.exp(-(d / 1.2) ** 2))
-        warm += .34 * dirt * np.exp(-(d / (.55 + .20 * long_.clip(-1, 1))) ** 2) + .17 * dirt * np.exp(-np.abs(d) / 2.6) * (.7 + .3 * long_)
-        grey *= 1 - .055 * np.exp(-(d / .28) ** 2) * np.clip(.8 + .4 * rough, 0, 1.4)
-        rub = np.exp(-(d / .42) ** 2) * np.clip((rough + .5 * long_ - .55) * 1.6, 0, 1)              # the top of the fold has lost its skin
-        grey *= 1 + .16 * rub; warm -= .30 * rub
-        for _ in range(26):                             # little creases run off the fold
-            t, L, g = r.uniform(0, n / px), r.exponential(5) + 2, r.normal(0, .9)
-            p = (t, c) if kind == 'h' else (c, t)
-            q = (t + L * np.sin(g), c + L * np.cos(g) * r.choice([-1, 1])) if kind == 'h' else (c + L * np.cos(g) * r.choice([-1, 1]), t + L * np.sin(g))
-            bump(z, grey, r, px, p, q, r.uniform(.02, .06) * r.choice([-1, 1]))
-
-    for _ in range(creases):                            # carried in a pocket
-        p = (r.uniform(0, size[0]), r.uniform(0, size[1])); t, L = r.uniform(0, 6.283), r.exponential(16) + 6
-        bump(z, grey, r, px, p, (p[0] + L * np.cos(t), p[1] + L * np.sin(t)), r.uniform(.05, .20) * r.choice([-1, 1]))
-    z += .035 * fbm(r, h, w, 9 * px, 3)
-
-    im = Image.new('L', (w * 2, h * 2), 0); d = ImageDraw.Draw(im)                                     # splinters of wood in the pulp
-    for _ in range(int(size[0] * size[1] / 38)):
-        a, b, t, L = r.uniform(0, w * 2), r.uniform(0, h * 2), r.uniform(0, 6.283), r.lognormal(-.7, .55) * px * 2
-        d.line([(a, b), (a + L * .5 * np.cos(t), b + L * .5 * np.sin(t)), (a + L * np.cos(t + .25), b + L * np.sin(t + .25))], fill=int(np.clip(r.lognormal(3.9, .6), 20, 210)), width=int(r.choice([1, 1, 2, 2, 3])))
-    shive = np.asarray(im.resize((w, h), Image.BOX), 'f4') / 255
-    grey *= 1 - .55 * shive; warm += .7 * shive
-
-    sc = Image.new('L', (w * 2, h * 2), 0); d = ImageDraw.Draw(sc)                                     # rubbed against other papers and buttons
-    for _ in range(int(70 * dirt)):
-        a, b, t, L = r.uniform(0, w * 2), r.uniform(0, h * 2), r.uniform(0, 6.283), r.exponential(6) * px * 2
-        for k in range(r.integers(1, 5)): d.line([(a + k * 5, b + r.uniform(-5, 5)), (a + k * 5 + L * np.cos(t), b + L * np.sin(t))], fill=int(r.uniform(15, 90)), width=int(r.integers(1, 4)))
-    smear = np.asarray(sc.resize((w, h), Image.BOX), 'f4') / 255
-    grey *= 1 - .16 * dirt * (nd.gaussian_filter(smear, .5) * np.clip(.5 + .5 * noise(r, h, w, 1.6), 0, 1))
-    spot = np.clip(fbm(r, h, w, 11 * px, 5) - 1.55, 0, 1.2)                                            # where something greasy lay
-    grey *= 1 - .055 * dirt * spot; warm += .20 * dirt * spot
-    for _ in range(fox):                                # rust brown freckles
-        cx, cy, s = r.uniform(0, size[0]), r.uniform(0, size[1]), r.lognormal(-1.1, .5)
-        g = np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * s * s)); warm += r.uniform(.15, .5) * g
-    for at, turn in thumbs: k = thumb(r, h, w, px, at, turn); grey *= 1 - .085 * k; warm += .12 * k
-    rust = rust_of_clip(r, h, w, px, *clip) if clip else 0
-
-    a = grey[..., None] * (1 - np.clip(warm, -.3, 1.6)[..., None] * np.array([.080, .155, .265], 'f4'))
-    if clip: a = a * (1 - np.clip(rust, 0, 1)[..., None] * np.array([.34, .60, .80], 'f4'))
-    save(a * NEUTRAL, name, 92)
-    z2 = nd.gaussian_filter(z, .8)[::2, ::2]
-    save(normal(z2, px / 2), name + '_n', 97)
+def stains(n=640):
+    """Four by themselves, a quarter of the picture each: water that has dried (110 mm), a mug (100), a thumb (30), the rust of a clip (40).
+    Red: how brown, green: how dark, blue: rust."""
+    r = np.random.default_rng(1945)
+    out = np.zeros((2 * n, 2 * n, 3), 'f4')
+    px = n / 110.; y, x = np.mgrid[0:n, 0:n].astype('f4') / px - 55
+    f = np.hypot(x, y * 1.15) + 4.6 * fbm(r, n, n, 16 * px, 5) - 36
+    out[:n, :n, 0] = .10 * (f < 0) + .55 * np.exp(-(np.clip(f, -99, 0) / 1.1) ** 2) * (f <= 0) + .30 * np.exp(-(f / .25) ** 2) * (f > 0) + .12 * np.exp(-np.clip(-f, 0, None) / 6) * (f < 0)
+    px = n / 100.; y, x = np.mgrid[0:n, 0:n].astype('f4') / px - 50
+    a = np.arctan2(y, x); d = np.hypot(x, y) - 38 - .5 * np.sin(a * 2 + 1)
+    wet = np.clip(.62 + .5 * np.sin(a + .6) + .25 * fbm(r, n, n, 14 * px, 4), 0, 1.1)                   # it stood a little askew
+    out[:n, n:, 0] = wet * (.55 * np.exp(-(d / .8) ** 2) + .30 * np.exp(-np.abs(d - .7) / .5) * (d > 0) + .16 * np.exp(-np.clip(-d, 0, None) / 2.4) * (d < 0))
+    out[:n, n:, 1] = out[:n, n:, 0] * .35
+    k = thumb(r, n, n / 30.); out[n:, :n, 0] = .16 * k; out[n:, :n, 1] = .9 * k
+    out[n:, n:, 2] = clip_rust(r, n, n / 40.)
+    e = np.minimum(np.arange(n), np.arange(n)[::-1]) / (n * .03); e = np.clip(np.minimum(e[:, None], e[None]), 0, 1)
+    out *= np.tile(e, (2, 2))[..., None]
+    save(out, 'stains', 92)
 
 
 def bump(z, grey, r, px, p, q, deep):
@@ -200,16 +196,24 @@ def bump(z, grey, r, px, p, q, deep):
 
 # ---- the table tops
 
-def wood(raw, src, name, tint, contrast, n=2560):
-    a = np.asarray(Image.open(f'{raw}/{src}_Diffuse.jpg').convert('RGB').resize((n, n), Image.LANCZOS), 'f4') / 255
+def wood(raw, src, name, tint, contrast, wide=2560, high=2560, own=.6):
+    a = np.asarray(Image.open(f'{raw}/{src}_Diffuse.jpg').convert('RGB').resize((wide, high), Image.LANCZOS), 'f4') / 255
     g = a.mean(-1, keepdims=True); m = g.mean()
-    hue = a / np.maximum(g, .02); hue = 1 + (hue / hue.mean((0, 1)) - 1) * .6                          # its own stains stay, the general colour is ours
+    hue = a / np.maximum(g, .02); hue = 1 + (hue / hue.mean((0, 1)) - 1) * own                         # its own stains stay, the general colour is ours
     a = np.array(tint, 'f4') * (g / m) ** contrast * hue
     save(a, name, 80)
-    k = 2048
-    nm = np.asarray(Image.open(f'{raw}/{src}_nor_gl.jpg').convert('RGB').resize((k, k), Image.LANCZOS), 'f4') / 255
-    ro = np.asarray(Image.open(f'{raw}/{src}_Rough.jpg').convert('L').resize((k, k), Image.LANCZOS), 'f4') / 255
+    k = (wide * 4 // 5, high * 4 // 5)
+    nm = np.asarray(Image.open(f'{raw}/{src}_nor_gl.jpg').convert('RGB').resize(k, Image.LANCZOS), 'f4') / 255
+    ro = np.asarray(Image.open(f'{raw}/{src}_Rough.jpg').convert('L').resize(k, Image.LANCZOS), 'f4') / 255
     save(np.dstack([nm[..., 0], nm[..., 1], ro]), name + '_n', 80)
+
+
+def pencil():
+    """What stands on the pencil, 40 x 3.4 mm: above on the German one, below on the Soviet one."""
+    im = Image.new('L', (960, 164)); d = ImageDraw.Draw(im)
+    f = ImageFont.truetype(os.path.join(OUT, '..', 'fonts', 'Oswald.ttf'), 40)
+    for i, t in enumerate(['ROT-BLAU   Nr. 744', 'КРАСНО-СИНИЙ   1943']): d.text((20, 41 + 82 * i), t, fill=235, font=f, anchor='lm')
+    save(np.asarray(im, 'f4') / 255, 'pencil', 90)
 
 
 # ---- the photographs: 130 x 90 mm with a white border, printed in some town on the way
@@ -260,16 +264,12 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     jobs = {
         'web': web,
-        # folded once across and kept in a paybook; the clip has rusted through at the upper left
-        'sheet_a': lambda: sheet('sheet_a', 502, folds=[('h', .497, 1.)], tide=1, thumbs=[((127, 176), -.5)], clip=((11, 9), .10), corner=(.97, .93)),
-        # folded in four, carried in a breast pocket
-        'sheet_b': lambda: sheet('sheet_b', 41, folds=[('h', .503, -1.), ('v', .49, .8)], dirt=1.05, thumbs=[((128, 150), -.7), ((19, 190), .4)], corner=(.95, .97), creases=34),
-        # folded in three like a letter
-        'sheet_c': lambda: sheet('sheet_c', 452, folds=[('h', .335, 1.), ('h', .668, -.9)], dirt=.85, thumbs=[((131, 187), -.4)], tide=1, corner=(.98, .9), creases=18),
-        # hardly touched: out of the pad an hour ago
-        'sheet_d': lambda: sheet('sheet_d', 340, dirt=.55, thumbs=[((126, 192), -.6)], creases=9, fox=12),
+        'wear': wear,
+        'stains': stains,
+        'pencil': pencil,
         'table_de': lambda: wood(raw, 'fine_grained_wood', 'table_de', [.108, .076, .053], 1.15),
-        'table_ru': lambda: wood(raw, 'rough_wood', 'table_ru', [.185, .150, .114], 1.10),
+        # ten planks side by side, 100 mm each: Things.boards takes them one by one
+        'table_ru': lambda: wood(raw, 'wood_cabinet_worn_long', 'table_ru', [.150, .104, .068], 1.0, 4096, 2048, .45),
         'photo_de': lambda: photo(raw, 'hall_front.png', 'photo_de', 131, (170, 62, 1130, 702)),
         'photo_ru': lambda: photo(raw, 'hall_t34.png', 'photo_ru', 345, (170, 62, 1130, 702)),
     }

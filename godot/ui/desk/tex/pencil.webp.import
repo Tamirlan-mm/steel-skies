@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbcdyuii3ldhc"
-path="res://.godot/imported/sheet_b_n.webp-965495a20c9349e9d579fbe1adce166e.ctex"
+uid="uid://bobnoeoe3nvxd"
+path="res://.godot/imported/pencil.webp-089e9bfac8bef3fa8a3385ce5e1bf325.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/desk/tex/sheet_b_n.webp"
-dest_files=["res://.godot/imported/sheet_b_n.webp-965495a20c9349e9d579fbe1adce166e.ctex"]
+source_file="res://ui/desk/tex/pencil.webp"
+dest_files=["res://.godot/imported/pencil.webp-089e9bfac8bef3fa8a3385ce5e1bf325.ctex"]
 
 [params]
 

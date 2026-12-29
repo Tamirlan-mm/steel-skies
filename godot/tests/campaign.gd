@@ -183,7 +183,7 @@ func _run() -> void:
 	await fight()
 	ok("свободный бой: двое против нас", m.chapter == null and m.battle.foes.size() == 2 and t.scene == "")
 	await press(KEY_ESCAPE)
-	ok("Esc: пауза листом поверх боя", paused and m.menu.visible and m.menu.page != null)
+	ok("Esc: пауза листом поверх боя", paused and m.menu.visible and m.menu.board != null)
 	m.menu.lines.table.grab_focus()
 	await press(KEY_ENTER)
 	ok("к столу из паузы", await at("front") and m.battle == null and not m.menu.visible and not paused)

@@ -68,6 +68,7 @@ class Typed extends Mark:
 
 	func _line(l: String, row: int, down := 0.0, faint := 1.0) -> void:
 		if l.strip_edges() == "": return
+		if machine == "ru": l = l.replace("ё", "е").replace("Ё", "Е")       # it had no such letter
 		var ts := TextServerManager.get_primary_interface()
 		var b := ts.create_shaped_text()
 		var px := roundi(big())
@@ -110,6 +111,7 @@ class Choice extends Typed:
 	var picked := false
 	var _line_: Stroke
 	var _more: Stroke
+	var _going := false             ## clicked already: the second click of a double one does nothing
 
 	func _init(l: String, r: String, letters: int, mach := "de", wide_ := 2.54, high := 8.7, lead := ".") -> void:
 		left = l
@@ -119,13 +121,16 @@ class Choice extends Typed:
 		super(_whole(), mach, wide_, high)
 		alive()
 
-	func _whole() -> String:
-		var n := wide - left.length() - right.length() - 1 - (1 if right != "" else 0)
-		if dots == "": return left
-		var row := ""
-		while row.length() < n: row += dots
-		if dots.length() > 1 and row.length() > n: row = " " + row.substr(0, n - 1) if n > 0 else ""
-		return left + " " + row.substr(0, maxi(n, 0)) + (" " + right if right != "" else "")
+	func _whole() -> String: return line(left, right, wide, dots)
+
+	## Words, a row of dots, more words: `letters` in all.
+	static func line(l: String, r: String, letters: int, lead := ".") -> String:
+		if lead == "": return l
+		var n := letters - l.length() - r.length() - 1 - (1 if r != "" else 0)
+		var row_ := ""
+		while row_.length() < n: row_ += lead
+		if lead.length() > 1 and row_.length() > n: row_ = " " + row_.substr(0, n - 1) if n > 0 else ""
+		return l + " " + row_.substr(0, maxi(n, 0)) + (" " + r if r != "" else "")
 
 	func fits() -> bool: return left.length() + right.length() + 5 <= wide or dots == ""
 
@@ -154,22 +159,27 @@ class Choice extends Typed:
 			_line_ = stroke(sweep(Vector2(-pitch * 4.0, y + 1.0), Vector2(end + pitch * 3.0, y - pitch * U * 0.10)), pitch * U * 0.56, RED, "crayon", 0.0)
 			_more = stroke(sweep(Vector2(end * 0.54, y + pitch * U * 0.42), Vector2(end + pitch * 2.0, y + pitch * U * 0.16)), pitch * U * 0.50, RED, "crayon", 0.0)
 		_line_.grow(1.0 if on or picked else 0.0)
-		if not on and not picked: _more.grow(0.0, 0.05)
+		_more.grow(1.0 if on or picked else 0.0)
 		if on and page: page.heard.emit("pencil")
 
 	## Chosen for good, or let go again.
 	func pick(on := true) -> void:
 		picked = on
 		if _line_ == null: _warm(on or hot)
-		if not on: _line_.grow(1.0 if hot else 0.0)
-		_more.grow(1.0 if on else 0.0)
+		_warm_line(on or hot)
+
+	func _warm_line(on: bool) -> void:
+		for l: Stroke in [_line_, _more]: l.grow(1.0 if on else 0.0)
 
 	func _gui_input(e: InputEvent) -> void:
 		if e.is_action_pressed("ui_accept") or e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			accept_event()
+			if _going: return
+			_going = true
 			pick()
 			if page: page.heard.emit("pencil")
 			if is_inside_tree(): await get_tree().create_timer(TIME).timeout
+			_going = false
 			used.emit()
 
 
@@ -258,71 +268,64 @@ class Strike extends Live:
 			return
 
 
-## Printed squares to be ticked with a pencil: one of them, or as many as you like.
-class Boxes extends Live:
+## Words of which one holds: the pencil has gone under it. Typed if `machine` is told, else printed: "нужное подчеркнуть".
+class Pick extends Live:
 	var words: PackedStringArray
-	var on: Array[bool] = []
-	var many := false
-	var side := 3.6                 ## mm
-	var _at: PackedFloat32Array = []
-	var _v: Array[Stroke] = []
-	var _word: Array[Typed] = []
+	var index := 0
+	var _x := PackedFloat32Array()
+	var _line: Array[Stroke] = []
+	var _face := "book"
+	var _px := 44
+	var _typed := false
 
-	func _init(list: PackedStringArray, now: Array, several := false, mach := "de", wide := 2.54, gap := 6.0) -> void:
+	func _init(list: PackedStringArray, now := 0, mach := "", wide := 2.54, gap := 4.5, tall := 4.4, kind := "book") -> void:
 		super()
 		words = list
-		many = several
+		index = now
+		_typed = mach != ""
+		_face = kind
+		_px = int(tall * U)
 		material = paint("print")
+		rise = tall * U * 0.95
 		var x := 0.0
 		for i in list.size():
-			chance.seed = hash(list[i]) + i * 7
-			on.append(i in now)
-			_at.append(x)
-			var t := Typed.new(list[i], mach, wide)
-			t.position.x = x + (side + 1.6) * U
-			add_child(t)
-			_word.append(t)
-			rise = t.rise
-			var o := Vector2(x, rise - side * U * 0.86)
-			var s := side * U
-			_v.append(stroke(PackedVector2Array([o + Vector2(s * 0.12, s * 0.45), o + Vector2(s * 0.42, s * 0.95), o + Vector2(s * chance.randf_range(1.25, 1.5), -s * chance.randf_range(0.30, 0.55))]), 8.0, LEAD, "lead", 1.0 if on[i] else 0.0))
-			_v[-1].show_behind_parent = false
-			x += (side + 1.6 + gap) * U + t.wants().x
-			size.y = t.wants().y
+			var w := font(_face).get_string_size(list[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _px).x
+			if _typed:
+				var t := Typed.new(list[i], mach, wide)
+				t.position.x = x
+				add_child(t)
+				rise = t.rise
+				w = t.wants().x
+				size.y = t.wants().y + 8.0
+			_x.append(x)
+			chance.seed = hash(list[i]) + i
+			_line.append(stroke(sweep(Vector2(x - 5.0, rise + 10.0), Vector2(x + w + 6.0, rise + 6.0), 0.025), 8.5, LEAD, "lead", 1.0 if i == now else 0.0))
+			x += w + gap * U
 		size.x = x - gap * U
+		if not _typed: size.y = tall * U * 1.5
 		custom_minimum_size = size
 
 	func wants() -> Vector2: return size
 
-	func says() -> String:
-		var out: PackedStringArray = []
-		for i in words.size(): if on[i]: out.append(words[i])
-		return ", ".join(out)
+	func says() -> String: return words[index]
 
-	func choose(i: int, yes := true) -> void:
-		if on[i] == yes: return
-		for k in on.size():
-			if k == i: on[k] = yes
-			elif not many: on[k] = false
-			_v[k].grow(1.0 if on[k] else 0.0)
-		tell(i if not many else on)
+	func choose(i: int) -> void:
+		i = clampi(i, 0, words.size() - 1)
+		if i == index: return
+		index = i
+		for k in _line.size(): _line[k].grow(1.0 if k == i else 0.0)
+		tell(i)
 
-	func by_key(way: int) -> void:
-		if many or words.size() == 1:
-			if way == 0: choose(0, not on[0])
-			return
-		choose(posmod(on.find(true) + (way if way != 0 else 1), words.size()))
+	func by_key(way: int) -> void: choose(posmod(index + (way if way != 0 else 1), words.size()))
 
 	func by_mouse(e: InputEventMouse) -> void:
 		if not (e is InputEventMouseButton and e.pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT): return
-		for i in range(_at.size() - 1, -1, -1): if e.position.x >= _at[i] - 8.0:
-			choose(i, true if not many and words.size() > 1 else not on[i])
+		for i in range(_x.size() - 1, -1, -1): if e.position.x >= _x[i] - 18.0:
+			choose(i)
 			return
 
 	func _draw() -> void:
-		for x: float in _at:
-			var r := Rect2(x, rise - side * U * 0.86, side * U, side * U)
-			draw_rect(r, PRINT, false, 1.8, true)
+		if not _typed: for i in words.size(): draw_string(font(_face), Vector2(_x[i], rise), words[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _px, PRINT)
 
 
 ## A printed scale; the pencil makes a mark on it that can be drawn along.
@@ -353,7 +356,7 @@ class Scale extends Live:
 		_mark.show_behind_parent = false
 		_mark.position = Vector2(_x(), rise)
 
-	func wants() -> Vector2: return Vector2(long * U + (150.0 if show_number else 0.0), 92.0)
+	func wants() -> Vector2: return Vector2(long * U + (186.0 if show_number else 0.0), 92.0)
 
 	func says() -> String: return how.call(value)
 
@@ -388,7 +391,7 @@ class Scale extends Live:
 			var t: String = ends[i] if ends.size() == 2 else how.call([lo, hi][i])
 			var l := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
 			draw_string(f, Vector2(clampf(w * i - l * 0.5, -8.0, w), rise + 44.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, PRINT)
-		if show_number: draw_string(font("hand"), Vector2(w + 34.0, rise + 14.0), how.call(value), HORIZONTAL_ALIGNMENT_LEFT, -1, 62, Color(LEAD, 0.95))
+		if show_number: scrawl(Vector2(w + 66.0, rise + 12.0), how.call(value), 62, LEAD, "quick")
 
 
 ## A number written by hand. The old one is struck out and can still be read beside the new.
@@ -433,7 +436,7 @@ class Number extends Live:
 			_struck.grow()
 		tell(v)
 
-	func _w(t: String) -> float: return font("hand").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(tall * U * 1.3)).x
+	func _w(t: String) -> float: return _hand_wide(t, int(tall * U * 1.3), "quick")
 
 	func by_key(way: int) -> void: put(value + way)
 
@@ -449,9 +452,9 @@ class Number extends Live:
 		var px := int(tall * U * 1.3)
 		var x := 0.0
 		if was >= 0:
-			draw_string(font("hand"), Vector2(0, rise), str(was), HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(LEAD, 0.75))
+			scrawl(Vector2(0, rise), str(was), px, Color(LEAD, 0.75), "quick")
 			x = _w(str(was)) + 22.0
-		for i in 2: draw_string(font("hand"), Vector2(x + i * 0.9, rise + i * 0.6), str(value), HORIZONTAL_ALIGNMENT_LEFT, -1, px, LEAD)
+		scrawl(Vector2(x, rise), str(value), px, LEAD, "quick")
 
 
 ## A dotted line of a form that is written on with the keyboard.
@@ -479,7 +482,7 @@ class Field extends Live:
 
 	func says() -> String: return text
 
-	func _w(t: String) -> float: return font("hand").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(tall * U)).x
+	func _w(t: String) -> float: return _hand_wide(t, int(tall * U))
 
 	func _warm(on: bool) -> void:
 		super(on)
@@ -512,7 +515,7 @@ class Field extends Live:
 		while x < room * U:
 			draw_circle(Vector2(x, rise + 8.0), 1.6, PRINT, true, -1.0, true)
 			x += 10.0
-		for i in 2: draw_string(font("hand"), Vector2(8.0 + i * 0.9, rise + i * 0.6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(tall * U), LEAD)
+		scrawl(Vector2(8.0, rise), text, int(tall * U), LEAD)
 		if hot: draw_line(Vector2(14.0 + _w(text), rise - tall * U * 0.62), Vector2(12.0 + _w(text), rise + 6.0), LEAD, 3.0, true)       # where the pencil stands
 
 
@@ -557,53 +560,52 @@ class Note extends Mark:
 		chance.seed = hash(text)
 		var y := rise
 		for l: String in text.split("\n"):
-			var x := chance.randf_range(0.0, 6.0)
-			for w: String in l.split(" "):               # a hand never keeps its line
-				var up := chance.randfn(0.0, tall * 0.22)
-				for i in 2: draw_string(font(face), Vector2(x + i * tall * 0.09, y + up), w + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, _px(), Color(colour, 0.92 if i == 0 else 0.6))
-				x += font(face).get_string_size(w + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, _px()).x * chance.randf_range(0.97, 1.02)
+			scrawl(Vector2(chance.randf_range(0.0, 6.0), y), l, _px(), colour, face)
 			y += tall * U * 1.18
 
 
-## A name nobody can read, in one go of the pen.
+## A name nobody can read, in one go of the pen. Every man has his own: `who` 0 to 5.
 class Sign extends Mark:
+	## Strokes of each man, in parts of the height of his writing; y downwards, the line he writes on is at 0.7
+	const MEN := [
+		# upright, narrow, ends in a long pull to the right
+		[[[0.16, 0.06], [0.10, 0.40], [0.03, 0.86]], [[0.46, 0.04], [0.26, 0.34], [0.10, 0.48], [0.24, 0.56], [0.36, 0.78], [0.47, 0.70], [0.56, 0.52], [0.52, 0.72], [0.66, 0.66], [0.76, 0.50], [0.74, 0.72], [0.90, 0.58], [0.98, 0.72], [1.10, 0.56], [1.16, 0.70], [1.32, 0.60], [1.62, 0.62], [2.10, 0.50]]],
+		# a round C, small even waves, the tail thrown back under it
+		[[[0.52, 0.18], [0.40, 0.04], [0.14, 0.24], [0.06, 0.60], [0.24, 0.80], [0.52, 0.68], [0.64, 0.50], [0.58, 0.70], [0.72, 0.68], [0.80, 0.52], [0.84, 0.70], [0.98, 0.52], [1.02, 0.70], [1.18, 0.50], [1.24, 0.24], [1.18, 0.70], [1.36, 0.58], [1.42, 0.72], [1.66, 0.60], [1.84, 0.78], [1.50, 0.98], [0.96, 0.96]]],
+		# large and hurried: two tall loops, the rest hardly more than a line
+		[[[0.04, 0.30], [0.30, 0.02], [0.38, 0.20], [0.22, 0.62], [0.12, 1.02], [0.02, 0.94], [0.20, 0.72], [0.54, 0.54], [0.70, 0.18], [0.64, 0.06], [0.56, 0.34], [0.58, 0.70], [0.78, 0.60], [0.88, 0.70], [1.06, 0.62], [1.30, 0.68], [1.58, 0.60], [1.96, 0.64]], [[0.92, 0.36], [1.04, 0.30]]],
+		# a clerk: letter by letter, a bar over the first
+		[[[0.02, 0.10], [0.30, 0.06], [0.56, 0.02]], [[0.30, 0.10], [0.26, 0.44], [0.16, 0.76], [0.05, 0.70]], [[0.44, 0.50], [0.38, 0.70], [0.54, 0.62], [0.60, 0.50], [0.58, 0.98], [0.50, 1.04], [0.64, 0.74], [0.80, 0.52], [0.76, 0.72], [0.92, 0.62], [0.96, 0.50], [1.00, 0.72], [1.14, 0.54], [1.16, 0.72], [1.34, 0.50], [1.30, 0.70], [1.52, 0.64]], [[1.62, 0.66], [1.66, 0.67]]],
+		# heavy hand, slanting, struck through once
+		[[[0.40, 0.00], [0.22, 0.36], [0.02, 0.90]], [[0.12, 0.20], [0.52, 0.02], [0.60, 0.20], [0.34, 0.44], [0.50, 0.56], [0.54, 0.80], [0.70, 0.60], [0.82, 0.46], [0.76, 0.72], [0.96, 0.52], [0.94, 0.72], [1.16, 0.48], [1.14, 0.72], [1.44, 0.40], [1.70, 0.22]], [[0.50, 0.92], [1.10, 0.80], [1.86, 0.62]]],
+		# small, low, one g that goes deep
+		[[[0.10, 0.34], [0.26, 0.18], [0.20, 0.52], [0.10, 0.74], [0.30, 0.62], [0.44, 0.50], [0.42, 0.70], [0.58, 0.56], [0.62, 0.70], [0.78, 0.54], [0.72, 0.64], [0.84, 0.66], [0.86, 0.52], [0.80, 1.10], [0.62, 1.16], [0.78, 0.86], [1.06, 0.62], [1.12, 0.72], [1.28, 0.58], [1.32, 0.70], [1.60, 0.56], [1.76, 0.42]]],
+	]
 	var rise := 0.0
 	var loose := true
-	var _pen: Stroke
-	var _tail: Stroke
 
 	func _init(who := 1, wide := 42.0, ink := NAVY, tilt := -6.0) -> void:
 		super()
 		chance.seed = who * 7919 + 13
 		rotation_degrees = tilt
-		size = Vector2(wide, wide * 0.36) * U
+		size = Vector2(wide, wide * 0.52) * U
 		custom_minimum_size = size
-		rise = size.y * 0.7
-		var h := size.y
-		var x := size.x * 0.05
-		var first: Array = [[[0.0, 0.75], [0.25, 0.02], [0.38, 0.30], [0.20, 0.92], [0.52, 0.55]],
-				[[0.42, 0.10], [0.10, 0.18], [0.02, 0.50], [0.18, 0.78], [0.42, 0.62], [0.50, 0.55]],
-				[[0.02, 0.20], [0.20, 0.10], [0.14, 0.85], [0.02, 0.80], [0.30, 0.45], [0.46, 0.08], [0.40, 0.75], [0.54, 0.58]]][absi(who) % 3]
-		var p := PackedVector2Array()
-		for q: Array in first: p.append(Vector2(x + h * q[0] * chance.randf_range(0.9, 1.15), h * q[1]))
-		x += h * 0.60
-		while x < size.x * 0.62:
-			var tall := h * chance.randf_range(0.12, 0.30) * (2.0 if chance.randf() < 0.22 else 1.0)
-			p.append_array([Vector2(x, h * 0.60 - tall), Vector2(x + h * 0.07, h * 0.66), Vector2(x + h * 0.15, h * 0.58)])
-			x += h * chance.randf_range(0.17, 0.30)
-		p.append_array([Vector2(x + h * 0.10, h * 0.64), Vector2(size.x * 0.80, h * 0.50), Vector2(size.x * 0.97, h * 0.36)])
-		_pen = stroke(p, wide * 0.13, ink, "pen")
-		_pen.press = 0.95
-		if chance.randf() < 0.7:
-			_tail = stroke(PackedVector2Array([Vector2(size.x * 0.86, h * 0.86), Vector2(size.x * 0.45, h * 0.96), Vector2(size.x * 0.12, h * 1.02)]), wide * 0.10, ink, "pen")
+		rise = size.y * 0.66
+		var h := size.x * 0.94 / 2.1
+		for l: Array in MEN[posmod(who, MEN.size())]:
+			var p := PackedVector2Array()
+			for q: Array in l: p.append(Vector2(q[0] + 0.03, q[1]) * h)
+			_strokes_of(p, wide, ink)
+
+	func _strokes_of(p: PackedVector2Array, wide: float, ink: Color) -> void:
+		stroke(p, maxf(4.4, wide * 0.165), ink, "pen").press = 0.95
 
 	## Written before your eyes.
 	func write(time := 0.7) -> void:
 		for s: Stroke in _strokes: s.grown = 0.0
-		_pen.grow(1.0, time)
-		if _tail == null: return
-		await get_tree().create_timer(time).timeout
-		_tail.grow(1.0, 0.2)
+		for s: Stroke in _strokes:
+			s.grow(1.0, time / _strokes.size())
+			await get_tree().create_timer(time / _strokes.size()).timeout
 
 
 ## The rubber stamp: the one big button of a page. It hangs over the paper, comes down with its weight and leaves its ink.
@@ -614,10 +616,10 @@ class Stamp extends Mark:
 	var rise := 0.0
 	var loose := true
 	var down := false
-	var framed := true
+	var framed := true              ## else it has a heavy line under it
 	var _air := 1.0                 ## 1 it hangs there, 0 it has struck
 	var _near := 0.0
-	var _way: Tween
+	var _way: Tween                 ## how it comes nearer under the pointer; the blow has one of its own
 
 	func _init(what: String, high := 9.0, ink := RED, tilt := -5.0, button := true, frame := true) -> void:
 		super()
@@ -636,17 +638,26 @@ class Stamp extends Mark:
 			down = true
 			_air = 0.0
 
-	func _px() -> int: return int(tall * U * 1.38)
+	func _px() -> int: return int(tall * U / 0.81)          # so that a capital is `tall` high
+
+	func _gap() -> float: return tall * U * 0.13
+
+	func _over() -> float: return tall * U * ((0.50 if "Й" in text or "Ё" in text else 0.34) if framed else 0.10)
+
+	func _wide(l: String) -> float: return font("block").get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, _px()).x + maxi(0, l.length() - 1) * _gap()
 
 	func wants() -> Vector2:
 		var w := 0.0
-		for l: String in text.split("\n"): w = maxf(w, font("block").get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, _px()).x + l.length() * tall * 0.7)
-		return Vector2(w + tall * U * (1.1 if framed else 0.1), tall * U * (1.0 + text.count("\n") * 1.25 + (0.95 if framed else 0.2)))
+		for l: String in text.split("\n"): w = maxf(w, _wide(l))
+		return Vector2(w + tall * U * (0.95 if framed else 0.1), tall * U * (1.0 + text.count("\n") * 1.42 + (0.40 if framed else 0.44)) + _over())
 
 	func says() -> String: return text
 
 	func _warm(on: bool) -> void:
 		if _way: _way.kill()
+		if down or not is_inside_tree():
+			_near = 1.0 if on else 0.0
+			return
 		_way = create_tween()
 		_way.tween_method(func(v: float) -> void:
 			_near = v
@@ -658,11 +669,12 @@ class Stamp extends Mark:
 		strike()
 
 	func strike() -> void:
+		if down: return
 		down = true
 		if _way: _way.kill()
-		_way = create_tween()
-		_way.tween_method(_fall, 1.0, 0.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		await _way.finished
+		var blow := create_tween()
+		blow.tween_method(_fall, 1.0, 0.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		await blow.finished
 		if page:
 			page.heard.emit("stamp")
 			page.knocked.emit(position + size * 0.5, 1.0)
@@ -679,29 +691,75 @@ class Stamp extends Mark:
 		_air = v
 		stir()
 
+	## The hand never comes down quite level: one side takes more ink than the other.
+	func _press(at: Vector2) -> float:
+		var way := Vector2.from_angle(hash(text) % 628 / 100.0)
+		return 1.0 - 0.42 * smoothstep(-0.15, 0.75, way.dot((at - size * 0.5) / maxf(size.x, size.y)))
+
 	func _draw() -> void:
 		var k := 1.0 + (0.05 * _near + 0.16 * (1.0 - absf(_air * 2.0 - 1.0))) * (1.0 if _air > 0.0 else 0.0)
 		draw_set_transform(size * 0.5 * (1.0 - k), 0.0, Vector2(k, k))
-		var a := 0.95 if _air <= 0.0 else 0.66 + 0.24 * _near
-		var c := Color(colour, a)
+		var c := Color(colour, 0.95 if _air <= 0.0 else 0.72 + 0.20 * _near)
 		var t := tall * U
 		if framed:
 			var r := Rect2(Vector2.ZERO, size).grow(-t * 0.07)
-			_frame(r, t * 0.14, c)
-			_frame(r.grow(-t * 0.17), t * 0.035, c)
-		var y := t * (1.36 if framed else 1.0)
+			var e := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+			for i in 4: _bar(e[i], e[(i + 1) % 4], t * 0.095, c)
+		else: _bar(Vector2(0, size.y - t * 0.09), Vector2(size.x, size.y - t * 0.09), t * 0.15, c)
+		var y := t + _over()
 		var f := font("block")
 		for l: String in text.split("\n"):
-			var wide := f.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, _px()).x + l.length() * tall * 0.7
-			var x := (size.x - wide) * 0.5 + tall * 0.35
+			var x := (size.x - _wide(l)) * 0.5
 			for ch in l:
-				draw_string(f, Vector2(x, y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, _px(), c)
-				x += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, _px()).x + tall * 0.7
-			y += t * 1.25
+				var w := f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, _px()).x
+				var a := _press(Vector2(x + w * 0.5, y - t * 0.5))
+				draw_string(f, Vector2(x, y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, _px(), Color(c, c.a * 0.80 * a))
+				_rim(ch, Vector2(x, y), t * 0.050, Color(c, c.a * 0.62 * a))
+				x += w + _gap()
+			y += t * 1.42
 
-	func _frame(r: Rect2, w: float, c: Color) -> void:
-		for q: Rect2 in [Rect2(r.position, Vector2(r.size.x, w)), Rect2(r.position.x, r.end.y - w, r.size.x, w), Rect2(r.position.x, r.position.y + w, w, r.size.y - w * 2.0), Rect2(r.end.x - w, r.position.y + w, w, r.size.y - w * 2.0)]:
-			draw_rect(q, c)
+	## A rule of rubber: its ends a little over the corner, its edges not quite straight, and more ink at them than between.
+	func _bar(a: Vector2, b: Vector2, wide: float, c: Color) -> void:
+		var n := (b - a).normalized().orthogonal()
+		var out := (b - a).normalized() * wide * 0.5
+		chance.seed = hash(text) + int(a.x + b.y)
+		var p := PackedVector2Array()
+		var tone := PackedColorArray()
+		for i in 17:
+			var q := (a - out).lerp(b + out, i / 16.0) + n * chance.randfn(0.0, wide * 0.035)
+			p.append(q)
+			tone.append(Color(c, c.a * 0.80 * _press(q)))
+		draw_polyline_colors(p, tone, wide, true)
+		for s: float in [-0.44, 0.44]: draw_polyline_colors(Transform2D(0.0, n * wide * s) * p, tone, wide * 0.16, true)
+
+	## Ink is pressed out to the edges of a letter and dries there darker.
+	func _rim(ch: String, at: Vector2, wide: float, c: Color) -> void:
+		var ts := TextServerManager.get_primary_interface()
+		var f := font("block").get_rids()[0]
+		var g := ts.font_get_glyph_contours(f, _px(), ts.font_get_glyph_index(f, _px(), ch.unicode_at(0), 0))
+		var from := 0
+		var pts: PackedVector3Array = g.get("points", PackedVector3Array())
+		for last: int in g.get("contours", PackedInt32Array()):
+			var ring := PackedVector2Array()
+			var n := last - from + 1
+			for i in n:
+				var p := pts[from + i]
+				var q := Vector2(p.x, p.y)
+				var before := pts[from + (i + n - 1) % n]
+				var after := pts[from + (i + 1) % n]
+				if p.z == TextServer.CONTOUR_CURVE_TAG_ON:
+					ring.append(q)
+					continue
+				var p0 := Vector2(before.x, before.y)
+				var p2 := Vector2(after.x, after.y)
+				if before.z != TextServer.CONTOUR_CURVE_TAG_ON: p0 = (p0 + q) * 0.5
+				if after.z != TextServer.CONTOUR_CURVE_TAG_ON: p2 = (p2 + q) * 0.5
+				for k in range(1, 6): ring.append(p0.lerp(q, k / 6.0).lerp(q.lerp(p2, k / 6.0), k / 6.0))
+				ring.append(p2)
+			from = last + 1
+			if ring.size() < 3: continue
+			ring.append(ring[0])
+			draw_polyline(Transform2D(0.0, at) * ring, c, wide, true)
 
 
 ## Printed words of a form: "book" and "title" are book faces, "form" and "block" narrow ones without feet.

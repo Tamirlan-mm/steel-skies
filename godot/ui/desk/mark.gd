@@ -14,6 +14,7 @@ const NAVY := Color(0.13, 0.18, 0.33)
 const PRINT := Color(0.13, 0.115, 0.105)
 const FONTS := "res://ui/desk/fonts/"
 const TIME := 0.15              ## s a stroke of the pencil takes
+const HANDS := {"de": "hand", "ru": "quick"}  ## each army has its own handwriting
 
 static var _fonts := {}
 static var _paints := {}
@@ -39,10 +40,10 @@ static func font(name_: String) -> Font:
 			"book_bold": f = load(FONTS + "OldStandard-Bold.ttf")
 			"book_slant": f = load(FONTS + "OldStandard-Italic.ttf")
 			"title": f = load(FONTS + "Oranienbaum-Regular.ttf")
-			_:
+			_:                            # its Cyrillic is the Russian one whatever tongue the system has
 				var s := FontVariation.new()
-				s.base_font = load(FONTS + "SofiaSansExtraCondensed.ttf")
-				s.variation_opentype = {"wght": 700 if name_ == "block" else 500}
+				s.base_font = load(FONTS + "Oswald.ttf")
+				s.variation_opentype = {"wght": 700 if name_ == "block" else 400}
 				f = s
 		_fonts[name_] = f
 	return _fonts[name_]
@@ -112,6 +113,7 @@ func stroke(points: PackedVector2Array, wide: float, colour: Color, kind := "cra
 	s.grown = grown
 	s.material = paint(kind)
 	if kind == "lead": s.press = 1.0
+	s.nib = kind == "pen"
 	s.show_behind_parent = kind != "pen"
 	s.of = self
 	s.chance = chance.randi()
@@ -133,6 +135,38 @@ func sweep(from: Vector2, to: Vector2, bow := 0.012) -> PackedVector2Array:
 	return out
 
 
+## Which hand writes on this page.
+func hand() -> String: return HANDS[page.side] if page else "hand"
+
+
+func _hand_wide(t: String, px: int, face := "") -> float:
+	var f := font(face if face != "" else hand())
+	var x := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	for c: String in t: if c in "0123456789": x += _pen(c, face).get_char_size(c.unicode_at(0), px).x - f.get_char_size(c.unicode_at(0), px).x
+	return x
+
+
+## The six of one hand looks like a letter: numbers are always written in the other.
+func _pen(c: String, face: String) -> Font: return font("quick" if c in "0123456789" else face if face != "" else hand())
+
+
+## Words by hand: no letter stands quite on the line, none is pressed like the last, and the line itself climbs and sinks.
+func scrawl(at: Vector2, t: String, px: int, c: Color, face := "") -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(t)
+	var up := r.randfn(0.0, px * 0.012)
+	var hard := r.randf_range(0.78, 1.0)
+	for i in t.length():
+		if t[i] == " ":
+			up = up * 0.5 + r.randfn(0.0, px * 0.030)
+			hard = r.randf_range(0.74, 1.0)
+			continue
+		var x := _hand_wide(t.left(i), px, face)
+		hard = clampf(hard + r.randfn(0.0, 0.07), 0.62, 1.0)
+		up += r.randfn(0.0, px * 0.007)
+		for k in 2: draw_string(_pen(t[i], face), at + Vector2(x + k * px * 0.010, up + k * px * 0.006), t[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(c, c.a * hard * (1.0 if k == 0 else 0.55)))
+
+
 # ---- a line drawn by hand
 
 class Stroke extends Node2D:
@@ -143,6 +177,7 @@ class Stroke extends Node2D:
 	var grown := 1.0                ## how much of it is drawn already, 0..1
 	var of: Mark
 	var chance := 1
+	var nib := false                ## a pen: thin upwards, broad downwards
 	var _way: Tween
 
 	func grow(to := 1.0, time := Mark.TIME) -> void:
@@ -177,8 +212,9 @@ class Stroke extends Node2D:
 			var d := (q[mini(i + 1, q.size() - 1)] - q[maxi(i - 1, 0)]).normalized()
 			var side := Vector2(-d.y, d.x)
 			# the hand leans on it in the middle and lets go at the end
-			var ends := smoothstep(0.0, wide * 1.2, way + wide * 0.35) * smoothstep(0.0, wide * 3.5, all - way + wide * 0.4)
+			var ends := smoothstep(0.0, wide * 1.2, way + wide * 0.35) * smoothstep(0.0, minf(wide * 3.5, all * 0.2), all - way + wide * 0.4)
 			var w := wide * 0.5 * (0.88 + 0.20 * sin(way * 0.013 + phase) + 0.07 * sin(way * 0.11 + phase)) * (0.55 + 0.45 * ends)
+			if nib: w *= lerpf(0.42, 1.30, smoothstep(-0.7, 0.9, d.y))
 			var a := clampf(press * (0.92 + 0.14 * sin(way * 0.021 + phase * 1.7)) * (0.6 + 0.4 * ends), 0.0, 1.0)
 			for s: float in [-1.0, 1.0]:
 				v.append(q[i] + side * s * w)

@@ -67,7 +67,7 @@ func _door(s: Dictionary) -> void:
 	_lie(me, Vector2(-131, -3), -1.3, 1)
 	_lie(heard, Vector2(72, -56), 0.7, 4)
 	_lie(form, Vector2(76, 53), -0.8, 6)
-	d.set_down(Things.pencil(), Vector2(-49, -30), 84.0, 2.5)
+	d.set_down(Things.pencil(k), Vector2(-49, -30), 84.0)
 	d.set_down(Things.round_(k), Vector2(-226, -58), 64.0)
 	_far(d)
 	_said = ""
@@ -111,8 +111,8 @@ func _room(s: Dictionary) -> void:
 	if s.host: _lie(Invitation.new(k, self), Vector2(134, 67), -1.4, 7)
 	else:
 		d.lay(load(Sheet.TEX + "photo_%s.webp" % k), Vector2(104, 72), Vector2(136, 68), -4.0, 6)
-		d.set_down(Things.clip(), Vector2(124, 36), 2.0, 7.6)
-	d.set_down(Things.pencil(), Vector2(-218, -20), 86.0, 1.2)
+		d.set_down(Things.clip(), Vector2(124, 36), 2.0)
+	d.set_down(Things.pencil(k), Vector2(-218, -20), 86.0)
 	_far(d)
 	for q: Sheet in sheets: (q.page as Paper).show(s)
 	table._frame(d)
@@ -539,7 +539,7 @@ class Line extends Pieces.Live:
 
 
 ## The stamp of a sheet. It can be out of use, and with `twice` a second press takes the ink away again.
-class Big extends Bits.Press:
+class Big extends Pieces.Stamp:
 	var on := true
 	var twice := false
 
@@ -657,7 +657,7 @@ class Name_ extends Paper:
 			room._keep()
 			room.lobby.create()
 			make.lift(), 9.5)
-		Bits.word(self, x, mm.y - 9.0, "назад, к столу", room._home, 7.2)
+		RoomPages.word(self, x, mm.y - 9.0, "назад, к столу", room._home, 7.2)
 
 	func show(s: Dictionary) -> void: make.use(not s.busy)
 
@@ -766,7 +766,7 @@ class Call extends Mark:
 class Form extends Paper:
 	var line: Line
 	var go: Big
-	var paste: Bits.Word
+	var paste: Word
 
 	func _init(k: String, of: RoomPages, code: String) -> void:
 		super(Vector2(232, 96), RoomPages.flat("de_form" if k == "de" else "telegram", 2.4), k)
@@ -799,7 +799,7 @@ class Form extends Paper:
 		line.hint = "XXXX-XXXX-XXXX"
 		put(line, 13, 59)
 		line.entered.connect(_join)
-		paste = Bits.word(self, 118, 78, "вставить", func() -> void:
+		paste = RoomPages.word(self, 118, 78, "вставить", func() -> void:
 			line.paste(true)
 			paste.release_focus()
 			room._to(go), 7.2)
@@ -826,7 +826,7 @@ class Scrap extends Paper:
 		put(Squares.new(mm), 0, 0)
 		note(8, 9.5, "\n".join(l), 6.2 if not busy else 7.0, Mark.LEAD if busy else Mark.RED, -0.6)
 		if help != "": note(8, 11.5 + l.size() * 6.6, "\n".join(m), 5.7, Mark.LEAD, -0.6)
-		if busy: Bits.word(self, 40, mm.y - 6.0, "бросить", room.lobby.leave, 6.8)
+		if busy: RoomPages.word(self, 40, mm.y - 6.0, "бросить", room.lobby.leave, 6.8)
 
 
 # ---- the room: who sits where
@@ -841,10 +841,10 @@ class CrewList extends Paper:
 	var nation := ""
 	var who: Pieces.Typed
 	var many: Pieces.Number
-	var other: Bits.Word
+	var other: Word
 	var tanks: Array[Tank_] = []
 	var seats: Array = []               ## of each line the five seats
-	var words: Array[Hand] = []         ## what is written across a line nobody can sit in
+	var empty: Array[Hand] = []         ## what is written across a line nobody can sit in
 	var outs: Array[Mark.Stroke] = []
 	var _free := false
 
@@ -867,7 +867,7 @@ class CrewList extends Paper:
 		who = typed(105 if k == "de" else 72, 11.5, "")
 		typed(178, 11.5, "Танков:")
 		many = number(201, 11.5, o.many, 1, o.most, func(v: int) -> void: if _free: room.lobby.set_many(side_, v), 18.0)
-		other = Bits.word(self, 222, 11.0, "сменить страну", func() -> void: room.lobby.next_nation(side_), 5.6)
+		other = RoomPages.word(self, 222, 11.0, "сменить страну", func() -> void: room.lobby.next_nation(side_), 5.6)
 		for i in ROWS:
 			var y := TOP + i * STEP
 			var t := Tank_.new("", side, PITCH)
@@ -881,7 +881,7 @@ class CrewList extends Paper:
 					elif q.can: room.lobby.sit(t.index, s))
 				line.append(put(q, X + s * WIDE, y) as Seat)
 			seats.append(line)
-			words.append(put(Hand.new(5.6, 120.0), X + 9.0, y) as Hand)
+			empty.append(put(Hand.new(5.6, 120.0), X + 9.0, y) as Hand)
 			outs.append(draw(PackedVector2Array([Vector2(8, y - 0.6), Vector2(70, y - 1.6), Vector2(150, y - 0.9), Vector2(256, y - 1.9)]), 1.3, Mark.BLUE))
 			outs[-1].grown = 0.0
 
@@ -920,7 +920,7 @@ class CrewList extends Paper:
 			for k in 5:
 				var p: Dictionary = {} if t.is_empty() else t.seats[k]
 				(seats[i][k] as Seat).tell(RoomPages.post(t.get("id", "tiger"), k), p if not shut else {}, s.nick, s.phase == "room")
-			words[i].write("" if t.is_empty() else "подбит" if t.lost else "ведут боты" if not t.open else "")
+			empty[i].write("" if t.is_empty() else "подбит" if t.lost else "ведут боты" if not t.open else "")
 			var gone := 1.0 if t.get("lost", false) else 0.0
 			if outs[i].grown != gone and not outs[i].has_meta("to") or outs[i].get_meta("to", gone) != gone:
 				outs[i].set_meta("to", gone)
@@ -1187,10 +1187,10 @@ class Order extends Paper:
 	var who: Hand
 	var mode: Pieces.Strike
 	var bots: Pieces.Strike
-	var spread: Bits.Word
+	var spread: Word
 	var lacks: Pieces.Note
 	var go: Big
-	var out: Bits.Word
+	var out: Word
 	var _set := false
 
 	func _init(k: String, of: RoomPages, host_: bool) -> void:
@@ -1207,12 +1207,12 @@ class Order extends Paper:
 		mode = strike(x, 50, ["против ботов", "друг против друга"], 0, func(i: int) -> void: if _set: room.lobby.set_mode(Lobby.MODES[i]))
 		typed(x, 60.5, "Танки без людей:")
 		bots = strike(x, 68, ["ведут боты", "не выходят"], 0, func(i: int) -> void: if _set: room.lobby.set_bots(i == 0))
-		spread = Bits.word(self, x, 79, "распределить  всех", func() -> void: room.lobby.distribute(), 6.2)
+		spread = RoomPages.word(self, x, 79, "распределить  всех", func() -> void: room.lobby.distribute(), 6.2)
 		lacks = note(x, 91, "", 5.9, Mark.LEAD, -1.2)
 		go = RoomPages.big(self, 0, 114, "НАЧАТЬ БОЙ" if host else "ГОТОВ", _press, 8.4)
 		go.position.x = mm.x * U - go.size.x - 70.0
 		go.twice = not host
-		out = Bits.word(self, x, 126.5, "закрыть комнату" if host else "выйти из комнаты", func() -> void: room.lobby.leave(), 6.2)
+		out = RoomPages.word(self, x, 126.5, "закрыть комнату" if host else "выйти из комнаты", func() -> void: room.lobby.leave(), 6.2)
 
 	func rows() -> Array: return [[mode], [bots], [spread], [go], [out]]
 
@@ -1248,9 +1248,9 @@ class Order extends Paper:
 class Invitation extends Paper:
 	var label: Pieces.Typed
 	var code: Pieces.Typed
-	var copy: Bits.Word
+	var copy: Word
 	var what: Pieces.Note
-	var help: Bits.Word
+	var help: Word
 	var home: Pieces.Typed
 	var _way := {}
 
@@ -1269,10 +1269,10 @@ class Invitation extends Paper:
 		label = typed(8, 21, "")
 		code = typed(8, 32, "", false, 4.25, 6.7)
 		what = note(8, 23, "", 6.0, Mark.LEAD, -0.8)
-		copy = Bits.word(self, 8, 41.5, "скопировать", func() -> void:
+		copy = RoomPages.word(self, 8, 41.5, "скопировать", func() -> void:
 			RoomPages.clip_set.call(_way.code)
 			note_(copy, "скопировано"), 6.2)
-		help = Bits.word(self, 50, 41.5, "друг не может войти?", func() -> void: room.advise(_way), 6.2)
+		help = RoomPages.word(self, 50, 41.5, "друг не может войти?", func() -> void: room.advise(_way), 6.2)
 		home = typed(8, 53, "", false, 5.2)
 
 	func rows() -> Array: return [[copy, help]]
@@ -1311,5 +1311,33 @@ func advise(w: Dictionary) -> void:
 	var all: Array = [[w.why.trim_suffix(".") + ".", "", ""], ["Что делать:", "", ""]] if shut and w.why != "" else []
 	for i in tips.size(): all.append([tips[i], "%d. " % (i + 1), "   "])
 	var y := Bits.paragraphs(p, 12, 25, 47, all, 5.0, 3.2)
-	Bits.word(p, 12, minf(y + 6.0, 114.0), "понятно", table._back, 7.0)
-	table._over(p, Vector2(-58, 8), 1.4, Callable(), false, 12)
+	Bits.way(p, 12, minf(y + 6.0, 114.0), "Понятно", "Esc", table._back, 20)
+	table._over(p, Vector2(-58, 8), 1.4)
+
+
+## Pencil words at the foot of a sheet that can be chosen, for all that needs no form of its own.
+class Word extends Pieces.Note:
+	var _line: Mark.Stroke
+
+	func _init(what: String, high := 6.0, ink_ := LEAD, tilt := -2.0) -> void:
+		super(what, high, ink_, tilt)
+		alive()
+
+	func ink() -> Rect2: return Rect2(Vector2.ZERO, size)
+
+	func _warm(on: bool) -> void:
+		if _line == null: _line = stroke(sweep(Vector2(-10, rise + 14), Vector2(size.x + 12, rise + 8)), 11.0, RED, "crayon", 0.0)
+		_line.grow(1.0 if on else 0.0)
+		if on and page: page.heard.emit("pencil")
+
+	func _gui_input(e: InputEvent) -> void:
+		if e.is_action_pressed("ui_accept") or e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			if is_inside_tree(): await get_tree().create_timer(TIME).timeout
+			used.emit()
+
+
+static func word(p: Page, x: float, y: float, what: String, then: Callable, high := 6.4, ink := Mark.LEAD, tilt := -2.0) -> Word:
+	var w := Word.new(what, high, ink, tilt)
+	w.used.connect(then)
+	return p.put(w, x, y) as Word
