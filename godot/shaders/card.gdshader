@@ -7,6 +7,7 @@ render_mode cull_disabled, specular_disabled, depth_prepass_alpha, alpha_to_cove
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 tint = vec3(1.0);
+uniform float many = 1.0;         // shapes one above the other in the picture (kit.json: many)
 uniform float cut = 0.4;
 uniform float grain = 1.0;
 const float LOOKS = 8.0;
@@ -15,6 +16,7 @@ varying flat vec3 turn_;      // the look before, the look after, how far betwee
 varying flat vec4 axes;       // the tree's own x and z axis on the ground
 varying float sky_;
 varying float green_;
+varying flat vec2 metres;
 void vertex() {
 	vec3 foot = (MODEL_MATRIX * vec4(VERTEX.x - (UV.x - 0.5) * UV2.x, 0.0, VERTEX.z, 1.0)).xyz;
 	float up = VERTEX.y;
@@ -33,6 +35,7 @@ void vertex() {
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
 	NORMAL = normalize((inverse(MODEL_MATRIX) * vec4(to, 0.0)).xyz);
 	own = INSTANCE_CUSTOM.rgb;
+	metres = UV2;
 }
 void look(float k, float off, vec2 uv, vec2 dx, vec2 dy, out vec4 c, out vec4 n) {
 	// one step along the depth: the picture was taken `off` turns of the head away
@@ -58,7 +61,9 @@ void fragment() {
 	vec3 c = mix(c0.rgb * c0.a, c1.rgb * c1.a, k) / max(a, 0.01);
 	vec4 m = mix(n0, n1, k);
 	float gr;
-	ALPHA = fl_cover(a, vec2(UV.x / LOOKS + turn_.x * 0.37, UV.y), vec2(textureSize(colour, 0)), dx, dy, grain, cut, gr);
+	float tall = float(textureSize(colour, 0).y);
+	vec2 px = vec2(metres.x / metres.y * tall / many, tall);       // square grains, whatever shape the cell has
+	ALPHA = fl_cover(a, vec2(UV.x + turn_.x * 0.37, UV.y), px, dFdx(UV), dFdy(UV), grain, cut, 3.0, gr);
 	ALPHA_SCISSOR_THRESHOLD = cut;
 	ALPHA_ANTIALIASING_EDGE = cut * 0.75;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0)) * vec2(1.0 / LOOKS, 1.0);

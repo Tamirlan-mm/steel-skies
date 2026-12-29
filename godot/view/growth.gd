@@ -72,6 +72,7 @@ func card(kind: String) -> ShaderMaterial:
 		var k: Dictionary = kit[kind]
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/card.gdshader")
+		m.set_shader_parameter("many", float(k.many))
 		m.set_shader_parameter("colour", load(DIR + String(k.card) + "_c.png"))
 		m.set_shader_parameter("relief", load(DIR + String(k.card) + "_n.png"))
 		m.set_shader_parameter("tint", Spec.v3(k.tint))

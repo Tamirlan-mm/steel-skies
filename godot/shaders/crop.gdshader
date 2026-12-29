@@ -20,6 +20,7 @@ uniform float stiff = 0.4;
 uniform vec2 share = vec2(0.0, 2.0);   // of the fields of its kind it has those with numbers from, to
 uniform float row = 0.0;          // metres between rows (potatoes, beds)
 uniform float lodge = 0.0;        // how much of it the rain has laid (rye)
+uniform float clock = 0.0;             // for pictures of the wind: seconds later
 global uniform vec4 land_eye;
 global uniform vec4 land_blast;   // where a gun has struck the ground with its breath: x, reach, z, seconds ago
 varying vec3 shade;
@@ -81,7 +82,7 @@ void vertex() {
 	float la2 = lay * 1.45, len = v.y;
 	v.xz += fall * sin(la2 * smoothstep(0.0, 0.35, up)) * len;
 	v.y = max(0.02 + 0.05 * up * r1, len * cos(la2));
-	vec2 wind = vec2(0.8, 0.45) * (sin(TIME * 1.7 + p.x * 0.35 + p.y * 0.22) * 0.5 + sin(TIME * 3.9 + p.x * 1.3 - p.y * 0.9 + UV2.x * 2.0) * 0.22 + 0.35);
+	vec2 wind = vec2(0.8, 0.45) * (sin((TIME + clock) * 1.7 + p.x * 0.35 + p.y * 0.22) * 0.5 + sin((TIME + clock) * 3.9 + p.x * 1.3 - p.y * 0.9 + UV2.x * 2.0) * 0.22 + 0.35);
 	vec2 q = p + v.xz + wind * up * up * tall * 0.17 * (1.0 - stiff * 0.7) * (1.0 - lay);
 	float h = v.y;
 	// the blast lays it away from the gun; it springs back and swings once or twice
@@ -105,7 +106,7 @@ void fragment() {
 	vec4 t = texture(colour, UV);
 	vec2 ux = dFdx(UV), uy = dFdy(UV);
 	float gr;
-	ALPHA = fl_cover(t.a, UV, vec2(textureSize(colour, 0)), ux, uy, grain, cut, gr);
+	ALPHA = fl_cover(t.a, UV, vec2(textureSize(colour, 0)), ux, uy, grain, cut, -0.5, gr);
 	ALPHA_SCISSOR_THRESHOLD = cut;
 	ALPHA_ANTIALIASING_EDGE = cut * 0.75;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));

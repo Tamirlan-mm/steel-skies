@@ -461,7 +461,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif hangar and lobby.visible and lobby.back(): pass
 		else: pause(not (menu.visible or get_tree().paused))
 	elif menu.visible or get_tree().paused: return
-	elif hangar: desk.input(e)
+	elif hangar: if not lobby.visible: desk.input(e)
 	elif e.is_action_pressed("help"): hud.help = not hud.help
 	elif e.is_action_pressed("again") and net.room != null:
 		if net.hosting() and battle.over: net.home()
