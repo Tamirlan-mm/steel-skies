@@ -108,7 +108,7 @@ func _run() -> void:
 	for i in 20: await process_frame
 	ok("the page is gone, he stands outside", h.bin == "" and h.seat == Hangar.OUTSIDE and not b.visible)
 	var films: int = m.menu.films
-	m.menu.films = 0                   # should he happen to hit somebody, time must not stand still for it
+	m.menu.films = 2                   # none: should he happen to hit somebody, time must not stand still for it
 	m.begin()
 	for i in 10: await process_frame
 	while m._busy or m.battle == null or m.hud == null: await process_frame
@@ -127,13 +127,23 @@ func _run() -> void:
 	m.battle.bots.clear()
 	for q: Tank in m.battle.foes: q.orders = Orders.new()
 	var shots := [0]
+	var told: Array[String] = []
+	var clock_ := [0.0]
 	var clock := 0.0
-	own.fired.connect(func(_r: Dictionary) -> void: shots[0] += 1)
-	while clock < 330.0 and shots[0] < 22:
+	var last := [0.0]
+	own.fired.connect(func(_r: Dictionary) -> void:
+		shots[0] += 1
+		last[0] = 0.0)
+	own.event.connect(func(kind: String, _d: Dictionary) -> void: told.append("%d:%s" % [int(clock_[0]), kind]))
+	while clock < 330.0 and shots[0] < 22 and own.alive():
 		await physics_frame
 		clock += 1.0 / 120.0
+		clock_[0] = clock
+		last[0] += 1.0 / 120.0
+		if last[0] > 60.0: break          # no round takes that long
 		if own.can_fire(): own.try_fire()
 		if int(own.ammo.AP) == 0: own.orders.shell = "HE"
+	if shots[0] < mine.AP + mine.HE: print("  почему: жив %s, осталось %.2f с, орудие %s, снаряд %s, в стволе «%s», в руках «%s», люди %s, бой окончен %s, стоит %s, время x%s, огонь %.2f\n  %s" % [own.alive(), own.reload, own.vitals.works.gun_ok, own.shell, own.loader.chamber, own.loader.hands, own.vitals.crew, m.battle.over, paused, Engine.time_scale, own.vitals.blaze, told.slice(-25)])
 	ok("%d shots in %d s, left %s, in the racks %d" % [shots[0], int(clock), own.ammo, own.loader.racks.total("AP") + own.loader.racks.total("HE")], shots[0] == mine.AP + mine.HE and own.loader.racks.total("HE") == 0)
 	m.menu.films = films
 	# and back to the usual
