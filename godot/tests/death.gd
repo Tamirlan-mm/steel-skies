@@ -105,6 +105,8 @@ func _run() -> void:
 	ok("видно всё, руки слушаются", p.dark() < 0.01 and p.able())
 
 	# he burns: it gets dark slowly, and there is no film of a round that did not kill him
+	await fight()
+	p = m.battle.player
 	var who: String = Player.ROLES[p.seat]
 	p.shock._since = 50.0
 	m.menu.night = 2.0
@@ -114,6 +116,11 @@ func _run() -> void:
 	ok("не от снаряда: темнеет постепенно (%.2f)" % p.dark(), p.dark() > 0.05 and p.dark() < 0.7)
 	s = await film_after(3.0)
 	ok("и повтора чужого попадания нет, он уже %s" % Player.ROLES[p.seat], s < 0.0 and p.dead < 0.0 and Player.ROLES[p.seat] != who)
+
+	# the next one goes too: three are left, and they do not stay in there while he sees nothing
+	m.battle.own.vitals.kill_man(Player.ROLES[p.seat])
+	await wait(1.9)
+	ok("осталось трое: они бросают танк, пока темно (%s)" % m.battle.own.vitals.why, not m.battle.own.alive() and p.dead >= 0.0 and not m.battle.voices._p.playing and m.hud.feed.is_empty())
 
 	# the ammunition: all are gone at once; the film, then from outside, then the end
 	await fight()

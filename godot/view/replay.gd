@@ -760,10 +760,9 @@ func _sound() -> void:
 
 # ---- words
 
-func headline() -> String:
-	var who: String = TANK.get(String(film.target.spec.id), "Танк")
-	if film.target.burn.burst > 0: return "%s взорван" % who
-	return "%s %s" % [who, "пробит" if film.film.after.alive and film.why == "" else "подбит"]
+## Whose tank it is: nothing on the screen says what has become of it, that is there to be seen.
+func whose() -> String:
+	return TANK.get(String(film.target.spec.id), "Танк")
 
 
 func facts() -> PackedStringArray:
@@ -786,23 +785,3 @@ func place() -> String:
 		"top": return "крыша " + part
 		"bottom": return "днище"
 	return "%s борт %s" % [side, part]
-
-
-func outcome() -> String:
-	var f: Dictionary = film.film
-	if film.target.burn.burst > 0: return "Огонь добрался до снарядов, боекомплект взорвался" if not f.after.blown else "Снаряды в боеукладке взорвались"
-	if f.after.blown: return "Загорелся порох в боеукладке"
-	if film.why == "fire": return "Танк сгорел после этого попадания"
-	if film.why == "holes": return "Пробит трижды и обездвижен: экипаж бросил машину"
-	if film.why == "useless": return "Ни хода, ни пушки: экипаж бросил машину"
-	if film.why == "lame": return "Танк обездвижен: экипаж бросил машину"
-	if film.why == "mute": return "Остался без пушки, вышел из боя, и экипаж бросил машину"
-	if film.why == "men": return "Работать некому: уцелевшие покинули машину"
-	if film.why == "nerves":
-		var fit: bool = f.after.ok.breech and f.after.ok.tracks and f.after.ok.engine and f.after.ok.transmission
-		return "Экипаж бросил машину, хотя она ещё могла воевать" if fit else "Экипаж не выдержал и бросил повреждённую машину"
-	if f.after.alive: return "Танк остался в строю"
-	var left := 0
-	for r: String in f.after.crew: if f.after.crew[r] > 0.0: left += 1
-	if left == 0: return "Весь экипаж погиб"
-	return "Экипаж бросил машину: боеспособных %d из %d" % [left, f.after.crew.size()]

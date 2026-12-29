@@ -74,15 +74,16 @@ func _run() -> void:
 			var v := t.vitals
 			var film := v.film
 			var me: String = Player.ROLES[b.player.seat]
+			if b.player.dead >= 0.0 and (not hud.feed.is_empty() or b.voices._p.playing or not b.voices._queue.is_empty()): bad("мёртвому говорят", hud.feed.map(func(m: Array) -> String: return m[0]))
 			if not v.alive and (b.voices._p.playing or not b.voices._queue.is_empty() or b.voices.still <= 0.0): bad("голос поверх гибели танка", lines)
 			if not ours:
 				if lines.is_empty() or not (lines[0] as String).begins_with("Попадание"): bad("по врагу: сначала попадание", lines)
 				break
 			if v.alive:
 				if lines.is_empty() or lines[0] != "Пробили!" and not (lines[0] as String).begins_with("Пробили! "): bad("сначала «Пробили»", lines)
-				elif not (lines[0] in had): bad("«Пробили» вытеснено", had)
+				elif b.player.dead < 0.0 and not (lines[0] in had): bad("«Пробили» вытеснено", had)
 				if v.burning and not lines.any(func(x: String) -> bool: return x.begins_with("Горим")): bad("горит, а не сказано", lines)
-				if v.burning and not had.any(func(x: String) -> bool: return x.begins_with("Горим")): bad("«Горим» вытеснено", had)
+				if b.player.dead < 0.0 and v.burning and not had.any(func(x: String) -> bool: return x.begins_with("Горим")): bad("«Горим» вытеснено", had)
 				var whole: bool = lines.size() > 0 and "всё цело" in lines[0]
 				if whole and (lines.size() > 1 or v.burning or not film.men.is_empty() or not film.news.is_empty() or not v.works.losses().is_empty()): bad("«всё цело», а не цело", lines)
 				if not whole and lines.size() == 1 and film.hits.is_empty(): bad("ничего не задето, а не сказано", lines)

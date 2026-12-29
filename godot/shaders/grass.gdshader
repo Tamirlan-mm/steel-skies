@@ -11,6 +11,7 @@ uniform int carpet = 0;              // which kinds of ground have a crop of the
 global uniform vec4 land_eye;
 global uniform vec4 land_blast;      // where a gun has struck the ground with its breath: x, reach, z, seconds ago
 varying vec3 shade;
+varying vec3 stands;                 // in the world
 varying float up;
 
 void vertex() {
@@ -79,13 +80,15 @@ void vertex() {
 		h *= 1.0 - 0.75 * abs(hit) * up;
 	}
 	float y = land_y(q);
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(q.x, y + h - 0.02, q.y, 1.0)).xyz;
+	stands = vec3(q.x, y + h - 0.02, q.y);
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(stands, 1.0)).xyz;
 	vec3 gn = land_normal(p, 1.5);
 	NORMAL = normalize((inverse(MODEL_MATRIX) * vec4(normalize(gn + vec3(v.x, 0.0, v.y) * 1.2), 0.0)).xyz);
 	shade = c * mix(0.80, 1.2, r3) * mix(vec3(1.0), vec3(1.18, 1.08, 0.9), up);
 }
 
 void fragment() {
+	if (in_tank(stands)) discard;          // nothing grows between the men's feet
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	ALBEDO = shade * mix(0.32, 1.12, up);
 	ROUGHNESS = 0.72;

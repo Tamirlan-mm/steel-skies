@@ -14,13 +14,14 @@ const MOST := 5
 const FILE := "user://settings.cfg"
 const SIDE := {"tiger": "de", "t34": "ru"}
 const KEYS := {"show_fps": "fps"}       ## what has another name in the file
-const ALL := ["sens", "sound", "quality", "show_fps", "speech", "foes", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "whose", "nick", "hud", "tips"]
+const ALL := ["sens", "sound", "quality", "show_fps", "speech", "foes", "skill", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "whose", "nick", "hud", "tips"]
 var sens := 1.0
 var sound := 0.8
 var quality := 2            ## 0 fast, 1 middle, 2 best
 var show_fps := true
 var tank := "tiger"         ## which of the two is ours in the next fight; the other one is the enemy
 var foes := 1               ## how many stand against us there
+var skill := 1              ## how good the enemy's crews are, 0..2 (Crew.LEVEL)
 var shake := 1.0            ## how much of the jolts the eye is given
 var ring := 1.0             ## deafness and ringing after a hit: for those whose ears ring anyway
 var flash := true           ## the white flash of a round coming in
@@ -33,7 +34,7 @@ var driver := 1             ## how the picture gets to the card: Vulkan, or Dire
 var nick := ""              ## what the others see him by when they play together
 var done := {}               ## the campaign: chapter -> {side: which end he came to}
 var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
-var hud := 0                ## in the fight: only the crew's voice, or the plan and the rounds in their corners too (Hud.always)
+var hud := 0                ## in the fight: only the crew's voice, or the plan in its corner too (Hud.always)
 var tips := 1               ## the keys under the picture: never, until he knows them, always (Tips.mode)
 var whose := ""             ## whose papers lay on the table last: "de" or "ru"; nothing: by the tank
 var side := "de"            ## whose paper this sheet is
@@ -52,6 +53,7 @@ func _init() -> void:
 			var v: Variant = c.get_value("a", KEYS.get(k, k), get(k))
 			if typeof(v) == typeof(get(k)) or v is float and get(k) is int or v is int and get(k) is float: set(k, v)
 		foes = clampi(foes, 1, MOST)
+		skill = clampi(skill, 0, 2)
 		if tank != "t34": tank = "tiger"
 		if not whose in ["de", "ru"]: whose = ""
 		night = clampf(night, 0.0, 15.0)

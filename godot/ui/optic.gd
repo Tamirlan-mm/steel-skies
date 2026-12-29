@@ -100,6 +100,8 @@ func _process(dt: float) -> void:
 	# he keeps a little back from the brow pad, more so when it hits him: then a sideways
 	# throw of the head cuts a dark crescent out of one side and not the whole picture
 	var e := player.head * 1000.0
+	# the field glasses are no part of the tank: he holds their cups to his own brows, and they go where his head goes
+	if kind == 3: e = (e * 0.05).limit_length(0.4)
 	_m.set_shader_parameter("eye", e + Vector3(0, 0, 2.4 + 0.6 * Vector2(e.x, e.y).length()))
 	_m.set_shader_parameter("pupil", Vector2(g[2], 1.5))
 	_m.set_shader_parameter("tan_a", g[1])

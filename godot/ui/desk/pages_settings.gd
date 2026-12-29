@@ -24,8 +24,9 @@ const RIGHT := [
 	["quality", "Графика", "words", ["быстрая", "средняя", "лучшая"], 0],
 	["driver", "Видеодвижок", "words", ["Vulkan", "DirectX 12"], 0],
 	["show_fps", "Кадры в секунду на экране", "yes"],
-	["hud", "На экране в бою", "words", ["только экипаж", "ещё схема и снаряды"], 0],
+	["hud", "На экране в бою", "words", ["только экипаж", "ещё схема танка"], 0],
 	["foes", "Врагов в следующем бою", "words", ["1", "2", "3", "4", "5"], 1],
+	["skill", "Экипажи врага", "words", ["новички", "обычные", "опытные"], 0],
 ]
 ## What can be done from here: [name, words, at the right end], and where the page lies when it has them.
 const DO := [

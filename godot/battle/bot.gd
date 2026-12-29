@@ -32,7 +32,10 @@ var _shaken := 0.0
 var _smoked := 0.0
 var _blind := 0.0
 var _refuge := Vector3.INF  ## where he hides without a gun
+var _laid: Tank             ## whom that order was about
+var _beaten := 0            ## how many places he has searched in vain
 var _lost := 0.0            ## s since he last saw the one he is after
+var _called := 0.0          ## s since the one he is after was picked out: the order takes its time
 var _dwell := 0.0           ## s he has gone on standing for a shot that does not come
 
 
@@ -49,7 +52,11 @@ func _init(tank: Tank, enemies: Array, b: Battle, had: Crew = null) -> void:
 ## He is told roughly where one of them has come up.
 func hear_of(f: Tank) -> void:
 	crew.meet(f)
-	crew.sights[f].last = f.position + Vector3(rng.randf_range(-90, 90), 0, rng.randf_range(-90, 90))
+	crew.sights[f].last = f.position + _about(battle.rumour)
+
+
+func _about(r: float) -> Vector3:
+	return Vector3(rng.randf_range(-r, r), 0, rng.randf_range(-r, r))
 
 
 ## What he is to do (Roster.Entry.hint): {"do": "hunt" (or nothing), "hold", "go", "run"; "to": Vector2 or a row of them;
@@ -118,7 +125,12 @@ func step(dt: float) -> void:
 		if int(me.ammo.get(k, 0)) > 0:
 			o.shell = k
 			break
-	if crew.knows(): o.fire = crew.lay(dt) and d < reach() * 1.2      # nobody spends his rounds and shows himself at what he cannot hurt
+	if foe != _laid:
+		_laid = foe
+		_called = 0.0
+	_called = _called + dt if crew.knows() else maxf(0.0, _called - dt)
+	if crew.knows() and _called < Crew.ORDER * float(crew.trade.first): crew.point(Crew.middle(foe))
+	elif crew.knows(): o.fire = crew.lay(dt) and d < reach() * 1.2      # nobody spends his rounds and shows himself at what he cannot hurt
 	else: crew.point(_watched(dt))
 	_drive(dt, d)
 	var v := me.vitals
@@ -236,7 +248,9 @@ func _drive(dt: float, d: float) -> void:
 		o.steer = 0.0
 		return
 	if me.position.distance_to(last_seen) < 40.0 and not seen:
-		crew.last_seen = foe.position + Vector3(rng.randf_range(-120, 120), 0, rng.randf_range(-120, 120))
+		# nobody here: he goes on looking, and what he hears brings him nearer each time
+		_beaten += 1
+		crew.last_seen = foe.position + _about(maxf(120.0, battle.rumour * (1.0 - 0.25 * _beaten)))
 	var edge := battle.world.half - 65.0
 	to.x = clampf(to.x, -edge, edge)
 	to.z = clampf(to.z, -edge, edge)

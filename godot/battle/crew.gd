@@ -8,6 +8,10 @@ const JUDGE := 0.13        ## share of the distance he is out by, one sigma: the
 const HAND := 0.00035      ## rad, how still the cross lies on the target once he has settled
 const BLIND := [1.0, 1.6, 9.0]   ## the same with the front glass cracked, and with the sight gone: he lays along the barrel
 const FIRST := 2.6         ## s from seeing the target in the sight to the first shot
+const ORDER := 4.0         ## s before that: the commander has picked him out, names him, and the gunner finds him
+const SEARCH := 24.0       ## s they look about, on the average, till they pick out a tank that stands still in the
+						   ## open 700 m off; some find him at once, others not for a minute. By feel, like all of these:
+const FLASH := 4.0         ## s a gun that has fired gives its place away
 
 ## How long they have been at it. The figures above are those of a crew that has learnt its trade; how
 ## much better old hands and how much worse men in their first fight are is by feel: nobody measured it.
@@ -17,10 +21,22 @@ const TRADE := {
 	"old": {"look": 1.5, "judge": 0.6, "first": 0.75, "hand": 0.8},      ## three years of war in the same company
 }
 
+## How good the others are, as the player wants it: this comes on top of their trade.
+const LEVEL := ["new", "", "old"]
+
+
+static func skilled(trade_: String, level: int) -> Dictionary:
+	var out: Dictionary = TRADE[trade_].duplicate()
+	for k: String in out: out[k] *= float(TRADE[LEVEL[level]][k])
+	return out
+
+
 ## What he knows of one of them.
 class Sight:
 	var seen := false          ## there is a clear line to him now
 	var hull := true           ## the hull can be laid on, not the turret alone
+	var clear := 1.0           ## 0..1: how little stands before him
+	var need := 1.0            ## how long it takes to find him, this time, against the average
 	var noticed := 0.0         ## 0..1: he has been picked out
 	var last := Vector3.INF
 
@@ -58,18 +74,28 @@ func _init(tank: Tank, enemies: Array, b: Battle) -> void:
 	me = tank
 	foes = enemies
 	if not enemies.is_empty(): foe = enemies[0]
-	for f: Tank in foes: sights[f] = Sight.new()
 	battle = b
 	b.crews.append(self)
 	rng.seed = randi()      # so that a fight started from a known seed can be run again
+	for f: Tank in foes: _new_sight(f)
 	wrong = _misjudge()
 
 
 ## One more of them has come.
 func meet(f: Tank) -> void:
 	if not f in foes: foes.append(f)
-	if not sights.has(f): sights[f] = Sight.new()
+	if not sights.has(f): _new_sight(f)
 	if foe == null: foe = f
+
+
+func _new_sight(f: Tank) -> void:
+	sights[f] = Sight.new()
+	_luck(sights[f])
+
+
+## Whoever searches a landscape finds what is in it after no fixed time: the odds are the same every second.
+func _luck(s: Sight) -> void:
+	s.need = clampf(-log(maxf(rng.randf(), 1e-4)), 0.3, 2.6)
 
 
 func _misjudge() -> float:
@@ -137,20 +163,40 @@ func watch(dt: float, sharp := 1.0) -> void:
 	for f: Tank in foes:
 		var s: Sight = sights[f]
 		if again:
-			s.hull = f.alive() and battle.sees(eye(), middle(f))
-			s.seen = s.hull or f.alive() and battle.sees(eye(), f.turret_transform() * Vector3(0, 0.5, 0))
+			s.clear = battle.shown(eye(), middle(f)) if f.alive() else 0.0
+			s.hull = s.clear > 0.0
+			if not s.hull and f.alive(): s.clear = 0.5 * battle.shown(eye(), f.turret_transform() * Vector3(0, 0.5, 0))
+			s.seen = s.clear > 0.0
+		if not f.alive():          # they see him go up, or his men run: nobody wastes a round on a wreck
+			s.noticed = 0.0
+			continue
 		if not s.seen:
 			if f == foe and s.noticed > 0.0 and s.noticed - dt * 0.05 <= 0.0: wrong = _misjudge()    # a new target, a new guess
+			if s.noticed > 0.0 and s.noticed - dt * 0.05 <= 0.0: _luck(s)
 			s.noticed = maxf(0.0, s.noticed - dt * 0.05)
 			continue
-		# a big thing that moves or fires is picked out sooner than one that sits still
-		var d := me.position.distance_to(f.position)
-		var rate := clampf(420.0 / maxf(60.0, d), 0.25, 3.0) * (1.6 if absf(f.speed) > 2.0 else 0.8) * sharp
-		s.noticed = minf(1.0, s.noticed + rate * dt * 0.7)
+		s.noticed = minf(1.0, s.noticed + finds(f, s) * sharp * dt)
 		if s.noticed >= 1.0: s.last = f.position
 	if not seen:
 		on_target = maxf(0.0, on_target - dt * 2.0)
 		masked = 0.0
+
+
+## How much of the search for him one second is. What is far, half behind leaves or a bank, or off to the side
+## of where they look is found late; what moves, sooner; what has just fired, almost at once.
+func finds(f: Tank, s: Sight) -> float:
+	if s.noticed >= 1.0: return 1.0
+	var d := maxf(40.0, me.position.distance_to(f.position))
+	var rate := minf(pow(700.0 / d, 1.5), 14.0) * (1.0 + 3.0 * clampf(absf(f.speed) / 4.0, 0.0, 1.0)) * s.clear
+	var to := f.position - me.position
+	var off := absf(wrapf(atan2(to.x, to.z) - me.heading() - me.turret_yaw, -PI, PI))
+	if off > 1.05 and d > 120.0: rate *= 0.35
+	if battle.clock - float(battle.flashed.get(f, -99.0)) < FLASH: rate *= 10.0
+	# one of the others has him already, and says where
+	for c: Crew in battle.crews: if c != self and c.me.team == me.team and c.me.alive() and c.sights.has(f) and c.sights[f].known():
+		rate *= 2.0
+		break
+	return rate / (SEARCH * s.need)
 
 
 ## The distance as he would call it out.

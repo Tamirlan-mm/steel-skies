@@ -25,6 +25,7 @@ uniform float clock = 0.0;             // for pictures of the wind: seconds late
 global uniform vec4 land_eye;
 global uniform vec4 land_blast;   // where a gun has struck the ground with its breath: x, reach, z, seconds ago
 varying vec3 shade;
+varying vec3 stands;                 // in the world
 
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -97,6 +98,7 @@ void vertex() {
 	vec3 w = vec3(q.x, base + h - 0.02 + (field > 0 ? land_y(q) - base : 0.0), q.y);
 	w = shoved(w);
 	if (keep < 0.5) w = vec3(p.x, base - 50.0, p.y);         // a point: nothing is drawn
+	stands = w;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
 	vec3 gn = field > 0 ? land_normal(p, 1.5) : vec3(0.0, 1.0, 0.0);
 	vec3 n = field > 0 ? NORMAL : normalize(mat3(MODEL_MATRIX) * NORMAL);
@@ -104,6 +106,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (in_tank(stands)) discard;          // nothing grows between the men's feet
 	vec4 t = texture(colour, UV);
 	vec2 ux = dFdx(UV), uy = dFdy(UV);
 	float gr;

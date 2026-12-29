@@ -108,12 +108,15 @@ func _checks(b: Battle, p: Player, c: Chart) -> void:
 	ok(not p.glasses() and not p.zoom, "no field glasses with the map in his hands")
 	button(p, MOUSE_BUTTON_RIGHT, false)
 	# sheet and wheel
+	c.at = Chart.on_paper(Vector2.ZERO, side)
 	var was := c.at
 	move(p, Vector2(50, 20))
 	ok(c.at.x < was.x and c.at.y < was.y, "the sheet goes with the mouse")
 	var yaw := p.yaw
 	move(p, Vector2(-50, -20))
 	ok(c.at.distance_to(was) < 0.01 and p.yaw == yaw, "and back, and his head stays")
+	c.near = 0.0
+	await wait(60)
 	var far := c.reach()
 	for i in 12: button(p, MOUSE_BUTTON_WHEEL_UP)
 	await wait(60)
@@ -153,7 +156,10 @@ func _checks(b: Battle, p: Player, c: Chart) -> void:
 	p.choose(Player.Seat.LOADER)
 	ok(not c.on, "he leaves the seat: the map stays there")
 	key(p, "chart")
-	ok(not c.on, "the loader has none")
+	ok(c.on, "the loader is handed it as well")
+	ok(c._own != null and c._own.mesh != null, "it says where they are")
+	ok(c.at.distance_to(Chart.on_paper(Vector2(b.own.position.x, b.own.position.z), c.army)) < 0.1, "and opens there")
+	key(p, "chart")
 	p.take(Player.Seat.COMMANDER)
 	b.own.vitals.wounds["commander"] = [{"limb": "arm", "how": 1}]
 	key(p, "chart")

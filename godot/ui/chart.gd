@@ -1,7 +1,7 @@
 class_name Chart extends Node3D
-## The commander's paper map in its case, held under his eyes: the Red Army's 1:50 000 in a
-## planshet, the "Deutsche Heereskarte" 1:100 000 on a board. It shows nobody where he is: he finds
-## himself by the roads, the heights and the kilometre lines. What he draws on it stays for the fight.
+## The commander's paper map in its case, held under the eyes of whoever has asked for it: the Red Army's 1:50 000 in a
+## planshet, the "Deutsche Heereskarte" 1:100 000 on a board. The commander's pencil keeps on it where they are
+## themselves, and nothing of the enemy. What is drawn on it stays for the fight.
 ## The sheets are made by tools/map/chart_rkka.py and chart_heer.py, the cases by chart_case.py.
 
 signal drawn(marks: Array)
@@ -32,7 +32,7 @@ var k := 0.0                     ## 0..1 how far it is up
 var glance := 0.0                ## 0..1 he looks over it at the field
 var colour := "red"
 var marks: Array = []            ## what is drawn: {"colour": "red" or "blue", "points": PackedVector2Array in metres of the game, x and z}
-var near := 0.25                 ## 0 at arm's length .. 1 nose to the paper
+var near := 0.625                ## 0 at arm's length .. 1 nose to the paper
 var turn := 0.0                  ## rad the case is turned in his hands
 var at := Vector2.ZERO           ## mm on the sheet: what lies in the middle of the window
 var tip := Vector2.ZERO          ## mm from there: the point of the pencil
@@ -51,6 +51,8 @@ var _lift := 1.0
 var _waits: PackedStringArray = []
 var _meshes := {}                ## mark -> its MeshInstance3D, by its place in `marks`
 var _out := 0.0
+var _own: MeshInstance3D         ## where they are themselves
+var _own_at := Transform2D()
 
 
 # ---- places and squares
@@ -261,13 +263,11 @@ static func _stick(w: String) -> ArrayMesh:
 	return st.commit()
 
 
-## The commander's place, or the gunner's when nobody is left to command him: alive, and with whole arms.
+## Whoever asks for it is handed it: alive, and with whole arms. In truth it stayed with the commander, but
+## nobody finds his way without it.
 func allowed(say := false) -> bool:
 	var p := player
 	if p.dead >= 0.0 or p.away or not p.able() or not p.tank.alive(): return false
-	if p.seat != Player.Seat.COMMANDER and (p.seat != Player.Seat.GUNNER or p.tank.vitals.staffed("commander")):
-		if say: p.battle.said.emit("Карта у командира", "plain")
-		return false
 	for w: Dictionary in p.tank.vitals.wounds.get(Player.ROLES[p.seat], []):
 		if w.limb in ["arm", "burn"] and w.how > 1:
 			if say: p.battle.said.emit("Карту не удержать: " + ("ранена рука" if w.limb == "arm" else "обожжены руки"), "warn")
@@ -281,6 +281,8 @@ func take_up() -> void:
 		player.battle.said.emit("Карта ещё в сумке, подожди" if not _waits.is_empty() else "Карты этого места нет", "plain")
 		return
 	on = true
+	at = _within(on_paper(Vector2(player.tank.position.x, player.tank.position.z), army))
+	_here(true)
 	_sight = player.sight
 	player.sight = false
 	player.zoom = false
@@ -289,7 +291,7 @@ func take_up() -> void:
 
 
 func put_down(at_once := false) -> void:
-	if on and _sight and player.seat == Player.Seat.GUNNER and not at_once: player.sight = true
+	if on and _sight and player.seat in [Player.Seat.GUNNER, Player.Seat.RADIO] and not at_once: player.sight = true
 	on = false
 	pen = false
 	if at_once:
@@ -414,7 +416,27 @@ func lay(all: Array) -> void:
 func redraw() -> void:
 	for o: Node in _lines.get_children(): o.queue_free()
 	_meshes.clear()
+	_own = null
 	if _case != null: for i in marks.size(): _draw_mark(i)
+	if on: _here(true)
+
+
+## The commander has kept count of the way: a small ring in the colour of his own side where the tank stands, with a
+## stroke the way it looks. He draws it anew as they go.
+func _here(now := false) -> void:
+	if _case == null: return
+	var t := player.tank
+	var p := Vector2(t.position.x, t.position.z)
+	if not now and p.distance_to(_own_at.origin) < sheet(army).scale * 0.0003 and absf(wrapf(t.heading() - _own_at.get_rotation(), -PI, PI)) < 0.12: return
+	_own_at = Transform2D(t.heading(), p)
+	if _own == null:
+		_own = _piece(null, _wax[CASE[army].own])
+		_lines.add_child(_own)
+	var mm: float = sheet(army).scale * 0.001
+	var way := Vector2(sin(t.heading()), cos(t.heading()))
+	var ring := PackedVector2Array([p + way * 7.0 * mm, p + way * 2.2 * mm])
+	for i in 25: ring.append(p + way.rotated(TAU * i / 24.0) * 2.2 * mm)
+	_own.mesh = _ribbon(ring)
 
 
 func _draw_mark(i: int) -> void:
@@ -464,6 +486,7 @@ func step(dt: float) -> void:
 	if rehearse: k = 1.0
 	visible = k > 0.0 and _case != null
 	if on:
+		_here()
 		turn += Input.get_axis("up", "down") * dt * 1.5
 		if not Input.is_action_pressed("fire") and DisplayServer.get_name() != "headless": touch(false)
 	else: _aside = _aside.lerp(Vector2.ZERO, 1.0 - exp(-dt * 9.0))

@@ -272,7 +272,7 @@ func step(dt: float, orders: Orders) -> void:
 		if not news.is_empty(): event.emit("lost", {"losses": news})
 	# a tank that neither goes nor shoots is a target: they get out
 	_idle = _idle + dt if works.useless() else 0.0
-	if _idle > (9.0 if held.is_empty() else 25.0): give_up("useless")
+	if _idle > (9.0 if held.is_empty() else 12.0): give_up("useless")
 
 
 func _plan_swaps() -> void:

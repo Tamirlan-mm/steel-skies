@@ -300,6 +300,7 @@ func begin(r: Roster = null) -> void:
 	battle = Battle.new()
 	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(battle)
+	battle.skill = 1 if measuring else menu.skill
 	if measuring: seed(Bench.FIGHT)
 	if r != null:
 		net.takes(battle)

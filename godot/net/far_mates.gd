@@ -11,7 +11,7 @@ func _init(c: Crew, b: Battle, g: Guest) -> void:
 
 
 func step(dt: float) -> void:
-	if me.alive(): crew.watch(dt, 1.0 if me.vitals.staffed("commander") else 0.35)
+	if me.alive(): crew.watch(dt, EYES if me.vitals.staffed("commander") else 0.35 * EYES)
 
 
 func show_place(p: Vector3) -> void:

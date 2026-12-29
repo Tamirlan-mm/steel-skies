@@ -38,7 +38,7 @@ const RULE := {"tiger": "Т-34 шириной 3 м: 6 тысячных — 500 �
 const PLURAL := {"AP": "бронебойные", "HE": "осколочные", "APCR": "подкалиберные", "APHE": "каморные"}
 const ROOM := 3              ## lines of talk at once
 
-static var always := false   ## the menu: plan and rounds stay in their corners
+static var always := false   ## the menu: the plan stays in its corner
 static var _pics := {}
 
 var battle: Battle
@@ -63,8 +63,8 @@ var _n := 0
 var _task_t := -1.0
 var _end_k := 0.0
 # what has changed a moment ago, s it still shows, and how far each has come up
-var _left := {"rounds": 0.0, "turret": 0.0, "range": 0.0, "gear": 0.0, "seats": 0.0}
-var _up := {"rounds": 0.0, "turret": 0.0, "range": 0.0, "gear": 0.0, "seats": 0.0}
+var _left := {"turret": 0.0, "range": 0.0, "gear": 0.0, "seats": 0.0}
+var _up := {"turret": 0.0, "range": 0.0, "gear": 0.0, "seats": 0.0}
 var _was := {}
 var _swung := 0.0
 var _asked := 0.0
@@ -146,7 +146,7 @@ static func teller(text: String) -> PackedStringArray:
 
 
 func say(text: String, tone := "plain") -> void:
-	if text == "": return
+	if text == "" or player.dead >= 0.0 and battle.onlooker == null: return        # the dead are told nothing
 	if tone == "bad": _hurt = 1.0
 	for f: Array in feed:
 		if f[0] == text and f[7] < 5.0:                # the same again: it only stands longer
@@ -174,6 +174,7 @@ static func _life(f: Array) -> float:
 
 ## Three lines at most are up. The rest wait their turn, what weighs more before what weighs less.
 func _pick(dt: float) -> void:
+	if player.dead >= 0.0 and battle.onlooker == null: feed.clear()
 	for i in range(feed.size() - 1, -1, -1):
 		var f: Array = feed[i]
 		f[2 if f[6] >= 0 else 7] += dt
@@ -248,7 +249,6 @@ func _changed(key: String, value: Variant) -> bool:
 
 func _watch(dt: float) -> void:
 	var t := battle.own
-	if _changed("round", [t.shell, t.orders.shell, t.chambered(), t.ammo.values()]): _left.rounds = 3.2
 	if _changed("range", [player.hand, player.mg_hand, player.on_mg]) and player.seat == Player.Seat.GUNNER: _left.range = 4.0
 	if _changed("gear", [t.gear, t.orders.gear]) and player.seat == Player.Seat.DRIVER: _left.gear = 2.2
 	if _changed("seat", player.seat): _left.seats = 2.4
@@ -258,11 +258,11 @@ func _watch(dt: float) -> void:
 	if _swung > 0.12 and not (player.seat == Player.Seat.LOADER and player.works()):
 		_left.turret = 2.2
 		_swung = minf(_swung, 0.2)
-	if Input.is_action_just_pressed("report"): for k: String in ["rounds", "turret", "seats"]: _left[k] = 0.0
+	if Input.is_action_just_pressed("report"): for k: String in ["turret", "seats"]: _left[k] = 0.0
 	var off := battle.onlooker != null or player.dead >= 0.0 or result != "" or player.dark() > 0.0 or not t.alive()
 	for k: String in _left:
 		_left[k] = maxf(0.0, _left[k] - dt)
-		var on: bool = _left[k] > 0.0 or always and (k in ["rounds", "turret"] or k == "gear" and player.seat == Player.Seat.DRIVER or k == "range" and player.sight and player.seat == Player.Seat.GUNNER)
+		var on: bool = _left[k] > 0.0 or always and (k == "turret" or k == "gear" and player.seat == Player.Seat.DRIVER or k == "range" and player.sight and player.seat == Player.Seat.GUNNER)
 		if off or k in ["range"] and player.seat != Player.Seat.GUNNER or k == "gear" and player.seat != Player.Seat.DRIVER: on = false
 		if player.chart.on and k != "seats": on = false
 		_up[k] = move_toward(_up[k], 1.0 if on else 0.0, dt * (5.0 if on else 2.6))
@@ -275,7 +275,6 @@ func _answer(dt: float) -> void:
 	if _asked > 0.0 or not battle.manned or battle.over or not t.alive() or not player.able() or player.away or player.chart.on: return
 	var v := t.vitals
 	if player.seat == Player.Seat.GUNNER and Input.is_action_just_pressed("fire") and not t.can_fire():
-		_left.rounds = 2.6
 		_asked = 2.5
 		if not v.works.gun_ok: say("Пушка не стреляет" + (", заряжающий чинит" if v.works.mends_gun() and v.staffed("loader") else ""), "warn")
 		elif t.ammo.get(t.shell, 0) <= 0: say("Заряжающий: такие снаряды кончились", "warn")
@@ -355,7 +354,6 @@ func _draw() -> void:
 		draw_polygon([Vector2(size.x - w, 0), Vector2(size.x, 0), size, Vector2(size.x - w, size.y)], [no, e, e, no])
 	if player.works(): _dot()
 	if _up.range > 0.0: _range(smoothstep(0.0, 1.0, _up.range))
-	if _up.rounds > 0.0: _rounds(t, smoothstep(0.0, 1.0, _up.rounds))
 	if _up.gear > 0.0: _gear(t, smoothstep(0.0, 1.0, _up.gear))
 	if _up.seats > 0.0: _places(smoothstep(0.0, 1.0, _up.seats))
 	if _task_t > 0.0 and result == "" and night <= 0.0: _orders()
@@ -410,24 +408,6 @@ func _range(k: float) -> void:
 	if int(tips.done.get("rule", 0)) < 1500:                  # frames he has had it before him: half a minute, all told
 		tips.done["rule"] = int(tips.done.get("rule", 0)) + 1
 		Letters.put(self, Vector2(size.x * 0.5, 122 * _u), RULE[battle.own.id], 25 * _u, Color(Letters.INK, k), false, 1)
-
-
-## The rounds as they are, come up from below: the one in the breech stands highest.
-func _rounds(t: Tank, k: float) -> void:
-	for i in player.rounds.size():
-		var kind: String = player.rounds[i]
-		var n: int = t.ammo.get(kind, 0)
-		var on := t.shell == kind
-		var pic := picture(t.id, kind)
-		var box := Vector2(pic.get_width(), pic.get_height()) * 0.40 * _u
-		var at := Vector2(size.x - _inset() - (330 - i * 124) * _u, size.y + ((44.0 if on else 116.0) + (1.0 - k) * 380.0) * _u)
-		var light := 1.0 if on else 0.82
-		Letters.shade(self, at + Vector2(-8, -box.y * 0.5), Vector2(74 * _u, box.y * 0.62), 0.34 * k)
-		draw_texture_rect(pic, Rect2(at - Vector2(box.x * 0.5, box.y), box), false, Color(light, light, light, k) if n > 0 else Color(0.2, 0.2, 0.2, 0.75 * k))
-		var y := size.y - 46 * _u
-		Letters.put(self, Vector2(at.x, y), str(n), 38 * _u, Color(Letters.INK if n > 0 else Letters.BAD, k), true, 1)
-		var after := t.orders.shell == kind and not on
-		Letters.put(self, Vector2(at.x, size.y - 18 * _u), "следующий" if after else "в стволе" if on and t.chambered() else "ZXV"[i], 20 * _u, Color(Letters.WARM if after else Letters.INK, k * (1.0 if after or on else 0.7)), false, 1)
 
 
 func _gear(t: Tank, k: float) -> void:

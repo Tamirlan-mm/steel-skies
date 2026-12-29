@@ -3,6 +3,8 @@ class_name Mates extends RefCounted
 ## looks out and calls, the gunner lays on what he is shown and fires on the word. A tank with
 ## nobody but them is a Bot's.
 
+const EYES := 2.5            ## a man who is played wants to be told of what there is to see: his crew finds it sooner than the others do
+
 signal said(text: String, tone: String, keys: Array, weight: int)
 
 var me: Tank
@@ -67,7 +69,7 @@ func step(dt: float) -> void:
 	var v := me.vitals
 	_order = maxf(0.0, _order - dt)
 	# the commander looks out unless a person does; buttoned up he sees half as well
-	crew.watch(dt, 1.0 if v.staffed("commander") else 0.35)
+	crew.watch(dt, EYES if v.staffed("commander") else 0.35 * EYES)
 	var boss: Variant = at(Player.Seat.COMMANDER)
 	var commands := boss != null
 	if not commands and v.staffed("commander"):

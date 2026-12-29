@@ -10,6 +10,7 @@ const STALE := 4.0
 var lang := "de"             ## "de", "ru" or "" for silence
 var wired := true            ## the intercom works; without it they shout over the engine
 var still := 0.0             ## s nobody says a word: a tank has just been lost, and that is heard by itself
+var shut := Callable()       ## says whether there is nobody to hear them: he is dead, or the tank is lost
 var _p := AudioStreamPlayer.new()
 var _queue: Array = []       ## [keys, weight, age]
 var _now := 0
@@ -29,7 +30,7 @@ static func has(key: String, lang_ := "de") -> bool:
 
 
 func say(keys: Array, weight := -1) -> void:
-	if lang == "" or keys.is_empty() or still > 0.0: return
+	if lang == "" or keys.is_empty() or still > 0.0 or shut.is_valid() and shut.call(): return
 	var w: int = weight if weight >= 0 else int(WEIGHT.get(keys[0], 1))
 	if _p.playing or not _rest.is_empty():
 		if w == 3 and _now < 3:
@@ -83,6 +84,7 @@ func _line(key: String) -> AudioStreamMP3:
 
 func _process(dt: float) -> void:
 	still = maxf(0.0, still - dt)
+	if (_p.playing or not _queue.is_empty()) and shut.is_valid() and shut.call(): hush()
 	for i in range(_queue.size() - 1, -1, -1):
 		_queue[i][2] += dt
 		if _queue[i][2] > STALE: _queue.remove_at(i)
