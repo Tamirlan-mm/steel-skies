@@ -42,6 +42,7 @@ func _run() -> void:
 
 func _shots(to: String, which: PackedStringArray) -> void:
 	TablePages.still = true
+	Menu.drives = true
 	var back := ColorRect.new()
 	back.color = Color(0.45, 0.5, 0.42)
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -190,6 +191,7 @@ func _same(key: String) -> bool: return str(_filed(key)) == str(menu.get(key))
 func _checks() -> void:
 	var kept := FileAccess.get_file_as_bytes(Menu.FILE)
 	menu.done = {}
+	Menu.drives = true              # as Windows shows the settings: one row more than elsewhere
 	t.went.connect(func(w: String) -> void: heard.append(w))
 	t.go.connect(func(c: String, s: String) -> void: heard.append(c + " " + s))
 	t.home.connect(func() -> void: heard.append("home"))
@@ -199,6 +201,7 @@ func _checks() -> void:
 		await _first(side)
 		await _day(side)
 		for where: String in ["fight", "hangar"]: await _pause(side, where)
+		await _settings(side)
 	await _nothing_left()
 	if kept.is_empty(): DirAccess.remove_absolute(ProjectSettings.globalize_path(Menu.FILE))
 	else: FileAccess.open(Menu.FILE, FileAccess.WRITE).store_buffer(kept)
@@ -365,7 +368,7 @@ func _pause(side: String, where: String) -> void:
 		menu.visible = false
 	root.size = SCREENS[0]
 	menu.visible = true
-	await _wait(0.1)
+	await _wait(Desk.DEAF + 0.1)          # a new table hears no click at first; the hangar has too few lines to pass that time by itself
 	for s: Sheet in menu.board.row:
 		for f: String in s.page.faults(): ok(false, "%s %s: %s" % [side, where, f])
 		menu.board.keys(s)
@@ -410,6 +413,30 @@ func _pause(side: String, where: String) -> void:
 	await _wait(0.1)
 	ok(menu.board == null and menu.get_child_count() == 1, "the sheet of the pause stays behind")
 	paused = false
+
+
+## The two sheets of the settings in every place where they can lie, on every screen, with the row that only Windows has
+## and without it.
+func _settings(side: String) -> void:
+	for windows: bool in [true, false]:
+		Menu.drives = windows
+		for where: String in ["fight", "among", "host", "hangar", "table"]:
+			var what := "%s settings, %s%s" % [side, where, ", Windows" if windows else ""]
+			var pieces := {}
+			var d := Desk.new(side, where != "table")
+			var all := SettingsPage.lay(d, SettingsPage.pages(side, menu, where, func(_w: String) -> void: pass, {}, pieces))
+			root.add_child(d)
+			ok(pieces.has("driver") == windows, what + ": the row of the driver")
+			for screen: Vector2i in SCREENS + [Vector2i(1280, 720)]:
+				root.size = screen
+				await _wait(0.03)
+				for s: Sheet in all:
+					for f: String in s.page.faults(): ok(false, "%s: %s" % [what, f])
+					for c: Vector2 in [Vector2.ZERO, Vector2(s.page.mm.x, 0), s.page.mm, Vector2(0, s.page.mm.y)]: ok(Rect2(Vector2.ZERO, d.size).has_point(d.on_screen(s, c)), "%s: a sheet is off a screen of %s" % [what, screen])
+			d.queue_free()
+	root.size = SCREENS[0]
+	Menu.drives = true
+	await process_frame
 
 
 ## Round after round of papers: nothing of them stays.

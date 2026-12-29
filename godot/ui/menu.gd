@@ -26,6 +26,7 @@ var ring := 1.0             ## deafness and ringing after a hit: for those whose
 var flash := true           ## the white flash of a round coming in
 var racks := {}             ## tank -> what lies where in it (Stowage.laid) and "gun"; a tank that is not in it is filled as usual
 var films := 0              ## the kill cam: after every tank, only at the end, never
+static var drives := OS.get_name() == "Windows"      ## only there he can choose the way to the card; a test sets it anywhere
 var night := 5.0            ## s it stays dark after the death of the man who is played
 var own_film := true        ## then he sees what killed him
 var driver := 1             ## how the picture gets to the card: Vulkan, or DirectX 12 (the first choice: under Vulkan the card's driver fell over three times); from the next start
@@ -84,7 +85,7 @@ func choose_tank(kind: String) -> void:
 func table_side() -> String: return whose if whose != "" else SIDE[tank]
 
 
-static func can_drive() -> bool: return OS.get_name() == "Windows"
+static func can_drive() -> bool: return drives
 
 
 func _ready() -> void:
