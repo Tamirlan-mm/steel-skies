@@ -10,6 +10,9 @@ A = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../godot/assets'
 PIC = {'compress/mode': 2, 'mipmaps/generate': 'true', 'detect_3d/compress_to': 0, 'compress/normal_map': 2, 'roughness/mode': 1}
 
 
+THIN = {'rye', 'oats', 'barley', 'flax', 'clover', 'meadow', 'sedge', 'reed', 'dill', 'parsley', 'fireweed'}      # sheets of thin stalks
+
+
 def rule(f):
     d, n = f.split('/', 1); stem, ext = os.path.splitext(n)
     if ext == '.glb': return 'scene', {'meshes/ensure_tangents': 'false' if d in ('village', 'flora') or n == 'guts.glb' else 'true', 'meshes/generate_lods': 'false' if d in ('flora', 'village') else 'true', 'meshes/create_shadow_meshes': 'true', 'meshes/light_baking': 0, 'animation/import': 'false'}
@@ -18,10 +21,10 @@ def rule(f):
     if n.split('/')[-1].startswith('ground_'): return 'texture', {**PIC, 'compress/mode': 0, 'mipmaps/generate': 'false', 'process/fix_alpha_border': 'false'}      # numbers, not colours
     if n.split('/')[-1].startswith('chart_'): return 'texture', {**PIC, 'compress/mode': 0 if stem.endswith('_n') else 1, 'compress/lossy_quality': 0.95, 'compress/normal_map': 0, 'roughness/mode': 0}      # print a hair wide: block packing eats it
     if n.endswith('far_cover.png'): return 'texture', {**PIC, 'compress/mode': 0, 'process/fix_alpha_border': 'false'}
-    if d == 'flora' and stem.endswith('_card_n'): return 'texture', {**PIC, 'compress/high_quality': 'true'}      # normal, depth and share of the sky: four numbers, not a normal map
+    if d == 'flora' and (stem.endswith('_card_n') or stem == 'stand_n'): return 'texture', {**PIC, 'compress/high_quality': 'true', 'process/fix_alpha_border': 'false'}      # normal, depth and share of the sky: four numbers, not a normal map
     if stem.endswith('_n') and d != 'tex': return 'texture', {**PIC, 'compress/normal_map': 1}
     if stem.endswith('_n'): return 'texture', {**PIC, 'compress/normal_map': 1}
-    if d == 'flora' and stem.endswith('_c') and not stem.startswith('bark_'): return 'texture', {**PIC, 'mipmaps/preserve_alpha_test_coverage': 'true', 'mipmaps/alpha_test_threshold': 0.4}
+    if d == 'flora' and stem.endswith('_c') and not stem.startswith('bark_'): return 'texture', {**PIC, 'mipmaps/preserve_alpha_test_coverage': 'true' if stem[:-2] in THIN else 'false', 'mipmaps/alpha_test_threshold': 0.4}
     if d in ('tiger', 't34') and stem.endswith('_g'): return 'texture', {**PIC, 'compress/mode': 0}      # three lights in one picture: any block packing smears one over the other
     if d in ('tiger', 't34') and stem.endswith('_c'): return 'texture', {**PIC, 'compress/high_quality': 'true'}
     return 'texture', dict(PIC)

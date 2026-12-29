@@ -9,7 +9,7 @@ uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 tint = vec3(1.0);
 uniform float many = 1.0;         // shapes one above the other in the picture (kit.json: many)
 uniform float cut = 0.4;
-uniform float grain = 1.0;
+uniform float grain = 0.6;
 const float LOOKS = 8.0;
 varying vec3 own;
 varying flat vec3 turn_;      // the look before, the look after, how far between
@@ -84,6 +84,6 @@ void light() {
 	// sky a place sees and how it faces the sun
 	float nl = dot(NORMAL, LIGHT);
 	float d = max(0.0, (nl + ROUGHNESS) / ((1.0 + ROUGHNESS) * (1.0 + ROUGHNESS)));
-	float sun = LIGHT_IS_DIRECTIONAL ? mix(0.06, 1.2, smoothstep(0.3, 0.95, sky_) * smoothstep(-0.6, 0.7, nl)) * mix(0.55, 1.0, green_) : 1.0;
+	float sun = LIGHT_IS_DIRECTIONAL ? mix(0.06, 1.0, smoothstep(0.3, 0.95, sky_) * smoothstep(-0.6, 0.7, nl)) * mix(0.55, 1.0, green_) : 1.0;
 	DIFFUSE_LIGHT += (d + (1.0 - d) * BACKLIGHT) * LIGHT_COLOR * ATTENUATION * sun / PI;
 }

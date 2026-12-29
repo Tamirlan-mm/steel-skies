@@ -8,7 +8,7 @@ uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repea
 uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 tint = vec3(1.0);
 uniform float cut = 0.4;
-uniform float grain = 1.0;
+uniform float grain = 0.6;
 varying float sky_;
 varying float green_;
 varying vec3 way;
@@ -50,6 +50,6 @@ void fragment() {
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float d = max(0.0, (nl + ROUGHNESS) / ((1.0 + ROUGHNESS) * (1.0 + ROUGHNESS)));
-	float sun = LIGHT_IS_DIRECTIONAL ? mix(0.06, 1.2, smoothstep(0.3, 0.95, sky_) * smoothstep(-0.6, 0.7, nl)) * mix(0.55, 1.0, green_) : 1.0;
+	float sun = LIGHT_IS_DIRECTIONAL ? mix(0.06, 1.0, smoothstep(0.3, 0.95, sky_) * smoothstep(-0.6, 0.7, nl)) * mix(0.55, 1.0, green_) : 1.0;
 	DIFFUSE_LIGHT += (d + (1.0 - d) * BACKLIGHT) * LIGHT_COLOR * ATTENUATION * sun / PI;
 }

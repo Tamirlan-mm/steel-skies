@@ -1,9 +1,10 @@
-"""A small .glb writer: a list of (name, {pos, nor, ix, uv, uv2, col}) becomes one mesh and one node each."""
+"""A small .glb writer: a list of (name, {pos, nor, ix, uv, uv2, col}) becomes one mesh and one node each.
+small: colours in bytes, short indices."""
 import json, os, struct
 import numpy as np
 
 
-def write_glb(path, meshes):
+def write_glb(path, meshes, small=False):
     js = {'asset': {'version': '2.0', 'generator': 'steel-skies'}, 'scene': 0, 'scenes': [{'nodes': []}], 'nodes': [], 'meshes': [], 'accessors': [], 'bufferViews': [], 'buffers': [{}], 'materials': [{'name': os.path.basename(path)[:-4]}]}
     blob = bytearray()
 
@@ -20,8 +21,9 @@ def write_glb(path, meshes):
         at = {'POSITION': acc(f(m['pos']), 'VEC3', 5126, 34962), 'NORMAL': acc(f(m['nor']), 'VEC3', 5126, 34962)}
         if m.get('uv') is not None: at['TEXCOORD_0'] = acc(f(m['uv']), 'VEC2', 5126, 34962)
         if m.get('uv2') is not None: at['TEXCOORD_1'] = acc(f(m['uv2']), 'VEC2', 5126, 34962)
-        if m.get('col') is not None: at['COLOR_0'] = acc(f(np.concatenate([m['col'], np.ones((len(m['col']), 1))], 1) if m['col'].shape[1] == 3 else m['col']), 'VEC4', 5126, 34962)
-        js['meshes'].append({'name': name, 'primitives': [{'attributes': at, 'indices': acc(np.ascontiguousarray(m['ix'], dtype='<u4').reshape(-1), 'SCALAR', 5125, 34963), 'material': 0}]})
+        if m.get('col') is not None and small: at['COLOR_0'] = acc(np.ascontiguousarray((np.concatenate([m['col'][:, :3], np.ones((len(m['col']), 1))], 1).clip(0, 1) * 255 + .5).astype('u1')), 'VEC4', 5121, 34962); js['accessors'][-1]['normalized'] = True
+        elif m.get('col') is not None: at['COLOR_0'] = acc(f(np.concatenate([m['col'], np.ones((len(m['col']), 1))], 1) if m['col'].shape[1] == 3 else m['col']), 'VEC4', 5126, 34962)
+        js['meshes'].append({'name': name, 'primitives': [{'attributes': at, 'indices': acc(np.ascontiguousarray(m['ix'], dtype='<u2').reshape(-1), 'SCALAR', 5123, 34963) if small and len(m['pos']) < 65535 else acc(np.ascontiguousarray(m['ix'], dtype='<u4').reshape(-1), 'SCALAR', 5125, 34963), 'material': 0}]})
         js['nodes'].append({'name': name, 'mesh': len(js['meshes']) - 1}); js['scenes'][0]['nodes'].append(len(js['nodes']) - 1)
     while len(blob) % 4: blob.append(0)
     js['buffers'][0]['byteLength'] = len(blob)

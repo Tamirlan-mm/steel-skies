@@ -12,5 +12,5 @@ float fl_cover(float a, vec2 uv, vec2 size, vec2 dx, vec2 dy, float much, float 
 	h /= sqrt(k * k + (1.0 - k) * (1.0 - k));                      // the mix of two is narrower than one
 	float far_ = smoothstep(0.5 - early, 2.2 - early, l);
 	grain_ = h * far_;                                             // and leaves in light and shade within a pixel
-	return a + (h + cut - 0.5) * much * far_ * smoothstep(0.02, 0.12, a);
+	return a + (h + cut - 0.5) * much * far_ * smoothstep(0.02, 0.12, a) * (1.0 - smoothstep(0.72, 0.94, a));      // bare air stays air, a trunk stays whole
 }

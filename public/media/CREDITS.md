@@ -108,7 +108,10 @@ Everything below is CC0 1.0 unless said otherwise.
 | weathered_planks | Dario Barresi, Dimitrios Savva | https://polyhaven.com/a/weathered_planks | shutters, doors, fences, poles |
 | plastered_stone_wall | Rob Tuytel | https://polyhaven.com/a/plastered_stone_wall | rendered house walls |
 | HDRI kloofendal_48d_partly_cloudy_puresky | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | sky and daylight |
-| Leaf scans LeafSet001, 002, 009, 013, 014, 016, 024 and Bark001 | ambientCG.com | https://ambientcg.com | twigs of the trees and hedges, bark |
+| Leaf scans LeafSet004, 009, 010, 016 and Bark001, 004, 012 | Lennart Demes (ambientCG.com) | https://ambientcg.com | leaves on the twigs, bark |
+| pine_bark | Dimitrios Savva | https://polyhaven.com/a/pine_bark | bark |
+| tree_bark_03, bark_brown_02 | Rob Tuytel | https://polyhaven.com/a/tree_bark_03, https://polyhaven.com/a/bark_brown_02 | bark |
+| bark_willow_02, sakura_bark | Charlotte Baglioni | https://polyhaven.com/a/bark_willow_02, https://polyhaven.com/a/sakura_bark | bark |
 
 From the list above the game also uses withered_grass, farm_soil, forest_leaves_02, gravel_road, brown_mud_03,
 rock_face_03, stone_wall, roof_slates_02 and clay_roof_tiles.
