@@ -14,13 +14,18 @@ godot, pck, data, tests, out, n, jobs = [os.path.abspath(a) if i in (0, 1, 2, 3,
 limit = float(sys.argv[8]) if len(sys.argv) > 8 else 540
 LOW = {'creationflags': subprocess.BELOW_NORMAL_PRIORITY_CLASS} if os.name == 'nt' else {}
 end = time.time() + limit
+# The game's own settings ask for the whole screen, and --windowed does not talk them out of it. What stands in this file
+# beside the engine does: the window is born small and without the keyboard, and with.gd takes it off the screen at once.
+BORN = '[display]\nwindow/size/mode=0\nwindow/size/no_focus=true\nwindow/size/initial_position_type=0\nwindow/size/initial_position=Vector2i(20000, 20000)\n'
+if os.name == 'nt':
+    with open(os.path.join(os.path.dirname(godot), 'override.cfg'), 'w') as f: f.write(BORN)
 
 
 def run(i, line):
     w = line.split(); draw = w.pop(0) == 'draw' if w[0] == 'draw' else False; size = w.pop(0) if draw else ''
     fps, test, args = w[0], w[1], [a.replace('{out}', out) for a in w[2:]]; name = re.sub(r'[^\w.-]+', '_', '_'.join([test] + w[2:]))[:70]; home = os.path.join(out, 'home', str(i)); os.makedirs(home, exist_ok=True)
     env = dict(os.environ, APPDATA=home, XDG_DATA_HOME=home, LONG='1', WITH_DATA=data, WITH_TEST=os.path.join(tests, test + '.gd')); log = os.path.join(out, name + '.txt'); t = time.time()
-    cmd = [godot, '--main-pack', pck] + (['--windowed', '--position', '20000,20000', '--resolution', size] if draw else ['--headless']) + ['--audio-driver', 'Dummy', '--fixed-fps', fps, '--script', os.path.join(tests, 'with.gd'), '--'] + args
+    cmd = [godot, '--main-pack', pck] + (['--resolution', size] if draw else ['--headless']) + ['--audio-driver', 'Dummy', '--fixed-fps', fps, '--script', os.path.join(tests, 'with.gd'), '--'] + args
     with open(log, 'w', encoding='utf-8') as f:
         p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, **LOW)
         long = quiet = 0; stop = max(time.time() + 5, end)

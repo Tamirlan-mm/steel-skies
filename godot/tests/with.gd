@@ -7,6 +7,8 @@ func _initialize() -> void:
 	if DisplayServer.get_name() != "headless":          # somebody may be sitting before this screen: he should know it is not his game
 		DisplayServer.window_set_title("Проверка игры, закроется сама")
 		root.unfocusable = true
+		root.mode = Window.MODE_WINDOWED
+		root.position = Vector2i(20000, 20000)
 	_become.call_deferred(OS.get_environment("WITH_TEST"))
 
 
