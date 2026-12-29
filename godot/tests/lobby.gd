@@ -330,8 +330,9 @@ func _ill(h: Lobby, a: Lobby, port: int) -> void:
 	from = Time.get_ticks_msec()
 	var n := 0
 	while Time.get_ticks_msec() - from < 1500:
-		for i in 3: _ask(l, n % 2 == 0 or i == 1)
-		n += 3
+		if n * 8 < (Time.get_ticks_msec() - from) * 3:         # by the clock: a fast machine makes frames enough to be put out for a flood
+			for i in 3: _ask(l, n % 2 == 0 or i == 1)
+			n += 3
 		l.poll()
 		await process_frame
 	a.net.changed.disconnect(count)
