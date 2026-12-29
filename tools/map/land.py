@@ -145,6 +145,7 @@ def main(clean, roads, orient, far, farwood, out):
         crop[m] = c; field[m] = 200000 + l * 10 + np.where(lo < 14, 0, np.where(lo < z0, 1, np.where(lo < z1, 2, 3))); row[m] = np.arctan2(-t[0], t[1]) % np.pi
     hay = meadow & ~ways; f2, c2, r2 = strips(hay, ways, O, False, 100000); field[hay], crop[hay], row[hay] = f2[hay], c2[hay], r2[hay]      # cut piece by piece
     ids, back, many = np.unique(field, return_inverse=True, return_counts=True); crop[(many[back.reshape(field.shape)] < 180) & arable & ~front] = CROP['grass']      # nobody sows a corner of ten paces
+    for x, z, a, b in YARDS_OF_GOD: m = (np.abs(X - x) < a) & (np.abs(Z - z) < b) & ~ways; crop[m] = CROP['grass']; field[m] = 300000 + int(abs(x))      # inside the fence of the church grass and graves
     crop[marsh & ~ways] = CROP['sedge']; crop[wood] = CROP['wood']; crop[ways] = 0; field[ways] = -1
     far_edge = edges(field)
     near = r < np.select([kind == 'highway', kind == 'road', kind == 'track'], [9.4, 4.4, 1.7])

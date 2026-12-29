@@ -4,6 +4,9 @@ extends SceneTree
 ## (by the environment, so that the test finds its own arguments and no others)
 func _initialize() -> void:
 	Packs.mount([OS.get_environment("WITH_DATA")])
+	if DisplayServer.get_name() != "headless":          # somebody may be sitting before this screen: he should know it is not his game
+		DisplayServer.window_set_title("Проверка игры, закроется сама")
+		root.unfocusable = true
 	_become.call_deferred(OS.get_environment("WITH_TEST"))
 
 

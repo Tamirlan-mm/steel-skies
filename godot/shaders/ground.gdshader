@@ -129,7 +129,7 @@ void fragment() {
 		if (crop >= 17) {
 			float d = a.b * 16.0;
 			vec3 c = crop_colour(crop);
-			float half_ = crop == 17 ? 3.3 : crop == 18 ? 2.1 : 1.35, edge = (vnoise(p * 0.9) - 0.5) * (crop == 17 ? 0.5 : 0.9);
+			float half_ = crop == 17 ? 3.3 : crop == 18 ? 2.1 : 1.35, edge = (vnoise(p * 0.21) * 0.55 + vnoise(p.yx * 1.3 + 4.0) * 0.27 + vnoise(p * 4.7) * 0.18 - 0.5) * (crop == 17 ? 0.6 : 1.0);
 			Layer r = look(crop == 19 ? 3 : 5, p, 2.7, c * (0.85 + 0.3 * vnoise(p * 0.35)));
 			if (crop == 17) {
 				// broken stone rolled into the crown, dust and horse droppings at the sides
@@ -141,8 +141,9 @@ void fragment() {
 				g = blend(g, look(3, p, 2.4, c * vec3(0.86, 0.80, 0.70)), 0.85 * (1.0 - smoothstep(half_ + 0.1, half_ + 1.3, d + edge * 2.0)), 0.6);
 			} else {
 				r.c *= 1.0 - 0.24 * smoothstep(0.36, 0.1, abs(d - 0.78));
-				float strip = smoothstep(crop == 18 ? 0.40 : 0.55, 0.15, d) * smoothstep(crop == 18 ? 0.45 : 0.2, 0.65, vnoise(p * 1.7));
-				r = blend(r, grass, strip * 0.9, 0.7);
+				// between the ruts the grass holds on, in long tufts worn through here and there
+				float strip = smoothstep(crop == 18 ? 0.42 : 0.58, 0.12, d + (vnoise(p * 3.1) - 0.5) * 0.30) * smoothstep(crop == 18 ? 0.34 : 0.18, 0.62, vnoise(p * 0.23 + 11.0) * 0.6 + vnoise(p.yx * 2.3) * 0.4);
+				r = blend(r, grass, strip * 0.9, 0.9);
 			}
 			g = blend(g, r, 1.0 - smoothstep(half_ - (crop == 17 ? 0.35 : 0.5), half_ + (crop == 17 ? 0.35 : 0.4), d + edge), crop == 17 ? 0.4 : 0.9);
 		}

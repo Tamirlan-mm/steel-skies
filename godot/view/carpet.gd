@@ -44,6 +44,7 @@ func material(kind: String, ring: int) -> ShaderMaterial:
 		m.set_shader_parameter("relief", load("res://assets/flora/%s_n.png" % k.leaf))
 		m.set_shader_parameter("tint", Vector3(k.tint[0], k.tint[1], k.tint[2]))
 		m.set_shader_parameter("field", int(k.field))
+		m.set_shader_parameter("mean", Spec.v3(k.mean))
 		m.set_shader_parameter("high", float(k.high))
 		m.set_shader_parameter("stiff", float(k.stiff))
 		m.set_shader_parameter("row", float(k.get("row", 0.0)))

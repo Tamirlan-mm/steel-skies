@@ -12,6 +12,7 @@ uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat
 uniform vec3 tint = vec3(1.0);
 uniform float cut = 0.4;
 uniform float grain = 1.0;
+uniform vec3 mean = vec3(0.0);   // what the whole stand comes to from afar
 uniform int field = 0;            // the kind of ground it grows on
 uniform float high = 1.0;         // how high the tuft was built, m
 uniform float reach = 1e6;        // ring of the carpet: up to
@@ -121,10 +122,16 @@ void fragment() {
 	vec3 face = normalize(u * n.x - v * n.y + g * sqrt(max(0.05, 1.0 - dot(n, n))));
 	NORMAL = normalize(mix(face, stand, 0.65));
 	vec3 c = t.rgb * tint * shade * (1.0 + gr * 0.35);
-	ALBEDO = c * mix(0.55, 1.0, COLOR.r);
+	// who looks down into a stand sees what the sky sees: the lit tops and the leaves under open sky, not the dark between the stalks
+	float from_above = smoothstep(0.12, 0.5, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).y);
+	float light = field > 0 ? pow(max(COLOR.r, 0.02), mix(1.0, 0.35, from_above)) : COLOR.r;
+	if (field > 0 && mean.g > 0.0) c = mix(c, mean * shade, from_above * 0.65 * (1.0 - COLOR.r * 0.6));
+	// the near ring throws its shadow on itself, the far ones do not: from above this would show as a dark ring round the eye
+	if (field > 0 && fade_in < 1.0) c *= 1.0 + from_above * (0.35 + 1.5 * (1.0 - COLOR.r));
+	ALBEDO = c * mix(0.55, 1.0, light);
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.2;
-	BACKLIGHT = vec3(0.34, 0.33, 0.15) * COLOR.r;
-	AO = COLOR.r;
+	BACKLIGHT = vec3(0.34, 0.33, 0.15) * light;
+	AO = light;
 	AO_LIGHT_AFFECT = 0.5;
 }

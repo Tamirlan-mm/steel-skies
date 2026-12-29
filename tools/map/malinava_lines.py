@@ -75,3 +75,4 @@ def street(q):
     import numpy as np
     q = np.array(q, float); L = np.hypot(*(q[-1] - q[0])); t = (q[-1] - q[0]) / L; n = np.array([-t[1], t[0]]); u, v = (q - q[0]) @ t, (q - q[0]) @ n
     return q[0], t, n, L, lambda a: np.interp(a, u, v)
+YARDS_OF_GOD = [(-173.5, -118, 21.5, 17)]          # x, z and the halves of what the fence of the church goes round (settle.py church)

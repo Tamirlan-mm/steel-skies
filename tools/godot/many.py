@@ -4,7 +4,8 @@
 
 A line of the jobs file: <frames a second> <test> <its arguments>. A test that must draw has "draw 1920x1080" before that.
 Every job has a profile of its own under the out folder: the player's settings are never touched. They run below the
-usual priority, so the machine stays usable.
+usual priority, so the machine stays usable. A job that draws has its window beyond the edge of the screen, and one whose
+script has fallen over is ended after a while of silence: an empty window must not stand on the desk of the machine's owner.
 """
 import os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -19,11 +20,15 @@ def run(i, line):
     w = line.split(); draw = w.pop(0) == 'draw' if w[0] == 'draw' else False; size = w.pop(0) if draw else ''
     fps, test, args = w[0], w[1], [a.replace('{out}', out) for a in w[2:]]; name = re.sub(r'[^\w.-]+', '_', '_'.join([test] + w[2:]))[:70]; home = os.path.join(out, 'home', str(i)); os.makedirs(home, exist_ok=True)
     env = dict(os.environ, APPDATA=home, XDG_DATA_HOME=home, LONG='1', WITH_DATA=data, WITH_TEST=os.path.join(tests, test + '.gd')); log = os.path.join(out, name + '.txt'); t = time.time()
-    cmd = [godot, '--main-pack', pck] + (['--resolution', size] if draw else ['--headless']) + ['--audio-driver', 'Dummy', '--fixed-fps', fps, '--script', os.path.join(tests, 'with.gd'), '--'] + args
+    cmd = [godot, '--main-pack', pck] + (['--windowed', '--position', '20000,20000', '--resolution', size] if draw else ['--headless']) + ['--audio-driver', 'Dummy', '--fixed-fps', fps, '--script', os.path.join(tests, 'with.gd'), '--'] + args
     with open(log, 'w', encoding='utf-8') as f:
         p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, **LOW)
-        try: code = p.wait(max(5, end - time.time()))
-        except subprocess.TimeoutExpired: p.kill(); p.wait(); code = 'too long'
+        long = quiet = 0; stop = max(time.time() + 5, end)
+        while (code := p.poll()) is None:
+            time.sleep(.25); now = os.path.getsize(log); quiet = quiet + .25 if now == long else 0; long = now
+            if time.time() > stop: code = 'too long'
+            elif quiet > 20 and 'SCRIPT ERROR' in open(log, encoding='utf-8', errors='replace').read(): code = 'fell'
+            if code is not None: p.kill(); p.wait(); break
     text = open(log, encoding='utf-8', errors='replace').read(); last = [l for l in text.split('\n') if l.strip() and 'ObjectDB' not in l and 'at: ' not in l and 'still in use' not in l][-1:]
     return f"{code!s:>8} {time.time() - t:4.0f} s  {name}  {'SCRIPT ERROR  ' if 'SCRIPT ERROR' in text else ''}{(last or [''])[0].strip()[:150]}"
 

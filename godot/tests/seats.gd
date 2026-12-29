@@ -19,6 +19,7 @@ func _run() -> void:
 	var p: Player = b.player
 	b.bots.clear()
 	b.manned = false
+	physics_frame.connect(func() -> void: p._nod(1.0 / 120.0))     # the head still hangs on its neck: or it stays thrown aside, and the sight is black
 	for q: Tank in b.foes: q.orders = Orders.new()
 	var sp := b._clear_spot(Vector2(-60, -20))
 	b.own.place(sp.x, sp.y, 0.6)
