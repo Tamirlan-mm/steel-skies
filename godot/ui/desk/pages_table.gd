@@ -6,7 +6,7 @@ signal went(what: String)                      ## "fight", "net", "hangar", "qui
 signal go(chapter: String, side: String)       ## into the day of the campaign
 signal home                                    ## all is put away here: back to where he came from
 
-const FRAME := Vector2(357.0, 199.0)           ## mm of the table that is looked at for typing of 2.95 mm, on a screen of any shape
+const FRAME := Vector2(362.0, 201.8)           ## mm of the table that is looked at for typing of 2.95 mm, on a screen of any shape
 const FADE := 0.28                             ## s from one table to the next
 const HIGH := 12                               ## sheets under the cover of a folder that nobody sees
 const SLIDE := 0.34                            ## s a sheet takes to come from the edge

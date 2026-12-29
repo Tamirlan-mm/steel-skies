@@ -68,7 +68,7 @@ static func cover(side: String, size_mm: Vector2, place: String, when: String, l
 		p.printed(14, size_mm.y - 21.0, "Начато", 4.4, "book")
 		p.printed(14, size_mm.y - 12.0, "Окончено", 4.4, "book")
 		p.table(36, size_mm.y - 20.0, [42.0], [9.0, 0.01], "..", false, false)
-		p.note(37, size_mm.y - 22.0, short_day(when.get_slice(",", 0)) + " г.", 6.0, Mark.VIOLET, -1.0)
+		p.note(37, size_mm.y - 22.0, short_day(when.get_slice(",", 0)).replace(".", ". ") + " г.", 6.0, Mark.VIOLET, -1.0)
 	if pencil != "": p.note(14, size_mm.y - 46.0, pencil, 7.4, Mark.LEAD, -2.0)
 	return p
 
@@ -97,7 +97,7 @@ class Label_ extends Mark:
 			var cut := 0.0 if german else chance.randf_range(-7.0, 7.0)
 			for k in 24: p.append(a.lerp(b, k / 24.0) + (b - a).normalized().orthogonal() * (chance.randfn(0.0, rough * 0.22) + cut * sin(k / 24.0 * PI)))
 		for i in 4: draw_colored_polygon(Transform2D(0.0, Vector2(-1.2, 1.5) * (i * 0.8 + 0.6)) * p, Color(0.05, 0.03, 0.01, 0.16))
-		var paper_ := Color(0.89, 0.84, 0.70) if german else Color(0.80, 0.71, 0.52)
+		var paper_ := Color(0.89, 0.84, 0.70) if german else Color(0.82, 0.675, 0.53)
 		draw_colored_polygon(p, paper_)
 		for i in 7: draw_polyline(_in(p, i * 3.0), Color(0.55, 0.38, 0.16, 0.075), 7.0, true)
 		draw_polyline(PackedVector2Array([p[72], p[95], p[0], p[23]]), Color(1.0, 0.97, 0.86, 0.35), 1.6, true)
@@ -198,8 +198,8 @@ static func lacks(side: String, data: Dictionary) -> Page:
 ## The scrap that lies on the map and says that it can be taken closer; when it has been, the way back.
 static func handle(side: String, then: Callable) -> Page:
 	var p := Page.new(Vector2(82, 13), "de_grey" if side == "de" else "ru_grey", side)
-	p.pitch = PITCH
-	p.choice(5, 8.6, CLOSER, "M", then, 77, 7.4, "." if side == "de" else ". ")
+	p.pitch = PITCH * 1.03
+	p.choice(5, 8.6, CLOSER, "M", then, 78, 7.4, "." if side == "de" else ". ")
 	return p
 
 

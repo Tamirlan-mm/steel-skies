@@ -10,7 +10,6 @@ static func page(side: String, menu: Menu, start: Callable, back: Callable) -> P
 	var p := Page.new(Vector2(152, 112), "de_grey" if de else "ru_form", side)
 	p.pitch = 3.36
 	var x := 19.0
-	if de: p.paper.holes = [16.0, 96.0]
 	p.middle(18, "G e f e c h t s a u f t r a g" if de else "Н А Р Я Д", true, 3.6, x)
 	p.middle(26, "на свободный бой", false, 0.0, x)
 	p.typed(x, 41, "Твой танк:")
