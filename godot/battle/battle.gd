@@ -50,6 +50,7 @@ var voices := Voices.new()
 var _lids := {}             ## how each lid stood a frame ago
 var _called_for := false    ## the commander has named the round he wants
 var _rustled := -10.0
+var _after: Array = []        ## what a round did to us, till it has been told that it came
 
 const POT := 25.0             ## s a canister on the stern smokes: by feel, the manual only says how it is lit
 const FLIES := 16              ## tenths of a second a bullet is followed: some 1200 m
@@ -368,6 +369,7 @@ func order_fire() -> void:
 
 func _physics_process(dt: float) -> void:
 	clock += dt
+	if not _after.is_empty(): _tell_rest()
 	if manned:
 		player.command()
 		_mates(dt)
@@ -717,7 +719,8 @@ func _tell(t: Tank, r: String, res: Dictionary) -> void:
 		"ricochet": tell("По нам! Срикошетил", "plain", keys)
 		"nonpen": tell("По нам! Броня выдержала", "plain", keys)
 		"blast": tell("Разрыв рядом!", "plain", keys)
-		_: tell("Пробили!" + (" Никого не задело, всё цело" if v.alive and res.losses.is_empty() and v.film.get("men", {}).is_empty() else ""), "bad", keys)
+		_: if v.alive: tell("Пробили!" + (" Никого не задело, всё цело" if v.alive and res.losses.is_empty() and v.film.get("men", {}).is_empty() else ""), "bad", keys)
+	_tell_rest()
 	if not v.alive: return
 	# who is hurt, then what does not work any more: the plate on the left keeps that, with what is left to do
 	for role: String in v.film.get("men", {}):
@@ -725,6 +728,17 @@ func _tell(t: Tank, r: String, res: Dictionary) -> void:
 		var mine_: bool = role == Player.ROLES[player.seat]
 		said.emit("%s: %s" % ["Тебя ранило" if mine_ else "Ранен %s" % man(role), v.ails(role)], "bad" if mine_ else "warn")
 	_lost(res.losses)
+
+
+## What came of the round, now that it has been told of.
+func _tell_rest() -> void:
+	var list := _after
+	_after = []
+	for q: Array in list:
+		var film: Dictionary = own.vitals.film
+		if not film.has("after"): film.after = {}
+		_on_event(q[0], q[1], own)
+		if (film.after as Dictionary).is_empty(): film.erase("after")
 
 
 ## What has just stopped working, the worst first.
@@ -735,6 +749,9 @@ func _lost(list: Array) -> void:
 
 
 func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
+	if t == own and kind in ["killed", "down", "broke", "fire", "cooks", "burst", "fled"] and not t.vitals.film.is_empty() and not t.vitals.film.has("after"):
+		_after.append([kind, data])          # the round comes first, then what it did
+		return
 	match kind:
 		"fled":           # comes with "destroyed", once it is known who got out
 			if t == own and Player.ROLES[player.seat] in data.dead:
@@ -759,7 +776,7 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 				if player.dead < 0.0: go_out()
 				else: player.shock.boom()
 			pyre(t).burst(data.how)
-			sound.play("explosion", t.position, 12.0, 0.7, 5000.0)
+			sound.play("blast" if t.position.distance_to(sound.ears) < 350.0 else "blast_far", t.position, 8.0, 1.0, 5000.0)
 			for near: Tank in shells.tanks: if near != t and near.position.distance_to(t.position) < 25.0: near.add_shake(1.6)
 			if t != own and crew.sights[t].seen: said.emit("Боекомплект взорвался!", "good")
 	if t != own: return

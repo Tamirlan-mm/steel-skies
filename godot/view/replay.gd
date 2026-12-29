@@ -490,7 +490,7 @@ func verdict(key: String) -> Dictionary:
 		return say.call(who + ": цел", "", PALE, 0)
 	var bins: Dictionary = StowageT34.NAMES if String(film.target.spec.id) == "t34" else Stowage.NAMES
 	if bins.has(key):
-		return say.call("Снаряд: вспыхнул порох", bins[key], RED, 2) if "rack" in f.events else say.call("Снаряд пробит, не загорелся", bins[key], AMBER, 1)
+		return say.call("Снаряд: вспыхнул порох", bins[key], RED, 2) if f.hits.any(func(h: Dictionary) -> bool: return h.key == key and h.get("lit", false)) else say.call("Снаряд пробит, не загорелся", bins[key], AMBER, 1)
 	var full := _plan_of.name_of(key)
 	var name_ := full.get_slice(",", 0)
 	var was := int(f.before.state.get(key, 0))

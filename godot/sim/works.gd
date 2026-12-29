@@ -273,7 +273,7 @@ func losses() -> Array:
 	if not gun_ok:
 		var who := named(["barrel", "cradle", "breech"], 1)
 		if who == "" and tiger: who = named(["recoil", "firing"]) if is_out("recoil") or is_out("firing") else "нет тока, " + named(["reserve"])
-		say.call("gun", "Пушка не стреляет", who, "Заряжающий чинит" if job() != "" and fn_of(job()) in ["breech", "firing"] else "Остались пулемёты" if coax_ok or bow_ok else "", 2)
+		say.call("gun", "Пушка не стреляет", who, "Заряжающий чинит" if mends_gun() else "Остались пулемёты" if coax_ok or bow_ok else "", 2)
 	else:
 		if cord: say.call("cord", "Электроспуск не работает", named(["firing", "slip", "mains", "battery"], 1), "Стреляет от запасной батареи" if tiger else "Стреляют рукой, за шнур", 0)
 		if not tiger and is_out("recoil"): say.call("recoil", "Откатники пробиты", named(["recoil"]), "Каждый выстрел может добить пушку", 1)
@@ -308,7 +308,12 @@ func fresh() -> Array:
 
 ## Neither a way to go nor a gun: nothing keeps the men in there.
 func useless() -> bool:
-	return not can_go() and not gun_ok and (job() == "" or not fn_of(job()) in ["breech", "firing"])
+	return not can_go() and not gun_ok and not mends_gun()
+
+
+## Is the gun silent for nothing but what can be put right in here?
+func mends_gun() -> bool:
+	return not is_out("barrel") and not is_out("cradle") and not is_out("breech") and not (tiger and is_out("recoil")) and (int(by.get("breech", 0)) == 1 or tiger and is_out("firing"))
 
 
 func can_go() -> bool:

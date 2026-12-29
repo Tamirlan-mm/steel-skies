@@ -118,9 +118,11 @@ rock_face_03, stone_wall, roof_slates_02 and clay_roof_tiles.
   Authors (https://github.com/jpt/barlow), SIL Open Font License 1.1; the font itself is not in the game.
 - Godot Engine 4.8, MIT, https://godotengine.org/license
 
-### Sounds and voices cut for the Godot game (`tools/godot/sounds.py`, `tools/godot/engine.py`, `tools/godot/voices.py`)
+### Sounds and voices cut for the Godot game (`tools/godot/sounds.py`, `tools/godot/blaze.py`, `tools/godot/engine.py`, `tools/godot/voices.py`)
 
-All of these recordings are CC0 1.0 on their own Freesound pages (`https://freesound.org/s/<id>/`):
+A number is a recording on Freesound (`https://freesound.org/s/<id>/`). All are CC0 1.0 on their own pages, unless a
+licence stands behind the author; [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [CC BY 3.0](http://creativecommons.org/licenses/by/3.0/).
+All were changed: cut, slowed or quickened, filtered, levelled and laid over one another.
 
 | Id | Title, author | Used for |
 |---|---|---|
@@ -145,6 +147,32 @@ All of these recordings are CC0 1.0 on their own Freesound pages (`https://frees
 | 636854 | Snapping small twigs, Alex_hears_things | hedges |
 | 770112 | Plants or ferns, Vrymaa | hedges |
 | 853612 | Vegetation rustling, Oldome | hedges |
+| 426163 | M224 Mortar Impact Medium Distance 02, Nanashi, CC BY 4.0 | rounds bursting in a fire, shell bursts heard inside |
+| 426164 | M224 Mortar Impact Medium Distance 01, Nanashi, CC BY 4.0 | rounds bursting in a fire |
+| 73005 | Blast.wav, Benboncan, CC BY 4.0 | rounds bursting in a fire, shell bursts heard inside, the great explosion |
+| 843101 | Car fire burning tires explosion horn, Ñado | rounds bursting in a fire |
+| 768370 | 2024-11-16 0750 field recording czestochowa zawodzie power plant chimney detonation explosion zoom h4npro, julujanus | rounds bursting in a fire, powder, shell bursts heard inside |
+| 855898 | Fire Explosion, qubodup (US military video) | rounds bursting in a fire, powder, shell bursts heard inside |
+| 475780 | Big dynamite explosion in an open mine (Chile), felix.blume | the great explosion |
+| 251401 | Dynamite explosion in the mountain, felix.blume | the great explosion, its echo, from far away |
+| 165808 | Explosion with debris - authentic. 4kg TNT, sidohzen | the great explosion |
+| 125937 | merrimack-st-demolition.aif, alienistcog | the great explosion, near and far away |
+| 256296 | Räjähdys maastossa / Explosion in the woods little further away, echoing, YleArkisto, CC BY 4.0 | the great explosion from far away |
+| 160798 | 120527 09 Dynamite 4.WAV, Evan Cruder | the great explosion from far away |
+| 82682 | Quarry blasting.wav, juskiddink, CC BY 4.0 | the great explosion from far away |
+| 866989 | EXPLReal_Centennial Mills Watertower Demolition_Tim Kahn_MKH8020st, tim.kahn, CC BY 4.0 | the great explosion |
+| 530163 | Heavy explosion in forest debris tree falling.flac, wyskoj | the great explosion and what comes down after it |
+| 587443 | Scrap metal dropping / crashing, SamsterBirdies | iron coming down, bits on the walls, shell bursts heard inside |
+| 381645 | RockFall1b.wav, AlanCat | earth and stones coming down |
+| 275727 | throwing_pebbles_onto_metal11.wav, wjoojoo, CC BY 4.0 | splinters on the armour, heard inside |
+| https://www.nps.gov/yell/learn/photosmultimedia/sounds-fire.htm | Maple Fire, 14 August 2016, 10 am and 12 pm, National Park Service / Jennifer Jerrett, public domain | the fire of a burning tank, powder |
+| https://archive.org/details/aporee_32724_37608 | Machar municipal landfill, Canada - Refuse pile burning, Matt Rogalsky, public domain ([mark 1.0](http://creativecommons.org/publicdomain/mark/1.0/)) | crackle of the fire, powder |
+| https://archive.org/details/aporee_61868_71182 | 5225 Rue Roland le Preux, 46500 Rocamadour, France - Hot Air Balloon, kaoss012, public domain (mark 1.0) | powder burning off |
+| https://archive.org/details/aporee_35304_40562 | Dabu, Baozhong Township - Firecrackers and fireworks, Wu, Tsan-Cheng (吳燦政), CC BY 3.0 | small arms cartridges going off in a fire |
+
+855898 comes from a film of the U.S. armed forces: the appearance of U.S. Department of War (DoW) visual information does
+not imply or constitute DoW endorsement. No free recording of a burning tank or of its rounds was found: mortar bombs,
+blasting, burst tyres, a balloon burner and firecrackers stand in for them.
 
 The engine loops are the firing of twelve cylinders over those recordings, coloured by levels read off films of
 Tiger 131 running; no sound of the films themselves is distributed here. Loops that a player has cut from his own

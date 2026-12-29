@@ -3,6 +3,7 @@ class_name Sound extends Node3D
 
 const DIR := "res://assets/sfx/"
 const RAW := "res://assets/extra/"
+const LEAD := {"explosion_2": 0.14}        ## s of nothing before the blow in that recording
 var _bank := {}
 var _late: Array = []
 var ears := Vector3.ZERO
@@ -44,6 +45,7 @@ func _ready() -> void:
 		if k.begins_with("tank_") or k.begins_with("amb_"):
 			s.loop = true
 			g = k
+		if LEAD.has(k): s.set_meta("lead", LEAD[k])
 		if not _bank.has(g): _bank[g] = []
 		_bank[g].append(s)
 	# what was cut for this game lies as bare mp3 with the other raw files
@@ -208,7 +210,7 @@ func _start(kind: String, at: Vector3, db: float, pitch: float, far: float) -> v
 	add_child(p)
 	p.global_position = at
 	p.finished.connect(p.queue_free)
-	p.play()
+	p.play(p.stream.get_meta("lead", 0.0))
 
 
 ## A loop that goes along with `on`; whoever asked for it starts and stops it.

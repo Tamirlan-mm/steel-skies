@@ -395,8 +395,9 @@ func ails(role: String) -> String:
 	for w: Dictionary in wounds.get(role, []):
 		var s: String = LIMB[(w.limb as String).get_slice("_", 0)]
 		if w.limb == "burn": s = "ожоги" if w.how == 1 else "сильные ожоги"
-		elif w.how == 2: s += " тяжело"
+		else: s = ("в " if w.how == 1 else "тяжело в ") + s
 		if not s in out: out.append(s)
+	for l: String in LIMB.values(): if "тяжело в " + l in out and "в " + l in out: out.remove_at(out.find("в " + l))
 	return ", ".join(out)
 
 
@@ -955,8 +956,9 @@ func _wreck(hits: Array, ev: Array, kind: String) -> Dictionary:
 			_show(shown, h)
 			continue
 		if h.kind == "ammo":
-			_show(shown, h)
-			if _powder(h, kind):
+			h.lit = _powder(h, kind)
+			_show(shown, h, h.lit)
+			if h.lit:
 				ev.append("rack")
 				film.hits.append_array(shown.values())
 				_count_men(men_hit, ev)
@@ -1000,12 +1002,12 @@ func _count_men(hit_: Dictionary, ev: Array) -> void:
 
 
 ## Kept for the film: of each part the hardest blow, of each man every place he was struck.
-func _show(shown: Dictionary, h: Dictionary) -> void:
+func _show(shown: Dictionary, h: Dictionary, sure := false) -> void:
 	var q := h.duplicate()
 	q.erase("part")
 	if q.has("round"): q.merge({"a": q.round.a, "b": q.round.b})
 	q.erase("round")
-	if not shown.has(h.key) or shown[h.key].energy < h.energy: shown[h.key] = q
+	if sure or not shown.has(h.key) or shown[h.key].energy < h.energy: shown[h.key] = q
 
 
 ## Through a cartridge: the powder in the case catches, or it is only spoiled. A blow on the shell
@@ -1027,8 +1029,6 @@ func _powder(h: Dictionary, kind: String) -> bool:
 ## A charge that went off beside the tank. `p` in the hull frame, `radius` in metres.
 func apply_blast(p: Vector3, radius: float) -> Dictionary:
 	if not alive: return {"result": "dead", "events": [], "losses": []}
-	_open_film("HE", radius * 14.0)
-	film.news = []
 	var hull: Dictionary = spec.hull
 	var c := Vector3(0, hull.trackH + hull.h * 0.5, 0)
 	var travel := (c - p).normalized()
@@ -1039,6 +1039,8 @@ func apply_blast(p: Vector3, radius: float) -> Dictionary:
 	var half: float = lie.x * hull.w * 0.5 + lie.y * (hull.trackH + hull.h) * 0.5 + lie.z * absf(spec.hullBox[0 if travel.z > 0 else 1][2])
 	var off := maxf(0.0, c.distance_to(p) - half)
 	if off >= radius: return {"result": "none", "events": [], "losses": []}
+	_open_film("HE", radius * 14.0)
+	film.news = []
 	var was := ok.duplicate()
 	var k := 1.0 - off / radius
 	var ev: Array = []

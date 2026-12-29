@@ -1,4 +1,4 @@
-"""The pieces a made-up sound is put together from; used by ears.py and blaze.py."""
+"""The pieces a made-up sound is put together from; used by ears.py."""
 import subprocess
 import numpy as np
 R = 44100

@@ -102,7 +102,7 @@ func _process(dt: float) -> void:
 		var loud := maxf(live * live * 0.7, b.jet)
 		_roar.volume_db = linear_to_db(0.0001 + loud) + 2.0
 		_roar.pitch_scale = 0.9 + 0.35 * b.jet
-		if loud > 0.01 and not _roar.playing: _roar.play(randf() * 4.0)
+		if loud > 0.01 and not _roar.playing: _roar.play(randf() * 16.0)
 		elif loud <= 0.01 and _roar.playing: _roar.stop()
 	view.embers = maxf(b.room, b.jet) * (1.6 + 0.35 * sin(_t * 13.0) + 0.3 * sin(_t * 31.0)) if b.alight else 0.0
 	_step -= dt

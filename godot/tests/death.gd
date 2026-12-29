@@ -39,7 +39,9 @@ func hit(victims: Array, blown := false) -> void:
 	h.pen_mul = 1.0
 	v.film = {"kind": shell.kind, "caliber": shell.caliber, "rays": [], "hits": [], "near": [], "burst": false, "reach": 0.0, "before": v.record()}
 	for r: String in victims: v.kill_man(r)
-	if blown: v.destroy(true)
+	if blown:                             # at once, so that no one gets out
+		v.hell = func() -> Dictionary: return {"bay": 0.0, "room": 1.0, "burst": true}
+		v.destroy(true)
 	var res := {"result": "kill" if not v.alive else "pen", "events": [], "losses": []}
 	t._close_film(res)
 	b._film("hit", {"target": t, "shell": s, "point": h.point, "hit": h, "result": res, "normal": h.normal, "dir": s.vel.normalized()})
