@@ -62,6 +62,8 @@ func _process(dt: float) -> void:
 	var kind := player.glass()
 	visible = kind > 0
 	if kind == 0: return
+	_m.set_shader_parameter("crack_seed", player.tank.vitals.fittings.luck)
+	_m.set_shader_parameter("cracked", float(player.tank.vitals.fittings.how("sight")) if player.sight and kind in [1, 4] else 0.0)
 	var cam := player.cam
 	var g: Array = GLASS[kind]
 	var h := get_viewport_rect().size

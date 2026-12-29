@@ -635,7 +635,6 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 		tally.hits += 1
 		if r == "pen" or r == "kill": tally.pens += 1
 		for b: Bot in bots: if b.me == t: b.struck(r)
-	t.vitals.shaken(r, float(s.shell.caliber))
 	_tell(t, r, info.result.events, s.type)
 	if r == "pen": t.vitals.pierced()
 
@@ -728,6 +727,8 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 		"hot": tell("Вода выше %d°: мотор перегрет. Встань и дай ему остыть" % int(t.spec.engine.hot), "bad", [])
 		"cool": tell("Мотор остыл", "good", [])
 		"seized": tell("Мотор заклинило от перегрева", "bad", [])
+		"broke": _broke(data.keys)
+		"fitted": said.emit({"lamp": "Лампу заменили", "glass": "Стекло в смотровой щели заменили"}.get(data.what, ""), "good")
 		"repaired": tell("Починили: %s" % PARTS.get(data.module, data.module), "good", ["fixed"])
 		"fire": tell("Горим! F — огнетушитель", "bad", ["fire_us"])
 		"fire_out": tell("Пожар потушен", "good", ["fire_out"])
@@ -740,6 +741,18 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 			tell("%s на месте" % first_up(man(data.to)), "good", [])
 			if data.from == Player.ROLES[player.seat]: player.arrive(Player.ROLES.find(data.to) as Player.Seat)
 		"healed": tell("%s снова в строю" % first_up(man(data.role)), "good", ["back"])
+
+
+## What the men say is broken: nobody can miss that the light is out or the sight is black.
+func _broke(keys: Array) -> void:
+	var f := own.vitals.fittings
+	voices.wired = f.how("radio") == 0
+	var said_ := {}
+	for k: String in keys:
+		var what: String = f.of[k][0]
+		if what == "lamp" and f.count("lamp") < f.many("lamp"): continue
+		said_[{"sight": "прицел разбит" if f.how(k) > 1 else "прицел треснул", "glass": "стекло треснуло", "lamp": "свет погас", "radio": "рация молчит", "board": "щиток приборов разбит", "gyro": "гирокомпас разбит"}[what]] = true
+	if not said_.is_empty(): said.emit(first_up(", ".join(PackedStringArray(said_.keys()))), "bad")
 
 
 func _dies(t: Tank, blown: bool) -> void:

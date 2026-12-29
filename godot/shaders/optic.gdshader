@@ -155,6 +155,27 @@ vec2 marks(vec2 p, float ps, float soft) {
 	return 0.8 * ink_of(min(seg(a, vec2(k * 5.0, 0.0), vec2(k * 5.0, h)), seg(m, vec2(-50.0, 0.0), vec2(50.0, 0.0))) / ps, line.x, soft);
 }
 
+uniform float cracked = 0.0;      // 1: a crack through the front glass, 2: smashed
+uniform float crack_seed = 0.0;
+
+// a blow at the rim: the cracks run out from it nearly straight, with small kinks, and some run
+// across between them. x: the crack itself, y: which piece of glass this is
+vec2 crack_at(vec2 u) {
+	vec2 from = vec2(cos(crack_seed * 6.28), sin(crack_seed * 6.28)) * 0.62, d = u - from;
+	float r = length(d), a = atan(d.y, d.x) / 6.2832 + 0.5;
+	float many = cracked > 1.5 ? 19.0 : 7.0;
+	a = fract(a + 0.010 * (noise(d * 7.0 + crack_seed * 9.0) - 0.5) + 0.004 * (noise(d * 31.0) - 0.5));
+	float k = floor(a * many), f = fract(a * many), w = 0.62 * (hash(vec2(k, crack_seed + 1.0)) - 0.5);
+	float rift = 1.0 - smoothstep(0.0, 0.007, abs(f - 0.5 + w) / many * 6.2832 * r - 0.0012);
+	float half_ = step(0.5 - w, f), piece = mod(k + half_, many);
+	float long_ = 0.5 + 1.3 * hash(vec2(k, crack_seed + 5.0));
+	if (cracked < 1.5) return vec2(rift * (1.0 - smoothstep(long_ * 0.7, long_, r)), piece);
+	// smashed: two rings of cracks across, each step at its own place
+	float one = 0.16 + 0.16 * hash(vec2(piece, crack_seed + 3.0)) + 0.02 * noise(d * 9.0), two = 0.55 + 0.45 * hash(vec2(piece, crack_seed + 7.0)) + 0.03 * noise(d * 7.0);
+	float across = max(1.0 - smoothstep(0.0, 0.007, abs(r - one) - 0.0012), 1.0 - smoothstep(0.0, 0.007, abs(r - two) - 0.0012));
+	return vec2(max(rift, across), piece * 3.0 + step(one, r) + step(two, r));
+}
+
 void fragment() {
 	float px = 1.0 / lines;
 	vec2 q = vec2((SCREEN_UV.x - 0.5) * aspect, 0.5 - SCREEN_UV.y + gaze) - slip;
@@ -171,6 +192,12 @@ void fragment() {
 	vec3 mean = 0.5 * (top + low);
 	float mean_y = dot(mean, LUMA);
 	vec3 c = vec3(0.0);
+	vec2 split = vec2(0.0), etched = s;       // the engraved plates lie deeper in the tube: they stay whole
+	if (cracked > 0.5) {
+		// every piece of the glass looks a little aside
+		split = crack_at(fr);
+		s += (vec2(hash(vec2(split.y, 1.7)), hash(vec2(split.y, 5.3))) - 0.5) * field * (cracked > 1.5 ? 0.16 : 0.010);
+	}
 	if (rs < 1.02) {
 		// the picture: sharp to a third of the field, poor at the rim, red drawn outward
 		vec2 ur = s / max(length(s), 1e-5);
@@ -195,8 +222,16 @@ void fragment() {
 		glare += vec3(1.0, 0.90, 0.74) * blaze.z * (0.16 + 0.95 / (1.0 + pow(length(fr - blaze.xy) / 0.30, 2.0)));
 		c = (c + glare * 0.8) / (1.0 + 0.6 * veil);
 		c = c / (1.0 + 0.35 * max(dot(glare, LUMA) - 0.1, 0.0)) * (1.0 - 0.38 * tired);
+		if (cracked > 0.5) {
+			c = mix(c, mean * (0.7 + 0.8 * hash(vec2(split.y, 9.1))), split.x * 0.75);
+			// smashed glass is white with its own powder; where a piece fell out there is only the dark lens behind
+			if (cracked > 1.5) {
+				float h = hash(vec2(split.y, 4.4));
+				c = h < 0.16 ? mean * 0.10 : mix(c, mean * (0.55 + 0.5 * h) * (0.8 + 0.25 * noise(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * fr * 47.0) + 0.15 * noise(fr * 131.0)), 0.45 + 0.5 * hash(vec2(split.y, 2.2)));
+			}
+		}
 		// the plates: a groove cut in glass is black, its two shoulders catch a little light
-		vec2 ink = marks(s / strich, px / strich, 0.55 + 0.8 * e2);
+		vec2 ink = marks(etched / strich, px / strich, 0.55 + 0.8 * e2);
 		float dark = 1.0 - smoothstep(0.004, 0.030, mean_y);        // the little lamp at the plates: only at dusk
 		c += (mean * 0.35 + vec3(0.105, 0.058, 0.020) * smoothstep(0.0, 0.5, dark)) * max(ink.y - ink.x, 0.0) * (1.0 - smoothstep(0.022, 0.085, dot(lin_of(soft), LUMA)));
 		c = mix(c, mix(c * 0.03, c * 1.6 + vec3(0.105, 0.058, 0.020), smoothstep(0.55, 0.95, dark)), min(ink.x, 1.0));

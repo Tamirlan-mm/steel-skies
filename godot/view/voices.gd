@@ -8,6 +8,7 @@ const WEIGHT := {"us_pierced": 3, "fire_us": 3, "bail": 3, "us_held": 2, "us_bou
 const STALE := 4.0
 
 var lang := "de"             ## "de", "ru" or "" for silence
+var wired := true            ## the intercom works; without it they shout over the engine
 var _p := AudioStreamPlayer.new()
 var _queue: Array = []       ## [keys, weight, age]
 var _now := 0
@@ -51,6 +52,8 @@ func hush() -> void:
 func _start(keys: Array, w: int) -> void:
 	_now = w
 	_rest = keys.duplicate()
+	_p.bus = "Intercom" if wired and AudioServer.get_bus_index("Intercom") >= 0 else ("Inside" if AudioServer.get_bus_index("Inside") >= 0 else "Master")
+	_p.volume_db = -3.0 if wired else -10.0
 	_next()
 
 

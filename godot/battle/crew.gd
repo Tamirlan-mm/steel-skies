@@ -6,6 +6,7 @@ class_name Crew extends RefCounted
 const JUDGE := 0.13        ## share of the distance he is out by, one sigma: the better half of
 						   ## crews at the ranges guess about ten per cent wrong
 const HAND := 0.00035      ## rad, how still the cross lies on the target once he has settled
+const BLIND := [1.0, 1.6, 9.0]   ## the same with the front glass cracked, and with the sight gone: he lays along the barrel
 const FIRST := 2.6         ## s from seeing the target in the sight to the first shot
 
 ## What he knows of one of them.
@@ -107,6 +108,9 @@ func choose(shown := Vector3.INF) -> void:
 
 
 func watch(dt: float, sharp := 1.0) -> void:
+	# he looks through the glass of the turret: what is crazed shows him nothing
+	var glass := me.vitals.fittings
+	if not glass.state.is_empty() and not me.hatches.out.get("commander", false): sharp *= 1.0 - 0.7 * float(glass.count("glass")) / maxi(1, glass.many("glass"))
 	_look -= dt
 	var again := _look <= 0.0
 	if again: _look = 0.22
@@ -148,7 +152,7 @@ func lay(dt: float) -> bool:
 	_hand_t -= dt
 	if _hand_t <= 0.0:
 		_hand_t = rng.randf_range(0.7, 1.3)
-		_hand = Vector2(rng.randfn(0.0, HAND), rng.randfn(0.0, HAND)) * (1.0 + 6.0 * exp(-on_target / 1.5))
+		_hand = Vector2(rng.randfn(0.0, HAND), rng.randfn(0.0, HAND)) * float(BLIND[me.vitals.fittings.how("sight")]) * (1.0 + 6.0 * exp(-on_target / 1.5))
 	# he puts the triangle on the target and holds off for its travel, all at the range he believes
 	var d := at + foe.linear_velocity * (guess / float(shell.speed)) - from
 	var side := d.cross(Vector3.UP).normalized()

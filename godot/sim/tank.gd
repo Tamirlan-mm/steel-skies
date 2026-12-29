@@ -892,6 +892,10 @@ func encloses(p: Vector3) -> bool:
 ## A round has come: what it does, and the shove it gives.
 func take(hit: Dictionary, with: Dictionary, dir: Vector3) -> Dictionary:
 	var res := vitals.apply_hit(hit, with)
+	vitals.shaken(res.result, with.caliber)
+	if res.result in ["nonpen", "ricochet"] and hit.get("zone", "") != "gear" and vitals.alive:
+		var broke := vitals.fittings.shaken(hit.hp, hit.yaw, clampf(float(with.caliber) / 88.0, 0.2, 1.2) * (0.5 if res.result == "ricochet" else 1.0))
+		if not broke.is_empty(): vitals.event.emit("broke", {"keys": broke})
 	_close_film(res)
 	add_shake({"ricochet": 0.7, "nonpen": 1.0}.get(res.result, 1.4))
 	apply_impulse(dir * 9.0 * with.speed * 0.6, hit.point - position)

@@ -39,6 +39,7 @@ var _gun: ShaderMaterial
 var _belts := {}
 var _fired := 0
 var _t := 0.0
+var _course := 0.0            ## what the gyro shows: broken, it stands still
 
 
 func setup(v: TigerView) -> Dials:
@@ -200,6 +201,7 @@ static func angle(marks: Array, value: float) -> float:
 
 ## What the instrument is told, before its pointer has got there.
 func told(k: String) -> float:
+	if tank.vitals.fittings.how("board") > 0: return 0.0
 	if not _live(): return Gauges.AIR if k == "water" else 0.0
 	match k:
 		"rev": return tank.revs
@@ -238,7 +240,8 @@ func _process(dt: float) -> void:
 		var far: float = tank.gauges.way if d[2] == 0 else tank.gauges.trip
 		(d[0] as MeshInstance3D).set_instance_shader_parameter("state", Vector4(figure(far, d[1], d[3]), 0, 0, 0))
 	var g := tank.gauges
-	_gyro.set_instance_shader_parameter("state", Vector4(g.ordered, g.course(tank), 0, 0))
+	if tank.vitals.fittings.how("gyro") == 0: _course = g.course(tank)
+	_gyro.set_instance_shader_parameter("state", Vector4(g.ordered, _course, 0, 0))
 	_gyro.set_instance_shader_parameter("glow", Vector3(0.012, 0.009, 0.005) if _live() else Vector3.ZERO)
 	for o in _dots: o.set_instance_shader_parameter("glow", Vector3(0.55, 0.03, 0.01) if _live() else Vector3.ZERO)
 	_warn.scale = Vector3.ONE if g.lost else Vector3.ONE * 0.001       # pale glass until the gyro has tipped over

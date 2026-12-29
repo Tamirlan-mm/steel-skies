@@ -157,7 +157,7 @@ func _once(p: GPUParticles3D, at: Vector3, basis_ := Basis()) -> void:
 	p.finished.connect(p.queue_free)
 
 
-func _sparks(at: Vector3, dir: Vector3, n: int, speed: float, spread: float, life := 0.55) -> void:
+func _sparks(at: Vector3, dir: Vector3, n: int, speed: float, spread: float, life := 0.55, small := 1.0) -> void:
 	var p := GPUParticles3D.new()
 	p.amount = n
 	p.lifetime = life
@@ -181,7 +181,7 @@ func _sparks(at: Vector3, dir: Vector3, n: int, speed: float, spread: float, lif
 	p.process_material = m
 	if not _kinds.has("sparks"): _kinds.sparks = m
 	var q := QuadMesh.new()
-	q.size = Vector2(0.018, 0.42)
+	q.size = Vector2(0.018, 0.42) * small
 	q.material = _spark_mat
 	p.draw_pass_1 = q
 	_once(p, at)
@@ -263,7 +263,7 @@ func inside_hit(view: Node3D, at: Vector3, dir: Vector3, how: String, weight: fl
 	p.position = hull.to_local(from)
 	p.emitting = true
 	p.finished.connect(p.queue_free)
-	if through: _sparks(from, dir.normalized(), 46, 11.0, 34.0, 0.5)
+	if through: _sparks(from, dir.normalized(), 46, 11.0, 34.0, 0.5, 0.22)
 
 
 # ---- the gun

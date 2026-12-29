@@ -44,6 +44,7 @@ var speed := 0.0        ## the tank tells: a crew mends only what stands still
 ## down on the way; it throws no dice and changes nothing.
 var film := {}
 var hands := 1.0        ## how well the men can work: fouled air takes it down
+var fittings: Fittings  ## the sight, the glass, the lamps, the radio
 var stun := 0.0         ## 0..1: a blow on the armour has knocked the wits out of them for a while
 
 # what the crew and the machinery leave of the tank's abilities
@@ -60,6 +61,7 @@ func _init(s: Dictionary, r: RandomNumberGenerator) -> void:
 	spec = s
 	rng = r
 	roles = Internals.crew_of(s)
+	fittings = Fittings.new(s)
 	for role: String in roles: crew[role] = 1.0
 	for k: String in REPAIR: ok[k] = true
 	ok["ammoRack"] = true
@@ -156,6 +158,8 @@ func step(dt: float, orders: Orders) -> void:
 			event.emit("swap_done", {"from": s.from, "to": s.to})
 	_plan_swaps()
 	recount()
+	if not burning:
+		for k: String in fittings.mend(dt, men()): event.emit("fitted", {"key": k, "what": fittings.of[k][0]})
 	if orders.extinguish: use_extinguisher()
 	if orders.first_aid: use_first_aid()
 	_step_repair(dt)
@@ -445,7 +449,28 @@ func _inside(hit: Dictionary, budget: float, kind: String, ev: Array, caliber: f
 	return _wreck(seen.values(), ev, kind)
 
 
+## The place in the machinery where a splinter went home.
+func _scar(h: Dictionary) -> void:
+	var box: Internals.Box
+	for b: Internals.Box in Internals.build(spec): if b.key == h.key: box = b
+	if box == null or not film.has("yaw"): return
+	var p: Vector3 = film.at
+	var d: Vector3 = film.dir
+	if h.has("ray"):
+		var r: Dictionary = film.rays[h.ray]
+		d = r.d
+		p = r.o + d * (float(h.t) + 0.03)
+	if box.turret:
+		p = Internals.to_turret(p - Internals.pivot(spec), film.yaw)
+		d = Internals.to_turret(d, film.yaw)
+	p = p.clamp(box.pos - box.half, box.pos + box.half)
+	fittings.scar(p, d, box.turret, {"engine": 0.34, "transmission": 0.30, "radiator": 0.30, "breech": 0.17, "fuel": 0.26, "ammo": 0.20}.get(h.kind, 0.18), h.kind)
+
+
 func _wreck(hits: Array, ev: Array, kind: String) -> Dictionary:
+	for h: Dictionary in hits: if h.kind != "crew" and h.kind != "barrel": _scar(h)
+	var lost_: Array = fittings.pierced(film)
+	if not lost_.is_empty(): event.emit("broke", {"keys": lost_})
 	var mods: Array = hits.map(func(h: Dictionary) -> String: return h.key)
 	var before := ev.size()
 	var lost := 0

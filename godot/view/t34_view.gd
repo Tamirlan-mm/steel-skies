@@ -74,6 +74,7 @@ const MIRRORS := [["lid", Vector3(0.378, 1.247, 1.728), 0.087, 0.0, 0.120, 0.027
 const LIDS := {"cupola_lid": [0.0, 98.0], "loader_lid": [0.0, 105.0], "lid_driver": [0.0, 62.0], "deck_hatch": [0.0, -70.0], "rear_hatch": [0.0, 168.0]}
 
 var tank: Tank
+var ruin: Ruin               ## what is broken inside
 var meta: Dictionary
 var frames := {}           ## frame -> the moving node (origin on its hinge)
 var nodes := {}            ## frame -> what carries the model's own rest place
@@ -135,6 +136,8 @@ func setup(t: Tank) -> T34View:
 		if t.loader is LoaderT34:
 			loading = T34Loading.new().setup(self, t.loader)
 			add_child(loading)
+	ruin = Ruin.new().setup(self)
+	add_child(ruin)
 	_belts()
 	_snap()
 	_was = _now
@@ -274,6 +277,7 @@ func open_up(on: bool) -> void:
 
 
 func light_inside(day: float, open: float, haze: float, lamp := 0.9) -> void:
+	lamp *= ruin.lamps()
 	for h: Breach in holes: h.lit(true, Vector3(1.0, 0.86, 0.66) * lamp * (1.0 - 0.6 * haze), day)
 	for g: Array in glows: g[0].set_shader_parameter("glow_by", Vector3(1.0, 0.86, 0.66) * lamp * g[1])
 	for m: ShaderMaterial in inside_mats:

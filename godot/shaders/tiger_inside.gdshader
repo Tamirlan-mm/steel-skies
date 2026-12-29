@@ -26,6 +26,7 @@ bool in_slit(vec3 w) {
 	return false;
 }
 #include "res://shaders/breach.gdshaderinc"
+#include "res://shaders/scars.gdshaderinc"
 // seen from outside through the hatches: by the gun's mask, where the turret has a gap over
 // it and round the trunnions, the lamps hung inside must not shine through
 uniform mat4 ring;
@@ -47,6 +48,7 @@ varying float burns;                   // the lens of the driver's lamp when it 
 uniform float shine = 0.0;
 varying vec3 own;
 varying vec3 in_world;
+varying vec3 whole;                    // where it was before it was beaten in
 void vertex() {
 	own = VERTEX;
 	turned = 0.0;
@@ -65,6 +67,12 @@ void vertex() {
 		}
 	}
 	in_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	whole = in_world;
+	if (scars > 0) {
+		vec3 way = beaten(in_world);
+		in_world += way;
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * way;
+	}
 	fill = 0.0;
 	if (loose == 1) {
 		// how far its cover is open, how deep it lies, and which way the opening is; the
@@ -111,7 +119,16 @@ void fragment() {
 	float g = texture(grain, own.xz * 4.0 + own.yy).g;
 	c *= 1.0 + (g - 0.5) * 0.2;
 	c *= mix(1.0, 0.16, black_nose * smoothstep(0.715, 0.720, own.z));
+	float wet = 0.0;
+	if (scars > 0) c = scarred(whole, c, g, wet);
 	vec3 lit = c * e * mix(1.0, m.r, 0.45);
+	if (wet > 0.0) {
+		// facets of torn metal, and oil: the picture has no normals of its own for what has been bent
+		vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		n *= sign(dot(n, VIEW));
+		vec3 h = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz + VIEW);
+		lit += e * pow(max(dot(n, h), 0.0), 20.0) * wet * 0.30;
+	}
 	if (loose > 0) {
 		// lacquer on steel: the lamps under the roof run along the case
 		vec3 h = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz + VIEW);

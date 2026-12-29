@@ -79,6 +79,7 @@ const SLITS := [
 const SLIT_DEEP := 0.34
 
 var tank: Tank
+var ruin: Ruin               ## what is broken inside
 var loading: Loading         ## the rounds, the covers and the breech at work
 var slits: Array = []        ## [Node3D at the inner face, box half sizes]
 var meta: Dictionary
@@ -138,6 +139,8 @@ func setup(t: Tank) -> TigerView:
 		add_child(loading)
 		dials = Dials.new().setup(self)
 		add_child(dials)
+	ruin = Ruin.new().setup(self)
+	add_child(ruin)
 	t.fired.connect(func(_r: Dictionary) -> void: shot_age = 0.0)
 	_snap()
 	_was = _now
@@ -428,6 +431,7 @@ func open_up(on: bool) -> void:
 
 
 func light_inside(day: float, open: float, haze: float, lamp := 0.9) -> void:
+	lamp *= ruin.lamps()
 	for h: Breach in holes: h.lit(true, Vector3(1.0, 0.86, 0.66) * lamp * (1.0 - 0.6 * haze), day)
 	for m: ShaderMaterial in inside_mats:
 		m.set_shader_parameter("lamps", Vector3(1.0, 0.86, 0.66) * lamp)

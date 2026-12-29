@@ -52,6 +52,7 @@ func _live() -> bool:
 
 func told(k: String) -> float:
 	var on := _live()
+	if tank.vitals.fittings.how("board" if k in ["needle_oiltemp", "needle_water", "needle_oil"] else "board_side") > 0: return 0.0
 	var fed := on and tank.running and tank.revs > 900.0      # the dynamo keeps up from there
 	match k:
 		"needle_revs": return tank.revs if on else 0.0
