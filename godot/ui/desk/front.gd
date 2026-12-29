@@ -26,7 +26,7 @@ static func page(side: String, then: Callable) -> Page:
 		p.typed(107, 12, "Лист 1-й", true)
 		p.middle(38, "О П И С Ь", true, 4.4)
 		p.middle(47, "бумаг командира танка", false, 3.4)
-		p.middle(55.5, "Подчеркни, что нужно.", false, 3.38)
+		p.middle(56.5, "Подчеркни, что нужно.", false, 3.38)
 		first = 72.0
 		p.seal(80, 176, "3 танковый батальон\n41 танковой бригады", 3.7, Mark.VIOLET, -3.0)
 		p.note(20, 178, "Машина\nзаправлена", 8.4, Mark.VIOLET, -3.0)
@@ -44,7 +44,7 @@ static func desk(side: String, then: Callable) -> Desk:
 	var map := d.chart(Vector2(120, -32), 4.0 if de else 3.0, 0, [], 1.45 if de else 0.95)
 	if map: _pencil_on(map.page, side)
 	var s := d.put(page(side, then), Vector2(-106, -2), -1.6, 1)
-	var print_ := Vector2(146, 50) if de else Vector2(149, 57)
+	var print_ := Vector2(141, 50) if de else Vector2(144, 57)
 	var turn := -5.0
 	d.lay(load(Sheet.TEX + "photo_%s.webp" % side), Vector2(130, 90), print_, turn, 2)
 	d.set_down(Things.clip(), print_ + Vector2(-14, -45).rotated(deg_to_rad(turn)), turn + 4.0, 3.2)
@@ -68,13 +68,13 @@ static func _pencil_on(p: Page, side: String) -> void:
 	for i in 15:
 		var a := -1.9 + i * TAU / 13.0
 		ring.append(c + Vector2(cos(a) * 11.0, sin(a) * 16.5).rotated(0.42) * (1.0 + 0.012 * i))
-	p.draw(ring, 2.0, Mark.RED)
+	p.draw(ring, 2.7, Mark.RED)
 	var tip: Vector2 = at.call(-330.0, 820.0)
 	var tail: Vector2 = at.call(-1750.0, 3650.0) if side == "de" else at.call(-1290.0, 2720.0)
 	var way := (tail - tip).normalized()
-	p.draw(PackedVector2Array([tail, tail.lerp(tip, 0.5) + way.orthogonal() * 1.0, tip]), 2.6, Mark.BLUE)
-	p.draw(PackedVector2Array([tip + way.rotated(0.52) * 11.0, tip + way.rotated(0.4) * 1.5, tip - way * 0.5]), 2.3, Mark.BLUE)
-	p.draw(PackedVector2Array([tip - way * 0.5, tip + way.rotated(-0.45) * 12.0]), 2.3, Mark.BLUE)
+	p.draw(PackedVector2Array([tail, tail.lerp(tip, 0.5) + way.orthogonal() * 1.0, tip]), 3.4, Mark.BLUE)
+	p.draw(PackedVector2Array([tip + way.rotated(0.52) * 11.0, tip + way.rotated(0.4) * 1.5, tip - way * 0.5]), 3.0, Mark.BLUE)
+	p.draw(PackedVector2Array([tip - way * 0.5, tip + way.rotated(-0.45) * 12.0]), 3.0, Mark.BLUE)
 
 
 static func side_of(side: String) -> String: return Chart.SIDE[side]

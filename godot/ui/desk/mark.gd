@@ -5,7 +5,7 @@ class_name Mark extends Control
 signal used                     ## the player has done something with it
 
 const U := 10.0                 ## units in one mm of paper
-const RIBBON := {"de": Color("2b2431"), "ru": Color("2c2520")}
+const RIBBON := {"de": Color("1d1923"), "ru": Color("1f1a16")}
 const RED := Color(0.71, 0.10, 0.07)          ## crayon: what you have chosen
 const BLUE := Color(0.10, 0.20, 0.58)         ## crayon: struck out, holds no more
 const LEAD := Color(0.17, 0.17, 0.19)         ## pencil: numbers and names the player writes

@@ -127,7 +127,7 @@ def sheet(name, seed, size=(148, 210), folds=(), dirt=1., tide=0, thumbs=(), cli
 
     edge = np.minimum(np.minimum(x, size[0] - x), np.minimum(y, size[1] - y))
     near = np.clip(edge + 1.6 * fbm(r, h, w, 9 * px, 4) + 1.0 * fbm(r, h, w, 40 * px, 2), 0, None)
-    warm += dirt * (.55 * np.exp(-near / 3.4) + .46 * np.exp(-near / 15.0))
+    warm += dirt * (.24 * np.exp(-near / 2.6) + .26 * np.exp(-near / 17.0))
     grey *= 1 - .10 * dirt * np.exp(-np.clip(edge + .5 * fbm(r, h, w, 3 * px, 3), 0, None) / .8)       # dirt sits on the very rim
     if corner:                                          # hands turn a page by one corner
         d = np.hypot(x - corner[0] * size[0], y - corner[1] * size[1]) + 5 * fbm(r, h, w, 14 * px, 4)
@@ -181,7 +181,7 @@ def sheet(name, seed, size=(148, 210), folds=(), dirt=1., tide=0, thumbs=(), cli
     for at, turn in thumbs: k = thumb(r, h, w, px, at, turn); grey *= 1 - .085 * k; warm += .12 * k
     rust = rust_of_clip(r, h, w, px, *clip) if clip else 0
 
-    a = grey[..., None] * (1 - np.clip(warm, -.3, 1.6)[..., None] * np.array([.070, .165, .310], 'f4'))
+    a = grey[..., None] * (1 - np.clip(warm, -.3, 1.6)[..., None] * np.array([.080, .155, .265], 'f4'))
     if clip: a = a * (1 - np.clip(rust, 0, 1)[..., None] * np.array([.34, .60, .80], 'f4'))
     save(a * NEUTRAL, name, 92)
     z2 = nd.gaussian_filter(z, .8)[::2, ::2]
@@ -225,18 +225,18 @@ def photo(raw, src, name, seed, box):
     y, x = np.mgrid[0:ih, 0:iw].astype('f4'); u, v = x / iw * 2 - 1, (y / ih * 2 - 1) * ih / iw
     rr = np.hypot(u, v)
     g = g * .93 + .10 * nd.gaussian_filter(np.clip(g, 0, 1.5), 9) + .05 * nd.gaussian_filter(np.clip(g - .4, 0, 2), 40)     # light spreads in the emulsion
-    s0, s1 = nd.gaussian_filter(g, 1.15), nd.gaussian_filter(g, 3.2)                                                          # an old lens is soft at the corners
+    s0, s1 = nd.gaussian_filter(g, .85), nd.gaussian_filter(g, 2.6)                                                          # an old lens is soft at the corners
     k = np.clip(rr * 1.05 - .35, 0, 1)
     g = s0 * (1 - k) + s1 * k
     g *= 1 - .42 * np.clip(rr / 1.15, 0, 1) ** 2.6
     e = np.log10(np.clip(g, 1e-4, 9) / .17)              # exposure off the middle, in tens
-    d = 1 / (1 + np.exp(-(e + .13) * 3.9))               # the print: hard, with a short toe
+    d = 1 / (1 + np.exp(-(e + .09) * 4.1))               # the print: hard, with a short toe
     grain = .75 * noise(r, ih, iw, .95) + .55 * noise(r, ih, iw, 1.9)
     d += grain * .034 * (.35 + 2.4 * d * (1 - d))
-    d = .055 + .885 * np.clip(d, 0, 1)
+    d = .02 + .92 * np.clip(d, 0, 1)
     d *= 1 + .012 * fbm(r, ih, iw, 260, 3)
-    rgb = np.array([.105, .092, .080]) + d[..., None] * (np.array([.90, .865, .79]) - np.array([.105, .092, .080]))
-    a = np.ones((h, w, 3), 'f4') * np.array([.915, .89, .825]); a *= 1 + .010 * fbm(r, h, w, 60, 4)[..., None]
+    rgb = np.array([.062, .056, .051]) + d[..., None] * (np.array([.90, .872, .805]) - np.array([.062, .056, .051]))
+    a = np.ones((h, w, 3), 'f4') * np.array([.915, .893, .838]); a *= 1 + .010 * fbm(r, h, w, 60, 4)[..., None]
     edge = np.minimum(np.minimum(*np.mgrid[0:h, 0:w][::-1]), np.minimum(w - np.mgrid[0:h, 0:w][1], h - np.mgrid[0:h, 0:w][0])).astype('f4')
     a *= 1 - (np.exp(-np.clip(edge + 6 * fbm(r, h, w, 60, 4), 0, None) / 16) * .55)[..., None] * np.array([.08, .14, .24])
     m = np.zeros((h, w), 'f4'); m[b:b + ih, b:b + iw] = 1; m = nd.gaussian_filter(m, .9)[..., None]  # the mask of the frame is not razor sharp
@@ -268,8 +268,8 @@ def main():
         'sheet_c': lambda: sheet('sheet_c', 452, folds=[('h', .335, 1.), ('h', .668, -.9)], dirt=.85, thumbs=[((131, 187), -.4)], tide=1, corner=(.98, .9), creases=18),
         # hardly touched: out of the pad an hour ago
         'sheet_d': lambda: sheet('sheet_d', 340, dirt=.55, thumbs=[((126, 192), -.6)], creases=9, fox=12),
-        'table_de': lambda: wood(raw, 'fine_grained_wood', 'table_de', [.150, .105, .072], 1.15),
-        'table_ru': lambda: wood(raw, 'rough_wood', 'table_ru', [.235, .195, .150], 1.05),
+        'table_de': lambda: wood(raw, 'fine_grained_wood', 'table_de', [.108, .076, .053], 1.15),
+        'table_ru': lambda: wood(raw, 'rough_wood', 'table_ru', [.185, .150, .114], 1.10),
         'photo_de': lambda: photo(raw, 'hall_front.png', 'photo_de', 131, (170, 62, 1130, 702)),
         'photo_ru': lambda: photo(raw, 'hall_t34.png', 'photo_ru', 345, (170, 62, 1130, 702)),
     }

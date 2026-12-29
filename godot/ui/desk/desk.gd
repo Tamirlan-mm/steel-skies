@@ -82,7 +82,7 @@ func _room() -> void:
 	eye.near = 0.2
 	eye.far = 60.0
 	view.add_child(eye)
-	lamp.light_color = Color(1.0, 0.90, 0.75)
+	lamp.light_color = Color(1.0, 0.92, 0.79)
 	lamp.light_energy = 24.0
 	lamp.light_size = 0.42
 	lamp.spot_range = 16.0
@@ -170,7 +170,7 @@ func chart(at: Vector2, turn := 0.0, high := 0, marks: Array = [], large := 1.0)
 	if t == null: return null
 	if marks.is_empty(): _maps[side] = t
 	var s := Chart.sheet(Chart.SIDE[side])
-	var p := Page.new(Vector2(s.mm[0], s.mm[1]) * large, {"tint": Color("d8d2c0"), "wear": "", "worn": 0.0, "holes": [], "ragged": 0.25, "curl": 3.0}, side)
+	var p := Page.new(Vector2(s.mm[0], s.mm[1]) * large, {"tint": Color("d8d2c0"), "wear": "", "worn": 0.0, "holes": [], "ragged": 0.12, "curl": 3.0}, side)
 	p.dense(7.0)
 	p.face = t
 	var n := Chart.DIR + "chart_%s_n.png" % Chart.SIDE[side]

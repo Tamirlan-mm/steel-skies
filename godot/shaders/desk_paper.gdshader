@@ -10,5 +10,5 @@ void fragment() {
 	NORMAL = normalize(normalize(NORMAL) - normalize(TANGENT) * slope.x - normalize(BINORMAL) * slope.y);
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.28, 0.5, gloss);
+	SPECULAR = mix(0.20, 0.42, gloss);
 }
