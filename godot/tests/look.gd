@@ -42,7 +42,7 @@ func _run() -> void:
 			var y := i * TAU / 24.0
 			var c := home + Vector3(sin(y), 0, cos(y)) * float(far.get(what, 200.0))
 			c.y = b.world.ground.height(c.x, c.z)
-			if maxf(absf(c.x), absf(c.z)) < 390.0 and b.sees(home + Vector3.UP * 2.4, c + Vector3.UP * 0.4) and b.world.leaves(home + Vector3.UP * 2.4, c + Vector3.UP * 1.5) == 0.0 and b.world.scenery.wall_hit(c + Vector3(-6, 1, -6), c + Vector3(6, 1, 6)).is_empty():
+			if b.world.inside(c.x, c.z, 60.0) and b.sees(home + Vector3.UP * 2.4, c + Vector3.UP * 0.4) and b.world.leaves(home + Vector3.UP * 2.4, c + Vector3.UP * 1.5) == 0.0 and b.world.scenery.wall_hit(c + Vector3(-6, 1, -6), c + Vector3(6, 1, 6)).is_empty():
 				q = c
 				face = y
 				break
@@ -133,9 +133,9 @@ func _run() -> void:
 		"bush", "hedge":
 			# into the nearest hedge, and stop half way
 			var best: Dictionary = {}
-			for c: Vector2i in b.world._bushes:
-				for q2: Dictionary in b.world._bushes[c]:
-					if absf(q2.at.origin.x) < 380.0 and absf(q2.at.origin.z) < 380.0 and (best.is_empty() or q2.at.origin.distance_to(t.position) < best.at.origin.distance_to(t.position)): best = q2
+			for c: Vector2i in b.world.growth._bushes:
+				for q2: Dictionary in b.world.growth._bushes[c]:
+					if b.world.inside(q2.at.origin.x, q2.at.origin.z, 60.0) and (best.is_empty() or q2.at.origin.distance_to(t.position) < best.at.origin.distance_to(t.position)): best = q2
 			var way := Vector3(sin(face), 0, cos(face))
 			var to: Vector3 = best.at.origin
 			b.world.scenery.set_block_signals(true)

@@ -2,7 +2,7 @@
 
     python tools/map/relief.py <folder with the 1 km grids of tile.py> <out.npz>
 
-Latvia's own laser points (LGIA, CC0, some three to the square metre) hold everything
+Latvia's own laser points (LGIA, CC BY 4.0, some three to the square metre) hold everything
 the plough, the drains and the building of seventy years have done. What is
 younger than the war goes: the drain trenches, the banks of today's roads, yards, house
 platforms and ponds. What is older stays, down to the old strips of the fields.
