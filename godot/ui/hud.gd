@@ -13,7 +13,7 @@ const SEATS := ["Командир", "Наводчик", "Заряжающий", 
 const MEN := [["commander", "К"], ["gunner", "Н"], ["loader", "З"], ["driver", "М"], ["radio", "Р"]]
 ## what the hands do in each seat, as shown on the top line
 const HANDS := [
-	"T или нажать колёсико — показать цель наводчику   ·   левая кнопка — «Огонь!»   ·   правая — бинокль   ·   O — высунуться или сесть, крутить колёсико — выше и ниже   ·   L — открыть или закрыть люк, не высовываясь",
+	"T или нажать колёсико — показать цель наводчику   ·   левая кнопка — «Огонь!»   ·   правая — бинокль   ·   M — карта   ·   O — высунуться или сесть, крутить колёсико — выше и ниже   ·   L — открыть или закрыть люк, не высовываясь",
 	"мышь — башня и орудие   ·   колесо — дальность, B — шкала пулемёта   ·   левая кнопка — выстрел   ·   Пробел — пулемёт   ·   правая — приблизить   ·   Shift — от прицела",
 	"точка в центре — твоя рука   ·   левая кнопка — открыть укладку, взять снаряд, дослать в ствол   ·   посмотри вниз — нагнёшься к укладкам   ·   O — высунуться из люка, колесо — выше и ниже   ·   L — открыть люк, не высовываясь",
 	"W A S D — ехать   ·   E и Q — передача выше и ниже   ·   R — переключать сам   ·   O — высунуться из люка, только стоя, колесо — выше и ниже   ·   L — открыть люк, не высовываясь",
@@ -28,7 +28,7 @@ const HANDS_T34 := {
 const HELP := [
 	["1 2 3 4 5", "сесть: командир, наводчик, заряжающий, мехвод, %s"], ["C", "следующее место"], ["Место убитого", "нажми его цифру дважды: пересядешь туда, это время"],
 	["W A S D", "ехать и поворачивать, с любого места"], ["O", "высунуться из своего люка и сесть; колесо — выше и ниже"], ["L", "только свой люк: открыть или закрыть, сидя внутри"],
-	["Командир: T", "показать наводчику, куда навести"], ["левая кнопка", "«Огонь!»: он выстрелит, как наведёт"], ["правая кнопка", "бинокль, на шкале тысячные"],
+	["Командир: T", "показать наводчику, куда навести"], ["левая кнопка", "«Огонь!»: он выстрелит, как наведёт"], ["правая кнопка", "бинокль, на шкале тысячные"], ["M", "карта и карандаш: красный и синий"],
 	["Наводчик: мышь", "%s и маховики: башня идёт за рукой"], ["колесо", "дальность на прицеле, шаг 50 м, с Ctrl 25 м"], ["левая кнопка", "выстрел, Пробел — пулемёт"], ["B", "шкала пулемёта в прицеле"],
 	["Заряжающий", "сам берёт снаряд: точка на %s"], ["левая кнопка", "взять снаряд, дослать в ствол"], ["Ещё снаряды", "%s"],
 	["Мехвод: E, Q", "передача выше, ниже; R — переключать сам"], ["Z X V", "следующий снаряд: бронебойный, осколочный, %s"],
@@ -98,6 +98,11 @@ func order(what: String) -> void:
 
 static func hands(id: String, s: int) -> String:
 	return HANDS_T34.get(s, HANDS[s]) if id == "t34" else HANDS[s]
+
+
+## The same just now: with the map in his hands the mouse and the keys are for that.
+func _now() -> String:
+	return player.chart.words() if player.chart.on else hands(battle.own.id, player.seat)
 
 
 static func seat_name(id: String, s: int) -> String:
@@ -362,7 +367,7 @@ func _top() -> void:
 	var x := 28.0 * _u
 	# light paint behind the letters, when he looks about inside
 	if not help and not player.sight and not player.glasses():
-		var n: int = hands(battle.own.id, player.seat).split("·").size()
+		var n: int = _now().split("·").size()
 		draw_rect(Rect2(Vector2(14, 12) * _u, Vector2(600, 62 + n * 25) * _u), Color(0.03, 0.035, 0.03, 0.5 if player.inside() else 0.25))
 	for i in 5:
 		var on := i == player.seat
@@ -373,7 +378,7 @@ func _top() -> void:
 		var what := "" if alive > 0.0 else " пусто" if left_ else " ранен, выбыл" if how == "down" else " убит"
 		x += _text(Vector2(x, 42 * _u), "%d %s%s" % [i + 1, seat_name(battle.own.id, i), what], 23, col, on) + 26 * _u
 	if not help:
-		var rows: PackedStringArray = hands(battle.own.id, player.seat).split("·")
+		var rows: PackedStringArray = _now().split("·")
 		for i in rows.size(): _text(Vector2(28 * _u, (74 + i * 25) * _u), rows[i].strip_edges(), 19, DIM)
 	if show_fps: _text(Vector2(size.x - 28 * _u, (70 if not help else 24) * _u), "%d кадров/с" % int(roundf(fps)), 18, DIM, false, 2)
 
