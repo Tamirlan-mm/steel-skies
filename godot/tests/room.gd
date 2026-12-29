@@ -496,7 +496,8 @@ func _host() -> void:
 	await _wait(0.1)
 	ok(man._asked == 0, "the question stays when he goes elsewhere")
 	_click(_at(man))
-	await _wait(0.5)
+	var asked := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - asked < 500: await process_frame       # his patience goes by the wall clock, the test's by frames
 	_click(_at(man))
 	ok(await _until(func() -> bool: return lobby.state().people.size() == 1 and a.state().page == "door"), "he is not thrown out")
 	ok((lobby as More).out == 2 and man.id != 2, "somebody else was thrown out, or his line stays")
