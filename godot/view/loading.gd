@@ -50,10 +50,7 @@ func setup(v: TigerView, l: Loader) -> Loading:
 	var front := _own(view.parts.front_in)
 	front.set_shader_parameter("lids", 2)
 	front.set_shader_parameter("lid_ids", _table("given"))
-	var still := Projection.IDENTITY
-	var gone := Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4(0, 0, 0, 1))
-	var none: Array[Projection] = [gone, gone, still, still, still, still]      # and so do the pointers that never moved
-	front.set_shader_parameter("lid_move", none)
+	# and so do the pointers that never moved; the rest of that table is worked by TigerDriver
 	_wedge = _own(view.parts.breech_wedge)
 	_wedge.set_shader_parameter("loose", 2)
 	var paint := {}

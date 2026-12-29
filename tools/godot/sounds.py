@@ -1,7 +1,7 @@
 """The sounds of the loader's work and of being hit, cut from real recordings, all CC0
 (public/media/CREDITS.md). Every entry is a list of layers: recording, from, length (s),
 speed (below 1 = bigger and heavier), dB, start in the mix, low cut and high cut (Hz).
-usage: python3 tools/godot/sounds.py <folder with <freesound id>.wav> godot/assets/extra"""
+usage: python3 tools/godot/sounds.py <folder with <freesound id>.wav> godot/assets/extra [only=<names that begin so>]"""
 import os, subprocess, sys
 import numpy as np
 SRC, OUT = sys.argv[1:3]
@@ -44,7 +44,19 @@ P = {
  'branch_3': [(636854, 10.52, .6, .75, 0, .05, 150, 12000), (853612, 15.7, 1.6, .85, 0, 0, 200, 9000)],
  'branch_4': [(636854, 20.88, .6, .68, 0, 0, 120, 12000), (770112, 17.2, 1.7, .75, 0, 0, 200, 9000)],
  'branch_5': [(636854, 2.28, .6, .70, 0, .02, 120, 12000), (770112, 19.6, 1.7, .75, 0, 0, 200, 9000)],
+ # a track parts, and its links come down one after the other: hundredweights of cast steel
+ 'track_break_1': [(640204, 0, .7, .62, -5, 0, 60, 3500), (212460, 4.80, 2.2, .62, -1, 0, 140, 9000), (611673, 7.70, 1.2, .70, 0, .16, 160, 9000), (734608, 15.0, 1.6, .72, -4, .50, 200, 9000)],
+ 'track_break_2': [(640204, 0, .7, .68, -5, 0, 60, 3500), (212460, 9.60, 1.6, .66, -1, 0, 140, 9000), (611673, 25.4, 1.2, .66, 0, .20, 160, 9000), (734608, 16.2, 1.6, .68, -4, .55, 200, 9000)],
+ 'track_fall_1': [(611673, 7.70, 1.2, .70, 0, 0, 170, 9000), (640204, 0, .5, .75, -9, .01, 60, 2000)],
+ 'track_fall_2': [(611673, 9.20, 1.2, .64, 0, 0, 170, 9000), (640204, 0, .5, .80, -9, .01, 60, 2000)],
+ 'track_fall_3': [(611673, 11.0, 1.2, .74, 0, 0, 170, 9000), (640204, 0, .5, .70, -9, .01, 60, 2000)],
+ 'track_fall_4': [(611673, 22.6, 1.2, .68, 0, 0, 170, 9000), (640204, 0, .5, .76, -9, .01, 60, 2000)],
+ 'track_fall_5': [(611673, 32.1, 1.2, .72, 0, 0, 170, 9000), (640204, 0, .5, .78, -9, .01, 60, 2000)],
+ 'track_drag_1': [(611673, 3.20, 1.8, .62, 0, 0, 100, 7000)],
+ 'track_drag_2': [(734608, 7.10, 1.2, .62, 0, 0, 120, 7000)],
 }
+ONLY = next((a[5:] for a in sys.argv if a.startswith('only=')), '')
+P = {k: v for k, v in P.items() if k.startswith(ONLY)}
 SLOW = {854481, 770112, 853612, 530209}
 _wav = {}
 

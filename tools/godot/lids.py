@@ -120,5 +120,20 @@ old = [q for q in pieces(sys.argv[1] + '/front.glb', 'front_in', lambda P: (np.a
 still += old
 for k, v, n in (('hand', hand, 1), ('still', still, 12), ('pane', pane, 1), ('ring', ring, 13), ('slide', slide, 2), ('belt', belt, 26), ('lens', lens, 1)):
     print(k, len(v), 'pieces'); assert len(v) == n, (k, len(v), [(len(q), q.mean(0).round(4).tolist()) for q in v][:40])
+# what the driver works: the clutch and the brake on their shaft, each with its return spring, the accelerator, the lever for ahead
+# and astern (it slides past its letters), and the disc of the Olvar gearbox on which he sets the next gear
+def within(q, lo, hi): return (q.min(0) >= lo).all() and (q.max(0) <= hi).all()
+AX = np.array([1, .10, -.06]); AX /= np.linalg.norm(AX); HUB = np.array([.2505, 1.2150, 2.300])
+def on_disc(q):
+    d = q - HUB; h = d @ AX; r = np.linalg.norm(d - np.outer(h, AX), axis=1); return h.min() > -.0125 and h.max() < .0045 and r.max() < .0646
+work = {k: [] for k in (3, 4, 5, 7, 8, 9, 10)}
+for q in pieces(sys.argv[1] + '/front.glb', 'front_in', lambda P: (P[:, 0] > .17) & (P[:, 0] < .70) & (P[:, 1] > .60) & (P[:, 1] < 1.30) & (P[:, 2] > 2.20)):
+    for k, x in ((3, .625), (4, .500)):
+        if within(q, (x - .051, .61, 2.41), (x + .051, .91, 2.523)): work[k].append(q)
+        if len(q) > 1000 and within(q, (x + .004, .65, 2.45), (x + .031, .705, 2.61)): work[k + 4].append(q)
+    if within(q, (.319, .61, 2.36), (.393, .915, 2.482)): work[5].append(q)
+    if within(q, (.228, .91, 2.299), (.257, 1.170, 2.346)): work[9].append(q)
+    if on_disc(q): work[10].append(q)
+print('the driver', {k: (len(v), sum(map(len, v))) for k, v in work.items()}, 'pieces, corners'); assert [len(work[k]) for k in (3, 4, 5, 7, 8, 9)] == [10, 10, 15, 1, 1, 6]
 flat = lambda v: np.vstack(v).round(5).ravel().tolist()
-json.dump({'bay bay_in lids': {str(k): flat(v) for k, v in out.items()}, 'turin turret_in seat': {'1': flat(seat), '2': flat(hand), '3': flat(ring), '4': flat(pane)}, 'turin gun_in slide': {'1': flat(slide), '2': flat(belt)}, 'turin platform hatch': {'1': flat(hatch), **{str(k): flat(v) for k, v in feet.items()}}, 'front front_in given': {'1': flat(given), '2': flat(still), '6': flat(lens)}}, open(sys.argv[2], 'w'))
+json.dump({'bay bay_in lids': {str(k): flat(v) for k, v in out.items()}, 'turin turret_in seat': {'1': flat(seat), '2': flat(hand), '3': flat(ring), '4': flat(pane)}, 'turin gun_in slide': {'1': flat(slide), '2': flat(belt)}, 'turin platform hatch': {'1': flat(hatch), **{str(k): flat(v) for k, v in feet.items()}}, 'front front_in given': {'1': flat(given), '2': flat(still), '6': flat(lens), **{str(k): flat(v) for k, v in work.items()}}}, open(sys.argv[2], 'w'))

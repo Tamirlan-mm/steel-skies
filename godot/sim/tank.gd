@@ -60,6 +60,7 @@ var belt_l := 0.0           ## the same, but a broken track lies still
 var belt_r := 0.0
 var wheels: Array = []      ## {x, z, d}: how far each wheel stands below its place
 var bearing := 0.0          ## share of the weight that stands on the tracks
+var shed := Shed.new(self)  ## a track that has come apart
 var _spot := false          ## the clutch-and-brake turn on the spot
 var _next_gear := 0
 var _gear_was := 0
@@ -352,6 +353,7 @@ func _springs() -> void:
 	var along := _track_way()
 	floor_ = (floor_ - along * floor_.dot(along)).normalized()
 	var sunk := vitals.works.sunk
+	shed.step()
 	for i in wheels.size():
 		var w: Dictionary = wheels[i]
 		if sunk.has(i):            # its spring is gone: the wheel hangs there and carries nothing
@@ -359,7 +361,7 @@ func _springs() -> void:
 			w.was = INF
 			continue
 		var p: Vector3 = t * Vector3(w.x, 0, w.z)
-		var d := _reach(p, up)
+		var d := _reach(p, up) - shed.drop(w.x, w.z)
 		if w.was == INF: w.was = d
 		var x := d + SAG
 		var f: float = _k * x + _c * (d - float(w.was)) / dt

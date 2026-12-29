@@ -104,8 +104,10 @@ var _mg_seen := 0
 var _mg_t := 9.0
 var turret_moves: Array[Projection] = [Projection.IDENTITY, Projection.IDENTITY, Projection.IDENTITY, Projection.IDENTITY]    ## his seat, the hand of the clock, the ring of hours, the clock's glass
 var dials: Dials
+var driver: TigerDriver      ## his feet and hands
 var holes: Array = []        ## shot through it: Breach, the newest last
 var chains: Array = []
+var tracks: ThrownTrack      ## what becomes of them when they part
 var spins: Array = []
 var lids := {}              ## name -> {node, p, a, shut, open, want, k}
 var shot_age := INF
@@ -155,8 +157,13 @@ func setup(t: Tank) -> TigerView:
 		add_child(loading)
 		dials = Dials.new().setup(self)
 		add_child(dials)
+		driver = TigerDriver.new().setup(self)
+		add_child(driver)
+		driver._tell()
 	ruin = Ruin.new().setup(self)
 	add_child(ruin)
+	tracks = ThrownTrack.new().setup(self)
+	add_child(tracks)
 	t.fired.connect(func(_r: Dictionary) -> void: shot_age = 0.0)
 	_snap()
 	_was = _now
@@ -275,6 +282,7 @@ class Chain:
 	var z := PackedFloat32Array()
 	var pitch := 0.13
 	var next := 1
+	var sense := 1.0            ## -1: they are counted the way the upper run goes ahead
 
 	func _init(m: MultiMesh, rest: Array, start: int, count: int) -> void:
 		mm = m
@@ -301,9 +309,26 @@ class Chain:
 			ahead += b.y * (y[j] - y[i]) + b.z * (z[j] - z[i])
 			behind += b.y * (y[h] - y[i]) + b.z * (z[h] - z[i])
 		next = 1 if ahead >= behind else -1
+		var top := 0
+		for i in n: if y[i] > y[top]: top = i
+		if z[(top + 1) % n] > z[top]: sense = -1.0
 		if k: pitch = sum / k
 
 	func write(phase: float) -> void:
+		var all := lay(phase)
+		for i in n: put(i, all[i])
+
+
+	func put(i: int, at: Transform3D) -> void:
+		if alt == null: mm.set_instance_transform(from + i, at)
+		else: (alt if i % 2 else mm).set_instance_transform(from + i / 2, at)
+
+
+	## Where every link is with the track run on by so many.
+	func lay(phase: float) -> Array[Transform3D]:
+		phase *= sense
+		var all: Array[Transform3D] = []
+		all.resize(n)
 		var whole := floori(phase)
 		var t := 1.0 - (phase - whole)
 		var t2 := t * t
@@ -327,9 +352,8 @@ class Chain:
 			var j := (i + n - shift) % n
 			var k := (j + n + next) % n
 			var d := Vector2(qy[k] - qy[j], qz[k] - qz[j]).normalized()
-			var at := Transform3D(Vector3(sx, 0, 0), Vector3(0, -d.y * sx, d.x * sx), Vector3(0, -d.x, -d.y), Vector3(x, qy[j], qz[j]))
-			if alt == null: mm.set_instance_transform(from + i, at)
-			else: (alt if i % 2 else mm).set_instance_transform(from + i / 2, at)
+			all[i] = Transform3D(Vector3(sx, 0, 0), Vector3(0, -d.y * sx, d.x * sx), Vector3(0, -d.x, -d.y), Vector3(x, qy[j], qz[j]))
+		return all
 
 
 ## With nothing in the turret ring the sun would shine in beside the gun: a floor and a
@@ -531,10 +555,10 @@ func _process(dt: float) -> void:
 	var l := _between(_was.l, _now.l, f)
 	var r := _between(_was.r, _now.r, f)
 	var phase := [l / chains[0].pitch, r / chains[1].pitch]
-	if absf(l - ran[0]) + absf(r - ran[1]) > 1e-5 or not visible:
+	if absf(l - ran[0]) + absf(r - ran[1]) > 1e-5 or not visible or tracks.stirs():
 		ran = [l, r]
-		chains[0].write(phase[0])
-		chains[1].write(phase[1])
+		for i in 2: if not tracks.holds(i): chains[i].write(phase[i])
+		tracks.draw(f, phase)
 		var wheel := [_between(_was.wl, _now.wl, f), _between(_was.wr, _now.wr, f)]
 		for s: Dictionary in spins:
 			var teeth := roundf(TAU * s.r / chains[0].pitch) if s.name == "sprocket" else 0.0
@@ -542,7 +566,7 @@ func _process(dt: float) -> void:
 			for i: int in s.rest.size():
 				var t: Transform3D = s.rest[i]
 				var side := 0 if t.origin.x > 0.0 else 1
-				var a: float = phase[side] / teeth * TAU if teeth > 0.0 else (ran[side] if driven else wheel[side]) / float(s.r)
+				var a: float = (phase[side] + tracks.spun(side, true) / float(chains[0].pitch)) / teeth * TAU if teeth > 0.0 else (ran[side] + tracks.spun(side, false) if driven else wheel[side]) / float(s.r)
 				s.mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, fmod(a, TAU)) * t.basis, t.origin - Vector3(0, (TYRE.x - TYRE.y) * bare_rims if s.name.begins_with("wheel") else 0.0, 0)))
 	var open_: Dictionary = _now.get("lids", tank.hatches.k)      # in a film: as they were
 	for k: String in lids:
@@ -582,7 +606,7 @@ func _engine_room(dt: float) -> void:
 ## goes round some seven hundred times for a circle, and only when the engine does not do the
 ## work; the driver's goes a quarter over each way (that by eye).
 func _hands(f: float) -> void:
-	var w := lerpf(_was.get("wheel", 0.0), _now.get("wheel", 0.0), f)
+	var w := lerpf(_was.get("wheel", 0.0), _now.get("wheel", 0.0), f) * (driver.grip if driver != null else 1.0)
 	if tank.running: _idle = frames.turret.rotation.y
 	for q: Array in [["elev_wheel", -frames.gun.rotation.x * 360.0], ["traverse_wheel", wrapf(frames.turret.rotation.y - _idle, -PI, PI) * 700.0], ["steering_wheel", w * PI * 0.5]]:
 		var h: Array = meta.parts[q[0]].hinge
