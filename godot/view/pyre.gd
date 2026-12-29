@@ -176,6 +176,7 @@ static func _feed(p: GPUParticles3D, k: float, least: float) -> void:
 
 ## The powder has caught: what is not bolted flies up with the pressure.
 func force(share: float) -> void:
+	if tank.mirror: return
 	for l: String in view.lids:
 		if l != "rear_hatch" and tank.hatches.want.has(l) and randf() < share: tank.hatches.want[l] = 1.0
 
@@ -191,10 +192,10 @@ func pop() -> void:
 
 
 ## The rounds have gone up. 1: the tank is blown open; 2: the turret goes.
-func burst(how: int) -> void:
+func burst(how: int, quiet := false) -> void:
 	var up: Vector3 = tank.global_basis.y
 	var at := tank.global_position + up * 1.6
-	effects.blow_up(at)
+	if not quiet: effects.blow_up(at)
 	for l: String in view.lids.keys():
 		if how == 1 and l in ["deck_hatch", "rear_hatch"] and randf() < 0.5: continue
 		_lid(l, how)
@@ -264,6 +265,11 @@ func whole(yes: bool) -> void:
 	var top: Node3D = view.frames.turret
 	if yes: _tipped = top.transform
 	top.transform = _level if yes else _tipped
+
+
+## What has flown off it, in the order it went.
+func pieces() -> Array[Thrown]:
+	return _bits
 
 
 func _lid(l: String, how: int) -> void:

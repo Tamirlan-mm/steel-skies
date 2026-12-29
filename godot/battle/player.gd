@@ -47,6 +47,7 @@ var head := Vector3.ZERO    ## how far his head has been thrown from its place, 
 var flash := 0.0            ## his own muzzle flash in the glass
 var sens := 1.0
 var away := false           ## he looks on through a free camera: the men do his work
+var idle := false           ## his man is dead and every other place is a person's: he only looks through the eyes of one of them
 var jolt := 1.0             ## how much of the knocks he wants to see
 var slip := Vector2.ZERO    ## the eyepiece dances before the eye: right and up, parts of the picture's height
 var _fov := 55.0
@@ -167,7 +168,7 @@ func works() -> bool:
 
 ## He is at his place and alive: his hands do what the keys say.
 func able() -> bool:
-	return dead < 0.0 and tank.vitals.staffed(ROLES[seat])
+	return dead < 0.0 and not idle and tank.vitals.staffed(ROLES[seat])
 
 
 ## Up or down in the hatch, as far as the lid and the barrel let him.
@@ -228,9 +229,24 @@ func look_dir() -> Vector3:
 
 func take(s: Seat) -> void:
 	# he ducks and pulls his lid shut behind him; the commander's place is taken by the next man
-	if s != seat and seat != Seat.COMMANDER and up and tank.vitals.staffed(ROLES[seat]): tank.hatches.open(ROLES[seat], false)
-	tank.vitals.held.erase(ROLES[seat])
+	if not idle:
+		if s != seat and seat != Seat.COMMANDER and up and tank.vitals.staffed(ROLES[seat]): tank.hatches.open(ROLES[seat], false)
+		tank.vitals.held.erase(ROLES[seat])
 	tank.vitals.held[ROLES[s]] = true
+	if s != Seat.DRIVER and (battle.far == null or seat == Seat.DRIVER and not idle): tank.orders.gear = 0
+	idle = false
+	_settle(s)
+	if s != Seat.GUNNER: tank.orders.by_hand = false
+
+
+## He looks on through the eyes of the man in that seat, whose hands are another person's.
+func look_through(s: Seat) -> void:
+	idle = true
+	_settle(s)
+	battle.said.emit("Свободных мест в танке нет: смотришь глазами товарища. Освободится место — нажми его цифру", "plain")
+
+
+func _settle(s: Seat) -> void:
 	seat = s
 	_asked = -1
 	_low = false
@@ -245,8 +261,6 @@ func take(s: Seat) -> void:
 	yaw = wrapf(_facing + float(view.EYES[s][3]), -PI, PI)
 	pitch = -0.04
 	if s == Seat.GUNNER: lay = Vector2(tank.turret_yaw, tank.gun_pitch)
-	else: tank.orders.by_hand = false
-	if s != Seat.DRIVER: tank.orders.gear = 0
 	_fov = 60.0
 
 
@@ -254,21 +268,25 @@ func take(s: Seat) -> void:
 ## the man he is now has to go himself, and that takes its time.
 func choose(s: Seat) -> void:
 	var v := tank.vitals
-	if s == seat or not tank.alive() or dead >= 0.0: return
+	if s == seat and not idle or not tank.alive() or dead >= 0.0: return
+	if battle.far != null and battle.far.held(s): return
 	if v.moving(ROLES[seat]) >= 0.0:
 		battle.said.emit("Ты ещё на пути к месту: %s" % battle.man(ROLES[_bound()]), "plain")
 		return
 	if v.staffed(ROLES[s]):
-		take(s)
+		if battle.far == null: take(s)
+		else: battle.far.sit(s)
 		return
 	var who := battle.man(ROLES[s])
 	if v.crew[ROLES[s]] > 0.0:
 		battle.said.emit("%s меняет место: подожди" % Battle.first_up(who), "plain")
+	elif idle: battle.said.emit("Там никого, и ты сам уже не в строю", "plain")
 	elif _asked == s and _asked_t > 0.0:
 		_asked = -1
 		if up: tank.hatches.open(ROLES[seat], false)
 		up = false
-		v.move(ROLES[seat], ROLES[s])
+		if battle.far == null: v.move(ROLES[seat], ROLES[s])
+		else: battle.far.sit(s)
 	else:
 		_asked = s
 		_asked_t = 6.0
@@ -306,6 +324,9 @@ func _wake() -> void:
 
 ## He is one of the living, the commander if there is one.
 func _another() -> void:
+	if battle.far != null:
+		battle.far.another()
+		return
 	for s: int in [Seat.COMMANDER, Seat.GUNNER, Seat.LOADER, Seat.DRIVER, Seat.RADIO]:
 		if not tank.vitals.staffed(ROLES[s]): continue
 		take(s as Seat)
@@ -346,9 +367,10 @@ func input(e: InputEvent) -> void:
 			return
 	if e.is_action_pressed("seat"):
 		for i in range(1, 5):
-			if not tank.vitals.staffed(ROLES[(seat + i) % 5]): continue
+			if not tank.vitals.staffed(ROLES[(seat + i) % 5]) or battle.far != null and battle.far.who((seat + i) % 5) != "": continue
 			choose(((seat + i) % 5) as Seat)
 			break
+	elif idle: pass
 	elif e.is_action_pressed("extinguish"): tank.orders.extinguish = true
 	elif e.is_action_pressed("aid"): tank.orders.first_aid = true
 	elif e.is_action_pressed("smoke"): tank.orders.smoke = true
@@ -434,6 +456,7 @@ func _call_for(k: String) -> void:
 		return
 	if tank.orders.shell == k and tank.shell == k: return
 	tank.orders.shell = k
+	if battle.mirror: battle.far.call_round(k)
 	if tank.chambered() and tank.shell != k: battle.said.emit("В стволе %s. Следующий — %s" % [Spec.ROUNDS[tank.shell], Spec.ROUNDS[k]], "plain")
 	elif tank.chambered(): battle.said.emit("Следующий тоже %s" % Spec.ROUNDS[k], "plain")
 
@@ -652,7 +675,7 @@ func _process(dt: float) -> void:
 	cam.global_transform = Transform3D(q, eye)
 	head = q.inverse() * off
 	if hands != null:
-		tank.loader.sit(seat == Seat.LOADER and not away and able())
+		tank.loader.sit(battle.mates[tank].at(Seat.LOADER) != null)
 		if works():
 			var to_hull: Transform3D = (view.nodes.hull.global_transform as Transform3D).affine_inverse()
 			hands.look(to_hull * cam.global_position, (to_hull.basis * -cam.global_basis.z).normalized())

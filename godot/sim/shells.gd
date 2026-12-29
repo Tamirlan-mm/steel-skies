@@ -20,6 +20,7 @@ var tanks: Array = []
 var live: Array = []
 var listener := Vector3.INF
 var ears: Tank           ## whose own rounds are not heard going by
+var ghost := false       ## they only fly and are heard: what they strike is told from another game (net/)
 var _next_id := 1
 
 
@@ -54,6 +55,9 @@ func _advance(s: Dictionary, h: float) -> bool:
 	var b: Vector3 = a + s.vel * h
 	s.pos = b
 	s.travel += a.distance_to(b)
+	if ghost:
+		_listen(s, a, b)
+		return false
 	s.ignore = s.ignore.filter(func(t: Tank) -> bool: return b.distance_to(t.position) <= t.radius + 2.5)
 	var wall := {}
 	if scenery:

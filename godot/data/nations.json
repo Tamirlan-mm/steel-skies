@@ -1,0 +1,4 @@
+[
+	{"id": "ger", "name": "Германия", "tanks": [{"id": "tiger", "name": "Tiger 131"}]},
+	{"id": "ussr", "name": "СССР", "tanks": [{"id": "t34", "name": "Т-34-85"}]}
+]
