@@ -51,7 +51,9 @@ func write(side: String, then: Callable) -> void:
 	p.typed(LEFT, y, "- ".repeat(12).strip_edges())
 	y += 6.4
 	for q: Array in HANDS:
-		p.typed(LEFT, y, Pieces.Choice.new(q[0], q[1], N, side, PITCH, LINE, "." if de else ". ").text)
+		var c := Pieces.Choice.new(q[0], q[1], N, side, PITCH, LINE, "." if de else ". ")      # only for how it is spaced
+		p.typed(LEFT, y, c.text)
+		c.free()
 		y += LINE + 0.3
 	p.typed(LEFT, 155.0, "Enter")
 	stamp = p.stamp(LEFT + 6.6 * PITCH, 151.5, "В БОЙ", _go, 12.5, Mark.RED, -3.5)
