@@ -107,6 +107,8 @@ func _run() -> void:
 	d.stow(false)
 	for i in 20: await process_frame
 	ok("the page is gone, he stands outside", h.bin == "" and h.seat == Hangar.OUTSIDE and not b.visible)
+	var films: int = m.menu.films
+	m.menu.films = 0                   # should he happen to hit somebody, time must not stand still for it
 	m.begin()
 	for i in 10: await process_frame
 	while m._busy or m.battle == null or m.hud == null: await process_frame
@@ -133,6 +135,7 @@ func _run() -> void:
 		if own.can_fire(): own.try_fire()
 		if int(own.ammo.AP) == 0: own.orders.shell = "HE"
 	ok("%d shots in %d s, left %s, in the racks %d" % [shots[0], int(clock), own.ammo, own.loader.racks.total("AP") + own.loader.racks.total("HE")], shots[0] == mine.AP + mine.HE and own.loader.racks.total("HE") == 0)
+	m.menu.films = films
 	# and back to the usual
 	await m.enter()
 	while m._busy or m.desk == null: await process_frame

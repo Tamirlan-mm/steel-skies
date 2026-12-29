@@ -1,7 +1,7 @@
 extends SceneTree
 ## Does the tank ever lose its place? It stands, fires all its rounds off, is driven about and turned, and every number that
 ## holds it up must stay a number. The first tick where one does not is printed with the ten before it.
-##   godot --headless --path godot --fixed-fps 60 --script res://tests/finite.gd -- <tiger|t34> <seed> [seconds] [still]
+##   godot --headless --path godot --fixed-fps 60 --script res://tests/finite.gd -- <tiger|t34> <seed> [seconds] [still] [few]
 
 var own: Tank
 var log_: Array[String] = []
@@ -34,6 +34,8 @@ func _run() -> void:
 	seed(n)
 	root.add_child(m)
 	(m.get("menu") as Menu).tank = kind
+	# few rounds, in far racks, as tests/stow.gd lays them
+	if "few" in a: (m.get("menu") as Menu).racks[kind] = {"gun": "AP", "bustle": range(15).map(func(_i: int) -> String: return "HE"), "f1": range(5).map(func(_i: int) -> String: return "AP")}
 	while m.get("battle") == null or m.get("hud") == null or m.get("_busy"): await process_frame
 	seed(n)
 	var b: Battle = m.get("battle")
@@ -64,5 +66,19 @@ func _run() -> void:
 		if not still and ticks % 240 == 0:
 			own.orders.throttle = [1.0, 1.0, 0.0, -1.0, 0.4][randi() % 5]
 			own.orders.steer = [0.0, 0.0, 1.0, -1.0, 0.5][randi() % 5]
+	# time that stands still goes on in the middle of a tick, as when a film is cut short
+	for i in 8:
+		Engine.time_scale = 0.0
+		paused = true
+		for k in 3: await process_frame
+		await physics_frame
+		Engine.time_scale = 1.0
+		paused = false
+		for k in 3: await physics_frame
+		for t: Tank in tanks:
+			if ends(t): continue
+			print("НЕ ЧИСЛО после остановки времени: ", line(t))
+			quit(1)
+			return
 	print("%s, зерно %d: %d тиков, выстрелов %d, всё числа" % [kind, n, ticks, shots[0]])
 	quit(0)

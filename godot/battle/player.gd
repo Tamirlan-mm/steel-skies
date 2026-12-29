@@ -514,6 +514,7 @@ func _cough(dt: float) -> void:
 ## The neck is a spring: the tank jumps, the head comes after. At an eyepiece the brow pad
 ## holds it to a few millimetres, which is as wide as the beam the eye has to stay in.
 func _nod(dt: float) -> void:
+	if dt <= 0.0: return
 	var r := cam.global_position - tank.transform * tank.center_of_mass
 	var a: Vector3 = ((tank.linear_velocity - _moved[0]) + (tank.angular_velocity - _moved[1]).cross(r)) / dt
 	_moved = [tank.linear_velocity, tank.angular_velocity]

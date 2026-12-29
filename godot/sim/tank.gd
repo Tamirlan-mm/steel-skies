@@ -244,7 +244,7 @@ func _lie(x: float, z: float, fwd: Vector3) -> Dictionary:
 
 
 func _physics_process(dt: float) -> void:
-	if mirror or off: return
+	if mirror or off or dt <= 0.0: return      # a tick without time in it: the clock was let go in the middle of one, after a film
 	vitals.speed = speed
 	vitals.works.starter = alive() and vitals.staffed("driver")
 	vitals.works.step(dt, revs / float(spec.engine.max), running)
