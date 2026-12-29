@@ -9,6 +9,7 @@ const STALE := 4.0
 
 var lang := "de"             ## "de", "ru" or "" for silence
 var wired := true            ## the intercom works; without it they shout over the engine
+var still := 0.0             ## s nobody says a word: a tank has just been lost, and that is heard by itself
 var _p := AudioStreamPlayer.new()
 var _queue: Array = []       ## [keys, weight, age]
 var _now := 0
@@ -28,7 +29,7 @@ static func has(key: String, lang_ := "de") -> bool:
 
 
 func say(keys: Array, weight := -1) -> void:
-	if lang == "" or keys.is_empty(): return
+	if lang == "" or keys.is_empty() or still > 0.0: return
 	var w: int = weight if weight >= 0 else int(WEIGHT.get(keys[0], 1))
 	if _p.playing or not _rest.is_empty():
 		if w == 3 and _now < 3:
@@ -43,7 +44,8 @@ func say(keys: Array, weight := -1) -> void:
 	_start(keys, w)
 
 
-func hush() -> void:
+func hush(secs := 0.0) -> void:
+	still = maxf(still, secs)
 	_queue.clear()
 	_rest.clear()
 	_p.stop()
@@ -80,6 +82,7 @@ func _line(key: String) -> AudioStreamMP3:
 
 
 func _process(dt: float) -> void:
+	still = maxf(0.0, still - dt)
 	for i in range(_queue.size() - 1, -1, -1):
 		_queue[i][2] += dt
 		if _queue[i][2] > STALE: _queue.remove_at(i)

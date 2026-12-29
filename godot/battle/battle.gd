@@ -854,6 +854,7 @@ func pyre(t: Tank) -> Pyre:
 
 func _dies(t: Tank, data: Dictionary) -> void:
 	var blown: bool = data.blown
+	voices.hush(INF if t == own else 8.0)         # no word over the end of a tank: only the blow, the fire and the battle
 	pyre(t)
 	var dead := t == own and player.dead >= 0.0
 	var at := _reel_of(t)
@@ -871,15 +872,15 @@ func _dies(t: Tank, data: Dictionary) -> void:
 	var left := foes.filter(func(f: Tank) -> bool: return f.alive()).size()
 	if t != own and left > 0:
 		# the smoke of a burning tank stands over the trees for all to see
-		if crew.sights[t].seen: tell(("Готов! " if not blown else "Горит боеукладка! ") + "Осталось %d" % left, "good", ["dead"])
+		if crew.sights[t].seen: tell(("Готов! " if not blown else "Горит боеукладка! ") + "Осталось %d" % left, "good")
 		else: said.emit("Подбит %s. Осталось %d" % [views[t].NAME, left], "good")
 		return
 	over = true
 	won = t != own
 	if not won:
-		tell("Экипаж покидает машину" if t.vitals.living() > 0 else "Экипаж погиб", "bad", ["bail"] if t.vitals.living() > 0 else [])
+		tell("Экипаж покидает машину" if t.vitals.living() > 0 else "Экипаж погиб", "bad")
 		if t.vitals.living() > 0 and not (data.dead + data.lay as Array).is_empty(): said.emit("Не успели выбраться: %s" % ", ".join(PackedStringArray((data.dead as Array).map(func(r: String) -> String: return man(r)) + (data.lay as Array).map(func(_r: String) -> String: return "раненый товарищ"))), "bad")
-	if won and crew.sights[t].seen: tell(("Готов!" if not blown else "Горит боеукладка!") + (" Экипаж бросает машину" if t.vitals.living() > 0 else ""), "good", ["dead"])
+	if won and crew.sights[t].seen: tell(("Готов!" if not blown else "Горит боеукладка!") + (" Экипаж бросает машину" if t.vitals.living() > 0 else ""), "good")
 	if dead: return                               # the rest when it has been dark long enough: passed()
 	if not won: get_tree().create_timer(3.0, false).timeout.connect(go_out)
 	get_tree().create_timer(3.2, false).timeout.connect(func() -> void: ended.emit(won))

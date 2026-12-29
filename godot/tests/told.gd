@@ -48,6 +48,7 @@ func _run() -> void:
 		var hud := Hud.new().setup(b)
 		root.add_child(hud)
 		b.bots.clear()
+		b.voices.lang = "ru"
 		b.player.take(randi_range(0, 4) as Player.Seat)
 		var ours := n % 4 != 3
 		var t := b.own if ours else b.foe
@@ -73,6 +74,7 @@ func _run() -> void:
 			var v := t.vitals
 			var film := v.film
 			var me: String = Player.ROLES[b.player.seat]
+			if not v.alive and (b.voices._p.playing or not b.voices._queue.is_empty() or b.voices.still <= 0.0): bad("голос поверх гибели танка", lines)
 			if not ours:
 				if lines.is_empty() or not (lines[0] as String).begins_with("Попадание"): bad("по врагу: сначала попадание", lines)
 				break
