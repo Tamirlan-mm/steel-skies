@@ -191,7 +191,7 @@ func begin() -> void:
 	battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes, mine, {} if measuring else menu.racks.get(mine, {}))
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
-	battle.ended.connect(func(won: bool) -> void: if hud: hud.result = "Победа" if won else "Танк потерян")
+	battle.ended.connect(func(won: bool) -> void: if hud: hud.result = "Победа" if won else "Поражение" if battle.own.alive() else "Танк потерян")
 	battle.filmed.connect(_filmed)
 	battle.mourned.connect(func(i: int) -> void: if menu.own_film and not measuring and not wing.on and not get_tree().paused: roll(i, not battle.over))
 	glass.move_child(words, -1)
@@ -345,7 +345,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif get_tree().paused: return
 	elif hangar: desk.input(e)
 	elif e.is_action_pressed("help"): hud.help = not hud.help
-	elif e.is_action_pressed("again") and battle.over: begin()
+	elif e.is_action_pressed("again") and battle.done(): begin()
 	elif e.is_action_pressed("reel") and battle.over: roll(battle.reel.size() - 1)
 	elif battle.onlooker != null: battle.onlooker.input(e)
 	else: battle.player.input(e)

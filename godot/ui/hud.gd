@@ -142,6 +142,7 @@ func _draw() -> void:
 		_feed()
 		if result != "": _end()
 		elif help: _help()
+		if not battle.over: _text(Vector2(size.x * 0.5, size.y - 34 * _u), "Свои ещё в бою. Enter — новый бой, Esc — в ангар", 24, DIM, false, 1)
 		return
 	var t := battle.own
 	var night := player.dark()
@@ -375,6 +376,6 @@ func _end() -> void:
 	draw_rect(Rect2(0, c.y - 150 * _u, size.x, 270 * _u), Color(0.03, 0.035, 0.03, 0.8))
 	_text(c + Vector2(0, -62) * _u, result, 64, GOOD if battle.won else BAD, true, 1)
 	var n := battle.tally
-	_text(c + Vector2(0, -6) * _u, "Подбито %d из %d · выстрелов %d · попаданий %d · пробитий %d · попали в нас %d" % [battle.foes.filter(func(t: Tank) -> bool: return not t.alive()).size(), battle.foes.size(), n.shots, n.hits, n.pens, n.taken], 25, INK, false, 1)
+	_text(c + Vector2(0, -6) * _u, "Подбито %d из %d · %sвыстрелов %d · попаданий %d · пробитий %d · попали в нас %d" % [Battle.lost(battle.foes), battle.foes.size(), "" if battle.friends.is_empty() else "своих потеряно %d из %d · " % [Battle.lost(battle.sides[battle.own.team]), battle.friends.size() + 1], n.shots, n.hits, n.pens, n.taken], 25, INK, false, 1)
 	_text(c + Vector2(0, 28) * _u, "Бой длился %d:%02d" % [int(battle.clock) / 60, int(battle.clock) % 60], 21, DIM, false, 1)
 	_text(c + Vector2(0, 84) * _u, "Enter — новый бой   ·   " + ("K — повтор   ·   " if not battle.reel.is_empty() else "") + "Esc — в ангар и настройки", 28, WARM, true, 1)

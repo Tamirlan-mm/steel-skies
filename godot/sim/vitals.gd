@@ -71,7 +71,7 @@ var strange := {}       ## role -> true: he sits in another man's place
 var aside: Array = []   ## those pulled out of their seats alive: {role, blood, bleeds}
 var fallen := 0         ## killed, all told
 var hurt_out := 0       ## wounded while they got out
-var mine := ""          ## the man a person plays: nobody but that person sends him anywhere
+var held := {}          ## role -> true: a person plays that man, and nobody but that person sends him anywhere
 var patience := 0.0     ## s the crew wait for that person's word before they fill a place themselves
 var _wait := 0.0
 var ok := {}            ## the old, coarse names for what works: see `_sum`
@@ -272,7 +272,7 @@ func step(dt: float, orders: Orders) -> void:
 		if not news.is_empty(): event.emit("lost", {"losses": news})
 	# a tank that neither goes nor shoots is a target: they get out
 	_idle = _idle + dt if works.useless() else 0.0
-	if _idle > (25.0 if mine != "" else 9.0): give_up("useless")
+	if _idle > (9.0 if held.is_empty() else 25.0): give_up("useless")
 
 
 func _plan_swaps() -> void:
@@ -284,7 +284,7 @@ func _plan_swaps() -> void:
 		if not seat in roles or crew[seat] > 0.0 or not _swap("to", seat).is_empty(): continue
 		for k in range(BY_IMPORTANCE.size() - 1, i, -1):
 			var r: String = BY_IMPORTANCE[k]
-			if r == mine or not r in roles or crew[r] <= 0.0 or not _swap("from", r).is_empty(): continue
+			if held.has(r) or not r in roles or crew[r] <= 0.0 or not _swap("from", r).is_empty(): continue
 			swaps.append({"from": r, "to": seat, "t": 0.0})
 			event.emit("swap", {"from": r, "to": seat})
 			break
@@ -421,7 +421,7 @@ func _bleed(dt: float) -> void:
 	# whoever sits next to him ties it off, when somebody has his hands free
 	var worst := _bleeding()
 	var who: String = worst.get("role", "")
-	var free := roles.any(func(r: String) -> bool: return crew[r] > 0.35 and (r != who or not worst.man.is_empty()) and r != mine and not bleeds.has(r) and moving(r) < 0.0)
+	var free := roles.any(func(r: String) -> bool: return crew[r] > 0.35 and (r != who or not worst.man.is_empty()) and not held.has(r) and not bleeds.has(r) and moving(r) < 0.0)
 	_dress = _dress + dt if who != "" and free and not burning else 0.0
 	if _dress >= DRESS:
 		_dress = 0.0
@@ -526,7 +526,7 @@ func toll() -> Array:
 func pierced() -> void:
 	holes += 1
 	if holes >= 3 and not works.can_go(): give_up("holes")
-	elif mine == "" and men() < 5 and rng.randf() < 0.1: give_up("nerves")
+	elif held.is_empty() and men() < 5 and rng.randf() < 0.1: give_up("nerves")
 
 
 ## The blow of a round on the plates is felt by everyone inside, more when it came through.

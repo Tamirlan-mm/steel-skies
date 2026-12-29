@@ -21,17 +21,17 @@ class Sight:
 
 var me: Tank
 var foes: Array            ## all he may meet
-var foe: Tank              ## the one the gunner works on
+var foe: Tank              ## the one the gunner works on; null while there is nobody at all
 var sights := {}           ## each of them -> Sight
 var battle: Battle
 var rng := RandomNumberGenerator.new()
 var seen: bool:
-	get: return sights[foe].seen
+	get: return foe != null and sights[foe].seen
 var noticed: float:
-	get: return sights[foe].noticed
+	get: return sights[foe].noticed if foe != null else 0.0
 	set(x): sights[foe].noticed = x
 var last_seen: Vector3:
-	get: return sights[foe].last
+	get: return sights[foe].last if foe != null else Vector3.INF
 	set(x): sights[foe].last = x
 var on_target := 0.0       ## s the gunner has had him in the sight
 var wrong := 0.0           ## the share by which he misjudges the range
@@ -45,12 +45,19 @@ var _hand_t := 0.0
 func _init(tank: Tank, enemies: Array, b: Battle) -> void:
 	me = tank
 	foes = enemies
-	foe = enemies[0]
+	if not enemies.is_empty(): foe = enemies[0]
 	for f: Tank in foes: sights[f] = Sight.new()
 	battle = b
 	b.crews.append(self)
 	rng.seed = randi()      # so that a fight started from a known seed can be run again
 	wrong = _misjudge()
+
+
+## One more of them has come.
+func meet(f: Tank) -> void:
+	if not f in foes: foes.append(f)
+	if not sights.has(f): sights[f] = Sight.new()
+	if foe == null: foe = f
 
 
 func _misjudge() -> float:
@@ -66,7 +73,7 @@ static func middle(t: Tank) -> Vector3:
 
 
 func knows() -> bool:
-	return sights[foe].known()
+	return foe != null and sights[foe].known()
 
 
 func turn_to(f: Tank) -> void:
@@ -81,12 +88,12 @@ func turn_to(f: Tank) -> void:
 ## else the nearest of those he has picked out, else the nearest he remembers. `shown` is
 ## the place his commander points at: then the one who stands there.
 func choose(shown := Vector3.INF) -> void:
-	if foes.size() == 1: return
+	if foes.size() < 2: return
 	if shown != Vector3.INF:
 		var near: Tank
 		var least := 0.2
 		for f: Tank in foes:
-			var a := battle._off(shown, f.position)
+			var a := battle._off(shown, f.position, me)
 			if f.alive() and sights[f].known() and a < least:
 				least = a
 				near = f
