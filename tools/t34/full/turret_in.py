@@ -36,7 +36,11 @@ def hit(x,v,z,dx,dv,dz=0):
         r=w.ray_cast(o,d)
         if r[0] is not None:
             n=r[1] if r[1].dot(d)<0 else -r[1];return r[0]+n*.0030,n
+    assert not w,('hit: no wall there',(x,v,z),(dx,dv,dz))       # a ray that leaves through an opening: use hole()
     p=T(0,0,z)+D(dx,dv,0).normalized()*.90;return p,-d
+def hole(x,v,z,dx,a,b):
+    """the same for a place with an opening in it: from the wall round it, a along the hull and b up"""
+    R=[hit(x,v+i*a,z+j*b,dx,0) for i,j in((1,0),(-1,0),(0,1),(0,-1),(1,1),(-1,-1),(1,-1),(-1,1))];p=sum((r[0] for r in R),Vector())/8;return p,sum((r[1] for r in R),Vector()).normalized()
 def wfr(x,v,z,dx,dv,flat=False,up=(0,0,1)):
     """frame on the wall: Y towards the crew"""
     p,n=hit(x,v,z,dx,dv)
@@ -511,12 +515,12 @@ def ports(M,o):
     """plug of the pistol port with its latch and the ring on a chain, both walls [R fig 7.5]"""
     s=M['steelin']
     for q in(1,-1):
-        p,n=hit(q*.40,PORT[0],PORT[1],q,0);m=frame(p,Vector((n.x,n.y,0)).normalized());o.append(lat('pplug',[(-.030,0),(-.030,.0265),(.012,.0265),(.016,.023),(.016,0)],m,M['white_in'],32));o.append(prism('platch',[(-.052,.006),(-.040,.016),(.030,.012),(.056,.024),(.066,.016),(.040,-.008),(-.040,-.010)],.015,.024,m,s,.002,2));o.append(cyl('ppin',at(m,-.036,.002,.002),at(m,-.036,.034,.002),.007,s,14));o.append(tube('phook',[at(m,.030,.020,-.006),at(m,.034,.030,-.034),at(m,.020,.032,-.052),at(m,.004,.026,-.040)],.0042,s,8))
+        p,n=hole(q*.40,PORT[0],PORT[1],q,.045,.045);m=frame(p,Vector((n.x,n.y,0)).normalized());o.append(lat('pplug',[(-.030,0),(-.030,.0265),(.012,.0265),(.016,.023),(.016,0)],m,M['white_in'],32));o.append(prism('platch',[(-.052,.006),(-.040,.016),(.030,.012),(.056,.024),(.066,.016),(.040,-.008),(-.040,-.010)],.015,.024,m,s,.002,2));o.append(cyl('ppin',at(m,-.036,.002,.002),at(m,-.036,.034,.002),.007,s,14));o.append(tube('phook',[at(m,.030,.020,-.006),at(m,.034,.030,-.034),at(m,.020,.032,-.052),at(m,.004,.026,-.040)],.0042,s,8))
         c=at(m,.004,.024,-.046)
         for i in range(9): r=.0062;u=(m.to_3x3()@Vector((1,0,0)) if i%2 else ax(m));e=c+Vector((0,0,-.0095*i));o.append(lo(tube('pchain',[e+(u*math.cos(t)+Vector((0,0,1.25*math.sin(t))))*r for t in np.linspace(0,2*math.pi,10,endpoint=False)],.0013,s,6,closed=True,smooth=False),.5))
         e=c+Vector((0,0,-.0095*9-.014));o.append(tube('pring',[e+(m.to_3x3()@Vector((1,0,0))*math.cos(t)+Vector((0,0,math.sin(t))))*.019 for t in np.linspace(0,2*math.pi,20,endpoint=False)],.0028,s,8,closed=True,smooth=False))
         o.append(tube('phasp',[at(m,-.090,-.004,.040),at(m,-.090,.014,.040),at(m,-.080,.020,.030),at(m,-.080,-.004,.024)],.004,s,8))
-    p,n=hit(-.4,SLIT[0],SLIT[1],-1,0);m=frame(p,n);h=prism('slith',rrect(SLIT[2]+.080,.092,.010),-.004,.030,m,M['white_in'],.003,2);cut(h,prism('c',rrect(SLIT[2]+.02,.030,.004),-.05,.06,m,None));o.append(h);o.append(prism('slitg',rrect(SLIT[2]+.024,.034,.003),.0,.018,m,M['glass'],.001,1));o.append(boxo('slitb',off(m,0,.040,.052),(.130,.028,.026),M['rubber'],.011,4));o+=[cyl('slitk',at(m,q*.080,.028,-.028),at(m,q*.080,.046,-.028),.008,s,14) for q in(1,-1)]
+    p,n=hole(-.4,SLIT[0],SLIT[1],-1,SLIT[2]/2+.030,.034);m=frame(p,n);h=prism('slith',rrect(SLIT[2]+.080,.092,.010),-.012,.030,m,M['white_in'],.003,2);cut(h,prism('c',rrect(SLIT[2]+.02,.030,.004),-.05,.06,m,None));o.append(h);o.append(prism('slitg',rrect(SLIT[2]+.024,.034,.003),.0,.018,m,M['glass'],.001,1));o.append(boxo('slitb',off(m,0,.040,.052),(.130,.028,.026),M['rubber'],.011,4));o+=[cyl('slitk',at(m,q*.080,.028,-.028),at(m,q*.080,.046,-.028),.008,s,14) for q in(1,-1)]
 # ================================================================ stowage
 PROF=[(0,.0560),(.60,.0510),(.70,.0440),(.80,.0410),(.90,.0300)]
 def bustle_cells():
