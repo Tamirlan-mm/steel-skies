@@ -596,6 +596,7 @@ func _on_bullet(b: Dictionary) -> void:
 func _on_impact(kind: String, info: Dictionary) -> void:
 	if kind == "blast":
 		if info.result.result in ["pen", "kill"]: _film("blast", info)
+		if info.target == own and info.result.result != "none": _tell(own, "blast", info.result)
 		return
 	effects.impact(kind, info)
 	var at: Vector3 = info.point
@@ -649,7 +650,7 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 		tally.hits += 1
 		if r == "pen" or r == "kill": tally.pens += 1
 		for b: Bot in bots: if b.me == t: b.struck(r)
-	_tell(t, r, info.result.events, s.type)
+	_tell(t, r, info.result)
 	if r == "pen": t.vitals.pierced()
 
 
@@ -703,27 +704,43 @@ func _fall(at: Vector3) -> void:
 	tell(first_up(text), "plain", keys)
 
 
-func _tell(t: Tank, r: String, ev: Array, _type: String) -> void:
+func _tell(t: Tank, r: String, res: Dictionary) -> void:
 	if t != own:
 		# from here one sees a flash and the round flying off, not what it did inside
 		if not crew.sights[t].seen: return
 		tell("Рикошет!" if r == "ricochet" else "Попадание!", "plain", ["bounced" if r == "ricochet" else "hit"])
 		return
-	var bits: Array = []
-	var keys: Array = [{"ricochet": "us_bounced", "nonpen": "us_held"}.get(r, "us_pierced")]
-	for e: String in ev:
-		if not PARTS.has(e): continue
-		bits.append(PARTS[e])
-		if keys.size() < 3: keys.append(e)
+	var keys: Array = [{"ricochet": "us_bounced", "nonpen": "us_held", "blast": "us_held"}.get(r, "us_pierced")]
+	for e: String in res.events: if PARTS.has(e) and keys.size() < 3: keys.append(e)
+	var v := t.vitals
 	match r:
 		"ricochet": tell("По нам! Срикошетил", "plain", keys)
-		"nonpen": tell("По нам! Броня выдержала" + (". Повреждено: " + ", ".join(PackedStringArray(bits)) if bits else ""), "plain", keys)
-		_: tell("Пробили!" + (" Повреждено: " + ", ".join(PackedStringArray(bits)) if bits else ""), "bad", keys)
+		"nonpen": tell("По нам! Броня выдержала", "plain", keys)
+		"blast": tell("Разрыв рядом!", "plain", keys)
+		_: tell("Пробили!" + (" Никого не задело, всё цело" if v.alive and res.losses.is_empty() and v.film.get("men", {}).is_empty() else ""), "bad", keys)
+	if not v.alive: return
+	# who is hurt, then what does not work any more: the plate on the left keeps that, with what is left to do
+	for role: String in v.film.get("men", {}):
+		if v.film.men[role] != "wounded": continue
+		var mine_: bool = role == Player.ROLES[player.seat]
+		said.emit("%s: %s" % ["Тебя ранило" if mine_ else "Ранен %s" % man(role), v.ails(role)], "bad" if mine_ else "warn")
+	_lost(res.losses)
+
+
+## What has just stopped working, the worst first.
+func _lost(list: Array) -> void:
+	var worst := list.filter(func(l: Dictionary) -> bool: return l.bad > 0)
+	worst.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.bad > b.bad)
+	for l: Dictionary in worst.slice(0, 3): said.emit(l.text, "bad" if l.bad > 1 else "warn")
 
 
 func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 	match kind:
-		"destroyed": _dies(t, data.exploded)
+		"fled":           # comes with "destroyed", once it is known who got out
+			if t == own and Player.ROLES[player.seat] in data.dead:
+				_his = Player.ROLES[player.seat]
+				player.killed()
+			_dies(t, data)
 		"fire":
 			pyre(t)
 			if t != own and crew.sights[t].seen: tell("Горит!", "good", ["burns"])
@@ -754,25 +771,29 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 			if not over: tell("%s готов!" % first_up(Spec.ROUNDS[data.shell]), "plain", [spoken(data.shell)])
 		"hot": tell("Вода выше %d°: мотор перегрет. Встань и дай ему остыть" % int(t.spec.engine.hot), "bad", [])
 		"cool": tell("Мотор остыл", "good", [])
-		"seized": tell("Мотор заклинило от перегрева", "bad", [])
+		"lost": _lost(data.losses)
+		"started": said.emit("Мотор снова работает", "good")
 		"broke": _broke(data.keys)
 		"fitted": said.emit({"lamp": "Лампу заменили", "glass": "Стекло в смотровой щели заменили"}.get(data.what, ""), "good")
-		"repaired": tell("Починили: %s" % PARTS.get(data.module, data.module), "good", ["fixed"])
+		"repaired": tell("Починили: %s" % t.vitals.works.named_unit(data.unit), "good", ["fixed"])
 		"fire": tell("Горим! F — огнетушитель", "bad", ["fire_us"])
-		"fire_out": tell("Пожар потушен", "good", ["fire_out"])
-		"killed":
+		"fire_out": tell("Огнетушитель в моторном отделении потушил пожар" if data.get("auto", false) else "Пожар потушен", "good", ["fire_out"])
+		"fire_held": said.emit("Пламя сбили, но ещё горит", "warn")
+		"tied": said.emit("%s перевязали, кровь остановлена" % ("Тебя" if data.role == Player.ROLES[player.seat] else first_up(man(data.role)) + ":"), "good")
+		"bled": said.emit("Не выжил: %s, умер от ран" % man(data.role), "bad")
+		"killed", "down":
 			if own.hatches.of.has(data.role): own.hatches.out[data.role] = false
 			if data.role == Player.ROLES[player.seat]:
 				_his = data.role
 				player.killed()
 				# his ears are dead for the first moment: the others are heard calling out after it
 				get_tree().create_timer(2.6, false).timeout.connect(func() -> void: voices.say(["no_" + String(data.role)], -1))
-			else: tell("Убит %s" % man(data.role), "bad", ["no_" + String(data.role)])
+			else: tell(("Убит %s" if kind == "killed" else "Тяжело ранен %s, работать не может") % man(data.role), "bad", ["no_" + String(data.role)])
 		"swap": tell("%s пересаживается на место: %s" % [first_up(man(data.from)), man(data.to)], "plain", ["swap"])
 		"swap_done":
 			tell("%s на месте" % first_up(man(data.to)), "good", [])
 			if data.from == Player.ROLES[player.seat]: player.arrive(Player.ROLES.find(data.to) as Player.Seat)
-		"healed": tell("%s снова в строю" % first_up(man(data.role)), "good", ["back"])
+		"healed": tell("%s: перевязан%s" % [first_up(man(data.role)), " и снова работает" if t.vitals.staffed(data.role) else ""], "good", ["back"] if t.vitals.staffed(data.role) else [])
 
 
 ## What the men say is broken: nobody can miss that the light is out or the sight is black.
@@ -793,15 +814,15 @@ func pyre(t: Tank) -> Pyre:
 	return fires[t]
 
 
-func _dies(t: Tank, blown: bool) -> void:
+func _dies(t: Tank, data: Dictionary) -> void:
+	var blown: bool = data.blown
 	pyre(t)
 	if over: return
-	if t == own and blown: player.killed()        # nobody gets out of that
 	var dead := t == own and player.dead >= 0.0
 	get_tree().create_timer(1.5, false).timeout.connect(func() -> void:
 		var i := _reel_of(t)
 		if i < 0: return
-		if reel[i].film.after.alive: reel[i].why = "fire" if t.vitals.holes < 3 else "left"
+		reel[i].why = t.vitals.why
 		if not dead: filmed.emit(i))
 	var left := foes.filter(func(f: Tank) -> bool: return f.alive()).size()
 	if t != own and left > 0:
@@ -811,8 +832,10 @@ func _dies(t: Tank, blown: bool) -> void:
 		return
 	over = true
 	won = t != own
-	if not won: tell("Экипаж покидает машину" if t.vitals.men() > 0 else "Экипаж погиб", "bad", ["bail"] if t.vitals.men() > 0 else [])
-	if won and crew.sights[t].seen: tell(("Готов!" if not blown else "Горит боеукладка!") + (" Экипаж бросает машину" if t.vitals.men() > 0 else ""), "good", ["dead"])
+	if not won:
+		tell("Экипаж покидает машину" if t.vitals.living() > 0 else "Экипаж погиб", "bad", ["bail"] if t.vitals.living() > 0 else [])
+		if t.vitals.living() > 0 and not (data.dead as Array).is_empty(): said.emit("Не успели выбраться: %s" % ", ".join(PackedStringArray((data.dead as Array).map(func(r: String) -> String: return man(r)))), "bad")
+	if won and crew.sights[t].seen: tell(("Готов!" if not blown else "Горит боеукладка!") + (" Экипаж бросает машину" if t.vitals.living() > 0 else ""), "good", ["dead"])
 	if dead: return                               # the rest when it has been dark long enough: passed()
 	if not won: get_tree().create_timer(3.0, false).timeout.connect(go_out)
 	get_tree().create_timer(3.2, false).timeout.connect(func() -> void: ended.emit(won))

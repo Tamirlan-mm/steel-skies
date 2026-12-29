@@ -243,7 +243,9 @@ func _run() -> void:
 			t.gauges.step(t, 1.0)
 			if i in [59, 299, 1799]: line += "  %d мин: вода %.0f°, масло %.1f" % [(i + 1) / 60, t.gauges.water, t.gauges.oil]
 		print(q[0], line)
-	t.vitals.ok.radiator = false
+	for u: String in ["radiator_l", "radiator_r", "fan_l", "fan_r"]: t.vitals.works.smash(u)
+	t.vitals.works.reckon()
+	t.vitals.works.water = 0.2
 	for i in 120: t.gauges.step(t, 1.0)
 	print("радиатор пробит, полная мощность, 2 мин: вода ", snappedf(t.gauges.water, 1.0))
 	print("\n| Прибор | Показывает | В расчёте | Разница |\n|---|---|---|---|")

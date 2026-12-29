@@ -19,7 +19,7 @@ const FLIES := {"tiger": 0.45, "t34": 0.8}        ## share of the big bursts tha
 const CATCH := {"tiger": 0.35, "t34": 0.45}       ## share of the abandoned tanks without a fire that take fire afterwards all the same
 ## how many high explosive rounds make a burst likely (1 - 1/e): when a round has gone through the
 ## racks, and the share of those that go within seconds; when a fire has crept up to them
-const STRUCK := {"tiger": [73.0, 0.6], "t34": [39.0, 0.75]}
+const STRUCK := {"tiger": [73.0, 0.4], "t34": [39.0, 0.75]}
 const CREPT := 215.0
 
 var tank: Tank
@@ -89,6 +89,11 @@ func _count() -> void:
 		left += int(tank.ammo[k])
 		if k == "HE": he += int(tank.ammo[k])
 	_all = maxi(1, left)
+
+
+## Does it all go up in the very moment the rack is hit?
+func at_once() -> bool:
+	return burst > 0 or popping and _at >= float(left)
 
 
 ## The powder has caught. Will the filling of the high explosive go with it?

@@ -271,7 +271,8 @@ func choose(s: Seat) -> void:
 	else:
 		_asked = s
 		_asked_t = 6.0
-		var why := "%s убит" % Battle.first_up(who) if v.gone.get(ROLES[s], "") == "dead" else "Там никого: %s" % who
+		var why: String = {"dead": "%s убит", "down": "%s тяжело ранен"}.get(v.gone.get(ROLES[s], ""), "Там никого: %s")
+		why = why % (Battle.first_up(who) if why.begins_with("%") else who)
 		battle.said.emit("%s. %d ещё раз — %s пересядет на его место" % [why, s + 1, battle.man(ROLES[seat])], "warn")
 
 

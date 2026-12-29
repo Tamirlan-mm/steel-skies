@@ -42,14 +42,14 @@ func step(t: Tank, dt: float) -> void:
 	var kw := t.effort * t.torque(maxf(t.revs, e.idle)) * t.revs / Tank.RPM / 1000.0 if t.running else 0.0
 	var made := TO_WATER * kw + (26.0 * share if t.running else 0.0)
 	var open := smoothstep(OPENS[0], OPENS[1], water)
-	var gone := (LOST + (FAN * share * open if t.vitals.ok.radiator else 0.0)) * (water - AIR)
+	var gone := (LOST + FAN * share * open * t.vitals.works.cool * minf(1.0, t.vitals.works.water * 1.6)) * (water - AIR)
 	# with the radiator shot the water runs out: what is left of it heats fast
-	var kept := HEAT_KEPT if t.vitals.ok.radiator else HEAT_KEPT * 0.16
+	var kept := HEAT_KEPT * lerpf(0.16, 1.0, t.vitals.works.water)
 	water = clampf(water + (made - gone) / kept * dt, AIR, 128.0)
 	oil_heat += (lerpf(water, 105.0, t.effort * share) - oil_heat) * minf(1.0, dt / 240.0)
 	# a gear pump pushes in step with the revolutions until its valve opens; warm oil runs away faster
 	var thick := clampf(1.0 + (80.0 - oil_heat) * 0.006, 0.85, 1.6)
-	oil = minf(7.5, (2.6 + 5.2 * share) * thick) * minf(1.0, t.revs / 400.0)
+	oil = minf(7.5, (2.6 + 5.2 * share) * thick) * minf(1.0, t.revs / 400.0) * clampf(t.vitals.works.oil * 3.0, 0.0, 1.0)
 	var over: float = water - float(e.hot)
 	if (over > 0.0) != _hot and absf(over) > 1.0:
 		_hot = over > 0.0

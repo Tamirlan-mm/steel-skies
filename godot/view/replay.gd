@@ -6,14 +6,13 @@ class_name Replay extends Node3D
 
 signal done
 
-const NAMES := {"engine": ["Двигатель", "разбит"], "transmission": ["Коробка передач", "разбита"], "radiator": ["Радиатор", "пробит"], "breech": ["Казённик орудия", "разбит"],
-	"traverse": ["Механизм поворота башни", "разбит"], "elevation": ["Подъёмный механизм", "разбит"], "barrel": ["Ствол", "пробит"], "fuel": ["Топливный бак", "пробит"], "ammo": ["Боеукладка", "задета"], "tracks": ["Гусеница", "сбита"]}
 const MEN := {"driver": "Механик-водитель", "gunner": "Наводчик", "commander": "Командир", "loader": "Заряжающий", "radio": "Стрелок-радист"}
 const SHELL := {"AP": "Бронебойный", "APHE": "Бронебойный с зарядом", "APCR": "Подкалиберный", "HE": "Осколочно-фугасный", "HEAT": "Кумулятивный"}
 const TANK := {"tiger": "Tiger 131", "t34": "Т-34-85"}
 const RED := Color(1.0, 0.24, 0.12)
 const AMBER := Color(1.0, 0.66, 0.18)
 const PALE := Color(0.86, 0.90, 0.92)
+const MANY := 10               ## that many can be read
 const NEAR_SHOT := 7.0          ## m before the plate where the eye waits for it
 
 var cam := Camera3D.new()
@@ -32,7 +31,10 @@ var _view: Node3D
 var _pose: Array = []
 var _hidden: Array = []
 var _guts: Node3D
-var _parts := {}                ## key of a box -> {node, mats, box, tris}
+var _parts := {}                ## "crew_<role>" or a part of the machinery -> {mats, nodes, box | real | places}
+var _plan_of: Anatomy
+var _stand := {}
+var _under: Array = []          ## the frames: hull, turret, gun, what runs back
 var _ghost: ShaderMaterial
 var _bare: Array = []           ## the armour's materials
 var _veil: MeshInstance3D
@@ -194,65 +196,92 @@ func _show_hole(yes: bool) -> void:
 	Breach.tell(_view.holes, _view.mats + _view.inside_mats)
 
 
-## The things behind the armour, each in the place where the reckoning has its box.
+## The men behind the armour, each in his seat. Everything else is shown where the model has it, when it
+## is struck: `_thing`.
 func _furnish() -> void:
 	var spec: Dictionary = film.target.spec
 	var f: Dictionary = film.film
+	_plan_of = Anatomy.about(spec)
+	_stand = {"yaw": f.get("yaw", f.pose.yaw), "pitch": f.pose.pitch, "recoil": f.pose.z}
 	_guts = Node3D.new()
 	_view.frames.hull.add_child(_guts)
-	var tur := Node3D.new()
-	tur.position = Internals.pivot(spec)
-	tur.rotation.y = f.get("yaw", f.pose.yaw)
-	_guts.add_child(tur)
-	var id := String(spec.id)
+	_under = [_guts]
+	for k in [1, 2, 3]:
+		var o := Node3D.new()
+		var at := _plan_of.back(k, Vector3.ZERO, _stand)
+		o.transform = Transform3D(Basis(_plan_of.back(k, Vector3.RIGHT, _stand) - at, _plan_of.back(k, Vector3.UP, _stand) - at, _plan_of.back(k, Vector3.BACK, _stand) - at), at)
+		_guts.add_child(o)
+		_under.append(o)
 	for b: Internals.Box in Internals.build(spec):
-		var under: Node3D = tur if b.turret else _guts
-		var p := {"box": b, "mats": [], "nodes": [], "hurt": 0.0, "tone": RED}
-		_parts[b.key] = p
-		var mesh := ""
-		var at := b.pos
-		if b.kind == "crew":
-			var role := b.key.substr(5)
-			var how := "look" if role == "commander" else "load" if role == "loader" else "sit"
-			mesh = "man_%s_%s" % ["de" if id == "tiger" else "su", how]
-			at = Vector3(b.pos.x, b.pos.y + b.half.y - 0.86, b.pos.z - 0.10)
-			if how != "load" and not _open(): _put("seat", under, at, p, false)
-		else:
-			var k := b.key.trim_suffix("L").trim_suffix("R")
-			mesh = id + "_" + k
-		var real := _real(b.key)
-		if _kit.has(mesh) and (b.kind == "crew" or not _open()): _put(mesh, under, at, p, true)
-		elif not real.is_empty(): p.real = real
-		else:
-			# a part of the real tank stands there: only its place lights up when it is struck
-			var o := _put("", under, at, p, true)
-			var bm := BoxMesh.new()
-			bm.size = b.half * 2.0
-			o.mesh = bm
-			var g := _mat("ghost")
-			g.set_shader_parameter("bare", Vector4(0, 0, 0, 1e6))
-			g.set_shader_parameter("tint", RED)
-			g.set_shader_parameter("body", 0.22)
-			g.set_shader_parameter("rim", 0.5)
-			o.material_override = g
-			o.visible = false
-			p.place = o
-			p.mats = []
-		var was: float = f.before.crew.get(b.key.substr(5), 1.0) if b.kind == "crew" else 1.0 if f.before.ok.get(b.key.trim_suffix("L").trim_suffix("R"), true) else 0.0
-		for m: ShaderMaterial in p.mats: m.set_shader_parameter("gone", 1.0 if was <= 0.0 else 0.0)
+		if b.kind != "crew": continue
+		var role := b.key.substr(5)
+		var p := {"box": b, "mats": [], "nodes": []}
+		_parts["crew_" + role] = p
+		var how := "look" if role == "commander" else "load" if role == "loader" else "sit"
+		var at := Vector3(b.pos.x, b.pos.y + b.half.y - 0.86, b.pos.z - 0.10)
+		_put("man_%s_%s" % ["de" if String(spec.id) == "tiger" else "su", how], _under[1 if b.turret else 0], at, p)
+		for m: ShaderMaterial in p.mats: m.set_shader_parameter("gone", 1.0 if float(f.before.crew.get(role, 1.0)) <= 0.0 else 0.0)
 	_guts.visible = false
 
 
-## What the model itself has for a part: that is lit up when it is struck, not a box in its place.
-func _real(key: String) -> Array:
-	if key == "barrel": return _view.nodes.recoil.get_children().filter(func(o: Node) -> bool: return o is MeshInstance3D and o.visible)
-	if not _open(): return []
-	return {"breech": ["breech", "breech_wedge"]}.get(key, []).map(func(k: String) -> Node: return _view.parts[k])
+## A part of the machinery, to be lit up in its own shape and place.
+func _thing(unit: String) -> void:
+	if _parts.has(unit) or not _plan_of.of.has(unit): return
+	var fn: String = _plan_of.units[unit][0]
+	var p := {"mats": [], "nodes": []}
+	_parts[unit] = p
+	if fn == "barrel": p.real = _view.nodes.recoil.get_children().filter(func(o: Node) -> bool: return o is MeshInstance3D and o.visible)
+	elif fn == "breech": p.real = ["breech", "breech_wedge"].map(func(k: String) -> Node: return _view.parts[k])
+	if p.has("real"): return
+	p.places = []
+	for q: Anatomy.Part in _plan_of.of[unit]:
+		var mesh: Mesh
+		var turn := Basis.IDENTITY
+		if q.shape == Anatomy.Shape.BOX:
+			mesh = BoxMesh.new()
+			mesh.size = q.b * 2.0
+			turn = q.turn.inverse()
+		else:
+			var long := q.a.distance_to(q.b)
+			if q.shape == Anatomy.Shape.CAP:
+				mesh = CapsuleMesh.new()
+				mesh.radius = q.r
+				mesh.height = long + q.r * 2.0
+			else:
+				mesh = CylinderMesh.new()
+				mesh.top_radius = q.r
+				mesh.bottom_radius = q.r
+				mesh.height = long
+			turn = _upright(q.b - q.a)
+		p.places.append(_place_of(mesh, _under[q.frame], Transform3D(turn, q.mid)))
 
 
-func _put(mesh: String, under: Node3D, at: Vector3, p: Dictionary, counts: bool) -> MeshInstance3D:
+static func _upright(d: Vector3) -> Basis:
+	var y := d.normalized() if d.length() > 1e-6 else Vector3.UP
+	var x := y.cross(Vector3.RIGHT if absf(y.x) < 0.8 else Vector3.BACK).normalized()
+	return Basis(x, y, x.cross(y))
+
+
+func _place_of(mesh: Mesh, under: Node3D, at: Transform3D) -> MeshInstance3D:
 	var o := MeshInstance3D.new()
-	if mesh != "": o.mesh = _kit[mesh]
+	o.mesh = mesh
+	var g := _mat("ghost")
+	g.set_shader_parameter("bare", Vector4(0, 0, 0, 1e6))
+	g.set_shader_parameter("tint", RED)
+	g.set_shader_parameter("body", 0.22)
+	g.set_shader_parameter("rim", 0.5)
+	o.material_override = g
+	o.transform = at
+	o.visible = false
+	o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	under.add_child(o)
+	return o
+
+
+func _put(mesh: String, under: Node3D, at: Vector3, p: Dictionary) -> void:
+	var o := MeshInstance3D.new()
+	o.mesh = _kit[mesh]
 	var m := _mat("guts")
 	o.material_override = m
 	o.position = at
@@ -260,10 +289,8 @@ func _put(mesh: String, under: Node3D, at: Vector3, p: Dictionary, counts: bool)
 	o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	under.add_child(o)
-	if counts:
-		p.mats.append(m)
-		p.nodes.append(o)
-	return o
+	p.mats.append(m)
+	p.nodes.append(o)
 
 
 ## The ways of the round and of its splinters, out of the hull's frame into the world.
@@ -278,20 +305,7 @@ func _trace() -> void:
 	if _hole and film.via == "hit": _entry = _hole.global_position
 	_mid = pose * Vector3(0, film.target.spec.hull.trackH + film.target.spec.hull.h * 0.75, 0)
 	_rays = []
-	var spec: Dictionary = film.target.spec
-	for i in f.rays.size():
-		var r: Dictionary = f.rays[i]
-		var left: float = r.power
-		var end: float = r.far
-		for h: Dictionary in r.met:
-			left -= Internals.RESIST[h.kind]
-			if left <= 0.0: end = minf(end, h.t + 0.12)
-		# nothing of it goes out through the far plate
-		var last: float = r.met[-1].t if not r.met.is_empty() else 0.0
-		var wall := 0.3
-		while wall < minf(end, 7.0) and film.target.vitals._behind_armour(r.o + r.d * wall, f.yaw): wall += 0.03
-		end = maxf(minf(end, wall - 0.05), last)
-		_rays.append({"o": pose * (r.o as Vector3), "d": (pose.basis * (r.d as Vector3)).normalized(), "end": end, "main": i == 0})
+	for r: Dictionary in f.rays: _rays.append({"o": pose * (r.o as Vector3), "d": (pose.basis * (r.d as Vector3)).normalized(), "end": maxf(0.05, minf(r.end + 0.05, r.far)), "main": r.main})
 	_round = MeshInstance3D.new()
 	var kind: String = f.kind
 	_round.mesh = _kit["round_HE" if kind == "HE" else "round_APCR" if kind == "APCR" else "round_AP"]
@@ -391,89 +405,115 @@ func _plan() -> void:
 	_shots()
 
 
-## Which thing is met when, and what is written beside it.
+## Which thing is met when, and what is written beside it. A man struck in three places is written of once.
 func _shots() -> void:
 	var f: Dictionary = film.film
 	var pose: Transform3D = f.pose.at
 	var told := {}
 	notes = []
 	for h: Dictionary in f.hits:
-		var p: Dictionary = _parts[h.key]
-		var b: Internals.Box = p.box
-		var at := _box_mid(b)
+		var key: String = h.key
+		var at: Vector3
 		var when: float
+		if h.kind == "crew": key = "crew_" + Anatomy.role_of(key)
+		elif h.kind == "ammo": _shell_of(h)
+		else: _thing(key)
 		if h.has("ray"):
 			var r: Dictionary = _rays[h.ray]
-			var d := _meet(p, r, h.t)
+			var d: float = h.t
+			if h.kind == "crew": d = _meet(_parts[key], r, h.t)
 			at = r.o + r.d * d
 			if r.main: when = lerpf(marks_at["in"], marks_at.burst, clampf(d / maxf(0.01, r.end), 0.0, 1.0))
 			else: when = marks_at.burst + _fly_time(d / maxf(0.01, r.end))
 			r.end = maxf(r.end, d)
-		else: when = marks_at.burst + 0.12 + 0.25 * float(h.d) / maxf(0.1, f.reach)
-		var what := verdict(h.key)
-		told[h.key] = true
-		notes.append({"at": at, "text": what[0], "tone": what[1], "born": when, "key": h.key, "bad": what[2]})
-	# whom the blow or the burst reached without a splinter of his own
+		elif h.get("out", false):
+			at = pose * (h.at as Vector3)
+			when = marks_at.touch
+		else:
+			at = pose * _plan_of.place(h.key, _stand)
+			when = marks_at.burst + 0.12 + 0.25 * float(h.get("d", 0.0)) / maxf(0.1, f.reach)
+		if told.has(key):
+			if when < told[key].born: told[key].merge({"born": when, "at": at}, true)
+			continue
+		var n := verdict(key)
+		n.merge({"at": at, "born": when, "key": key})
+		told[key] = n
+		notes.append(n)
+	# whom the blow, the burst or the fire reached without a splinter of his own
 	for role: String in f.before.crew:
 		var key := "crew_" + role
 		if told.has(key) or f.after.crew[role] >= f.before.crew[role]: continue
-		var what := verdict(key)
-		notes.append({"at": _box_mid(_parts[key].box) if _parts.has(key) else _mid, "text": what[0], "tone": what[1], "born": marks_at.last - 0.2, "key": key, "bad": what[2]})
-	if f.before.ok.tracks and not f.after.ok.tracks: notes.append({"at": _entry, "text": "Гусеница: сбита", "tone": RED, "born": marks_at.touch + 0.2, "key": "tracks", "bad": 2})
+		var n := verdict(key)
+		n.merge({"at": pose * _plan_of.place(key, _stand), "born": marks_at.last - 0.2, "key": key})
+		notes.append(n)
+	# with much struck at once only what matters is written: the men, what broke, and of the rest a few
+	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.bad > b.bad)
+	var some := notes.filter(func(n: Dictionary) -> bool: return n.bad > 0 or n.key.begins_with("crew_"))
+	var rest := notes.filter(func(n: Dictionary) -> bool: return n.bad == 0 and not n.key.begins_with("crew_"))
+	notes = some + rest.slice(0, maxi(0, 5 - some.size()))
+	for n: Dictionary in notes.slice(MANY): n.text = ""
 	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.born < b.born)
 
 
-## [what is written, its colour, 0 whole .. 2 out of action], from what the reckoning left.
-func verdict(key: String) -> Array:
+## The cartridge that was struck, where it lay.
+func _shell_of(h: Dictionary) -> void:
+	if _parts.has(h.key): return
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.058
+	mesh.bottom_radius = 0.058
+	var a: Vector3 = h.a
+	var b: Vector3 = h.b
+	mesh.height = a.distance_to(b)
+	_parts[h.key] = {"mats": [], "nodes": [], "places": [_place_of(mesh, _guts, Transform3D(_upright(b - a), (a + b) * 0.5))]}
+
+
+## {text, sub, tone, bad: 0 whole .. 2 out of action}, from what the reckoning left.
+func verdict(key: String) -> Dictionary:
 	var f: Dictionary = film.film
+	var say := func(text: String, sub: String, tone: Color, bad: int) -> Dictionary: return {"text": text, "sub": sub, "tone": tone, "bad": bad}
 	if key.begins_with("crew_"):
 		var role := key.substr(5)
-		var a: float = f.before.crew.get(role, 0.0)
-		var z: float = f.after.crew.get(role, 0.0)
-		if a <= 0.0: return [MEN[role] + ": выбыл раньше", PALE, 0]
-		if z <= 0.0: return [MEN[role] + ": убит", RED, 2]
-		return [MEN[role] + ": ранен", AMBER, 1] if z < a else [MEN[role] + ": цел", PALE, 0]
-	var k := key.trim_suffix("L").trim_suffix("R")
-	if k.begins_with("ammo"):
-		var left: bool = _parts[key].box.pos.x > 0.0
-		var name_: String = {"ammoHull": "Укладка в левом борту" if left else "Укладка в правом борту", "ammoBin": "Ящики со снарядами слева" if left else "Ящики со снарядами справа",
-			"ammoFloor": "Снаряды под полом", "ammoDriver": "Снаряды у мехвода", "ammoBow": "Снаряды у пулемётчика", "ammoWall": "Снаряды у моторной перегородки", "ammoSide": "Укладка на стенке башни", "ammoBox": "Ящик со снарядами у борта", "ammoTurret": "Укладка в нише башни"}.get(k, "Боеукладка")
-		return [name_ + (": взрыв" if "rack" in f.events else ": задело, без взрыва"), RED if "rack" in f.events else AMBER, 2 if "rack" in f.events else 1]
-	if k.begins_with("fuel"): return ["Топливный бак: пробит, пожар", RED, 2] if f.after.burning and not f.before.burning else ["Топливный бак: пробит", AMBER, 1]
-	var n: Array = NAMES[k]
-	if not f.before.ok.get(k, true): return [n[0] + ": %s раньше" % n[1], PALE, 0]
-	if not f.after.ok.get(k, true): return [n[0] + ": " + n[1], RED, 2]
-	return [n[0] + ": задет, работает" if n[1].ends_with("т") else n[0] + ": задета, работает", PALE, 0]
+		var who: String = "Пулемётчик" if role == "radio" and String(film.target.spec.id) == "t34" else MEN[role]
+		if float(f.before.crew.get(role, 0.0)) <= 0.0: return say.call(who + ": выбыл раньше", "", PALE, 0)
+		var limbs: PackedStringArray = []
+		for h: Dictionary in f.hits:
+			if h.kind != "crew" or Anatomy.role_of(h.key) != role: continue
+			for l: String in [Anatomy.limb_of(h.key)] + f.after.wounds[role].slice(f.before.wounds[role].size()).map(func(w: Dictionary) -> String: return w.limb):
+				var word: String = Vitals.LIMB[l.get_slice("_", 0)]
+				if l != "burn" and not word in limbs: limbs.append(word)
+		var where := "" if limbs.is_empty() else "в " + ", в ".join(limbs)
+		var how: String = f.after.gone.get(role, "")
+		if how == "dead": return say.call(who + ": убит", "попало " + where if where != "" else "не успел выбраться" if not f.after.alive else "", RED, 2)
+		if how == "down": return say.call(who + ": выбыл", "тяжело ранен " + where, RED, 2)
+		if f.after.wounds[role].size() > f.before.wounds[role].size(): return say.call(who + ": ранен", where if where != "" else "ожоги", AMBER, 1)
+		if float(f.after.crew.get(role, 0.0)) < float(f.before.crew[role]) - 0.01: return say.call(who + ": контужен", "", AMBER, 1)
+		return say.call(who + ": цел", "", PALE, 0)
+	var bins: Dictionary = StowageT34.NAMES if String(film.target.spec.id) == "t34" else Stowage.NAMES
+	if bins.has(key):
+		return say.call("Снаряд: вспыхнул порох", bins[key], RED, 2) if "rack" in f.events else say.call("Снаряд пробит, не загорелся", bins[key], AMBER, 1)
+	var full := _plan_of.name_of(key)
+	var name_ := full.get_slice(",", 0)
+	var was := int(f.before.state.get(key, 0))
+	var now := int(f.after.state.get(key, 0))
+	if now <= was: return say.call(name_, "повреждение было раньше" if was > 0 else "задело, без последствий", PALE, 0)
+	for l: Dictionary in f.get("losses", []):
+		if l.bad > 0 and (l.text as String).to_lower().ends_with(": " + full.to_lower()): return say.call(name_, (l.text as String).get_slice(":", 0).to_lower(), RED, 2)
+	return say.call(name_, "поломка" if now > 1 else "повреждение", AMBER, 1)
 
 
-func _box_mid(b: Internals.Box) -> Vector3:
-	return _box_frame(b) * b.pos
-
-
-func _box_frame(b: Internals.Box) -> Transform3D:
-	var pose: Transform3D = film.film.pose.at
-	if not b.turret: return pose
-	return pose * Transform3D(Basis(Vector3.UP, film.film.get("yaw", film.film.pose.yaw)), Internals.pivot(film.target.spec))
-
-
-## How far along the ray the thing itself is met. The reckoning stops at the box; the eye
-## wants to see the splinter reach the man, so it goes on within the box to what is drawn there.
+## How far along the ray the man himself is met: the reckoning stops at the limb, the eye wants
+## to see the splinter reach the figure that is drawn there.
 func _meet(p: Dictionary, r: Dictionary, enter: float) -> float:
 	var b: Internals.Box = p.box
-	var inv := _box_frame(b).affine_inverse()
+	var pose: Transform3D = film.film.pose.at
+	var inv := (pose * (_under[1 if b.turret else 0] as Node3D).transform if b.turret else pose).affine_inverse()
 	var o: Vector3 = inv * (r.o as Vector3)
 	var d: Vector3 = inv.basis * (r.d as Vector3)
-	var leave := INF
-	for i in 3:
-		if absf(d[i]) > 1e-6: leave = minf(leave, maxf((b.pos[i] - b.half[i] - o[i]) / d[i], (b.pos[i] + b.half[i] - o[i]) / d[i]))
-	leave = maxf(leave, enter)
-	var best := INF
 	for n: MeshInstance3D in p.nodes:
-		if not _kit.values().has(n.mesh): continue
-		var from := o + d * enter - n.position
+		var from := o + d * maxf(0.0, enter - 0.4) - n.position
 		var hit := Effects._solid(n.mesh).intersect_ray(from, d)
-		if not hit.is_empty(): best = minf(best, enter + from.distance_to(hit.position))
-	return best if best <= leave else lerpf(enter, leave, 0.4)
+		if not hit.is_empty() and from.distance_to(hit.position) < 0.8: return maxf(0.0, enter - 0.4) + from.distance_to(hit.position)
+	return enter
 
 
 # ---- the show
@@ -582,10 +622,10 @@ func step(dt: float) -> void:
 					o.material_overlay = p.red
 					_lit.append(o)
 			p.red.set_shader_parameter("body", 0.34 + 0.45 * exp(-age * 4.0))
-		if p.has("place"):
-			p.place.visible = n.bad > 0
-			p.place.material_override.set_shader_parameter("tint", n.tone)
-			p.place.material_override.set_shader_parameter("body", 0.16 + 0.5 * exp(-age * 4.0))
+		for o: MeshInstance3D in p.get("places", []):
+			o.visible = n.bad > 0
+			o.material_override.set_shader_parameter("tint", n.tone)
+			o.material_override.set_shader_parameter("body", 0.16 + 0.5 * exp(-age * 4.0))
 	_glow(r, cal)
 	_sound()
 	world.follow(cam.global_position)
@@ -742,7 +782,10 @@ func outcome() -> String:
 	if film.target.burn.burst > 0: return "Огонь добрался до снарядов, боекомплект взорвался" if not f.after.blown else "Снаряды в боеукладке взорвались"
 	if f.after.blown: return "Загорелся порох в боеукладке"
 	if film.why == "fire": return "Танк сгорел после этого попадания"
-	if film.why == "left": return "Пробит трижды и обездвижен: экипаж бросил машину"
+	if film.why == "holes": return "Пробит трижды и обездвижен: экипаж бросил машину"
+	if film.why == "useless": return "Ни хода, ни пушки: экипаж бросил машину"
+	if film.why == "men": return "Работать некому: уцелевшие покинули машину"
+	if film.why == "nerves": return "Экипаж бросил машину, хотя она ещё могла воевать"
 	if f.after.alive: return "Танк остался в строю"
 	var left := 0
 	for r: String in f.after.crew: if f.after.crew[r] > 0.0: left += 1

@@ -63,7 +63,7 @@ func _draw() -> void:
 func _labels() -> void:
 	var cols := [[], []]
 	var many_ := [0, 0]
-	for n: Dictionary in show_.notes: if n.has("side"): many_[n.side] += 1
+	for n: Dictionary in show_.notes: if n.has("side") and n.text != "": many_[n.side] += 1
 	var mid := size.x * 0.5
 	# the eye has come to rest: every caption goes once more to the side it is nearer to
 	if show_.t >= show_.marks_at.last - 0.35 and show_.notes.any(func(n: Dictionary) -> bool: return not n.has("rest")):
@@ -72,7 +72,7 @@ func _labels() -> void:
 			n.rest = true
 		many_ = [0, 0]
 	for n: Dictionary in show_.notes:
-		if show_.t < n.born: continue
+		if show_.t < n.born or n.text == "": continue
 		if show_.cam.is_position_behind(n.at): continue
 		var p := show_.cam.unproject_position(n.at) * (size / show_.cam.get_viewport().get_visible_rect().size)
 		# a caption keeps the side it has come up on; that is the nearer one, unless it is full
@@ -84,7 +84,7 @@ func _labels() -> void:
 	for side in 2:
 		var list: Array = cols[side]
 		list.sort_custom(func(a: Array, b: Array) -> bool: return a[0].y < b[0].y)
-		var step := 54.0 * _u
+		var step := 78.0 * _u
 		var y := size.y * 0.52 - list.size() * step * 0.5
 		var x := size.x * (0.235 if side == 0 else 0.765)
 		for q: Array in list:
@@ -94,6 +94,7 @@ func _labels() -> void:
 			var from := Vector2(x, y)
 			var knee := Vector2(x + (34.0 if side == 0 else -34.0) * _u, y)
 			var w := _text(Vector2(x + (-10.0 if side == 0 else 10.0) * _u, y + 9 * _u), n.text, 30 if n.bad > 0 else 26, c, n.bad == 2, side == 0)
+			if n.sub != "": w = maxf(w, _text(Vector2(x + (-10.0 if side == 0 else 10.0) * _u, y + 41 * _u), n.sub, 22, Color(INK, 0.85 * k), false, side == 0))
 			draw_line(from + Vector2((-w - 14.0 * _u) if side == 0 else (w + 14.0 * _u), 17 * _u), from + Vector2(0, 17 * _u), Color(c, 0.35 * k), 1.5 * _u, true)
 			draw_polyline(PackedVector2Array([from, knee, knee.lerp(q[0], k)]), Color(c, 0.85 * k), 1.8 * _u, true)
 			draw_circle(q[0], 5.0 * _u * k, c, true, -1.0, true)

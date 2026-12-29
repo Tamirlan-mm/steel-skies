@@ -17,18 +17,17 @@ func _run() -> void:
 		for n in 120:
 			var v := Vitals.new(spec, RandomNumberGenerator.new())
 			v.rng.seed = n
-			var box: Internals.Box = Internals.build(spec).filter(func(q: Internals.Box) -> bool: return q.kind != "barrel").pick_random()
+			var u: String = v.a.of.keys().filter(func(k: String) -> bool: return not v.a.units[k][0] in ["crew", "barrel", "station", "track"]).pick_random()
 			var aside := Vector3(1.0 if n % 2 == 0 else -1.0, 0.0, randf_range(-0.6, 0.6)).normalized()
 			if n % 5 == 0: aside = Vector3(randf_range(-0.3, 0.3), 0, 1).normalized()
-			var at: Vector3 = box.pos + (Internals.pivot(spec) if box.turret else Vector3.ZERO)
+			var at := v.a.place(u, {"yaw": 0.0})
 			var p := at + aside * Vector3(1.3, 0, 2.6)
 			tried += 1
-			var news: Array
+			var news: Array = []
 			if how == "pen":
-				v.film = {"yaw": 0.0, "at": p, "dir": -aside, "burst": false, "reach": 0.0, "rays": [{"o": p, "d": -aside, "power": 40.0, "far": 4.0}]}
-				for i in 14: v.film.rays.append({"o": p, "d": (-aside + Vector3(randfn(0, 0.18), randfn(0, 0.18), randfn(0, 0.18))).normalized(), "power": 10.0, "far": 3.0})
-				v._scar({"key": box.key, "kind": box.kind, "ray": 0, "t": 1.0})
-				news = v.fittings.pierced(v.film)
+				v._open_film("AP", 88.0)
+				v._inside({"hp": p, "hdir": (at - p).normalized(), "yaw": 0.0, "turret": false}, 40.0, "AP", [], 88.0)
+				news = v.film.news
 			else: news = v.fittings.shaken(p, 0.0, 0.5 if how == "ricochet" else 1.0)
 			if not news.is_empty(): some += 1
 			for k: String in news: sum[v.fittings.of[k][0]] = sum.get(v.fittings.of[k][0], 0) + 1

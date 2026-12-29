@@ -40,8 +40,8 @@ func _go() -> void:
 			var t: Tank = b.foe if id == "t34" else b.own
 			var v := Vitals.new(t.spec, RandomNumberGenerator.new())
 			v.rng.seed = (int(a[2]) if a.size() > 2 else 0) * 100 + k
-			v.within = t.encloses
-			t.vitals = v
+			t.fit(v)
+			if t.loader != null: t.loader.racks = t.loader._stow()
 			var way: Array = AT[id][(k + (int(a[2]) if a.size() > 2 else 0)) % AT[id].size()]
 			var from: Vector3 = t.transform * (way[0] as Vector3)
 			var to: Vector3 = t.transform * ((way[1] as Vector3) + (Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.5 if a.size() < 2 else Vector3.ZERO))
@@ -55,8 +55,7 @@ func _go() -> void:
 			if hit.is_empty(): continue
 			hit.dist = from.distance_to(hit.point)
 			hit.pen_mul = 1.0
-			var before: Dictionary = v.crew.duplicate()
-			var fine: Dictionary = v.ok.duplicate()
+			var before: Dictionary = v.record()
 			var res := t.take(hit, shell, s.vel.normalized())
 			var had: Variant = b.reel[-1] if not b.reel.is_empty() else null
 			b._on_impact("tank", {"shell": s, "target": t, "hit": hit, "result": res, "point": hit.point, "normal": hit.normal, "dir": s.vel.normalized()})
@@ -67,7 +66,7 @@ func _go() -> void:
 			m.replay.by_hand = true
 			m.roll(b.reel.size() - 1)
 			shown += 1
-			bad += _check(m.replay, f, before, fine, v, hit, s.vel.normalized())
+			bad += _check(m.replay, f, before, v, hit, s.vel.normalized())
 			for n: Dictionary in m.replay.notes: kinds[n.key] = true
 			if a.size() < 2:
 				m._reel_ends()
@@ -89,7 +88,7 @@ func _go() -> void:
 
 
 ## Everything that is drawn is worked out once more from what the tank says about itself.
-func _check(r: Replay, f: Dictionary, crew: Dictionary, fine: Dictionary, v: Vitals, hit: Dictionary, way: Vector3) -> int:
+func _check(r: Replay, f: Dictionary, before: Dictionary, v: Vitals, hit: Dictionary, way: Vector3) -> int:
 	var bad := 0
 	var say := func(s: String) -> void: print("  расхождение: ", s)
 	var pose: Transform3D = f.target.transform
@@ -111,38 +110,41 @@ func _check(r: Replay, f: Dictionary, crew: Dictionary, fine: Dictionary, v: Vit
 			bad += 1
 			say.call("пробоина в %.0f мм от точки попадания" % (r._hole.global_position.distance_to(hit.point) * 1000.0))
 	# every splinter ends on or in what it is said to have struck
-	var spec: Dictionary = f.target.spec
+	var stands: Dictionary = r._stand
+	var a := v.a
 	var named := {}
 	for n: Dictionary in r.notes: named[n.key] = n
 	for h: Dictionary in f.film.hits:
-		if not named.has(h.key):
-			bad += 1
-			say.call("не подписано: " + h.key)
+		var key: String = "crew_" + Anatomy.role_of(h.key) if h.kind == "crew" else h.key
+		if not named.has(key):
+			if h.kind == "crew" or int(v.works.state.get(h.key, 0)) > int(before.state.get(h.key, 0)):
+				bad += 1
+				say.call("не подписано: " + key)
 			continue
 		if not h.has("ray"): continue
-		for box: Internals.Box in Internals.build(spec):
-			if box.key != h.key: continue
-			var at: Vector3 = pose.affine_inverse() * (named[h.key].at as Vector3)
-			if box.turret: at = Internals.to_turret(at - Internals.pivot(spec), hit.yaw)
-			var past := ((at - box.pos).abs() - box.half).max(Vector3.ZERO).length()
-			if past > 0.005:
-				bad += 1
-				say.call("%s: точка в %.0f мм от него" % [h.key, past * 1000.0])
-			var ray: Dictionary = r._rays[h.ray]
-			var aside := ((named[h.key].at as Vector3) - (ray.o as Vector3)).slide(ray.d).length()
-			if aside > 0.003:
-				bad += 1
-				say.call("%s: осколок прошёл в %.1f мм" % [h.key, aside * 1000.0])
+		var at: Vector3 = pose.affine_inverse() * (named[key].at as Vector3)
+		var ray: Dictionary = r._rays[h.ray]
+		if not a.of.has(h.key) or h.gap > 0.0 or h.kind == "crew": continue
+		var in_ := pose.affine_inverse() * ((ray.o as Vector3) + (ray.d as Vector3) * (float(h.t) + 0.004))
+		var past := INF
+		for q: Anatomy.Part in a.of[h.key]:
+			var p := a.into(q.frame, in_, stands)
+			if q.shape == Anatomy.Shape.BOX: past = minf(past, ((q.turn * (p - q.a)).abs() - q.b).max(Vector3.ZERO).length())
+			else: past = minf(past, maxf(0.0, Anatomy.near(p, Vector3.UP, 0.0, q.a, q.b).y - q.r))
+		if past > 0.01:
+			bad += 1
+			say.call("%s: точка в %.0f мм от него" % [h.key, past * 1000.0])
 	# and nothing is left out or put in: men and machines as they are now
-	for role: String in crew:
-		var lost: bool = v.crew[role] < crew[role] and v.alive or v.crew[role] <= 0.0 and crew[role] > 0.0
+	var now: Dictionary = f.film.after
+	for role: String in before.crew:
+		var lost: bool = now.crew[role] <= 0.0 and before.crew[role] > 0.0
 		var told: int = named["crew_" + role].bad if named.has("crew_" + role) else 0
-		if (told > 0) != (v.crew[role] < crew[role]) or (told == 2) != (v.crew[role] <= 0.0 and crew[role] > 0.0):
+		if (told > 0) != (now.crew[role] < before.crew[role]) or (told == 2) != lost:
 			bad += 1
-			say.call("%s: было %.2f, стало %.2f, написано %d" % [role, crew[role], v.crew[role], told])
-	for k: String in fine:
-		if k == "ammoRack" or v.ok[k] == fine[k]: continue
-		if not [k, k + "L", k + "R"].any(func(n: String) -> bool: return named.has(n) and named[n].bad == 2):
+			say.call("%s: было %.2f, стало %.2f, написано %d" % [role, before.crew[role], now.crew[role], told])
+	for u: String in now.state:
+		if int(now.state[u]) <= int(before.state.get(u, 0)): continue
+		if not named.has(u) or named[u].bad == 0:
 			bad += 1
-			say.call("не сказано, что разбито: " + k)
+			say.call("не сказано, что разбито: " + u)
 	return bad

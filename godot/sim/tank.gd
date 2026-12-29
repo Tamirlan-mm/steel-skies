@@ -103,17 +103,26 @@ var _coax_heat := 0.0
 var _bow_heat := 0.0
 
 
+## The men and the machinery come aboard.
+func fit(v: Vitals) -> void:
+	vitals = v
+	v.within = encloses
+	v.wall = far_wall
+	v.stand = stands
+	v.rounds = cartridges
+	v.spoil = _spoil
+	v.hell = func() -> Dictionary: return {"bay": burn.bay, "room": burn.room, "burst": burn.at_once()}
+	v.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
+
+
 func setup(tank_id: String, land: Ground, seed_n := 0) -> Tank:
 	id = tank_id
 	spec = Spec.of(id)
 	ground = land
 	if seed_n: rng.seed = seed_n
 	else: rng.randomize()
-	vitals = Vitals.new(spec, rng)
-	vitals.within = encloses
-	vitals.stocked = func(key: String) -> float: return loader.racks.share(key) if loader != null else 1.0
+	fit(Vitals.new(spec, rng))
 	hatches = Hatches.new(spec, id)
-	vitals.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	for s: String in spec.shells: ammo[s] = int(spec.shells[s].count)
 	mg_ammo = int(spec.mg.ammo)
 	burn = Burn.new(self)
@@ -223,7 +232,9 @@ func _lie(x: float, z: float, fwd: Vector3) -> Dictionary:
 
 func _physics_process(dt: float) -> void:
 	vitals.speed = speed
+	vitals.works.step(dt, revs / float(spec.engine.max), running)
 	vitals.step(dt, orders)
+	hatches.fast = vitals.lids_fast() if vitals.works.by.has("lid") else []
 	if alive() and orders.smoke and vitals.kit.smoke > 0:
 		vitals.kit.smoke -= 1
 		# grenades off the turret go ahead of it; a T-34 has canisters on its stern and hides by driving on
@@ -245,7 +256,7 @@ func _physics_process(dt: float) -> void:
 		return
 	_lay_gun(dt)
 	shake = maxf(0.0, shake - dt)
-	dispersion = float(spec.dispersion) * (1.0 if vitals.ok.barrel else 8.0)
+	dispersion = float(spec.dispersion) * vitals.works.spread
 	_recoil(dt)
 	if loader != null: loader.step(dt)
 	if loader != null and loader.by_hand: pass
@@ -279,7 +290,7 @@ func _tell_burn(kind: String, data: Dictionary) -> void:
 
 
 func _on_burn(kind: String, data: Dictionary) -> void:
-	if alive() and kind in ["bail", "too_hot"]: vitals.destroy(false)
+	if alive() and kind in ["bail", "too_hot"]: vitals.give_up("fire")
 	event.emit(kind, data)
 
 
@@ -320,7 +331,13 @@ func _springs() -> void:
 	var sum := 0.0
 	# the ground pushes square to itself, not along the leaning hull
 	floor_ = ground.normal(position.x, position.z, 2.5)
-	for w: Dictionary in wheels:
+	var sunk := vitals.works.sunk
+	for i in wheels.size():
+		var w: Dictionary = wheels[i]
+		if sunk.has(i):            # its spring is gone: the wheel hangs there and carries nothing
+			w.d = -TRAVEL * 0.3
+			w.was = INF
+			continue
 		var p: Vector3 = t * Vector3(w.x, 0, w.z)
 		var d := _reach(p, up)
 		if w.was == INF: w.was = d
@@ -358,14 +375,15 @@ func _reach(p: Vector3, up: Vector3) -> float:
 ## The engine turns a shaft, the shaft a gear, the gear the tracks: nothing here knows how
 ## fast the tank "should" go. The figures are in data/real.json with their documents.
 func _drive(dt: float, surf: Array) -> void:
-	var ok := vitals.ok
+	var w := vitals.works
 	var e: Dictionary = spec.engine
 	var g: Dictionary = spec.gears
-	var on := alive() and bool(ok.tracks) and vitals.can_drive
+	var dead_side: int = 0 if w.side[0] and w.side[1] else 1 if w.side[1] else -1 if w.side[0] else 2      # the track that does not pull: 1 the left one, -1 the right, 2 both
+	var on := alive() and dead_side != 2 and vitals.can_drive
 	var throttle := clampf(orders.throttle, -1, 1) if on else 0.0
 	engine_heat = clampf((gauges.water - float(e.hot)) / 25.0, 0.0, 1.0)
-	running = alive() and bool(ok.engine)
-	var health := (1.0 - 0.45 * engine_heat) * vitals.drive if running and ok.transmission else 0.0
+	running = alive() and w.engine_ok and w.stall <= 0.0
+	var health := (1.0 - 0.45 * engine_heat) * vitals.drive * w.power * w.clutch if running and w.drive_ok else 0.0
 	# the tracks pull along the ground, however the hull squats on its springs
 	slope = _lie(position.x, position.z, basis.z).slope
 	var fwd := Vector3(basis.z.x, 0, basis.z.z).normalized() * cos(slope) + Vector3.UP * sin(slope)
@@ -376,10 +394,15 @@ func _drive(dt: float, surf: Array) -> void:
 
 	# the wheel goes over in the driver's hands, so a turn begins wide and then tightens
 	var ask := clampf(orders.steer, -1, 1) if on else 0.0
+	if ask != 0.0: ask *= float(w.turn[0 if ask > 0.0 else 1])
+	if dead_side != 0 and dead_side != 2:
+		# one track pulls: the tank swings towards the other, and all it can do is go round on the spot
+		if v > 0.7 or absf(ask) < 0.05 and throttle != 0.0: ask = dead_side * (1.0 if v > 0.7 else signf(throttle))
+		throttle = 0.0
 	wheel = move_toward(wheel, ask, dt * vitals.hands * (1.5 if absf(ask) > absf(wheel) and ask * wheel >= 0.0 else 4.0))
-	var regen: bool = spec.steer.kind == "regenerative"
+	var regen: bool = spec.steer.kind == "regenerative" and w.wheel_ok and dead_side == 0
 	var pivot := absf(wheel) > 0.05 and absf(throttle) < 0.05 and v < (0.5 if regen else 3.0) and health > 0.0
-	if pivot and not regen: throttle = 0.8      # one track held, the other pulls it round
+	if pivot and not regen: throttle = 0.8 * (1.0 if dead_side == 0 else signf(wheel) * dead_side)      # one track held, the other pulls it round
 
 	# where he wants to go, and whether he has to stop first
 	var want := 1 if throttle > 0.05 else -1 if throttle < -0.05 else 0
@@ -388,7 +411,7 @@ func _drive(dt: float, surf: Array) -> void:
 	var way := want if want != 0 and not braking else rolling if rolling != 0 else 1
 	var arc := _arc(regen, pivot, v)            # {w: rad/s round, r: metres of the arc}
 	var twist_drag := float(surf[2]) * weight * float(spec.steer.contact) * 0.25 / (0.925 + 0.15 * float(arc.r) / gauge)
-	var roll: float = surf[1] * weight * cos(slope)
+	var roll: float = surf[1] * weight * cos(slope) * (1.0 + w.roll)
 	var hill := weight * fwd.y * way            # what the slope takes, going the way he goes
 	var turning := 0.0                          # N at the tracks a clutch-and-brake turn costs
 	if not regen and arc.w > 0.0: turning = (1.0 if pivot else 1.25) * twist_drag / float(arc.r)
@@ -424,7 +447,8 @@ func _drive(dt: float, surf: Array) -> void:
 	rpm = revs / float(e.max)
 	# brakes locked on while he stands, and on a hill until the clutch has bitten
 	if v < 0.6 and (want == 0 and not pivot or want != 0 and not clutch): drag += 9.0 * mass
-	elif braking or not bool(ok.tracks) or regen and pivot: drag += float(spec.brake) * mass
+	elif braking or dead_side == 2 or regen and pivot: drag += float(spec.brake) * mass * w.brakes
+	elif dead_side != 0 and not pivot: drag += float(spec.brake) * mass * 0.4
 	var before := speed
 	var heavy: float = mass * 1.12 + (float(e.flywheel) * k * k if clutch and turned > float(e.launch) else 0.0)
 	var next := speed + (pull * signf(want) - weight * fwd.y) / heavy * dt
@@ -450,9 +474,8 @@ func _drive(dt: float, surf: Array) -> void:
 	var half := gauge * 0.5 * spin
 	run_l = fmod(run_l + (speed - half) * dt, 500.0)
 	run_r = fmod(run_r + (speed + half) * dt, 500.0)
-	if ok.tracks:
-		belt_l = fmod(belt_l + (speed - half) * dt, 500.0)
-		belt_r = fmod(belt_r + (speed + half) * dt, 500.0)
+	if w.side[0]: belt_l = fmod(belt_l + (speed - half) * dt, 500.0)
+	if w.side[1]: belt_r = fmod(belt_r + (speed + half) * dt, 500.0)
 	_coughs(dt, throttle)
 
 
@@ -527,7 +550,8 @@ func _choose_gear(dt: float, want: int, pedal: float, load_n: float, health: flo
 		if v < 0.4: gear = 0
 		return
 	var n: int = (g.forward if want > 0 else g.reverse).size()
-	var set_ := clampi(orders.gear, 0, n)
+	var only := vitals.works.stuck
+	var set_ := clampi(only if only > 0 else orders.gear, 0, n)
 	if gear == 0 or signi(gear) != want:
 		var first := set_
 		if first == 0:
@@ -640,8 +664,8 @@ func lay_solution(point: Vector3, v0: float, port := Vector3.ZERO) -> Dictionary
 ## for a circle.
 func traverse_top() -> float:
 	var l: Dictionary = spec.lay
-	var deg: float = l.hand
-	if running: deg = maxf(deg, minf(l.most, float(l.deg_per_1000) * revs / 1000.0) if l.kind == "hydraulic" else float(l.deg))
+	var deg: float = l.hand if vitals.works.trav_hand else 0.0
+	if vitals.works.trav_power: deg = maxf(deg, minf(l.most, float(l.deg_per_1000) * revs / 1000.0) if l.kind == "hydraulic" else float(l.deg))
 	return deg_to_rad(deg) * vitals.traverse
 
 
@@ -671,6 +695,13 @@ func _lay_gun(dt: float) -> void:
 	turret_vel = move_toward(turret_vel, clampf(goal, -top, top), push * dt * (1.0 if top > 0.0 else 4.0))
 	var was := turret_yaw
 	turret_yaw = wrapf(turret_yaw + turret_vel * dt, -PI, PI)
+	if vitals.works.jam == 1:
+		# a bent ring lets it turn from here to there and no farther
+		var s := vitals.works.sector
+		var held := was + clampf(wrapf(turret_yaw - was, -PI, PI), minf(0.0, wrapf(s.x - was, -PI, PI)), maxf(0.0, wrapf(s.y - was, -PI, PI)))
+		if held != turret_yaw and absf(wrapf(held - turret_yaw, -PI, PI)) > 1e-9:
+			turret_yaw = wrapf(held, -PI, PI)
+			turret_vel = 0.0
 	call_revs = move_toward(call_revs, 1.0 if absf(off) > 0.12 and spec.lay.kind == "hydraulic" else 0.0, dt * 1.5)
 	var least := elev_min(turret_yaw)
 	var turn: float = deg_to_rad(spec.lay.elev) * vitals.pitch_speed
@@ -756,7 +787,7 @@ func chambered() -> bool:
 
 
 func can_fire() -> bool:
-	return alive() and reload <= 0.0 and vitals.ok.breech and ammo.get(shell, 0) > 0 and vitals.staffed("gunner")
+	return alive() and reload <= 0.0 and vitals.works.gun_ok and ammo.get(shell, 0) > 0 and vitals.staffed("gunner")
 
 
 func try_fire() -> bool:
@@ -777,6 +808,10 @@ func try_fire() -> bool:
 	if loader != null: loader.fired()
 	if ammo.get(orders.shell, 0) > 0: shell = orders.shell
 	fired.emit(round)
+	if not vitals.works.tiger and vitals.works.is_out("recoil") and rng.randf() < 0.3:
+		# nothing holds the gun back any more: it has torn itself off its cradle
+		vitals.works.smash("gun_cradle")
+		vitals.works.reckon()
 	return true
 
 
@@ -796,14 +831,14 @@ func _machine_guns(dt: float) -> void:
 	_coax_heat = maxf(0.0, _coax_heat - 8.0 * dt)
 	_bow_heat = maxf(0.0, _bow_heat - 8.0 * dt)
 	if mg_ammo <= 0: return
-	if orders.coax and _coax_t <= 0.0 and vitals.staffed("gunner") and spec.mgMounts.has("coax"):
+	if orders.coax and _coax_t <= 0.0 and vitals.works.coax_ok and vitals.staffed("gunner") and spec.mgMounts.has("coax"):
 		var m: Dictionary = spec.mgMounts.coax
 		var type := Spec.mg(m.type)
 		_coax_t = 1.0 / type.rof
 		var g := gun_transform()
 		_bullet(g * Vector3(m.x, m.y, m.z), g.basis.z, type, _coax_heat, 0.0, "coax")
 		_coax_heat += 1.0
-	if orders.bow and _bow_t <= 0.0 and vitals.staffed("radio") and spec.mgMounts.has("hull"):
+	if orders.bow and _bow_t <= 0.0 and vitals.works.bow_ok and vitals.staffed("radio") and spec.mgMounts.has("hull"):
 		var dir := bow_dir(orders.bow_aim)
 		if dir == Vector3.ZERO: return
 		var m: Dictionary = spec.mgMounts.hull
@@ -945,9 +980,6 @@ func encloses(p: Vector3) -> bool:
 func take(hit: Dictionary, with: Dictionary, dir: Vector3) -> Dictionary:
 	var res := vitals.apply_hit(hit, with)
 	vitals.shaken(res.result, with.caliber)
-	if res.result in ["nonpen", "ricochet"] and hit.get("zone", "") != "gear" and vitals.alive:
-		var broke := vitals.fittings.shaken(hit.hp, hit.yaw, clampf(float(with.caliber) / 88.0, 0.2, 1.2) * (0.5 if res.result == "ricochet" else 1.0))
-		if not broke.is_empty(): vitals.event.emit("broke", {"keys": broke})
 	_close_film(res)
 	add_shake({"ricochet": 0.7, "nonpen": 1.0}.get(res.result, 1.4))
 	apply_impulse(dir * 9.0 * with.speed * 0.6, hit.point - position)
@@ -979,12 +1011,59 @@ func scuff(hit: Dictionary, caliber: float) -> void:
 
 func _close_film(res: Dictionary) -> void:
 	if res.result == "dead" or res.result == "none": return
-	vitals.film.merge({"result": res.result, "events": res.events.duplicate(), "after": {"crew": vitals.crew.duplicate(), "ok": vitals.ok.duplicate(), "burning": vitals.burning, "blown": vitals.exploded, "alive": vitals.alive},
+	var after := vitals.record()
+	after.merge({"blown": vitals.exploded, "toll": vitals.toll()})
+	vitals.film.merge({"result": res.result, "events": res.events.duplicate(), "losses": res.losses.duplicate(), "after": after,
 		"pose": {"at": transform, "yaw": turret_yaw, "pitch": gun_pitch, "l": belt_l, "r": belt_r, "z": recoil_z, "wl": run_l, "wr": run_r, "lids": hatches.k.duplicate()}}, true)
 
 
+## How far from a place inside to the armour on the other side, going that way. Between hull and
+## turret there is a plate to be passed that is no wall.
+func far_wall(o: Vector3, d: Vector3) -> float:
+	var way := 0.0
+	for i in 4:
+		var a := o + d * (way + 0.03)
+		var h := _plate(transform * a, transform * (a + d * 9.0))
+		if h.is_empty(): return way if i > 0 else 9.0
+		way = o.distance_to(transform.affine_inverse() * (h.point as Vector3))
+		if not encloses(o + d * (way + 0.10)): break
+	return way
+
+
+## How turret, gun and men stand, for Anatomy.
+func stands() -> Dictionary:
+	var how := {}
+	var poses := vitals.a.poses
+	for r: String in vitals.roles:
+		if vitals.crew[r] <= 0.0: how[r] = "away"
+		elif hatches.out.get(r, false) and poses.has(r + "_out"): how[r] = r + "_out"
+		elif r == "loader" and loader != null and loader.hands == "" and loader.chamber == "" and gun_pitch < 0.15: how[r] = "loader_bent"
+	return {"yaw": turret_yaw, "pitch": gun_pitch, "recoil": recoil_z, "men": how}
+
+
+## Every cartridge where it lies now, hull frame, from its base to its tip.
+func cartridges() -> Array:
+	var out: Array = []
+	if loader == null: return out
+	var long := vitals.a.long
+	for c: Stowage.Cell in loader.racks.cells:
+		if c.kind == "": continue
+		var at := loader.where(c)
+		out.append({"a": at.origin, "b": at * Vector3(0, 0, long.get(c.kind, 0.9)), "r": 0.056, "kind": c.kind, "bin": c.bin, "cell": c})
+	return out
+
+
+## It is no use any more: the case is torn, the powder runs out.
+func _spoil(c: Dictionary) -> void:
+	var cell: Stowage.Cell = c.cell
+	if cell.kind == "" or loader.next == cell: return
+	ammo[cell.kind] = maxi(0, int(ammo.get(cell.kind, 0)) - 1)
+	cell.kind = ""
+	loader.racks.sink(cell.bin)
+
+
 func blast(at: Vector3, r: float) -> Dictionary:
-	if position.distance_to(at) > r + radius: return {"result": "none", "events": [], "modules": []}
+	if position.distance_to(at) > r + radius: return {"result": "none", "events": [], "losses": []}
 	var res := vitals.apply_blast(transform.affine_inverse() * at, r)
 	_close_film(res)
 	if res.result != "none" and res.result != "dead": add_shake(1.0 + 2.0 * (1.0 - minf(1.0, position.distance_to(at) / (r + radius))))

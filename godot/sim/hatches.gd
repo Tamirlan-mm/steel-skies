@@ -43,6 +43,7 @@ var gun: Array
 var k := {}               ## lid -> 0 shut .. 1 open
 var want := {}
 var out := {}             ## role -> his head is out
+var fast: Array = []      ## lids a blow has jammed: they stay as they are
 var stuck := ""           ## the lid the barrel is in the way of
 var shutting := false     ## and it was coming down, not up
 var jam := ""             ## what the gun has run up against
@@ -139,6 +140,7 @@ func pass_(yaw: float, pitch: float, to_yaw: float, to_pitch: float) -> Array:
 func step(dt: float, yaw: float, pitch: float) -> void:
 	stuck = ""
 	for l: String in lids:
+		if l in fast: continue
 		var to := move_toward(k[l], want[l], dt / SWING)
 		if to != k[l] and plates.has(l):
 			var g := _barrel(yaw, pitch)

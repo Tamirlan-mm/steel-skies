@@ -116,10 +116,11 @@ func _run() -> void:
 	var inside: Array = own.spec.inside if own.spec.has("inside") else []
 	var full := 0
 	var none := 0
-	for q in Internals.build(own.spec): if q.kind == "ammo":
-		if own.vitals.stocked.call(q.key) > 0.0: full += 1
-		else: none += 1
-	ok("a hit finds rounds behind %d of the places and none behind %d" % [full, none], full >= 1 and none >= 3)
+	var bins := {}
+	for c: Dictionary in own.cartridges(): bins[c.bin] = true
+	full = own.cartridges().size()
+	none = own.loader.racks.cells.filter(func(c: Stowage.Cell) -> bool: return c.kind == "").size()
+	ok("a hit finds %d rounds in %d of the racks, %d places are empty" % [full, bins.size(), none], full >= 1 and none >= 3)
 	# he fires them all off, the crew loads by itself
 	m.battle.bots.clear()
 	for q: Tank in m.battle.foes: q.orders = Orders.new()

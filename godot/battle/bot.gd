@@ -72,8 +72,8 @@ func step(dt: float) -> void:
 		o.smoke = true
 		_smoked = 30.0
 	# a tank that cannot move and has nobody to shoot at is left
-	var lame: bool = not v.ok.tracks or not v.ok.engine or not v.ok.transmission
-	_blind = _blind + dt if lame and (not seen or not v.ok.barrel or crew.masked > 0.0) else 0.0
+	var lame: bool = not v.works.can_go()
+	_blind = _blind + dt if lame and (not seen or not v.works.gun_ok or crew.masked > 0.0) else 0.0
 	if _blind > 45.0: v.destroy(false)
 
 
@@ -83,7 +83,7 @@ func _drive(dt: float, d: float) -> void:
 	_back = maxf(0.0, _back - dt)
 	_move -= dt
 	var v := me.vitals
-	if not v.ok.tracks or not seen and v.broken().any(func(k: String) -> bool: return v.REPAIR[k] < INF):
+	if not v.ok.tracks or not seen and v.works.job() != "":
 		# the crew only works on a tank that stands
 		o.throttle = _brake()
 		o.steer = 0.0

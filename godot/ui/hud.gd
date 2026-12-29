@@ -244,7 +244,8 @@ func _state(t: Tank) -> void:
 		var col := BAD if h <= 0.0 else WARM if h < 0.75 else INK
 		draw_circle(at, 17 * _u, Color(0, 0, 0, 0.45))
 		if h > 0.0: draw_arc(at, 17 * _u, -PI / 2, -PI / 2 + TAU * h, 32, col, 3 * _u, true)
-		_text(at + Vector2(0, 7 * _u), ("П" if i == 4 and t.id == "t34" else MEN[i][1]) if h > 0.0 else "–" if v.gone.get(role, "") == "left" else "×", 21, col, true, 1)
+		_text(at + Vector2(0, 7 * _u), ("П" if i == 4 and t.id == "t34" else MEN[i][1]) if h > 0.0 else "–" if v.gone.get(role, "") == "left" else "+" if v.gone.get(role, "") == "down" else "×", 21, col, true, 1)
+		if h > 0.0 and v.bleeds.has(role): draw_circle(at + Vector2(13, -13) * _u, 5 * _u, BAD)          # he is losing blood
 	# where the turret points, seen from above
 	var c := Vector2(x + 268 * _u, y + 60 * _u)
 	draw_set_transform(c, 0.0, Vector2(_u, _u))
@@ -257,19 +258,36 @@ func _state(t: Tank) -> void:
 	if v.burning:
 		_text(Vector2(x, line), "Пожар! F — огнетушитель (%d)" % v.kit.fpe, 21, BAD, true)
 		line += 25 * _u
-	var b := v.broken()
-	if not b.is_empty():
-		var names := PackedStringArray(b.map(func(k: String) -> String: return Battle.PARTS.get(k, k)))
-		_text(Vector2(x, line), "Сломано: " + ", ".join(names).left(38), 20, BAD)
-		line += 25 * _u
-		var mend := b.any(func(k: String) -> bool: return Vitals.REPAIR[k] < INF)
-		_text(Vector2(x, line), "Чиним, ещё около %d с" % int(snappedf(v.repair_seconds() + 4.0, 10.0)) if v.repairing != "" else "Встань: устраним сами" if mend else "В бою это не починить", 20, WARM)
+	var lost: Array = v.works.losses().filter(func(l: Dictionary) -> bool: return l.bad > 0) if t.alive() else []
+	_losses(lost, Vector2(x, y - 48 * _u))
+	if v.repairing != "": _text(Vector2(x, line), "Чиним: %s, ещё %d с" % [v.works.named_unit(v.repairing).left(24), int(snappedf(v.repair_seconds() + 2.0, 5.0))], 20, WARM)
+	elif not lost.is_empty(): _text(Vector2(x, line), "Повреждений: %d" % lost.size(), 20, BAD)
 	elif t.fumes.toll(0.0).warn and t.alive():
 		_text(Vector2(x, line), "Дым и газы: экипаж работает на %d %% медленнее" % roundi((1.0 - t.fumes.toll(0.0).hands) * 100.0), 20, BAD)
 	elif t.fumes.co > 300.0 and t.alive():
 		_text(Vector2(x, line), "Пороховые газы: %d ppm" % int(t.fumes.co) + ("" if t.hatches.count() > 0 else ". Открой люк (L)"), 20, WARM)
 	elif not v.burning: _text(Vector2(x, line), "Танк исправен", 20, DIM)
 	_text(Vector2(x, y + 160 * _u), "F огнетушитель %d · H аптечка %d · G дым %d" % [v.kit.fpe, v.kit.firstAid, v.kit.smoke], 17, DIM)
+
+
+## What is out of order, over the plate: the thing, the part to blame, and what is left to do.
+func _losses(lost: Array, from: Vector2) -> void:
+	if lost.is_empty(): return
+	lost.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.bad > b.bad)
+	var rows := lost.slice(0, 5)
+	var h := 0.0
+	var w := 0.0
+	for l: Dictionary in rows:
+		h += (46.0 if l.do != "" else 26.0) * _u
+		w = maxf(w, maxf(_b.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(20 * _u)).x, _r.get_string_size(l.do, HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * _u)).x))
+	if lost.size() > rows.size(): h += 24.0 * _u
+	draw_rect(Rect2(from.x - 10 * _u, from.y - h - 8 * _u, w + 24 * _u, h + 14 * _u), PLATE)
+	var y := from.y - h + 14 * _u
+	for l: Dictionary in rows:
+		_text(Vector2(from.x, y), l.text, 20, BAD if l.bad > 1 else WARM, true)
+		if l.do != "": _text(Vector2(from.x, y + 20 * _u), l.do, 17, INK)
+		y += (46.0 if l.do != "" else 26.0) * _u
+	if lost.size() > rows.size(): _text(Vector2(from.x, y), "и ещё %d" % (lost.size() - rows.size()), 17, DIM)
 
 
 func _ammo(t: Tank) -> void:
@@ -295,7 +313,7 @@ func _ammo(t: Tank) -> void:
 	var ready := t.can_fire()
 	var why := "Заряжено"
 	if not ready:
-		if not t.vitals.ok.breech: why = "Затвор сломан"
+		if not t.vitals.works.gun_ok: why = "Пушка не стреляет"
 		elif not t.vitals.staffed("gunner"): why = "Наводчика нет"
 		elif t.ammo.get(t.shell, 0) <= 0: why = "Снаряды этого вида кончились"
 		elif t.loader != null and t.loader.by_hand: why = "Снаряд в руках: к казённику" if t.loader.hands != "" else "Казённик пуст: заряжай"
@@ -322,9 +340,10 @@ func _top() -> void:
 	for i in 5:
 		var on := i == player.seat
 		var alive: float = battle.own.vitals.crew.get(MEN[i][0], 1.0)
-		var left_: bool = battle.own.vitals.gone.get(MEN[i][0], "") == "left"
+		var how: String = battle.own.vitals.gone.get(MEN[i][0], "")
+		var left_: bool = how == "left"
 		var col := (Color(DIM, 0.45) if left_ else BAD) if alive <= 0.0 else INK if on else DIM
-		var what := "" if alive > 0.0 else " пусто" if left_ else " убит"
+		var what := "" if alive > 0.0 else " пусто" if left_ else " ранен, выбыл" if how == "down" else " убит"
 		x += _text(Vector2(x, 42 * _u), "%d %s%s" % [i + 1, seat_name(battle.own.id, i), what], 23, col, on) + 26 * _u
 	if not help:
 		var rows: PackedStringArray = hands(battle.own.id, player.seat).split("·")

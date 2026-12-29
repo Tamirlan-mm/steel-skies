@@ -40,7 +40,21 @@ var _rng := RandomNumberGenerator.new()      # its own, so that the dice of the 
 
 
 func _init(spec: Dictionary) -> void:
-	of = OF.get(spec.id, {})
+	of = OF.get(spec.id, {}).duplicate(true)
+	# where the model itself has them
+	var a := Anatomy.about(spec)
+	var at := {}
+	for u: String in a.units:
+		if a.units[u].size() < 3 or not of.has(a.units[u][2]): continue
+		for p: Anatomy.Part in a.of[u]:
+			var k: String = a.units[u][2]
+			if not at.has(k): at[k] = []
+			at[k].append(p)
+	for k: String in at:
+		var sum := Vector3.ZERO
+		for p: Anatomy.Part in at[k]: sum += p.mid / at[k].size()
+		of[k][1] = (at[k][0] as Anatomy.Part).frame > 0
+		of[k][2] = sum
 	_pivot = Internals.pivot(spec)
 	_rng.seed = randi()
 
@@ -72,26 +86,9 @@ func _break(key: String, how_: int, news: Array) -> void:
 	news.append(key)
 
 
-## What the round and its splinters flew through (`film` of the tank's vitals, hull frame).
-func pierced(film: Dictionary) -> Array:
-	var news: Array = []
-	if not film.has("yaw"): return news
-	for r: Dictionary in film.rays:
-		if r.power <= 3.0: continue
-		var far: float = minf(r.far, 4.0)
-		for k: String in of:
-			var q: Array = of[k]
-			var a := _own(r.o, film.yaw, q[1])
-			var d := Internals.to_turret(r.d, film.yaw) if q[1] else r.d as Vector3
-			var t := clampf((q[2] as Vector3 - a).dot(d), 0.0, far)
-			if (a + d * t).distance_to(q[2]) > q[3]: continue
-			_break(k, 2, news)
-			if q[0] != "glass" and q[0] != "lamp": scar(q[2], d, q[1], minf(float(q[3]) * 1.3, 0.2), q[0])
-	if film.burst:
-		for k: String in of:
-			var q: Array = of[k]
-			if _own(film.at, film.yaw, q[1]).distance_to(q[2]) < 0.35 + float(film.reach) * 0.35: _break(k, 2 if q[0] != "glass" else 1, news)
-	return news
+## Something flew through it.
+func smash(key: String, news: Array) -> void:
+	_break(key, 2, news)
 
 
 ## A blow on the plate at `p` that did not come through; `k` 1 for a round of 88 mm.

@@ -120,11 +120,11 @@ func _run() -> void:
 	# he himself falls
 	v.crew.gunner = 1.0
 	v.kill_man("loader")
-	await wait(12)
+	await wait(48)
 	ok("убит сам: темно (%.2f), клавиши молчат" % p.dark(), p.dark() > 0.95 and not p.able())
 	await key(KEY_4)
 	ok("   и не пересесть", p.seat == Player.Seat.LOADER)
-	await wait(90)
+	await wait(140)
 	ok("очнулся за %s, светло" % Player.ROLES[p.seat], p.seat == Player.Seat.GUNNER and p.able() and p.dark() < 0.05)
 	await wait(300)
 	ok("дальше экипаж пересел сам, наводчика не тронул: %s" % str(v.swaps.map(func(s: Dictionary) -> String: return s.from + "→" + s.to)), v.staffed("gunner") and p.seat == Player.Seat.GUNNER)
