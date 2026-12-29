@@ -136,6 +136,7 @@ func setup_roster(w: World, seed_n: int, r: Roster) -> Battle:
 	add_child(player)
 	for t: Tank in foes + friends: _man(t, made.find_key(t))
 	crew = Crew.new(own, foes, self)
+	crew.trade = Crew.TRADE[(made.find_key(own) as Roster.Entry).trade]
 	mates[own] = Mates.new(crew, self)
 	mates[own].people = [player]
 	if r.seat != player.seat: player.take(r.seat as Player.Seat)
@@ -204,9 +205,11 @@ func _man(t: Tank, e: Roster.Entry) -> void:
 	var with: Array = sides[1 - t.team]
 	if not e.men.is_empty():
 		mates[t] = Mates.new(Crew.new(t, with, self), self)
+		mates[t].crew.trade = Crew.TRADE[e.trade]
 		return
 	bots.append(Bot.new(t, with, self))
 	bots[-1].place = (foes if t.team != own.team else friends).find(t)
+	bots[-1].crew.trade = Crew.TRADE[e.trade]
 	bots[-1].told(e.hint)
 
 
@@ -739,9 +742,9 @@ func _film(via: String, info: Dictionary, hole: Breach = null) -> void:
 
 ## Why the turret does not go on.
 static func blocked(by: String) -> String:
-	if by == "deck_hatch": return "Ствол упёрся в открытую крышку моторного отделения"
-	if by.begins_with("lid"): return "Ствол упёрся в открытый люк %s: закрой люк" % OWNER[by]
-	return "Башня стоит: %s высунулся из люка" % MEN[by]
+	if by == "deck_hatch": return "Наводчик: ствол упёрся в открытую крышку моторного отделения"
+	if by.begins_with("lid"): return "Наводчик: ствол упёрся в открытый люк %s: закрой люк" % OWNER[by]
+	return "Наводчик: башня стоит, %s высунулся из люка" % MEN[by]
 
 
 func _tell(t: Tank, r: String, res: Dictionary, by: Tank = null) -> void:
@@ -832,11 +835,11 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 			if data.gun != "" and not (data.shut and data.gun == data.lid): tell(blocked(data.gun), "warn", ["blocked"])
 			else: said.emit("Люк %s не %s: мешает ствол. Отведи башню" % [OWNER.get(data.lid, ""), "закрывается" if data.shut else "открывается"], "warn")
 		"loaded":
-			if not over: tell("%s готов!" % first_up(Spec.ROUNDS[data.shell]), "plain", [spoken(data.shell)])
-		"hot": tell("Вода выше %d°: мотор перегрет. Встань и дай ему остыть" % int(t.spec.engine.hot), "bad", [])
-		"cool": tell("Мотор остыл", "good", [])
+			if not over: tell("Заряжающий: %s готов!" % first_up(Spec.ROUNDS[data.shell]), "plain", [spoken(data.shell)])
+		"hot": tell("Мехвод: вода выше %d°: мотор перегрет. Встань и дай ему остыть" % int(t.spec.engine.hot), "bad", [])
+		"cool": tell("Мехвод: мотор остыл", "good", [])
 		"lost": _lost(data.losses)
-		"started": said.emit("Мотор снова работает", "good")
+		"started": said.emit("Мехвод: мотор снова работает", "good")
 		"broke": if t.alive(): _broke(data.keys)
 		"fitted": said.emit({"lamp": "Лампу заменили", "glass": "Стекло в смотровой щели заменили"}.get(data.what, ""), "good")
 		"repaired": tell("Починили: %s" % t.vitals.works.named_unit(data.unit), "good", ["fixed"])

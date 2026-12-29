@@ -7,6 +7,6 @@ Jost                              Owen Earl, indestructible type*      SIL Open 
 Inter                             Rasmus Andersson                     SIL Open Font License 1.1   as installed on the machine that draws
 FreeSans, FreeSerif               GNU FreeFont                         GPL 3 with the font exception (a document may use them freely), as installed
 
-What the maps are drawn from: the game's own land of Malinava (LGIA laser survey, CC0; tools/map/land.py) and lines traced by hand
+What the maps are drawn from: the game's own land of Malinava (LGIA laser survey, CC BY 4.0; tools/map/land.py) and lines traced by hand
 from two sheets of the time, which were only looked at and are nowhere in the game: RKKA 1:50 000 N-35-6-A and O-35-138-V, and the
 "Deutsche Heereskarte" 1:100 000, Grossblatt 317 Duenaburg, IV.1944 (Library of Congress). The cases are made up by chart_case.py.

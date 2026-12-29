@@ -42,6 +42,7 @@ func roster(world: World) -> Roster:
 		var e := r.add(u.tank, 0 if u.side == side else 1, _clear(world, Vector2(u.at[0], u.at[1]), taken), deg_to_rad(float(u.face)))
 		taken.append(e.at)
 		e.name = u.name
+		e.trade = u.get("trade", "")
 		e.later = u.get("later", false)
 		e.hint = order(u.get("does", {}))
 		men[k] = e

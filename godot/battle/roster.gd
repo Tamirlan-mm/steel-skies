@@ -14,6 +14,7 @@ class Entry:
 	var hint := {}              ## for the Bot, see Bot.told
 	var later := false          ## he is made with the others, but comes when he is called (Battle.bring)
 	var name := ""              ## how the others speak of him
+	var trade := ""             ## how long the crew has been at it: a key of Crew.TRADE
 
 
 var tanks: Array[Entry] = []

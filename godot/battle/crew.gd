@@ -9,6 +9,14 @@ const HAND := 0.00035      ## rad, how still the cross lies on the target once h
 const BLIND := [1.0, 1.6, 9.0]   ## the same with the front glass cracked, and with the sight gone: he lays along the barrel
 const FIRST := 2.6         ## s from seeing the target in the sight to the first shot
 
+## How long they have been at it. The figures above are those of a crew that has learnt its trade; how
+## much better old hands and how much worse men in their first fight are is by feel: nobody measured it.
+const TRADE := {
+	"new": {"look": 0.6, "judge": 1.6, "first": 1.6, "hand": 1.5},       ## men in their first fight
+	"": {"look": 1.0, "judge": 1.0, "first": 1.0, "hand": 1.0},
+	"old": {"look": 1.5, "judge": 0.6, "first": 0.75, "hand": 0.8},      ## three years of war in the same company
+}
+
 ## What he knows of one of them.
 class Sight:
 	var seen := false          ## there is a clear line to him now
@@ -24,6 +32,10 @@ var foes: Array            ## all he may meet
 var foe: Tank              ## the one the gunner works on; null while there is nobody at all
 var sights := {}           ## each of them -> Sight
 var battle: Battle
+var trade: Dictionary = TRADE[""]:
+	set(x):
+		trade = x
+		wrong = _misjudge()
 var rng := RandomNumberGenerator.new()
 var seen: bool:
 	get: return foe != null and sights[foe].seen
@@ -61,7 +73,7 @@ func meet(f: Tank) -> void:
 
 
 func _misjudge() -> float:
-	return clampf(rng.randfn(0.0, JUDGE), -0.3, 0.3)
+	return clampf(rng.randfn(0.0, JUDGE * float(trade.judge)), -0.35, 0.35)
 
 
 func eye() -> Vector3:
@@ -115,6 +127,7 @@ func choose(shown := Vector3.INF) -> void:
 
 
 func watch(dt: float, sharp := 1.0) -> void:
+	sharp *= float(trade.look)
 	# he looks through the glass of the turret: what is crazed shows him nothing
 	var glass := me.vitals.fittings
 	if not glass.state.is_empty() and not me.hatches.out.get("commander", false): sharp *= 1.0 - 0.7 * float(glass.count("glass")) / maxi(1, glass.many("glass"))
@@ -159,7 +172,8 @@ func lay(dt: float) -> bool:
 	_hand_t -= dt
 	if _hand_t <= 0.0:
 		_hand_t = rng.randf_range(0.7, 1.3)
-		_hand = Vector2(rng.randfn(0.0, HAND), rng.randfn(0.0, HAND)) * float(BLIND[me.vitals.fittings.how("sight")]) * (1.0 + 6.0 * exp(-on_target / 1.5))
+		var still := HAND * float(trade.hand)
+		_hand = Vector2(rng.randfn(0.0, still), rng.randfn(0.0, still)) * float(BLIND[me.vitals.fittings.how("sight")]) * (1.0 + 6.0 * exp(-on_target / 1.5))
 	# he puts the triangle on the target and holds off for its travel, all at the range he believes
 	var d := at + foe.linear_velocity * (guess / float(shell.speed)) - from
 	var side := d.cross(Vector3.UP).normalized()
@@ -175,7 +189,7 @@ func lay(dt: float) -> bool:
 	masked = 0.0 if free else masked + dt
 	# a turret that is stuck is laid by the driver with the whole tank: near enough has to do
 	var fine := 0.0011 if me.vitals.works.jam == 0 and (me.vitals.works.trav_hand or me.vitals.works.trav_power) else maxf(0.0011, 0.8 / maxf(far, 1.0))
-	return free and off < fine and on_target > FIRST and me.can_fire() and me.steady()
+	return free and off < fine and on_target > FIRST * float(trade.first) and me.can_fire() and me.steady()
 
 
 ## Turn the gun towards a place without a target in it.
@@ -188,4 +202,4 @@ func point(at: Vector3) -> void:
 ## He saw his own round come down beside the target: the next guess is better.
 func fell(hit: bool) -> void:
 	wrong *= 0.7 if hit else 0.35
-	on_target = minf(on_target, FIRST - 0.8)
+	on_target = minf(on_target, FIRST * float(trade.first) - 0.8)

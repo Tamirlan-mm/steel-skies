@@ -113,6 +113,35 @@ Everything below is CC0 1.0 unless said otherwise.
 From the list above the game also uses withered_grass, farm_soil, forest_leaves_02, gravel_road, brown_mud_03,
 rock_face_03, stone_wall, roof_slates_02 and clay_roof_tiles.
 
+The map of Malinava (tools/map), its houses (tools/village) and plants (tools/flora):
+
+- Heights: laser survey of Latvia, digital terrain model, © Latvijas Ģeotelpiskās informācijas aģentūra (LGIA), CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/), https://www.lgia.gov.lv/lv/atvertie-dati; resampled, smoothed over, today's
+  ditches and embankments taken out.
+- Roads, houses, woods and fields, and the commander's two paper maps: drawn anew from army maps and air photographs of
+  1935–1944; no piece of a scan is in the game.
+- Lettering of the paper maps: Barlow, Jost, Old Standard TT, Oranienbaum, Inter (SIL Open Font License 1.1), FreeSans and
+  FreeSerif (GNU FreeFont); only what is drawn with them is in the game (tools/map/fonts/SOURCES.txt).
+
+  rough_wood — Rob Tuytel — https://polyhaven.com/a/rough_wood (CC0) — logs, boards
+  old_planks_02 — Rob Tuytel — https://polyhaven.com/a/old_planks_02 (CC0) — logs, boards
+  wood_planks_grey — Rob Tuytel — https://polyhaven.com/a/wood_planks_grey (CC0) — logs, boards
+  wood_peeling_paint_weathered — Rob Tuytel, Dimitrios Savva — https://polyhaven.com/a/wood_peeling_paint_weathered (CC0) — paint
+  reed_roof_03, reed_roof_04 — Rob Tuytel — https://polyhaven.com/a/reed_roof_03, https://polyhaven.com/a/reed_roof_04 (CC0) — thatch
+  thatch_roof_angled — Rob Tuytel, Dimitrios Savva — https://polyhaven.com/a/thatch_roof_angled (CC0) — thatch
+  grey_roof_01 — Rob Tuytel — https://polyhaven.com/a/grey_roof_01 (CC0) — shingles
+  rock_wall_12 — Amal Kumar — https://polyhaven.com/a/rock_wall_12 (CC0) — footings
+  mixed_brick_wall — Dimitrios Savva — https://polyhaven.com/a/mixed_brick_wall (CC0) — chimneys
+  rusty_metal_sheet — Amal Kumar — https://polyhaven.com/a/rusty_metal_sheet (CC0) — tin
+  white_rough_plaster — Rob Tuytel — https://polyhaven.com/a/white_rough_plaster (CC0) — lime
+  Letters on the road signs: DejaVu Sans Bold, https://dejavu-fonts.github.io (free licence)
+  Bark001, Bark004, Bark012, LeafSet004, LeafSet009, LeafSet010, LeafSet016 — Lennart Demes, ambientCG.com (CC0) — bark, leaves
+  pine_bark — Dimitrios Savva — https://polyhaven.com/a/pine_bark (CC0)
+  tree_bark_03, bark_brown_02 — Rob Tuytel — https://polyhaven.com/a/tree_bark_03, https://polyhaven.com/a/bark_brown_02 (CC0)
+  bark_willow_02, sakura_bark — Charlotte Baglioni — https://polyhaven.com/a/bark_willow_02, https://polyhaven.com/a/sakura_bark (CC0)
+
+- Font Jost*, © 2020 The Jost Project Authors (https://github.com/indestructible-type), SIL Open Font License 1.1, text in
+  godot/ui/battle/OFL_Jost.txt: everything written over the battle.
 - Font PT Sans Narrow, © 2010 ParaType Ltd., SIL Open Font License 1.1, text in `godot/ui/OFL.txt`.
 - The figures on the drawn instrument faces (`godot/assets/extra/dials.bin`) are set in Barlow Semi Condensed, © 2017 The Barlow Project
   Authors (https://github.com/jpt/barlow), SIL Open Font License 1.1; the font itself is not in the game.
