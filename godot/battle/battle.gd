@@ -5,6 +5,7 @@ class_name Battle extends Node3D
 signal said(text: String, tone: String)
 signal ended(won: bool)
 signal filmed(which: int)    ## a tank is done for and there is something to show of it: reel[which]
+signal mourned(i: int)           ## the man who is played has died and it has been dark long enough: this film shows why
 
 var world: World
 var effects: Effects
@@ -21,6 +22,7 @@ var crew: Crew              ## the men of our tank whose seats are empty
 var manned := true          ## a person is at the keys; the tests take the chair away
 var over := false
 var reel: Array = []         ## the last telling hit on every tank, for the kill cam (Replay)
+var _his := ""                ## the seat of the man who is played and has just been killed
 var won := false
 var clock := 0.0
 var tally := {"shots": 0, "hits": 0, "pens": 0, "taken": 0}
@@ -736,7 +738,9 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 			pyre(t).pop()
 			sound.play("cook", t.position, 4.0, randf_range(0.85, 1.15), 1500.0)
 		"burst":
-			if t == own: go_out()
+			if t == own:
+				if player.dead < 0.0: go_out()
+				else: player.shock.boom()
 			pyre(t).burst(data.how)
 			sound.play("explosion", t.position, 12.0, 0.7, 5000.0)
 			for near: Tank in shells.tanks: if near != t and near.position.distance_to(t.position) < 25.0: near.add_shake(1.6)
@@ -757,9 +761,13 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 		"fire": tell("Горим! F — огнетушитель", "bad", ["fire_us"])
 		"fire_out": tell("Пожар потушен", "good", ["fire_out"])
 		"killed":
-			tell("Убит %s" % man(data.role), "bad", ["no_" + String(data.role)])
 			if own.hatches.of.has(data.role): own.hatches.out[data.role] = false
-			if data.role == Player.ROLES[player.seat]: player.killed()
+			if data.role == Player.ROLES[player.seat]:
+				_his = data.role
+				player.killed()
+				# his ears are dead for the first moment: the others are heard calling out after it
+				get_tree().create_timer(2.6, false).timeout.connect(func() -> void: voices.say(["no_" + String(data.role)], -1))
+			else: tell("Убит %s" % man(data.role), "bad", ["no_" + String(data.role)])
 		"swap": tell("%s пересаживается на место: %s" % [first_up(man(data.from)), man(data.to)], "plain", ["swap"])
 		"swap_done":
 			tell("%s на месте" % first_up(man(data.to)), "good", [])
@@ -788,11 +796,13 @@ func pyre(t: Tank) -> Pyre:
 func _dies(t: Tank, blown: bool) -> void:
 	pyre(t)
 	if over: return
+	if t == own and blown: player.killed()        # nobody gets out of that
+	var dead := t == own and player.dead >= 0.0
 	get_tree().create_timer(1.5, false).timeout.connect(func() -> void:
-		for i in reel.size():
-			if reel[i].target != t: continue
-			if reel[i].film.after.alive: reel[i].why = "fire" if t.vitals.holes < 3 else "left"
-			filmed.emit(i))
+		var i := _reel_of(t)
+		if i < 0: return
+		if reel[i].film.after.alive: reel[i].why = "fire" if t.vitals.holes < 3 else "left"
+		if not dead: filmed.emit(i))
 	var left := foes.filter(func(f: Tank) -> bool: return f.alive()).size()
 	if t != own and left > 0:
 		# the smoke of a burning tank stands over the trees for all to see
@@ -803,5 +813,24 @@ func _dies(t: Tank, blown: bool) -> void:
 	won = t != own
 	if not won: tell("Экипаж покидает машину" if t.vitals.men() > 0 else "Экипаж погиб", "bad", ["bail"] if t.vitals.men() > 0 else [])
 	if won and crew.sights[t].seen: tell(("Готов!" if not blown else "Горит боеукладка!") + (" Экипаж бросает машину" if t.vitals.men() > 0 else ""), "good", ["dead"])
+	if dead: return                               # the rest when it has been dark long enough: passed()
 	if not won: get_tree().create_timer(3.0, false).timeout.connect(go_out)
 	get_tree().create_timer(3.2, false).timeout.connect(func() -> void: ended.emit(won))
+
+
+func _reel_of(t: Tank) -> int:
+	for i in reel.size(): if reel[i].target == t: return i
+	return -1
+
+
+## The darkness after his death is over: he is shown what killed him, and then he is another man,
+## or, if the tank is lost, he looks at it from outside.
+func passed() -> void:
+	var i := _reel_of(own)
+	var his: String = _his
+	_his = ""
+	if not own.alive():
+		go_out()
+		get_tree().create_timer(0.4, false).timeout.connect(func() -> void: ended.emit(false))
+	elif i >= 0 and not (float(reel[i].film.before.crew.get(his, 0.0)) > 0.0 and float(reel[i].film.after.crew.get(his, 1.0)) <= 0.0): i = -1      # he died of the fire or of older wounds
+	if i >= 0: mourned.emit(i)

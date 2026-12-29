@@ -20,7 +20,6 @@ const NECK := 16.0               ## rad/s it swings back with
 const SWAY := [0.010, 0.012, 0.014, 0.012, 0.012]    ## rad, full speed over the field, by seat
 const BRACED := [0.14, 4.0]       ## with the glasses up his elbows are on the rim of the cupola and his arms give way: this share of the knocks gets through, and this fast (1/s)
 const MARGIN := 1.06             ## in a telescope that much more is drawn than is seen: room for it to jump about
-const DARK := 2.6                ## s it is dark before the eyes of whoever is killed, till he is another
 const LEAD := 0.30               ## rad the hand may run ahead of the turret: the pedal at its stop
 
 var tank: Tank
@@ -79,7 +78,9 @@ var hands: Hands            ## what the loader can do where he looks
 var climb: Climb            ## the way out of his hatch, if he has one of his own
 var rise: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]    ## m along it where the wheel has put him, by seat
 var way := 0.0              ## and where he is
-var dying := 0.0            ## s: the man he was has just been killed
+var thrown := Vector2(0, 1)  ## which way in the picture the last hard blow threw his head
+var dead := -1.0            ## s since the man he was has been killed; -1: he lives
+var night := 5.0            ## s of darkness then, before the film and before he is another (the menu)
 var _veil := 0.0            ## 1..0: his sight comes back at the new place
 var _asked := -1            ## the dead man's seat he has pressed the key of, once
 var _asked_t := 0.0
@@ -166,7 +167,7 @@ func works() -> bool:
 
 ## He is at his place and alive: his hands do what the keys say.
 func able() -> bool:
-	return dying <= 0.0 and tank.vitals.staffed(ROLES[seat])
+	return dead < 0.0 and tank.vitals.staffed(ROLES[seat])
 
 
 ## Up or down in the hatch, as far as the lid and the barrel let him.
@@ -252,7 +253,7 @@ func take(s: Seat) -> void:
 ## the man he is now has to go himself, and that takes its time.
 func choose(s: Seat) -> void:
 	var v := tank.vitals
-	if s == seat or not tank.alive() or dying > 0.0: return
+	if s == seat or not tank.alive() or dead >= 0.0: return
 	if v.moving(ROLES[seat]) >= 0.0:
 		battle.said.emit("Ты ещё на пути к месту: %s" % battle.man(ROLES[_bound()]), "plain")
 		return
@@ -280,14 +281,28 @@ func _bound() -> Seat:
 	return seat
 
 
-## The man he was is dead.
+## The man he was is dead: there is nothing more to see, only to hear.
 func killed() -> void:
+	if dead >= 0.0: return
 	up = false
+	zoom = false
+	_near = false
 	if climb != null: tank.hatches.out[ROLES[seat]] = false
-	dying = DARK
+	dead = 0.0
+	shock.last()
 
 
-## It has been dark long enough: he is one of the living, the commander if there is one.
+## It has been dark long enough. If the tank still fights he is another man in it now.
+func _wake() -> void:
+	dead = -1.0
+	shock.wake()
+	if tank.alive():
+		_another()
+		_veil = 1.0
+	battle.passed()
+
+
+## He is one of the living, the commander if there is one.
 func _another() -> void:
 	for s: int in [Seat.COMMANDER, Seat.GUNNER, Seat.LOADER, Seat.DRIVER, Seat.RADIO]:
 		if not tank.vitals.staffed(ROLES[s]): continue
@@ -299,7 +314,7 @@ func _another() -> void:
 ## How dark it is before his eyes, 0..1: he is dead, or on his way through the tank.
 func dark() -> float:
 	if away: return 0.0
-	if dying > 0.0: return smoothstep(0.0, 0.10, DARK - dying) * smoothstep(0.0, 0.7, dying)
+	if dead >= 0.0: return smoothstep(0.07, 0.20, dead) if shock.struck() else smoothstep(0.0, 1.3, dead)      # by a round: at once; by fire and wounds: his senses leave him
 	var t := tank.vitals.moving(ROLES[seat]) if tank.alive() else -1.0
 	return smoothstep(0.0, 1.0, _veil) if t < 0.0 else smoothstep(0.0, 0.12, t)
 
@@ -311,6 +326,9 @@ func arrive(s: Seat) -> void:
 
 
 func input(e: InputEvent) -> void:
+	if dead >= 0.0:                 # he cannot do anything any more; whoever does not want to wait presses Space
+		if dead > 0.6 and e is InputEventKey and e.pressed and e.physical_keycode == KEY_SPACE: dead = maxf(dead, night)
+		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var k := 0.0021 * sens * (_fov / 55.0) * (0.75 if works() and tank.loader.hands != "" else 1.0) * (1.0 - 0.5 * shock.daze)
 		var by := Vector2(-e.relative.x, -e.relative.y) * k
@@ -435,6 +453,7 @@ func knock(push: Vector3, hard: float) -> void:
 	var q := cam.global_basis.inverse() * push.normalized()
 	_jar_v += Vector3(-q.z, randf_range(-0.22, 0.22), q.x) * THROW * hard
 	_ring = maxf(_ring, 0.012 * hard)
+	if hard > 0.4: thrown = Vector2(q.x, -q.y).normalized() if Vector2(q.x, q.y).length() > 0.2 else Vector2(0, 1)
 	_off_v -= push.normalized() * 0.30 * hard
 
 
@@ -551,10 +570,9 @@ func _process(dt: float) -> void:
 	shock.step(dt)
 	_asked_t = maxf(0.0, _asked_t - dt)
 	_veil = maxf(0.0, _veil - dt * 1.4)
-	if dying > 0.0:
-		var was := dying
-		dying = maxf(0.0, dying - dt)
-		if was > 1.2 and dying <= 1.2 and tank.alive(): _another()
+	if dead >= 0.0:
+		dead += dt
+		if dead >= maxf(night, 0.25): _wake()
 	# held: as long as it is held; clicked: till the next click
 	if away: _pressed = 0.0
 	elif Input.is_action_pressed("zoom"): _pressed += dt

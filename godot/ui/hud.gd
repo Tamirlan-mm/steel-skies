@@ -105,11 +105,11 @@ func _process(dt: float) -> void:
 	_hurt = maxf(0.0, _hurt - dt * 1.4)
 	var k := player.shock
 	var white := k.blaze if player.dazzle else k.blaze * 0.25
-	_daze.visible = battle.onlooker == null and (k.daze > 0.02 or white > 0.01 or k.after > 0.0 or k.lids > 0.0)
+	_daze.visible = battle.onlooker == null and (k.daze > 0.02 or white > 0.01 or k.after > 0.0 or k.lids > 0.0 or k.blur > 0.0004)
 	_copy.visible = _daze.visible
 	if _daze.visible:
 		var m := _daze.material as ShaderMaterial
-		for a: Array in [["daze", k.daze], ["blaze", white], ["after", k.after], ["spot", k.spot], ["lids", k.lids], ["aspect", size.x / size.y]]: m.set_shader_parameter(a[0], a[1])
+		for a: Array in [["daze", k.daze], ["blaze", white], ["after", k.after], ["spot", k.spot], ["lids", k.lids], ["blur", k.blur], ["smear", player.thrown * k.smear], ["aspect", size.x / size.y]]: m.set_shader_parameter(a[0], a[1])
 	for i in range(feed.size() - 1, -1, -1):
 		feed[i][2] += dt
 		if feed[i][2] > 7.0: feed.remove_at(i)
@@ -142,6 +142,9 @@ func _draw() -> void:
 		return
 	var t := battle.own
 	var night := player.dark()
+	if player.dead >= 0.0:                # the dead read nothing
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, night))
+		return
 	if night > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.012, 0.01, 0.01, night))
 		_text(size * Vector2(0.5, 0.46), _why(t), 34, Color(INK, night), true, 1)
@@ -166,7 +169,7 @@ func _draw() -> void:
 ## What stands in the dark.
 func _why(t: Tank) -> String:
 	var me: String = Player.ROLES[player.seat]
-	if player.dying > 1.2 or not t.vitals.staffed(me) and t.vitals.moving(me) < 0.0: return "Ты убит: %s" % battle.man(me)
+	if not t.vitals.staffed(me) and t.vitals.moving(me) < 0.0: return "Ты убит: %s" % battle.man(me)
 	for s: Dictionary in t.vitals.swaps:
 		if s.from == me: return "Пересаживаешься на место: %s · ещё %d с" % [battle.man(s.to), ceili(t.vitals.swap_left(s))]
 	return "Теперь ты %s" % battle.man(me)

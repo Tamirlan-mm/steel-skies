@@ -10,11 +10,33 @@ uniform float after = 0.0;
 uniform vec2 spot = vec2(0.5);
 uniform float lids = 0.0;
 uniform float aspect = 1.7778;
+uniform float blur = 0.0;      // how far the eye is out of focus, in parts of the height
+uniform vec2 smear = vec2(0.0);   // the picture torn along with the blow, the same measure
+
+// What an eye sees that does not find the sharpness: every point is a small disc, and what is
+// bright stands out of it.
+vec3 seen(vec2 uv, float away, float px) {
+	float r = blur * (0.80 + 0.55 * away), long_ = length(smear);
+	float own = 2.6 * daze * daze;
+	if (r + long_ < 0.0005) return textureLod(screen, uv, own).rgb;
+	float lod = max(own * 0.6, log2(max(1.0, (r * 0.42 + long_ * 0.06) / px)));
+	vec3 sum = vec3(0.0);
+	float all = 0.0;
+	for (int i = 0; i < 22; i++) {
+		float a = float(i) * 2.39996, q = sqrt((float(i) + 0.5) / 22.0);
+		vec2 o = vec2(cos(a), sin(a)) * q * r + smear * (fract(float(i) * 0.61803) - 0.5);
+		vec3 c = textureLod(screen, uv + o / vec2(aspect, 1.0), lod).rgb;
+		float w = 1.0 + 1.6 * smoothstep(0.55, 1.0, max(c.r, max(c.g, c.b)));
+		sum += c * w;
+		all += w;
+	}
+	return sum / all;
+}
 
 void fragment() {
 	vec2 k = vec2(aspect, 1.0);
 	vec2 p = (SCREEN_UV - 0.5) * k;
-	vec3 c = textureLod(screen, SCREEN_UV, 2.6 * daze * daze).rgb;
+	vec3 c = seen(SCREEN_UV, dot(p, p), SCREEN_PIXEL_SIZE.y);
 	c = mix(c, c * c * (3.0 - 2.0 * c) * 1.18, 0.5 * daze);
 	float far = length((SCREEN_UV - spot) * k);
 	// what the light has burnt out sees nothing: a blot with a pale green rim

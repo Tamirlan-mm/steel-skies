@@ -19,6 +19,7 @@ var sheet: ColorRect
 var rehearsal := true       ## the tests can leave it out
 var _busy := false
 var straight := false       ## past the hangar into the fight, for the pictures
+var box: BlackBox           ## what he did last, for the day the video driver falls over
 var measuring := OS.get_cmdline_user_args().has("--bench")
 
 
@@ -49,6 +50,9 @@ func _ready() -> void:
 		return
 	Player.bind()
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if DisplayServer.get_name() != "headless" or OS.get_cmdline_user_args().has("--box"):
+		box = BlackBox.new().setup(self)
+		add_child(box)
 	add_child(glass)
 	sheet = ColorRect.new()
 	sheet.color = RenderingServer.get_default_clear_color()
@@ -84,6 +88,7 @@ func _ready() -> void:
 	words = Reel.new().setup(replay)
 	words.visible = false
 	glass.add_child(words)
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--drill="): add_child(Drill.new().setup(self, a.trim_prefix("--drill=")))
 	if measuring or straight: begin()
 	else: enter()
 
@@ -173,6 +178,7 @@ func begin() -> void:
 	glass.add_child(hud)
 	battle.ended.connect(func(won: bool) -> void: if hud: hud.result = "Победа" if won else "Танк потерян")
 	battle.filmed.connect(_filmed)
+	battle.mourned.connect(func(i: int) -> void: if menu.own_film and not measuring and not wing.on and not get_tree().paused: roll(i, not battle.over))
 	glass.move_child(words, -1)
 	glass.move_child(menu, -1)
 	settle()
@@ -195,6 +201,7 @@ func settle() -> void:
 		battle.player.jolt = menu.shake
 		battle.player.ring = menu.ring
 		battle.player.dazzle = menu.flash
+		battle.player.night = menu.night
 		battle.voices.lang = [battle.own_view.VOICE, "ru", ""][menu.speech]
 	wing.sens = menu.sens
 	if battle and battle.onlooker: battle.onlooker.sens = menu.sens
@@ -310,6 +317,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif wing.on:
 		if e.is_action_pressed("ui_cancel"): pause(true)
 		elif e.is_action_pressed("free"): fly(false)
+		elif e.is_action_pressed("hatch") or e.is_action_pressed("lid"):      # P lies beside O: whoever has slipped is back in his seat with the next key
+			fly(false)
+			battle.player.input(e)
 		elif e.is_action_pressed("show") and e is InputEventKey: time_goes((flow + 1) % 3)
 		else: wing.input(e)
 	elif battle and e.is_action_pressed("free"): fly(true)

@@ -20,6 +20,8 @@ var ring := 1.0             ## deafness and ringing after a hit: for those whose
 var flash := true           ## the white flash of a round coming in
 var racks := {}             ## tank -> what lies where in it (Stowage.laid) and "gun"; a tank that is not in it is filled as usual
 var films := 0              ## the kill cam: after every tank, only at the end, never
+var night := 5.0            ## s it stays dark after the death of the man who is played
+var own_film := true        ## then he sees what killed him
 var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
 var _head: Label
 var _again: Button
@@ -42,6 +44,8 @@ func _init() -> void:
 		ring = c.get_value("a", "ring", ring)
 		flash = c.get_value("a", "flash", flash)
 		films = c.get_value("a", "films", films)
+		night = clampf(c.get_value("a", "night", night), 0.0, 15.0)
+		own_film = c.get_value("a", "own_film", own_film)
 		var r: Variant = c.get_value("a", "racks", {})
 		if r is Dictionary: racks = r
 
@@ -59,6 +63,8 @@ func save() -> void:
 	c.set_value("a", "ring", ring)
 	c.set_value("a", "flash", flash)
 	c.set_value("a", "films", films)
+	c.set_value("a", "night", night)
+	c.set_value("a", "own_film", own_film)
 	c.set_value("a", "racks", racks)
 	c.save(FILE)
 	changed.emit()
@@ -95,9 +101,10 @@ func _ready() -> void:
 	_slider(box, "Тряска при выстреле, попадании и на ходу", 0.0, 2.0, shake, func(v: float) -> void: shake = v)
 	_slider(box, "Глухота и звон в ушах после попадания", 0.0, 1.0, ring, func(v: float) -> void: ring = v)
 	_slider(box, "Громкость", 0.0, 1.0, sound, func(v: float) -> void: sound = v)
+	_slider(box, "Чёрный экран после гибели: %s с", 0.0, 15.0, night, func(v: float) -> void: night = v, 0.5)
 	_foes = _choice(box, "Врагов в следующем бою", range(1, MOST + 1).map(func(n: int) -> String: return str(n)), foes - 1, func(i: int) -> void: foes = i + 1)
 	_choice(box, "Графика", ["Быстрая", "Средняя", "Лучшая"], quality, func(i: int) -> void: quality = i)
-	_choice(box, "Килкам", ["После каждого танка", "Только в конце боя", "Выключен"], films, func(i: int) -> void: films = i)
+	_choice(box, "Повтор подбитых танков", ["После каждого танка", "Только в конце боя", "Выключен"], films, func(i: int) -> void: films = i)
 	_choice(box, "Экипаж говорит", ["На своём языке", "По-русски", "Только текстом"], speech, func(i: int) -> void: speech = i)
 	var w := CheckButton.new()
 	w.text = "Белая вспышка при пробитии"
@@ -106,6 +113,13 @@ func _ready() -> void:
 		flash = on
 		save())
 	box.add_child(w)
+	var d := CheckButton.new()
+	d.text = "После гибели показывать, что тебя убило"
+	d.button_pressed = own_film
+	d.toggled.connect(func(on: bool) -> void:
+		own_film = on
+		save())
+	box.add_child(d)
 	var f := CheckButton.new()
 	f.text = "Показывать кадры в секунду"
 	f.button_pressed = show_fps
@@ -157,16 +171,18 @@ func _choice(box: Control, text: String, list: Array, now: int, what: Callable) 
 	return o
 
 
-func _slider(box: Control, text: String, lo: float, hi: float, now: float, what: Callable) -> void:
+func _slider(box: Control, text: String, lo: float, hi: float, now: float, what: Callable, notch := 0.05) -> void:
 	var l := Label.new()
-	l.text = text
+	var tell := func(v: float) -> void: l.text = text % String.num(v, 1).replace(".", ",") if "%s" in text else text
+	tell.call(now)
 	box.add_child(l)
 	var s := HSlider.new()
 	s.min_value = lo
 	s.max_value = hi
-	s.step = 0.05
+	s.step = notch
 	s.value = now
 	s.value_changed.connect(func(v: float) -> void:
 		what.call(v)
+		tell.call(v)
 		save())
 	box.add_child(s)
