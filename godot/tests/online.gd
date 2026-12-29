@@ -73,7 +73,7 @@ func _parent() -> void:
 
 func _start(args: Array) -> int:
 	var draws: bool = "look" in flags and args[0] == "guest" and args[3] == "1"
-	var words: Array = [OS.get_executable_path()] + (["--resolution", "1280x720"] if draws else ["--headless"]) + ["--path", ProjectSettings.globalize_path("res://"), "--audio-driver", "Dummy", "--script", "res://tests/online.gd", "--"] + args
+	var words: Array = [OS.get_executable_path()] + (["--resolution", "800x450"] if draws else ["--headless"]) + ["--path", ProjectSettings.globalize_path("res://"), "--audio-driver", "Dummy", "--script", "res://tests/online.gd", "--"] + args
 	return OS.create_process("bash", ["-c", "exec %s > '%s.txt' 2>&1 < /dev/null" % [" ".join(words.map(func(w: String) -> String: return "'%s'" % w)), args[5]]])
 
 
