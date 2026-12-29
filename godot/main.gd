@@ -245,6 +245,8 @@ func fly(on: bool) -> void:
 	hud.visible = false
 	air.visible = true
 	wing.floor_ = world.ground.height
+	wing.lo = Vector3(-world.half + 10.0, -40.0, -world.half + 10.0)
+	wing.hi = Vector3(world.half - 10.0, 260.0, world.half - 10.0)
 	wing.slow = func(p: Vector3) -> float: return Fly.near_to(p, battle.shells.tanks)
 	wing.start(wing_cam, battle.player.cam.global_transform)
 	battle.watch_from(wing_cam)

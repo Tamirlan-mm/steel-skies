@@ -12,10 +12,11 @@ PIC = {'compress/mode': 2, 'mipmaps/generate': 'true', 'detect_3d/compress_to': 
 
 def rule(f):
     d, n = f.split('/', 1); stem, ext = os.path.splitext(n)
-    if ext == '.glb': return 'scene', {'meshes/ensure_tangents': 'false' if d in ('map', 'flora') or n == 'guts.glb' else 'true', 'meshes/generate_lods': 'false' if d in ('flora', 'map') else 'true', 'meshes/create_shadow_meshes': 'true', 'meshes/light_baking': 0, 'animation/import': 'false'}
+    if ext == '.glb': return 'scene', {'meshes/ensure_tangents': 'false' if d in ('village', 'flora') or n == 'guts.glb' else 'true', 'meshes/generate_lods': 'false' if d in ('flora', 'village') else 'true', 'meshes/create_shadow_meshes': 'true', 'meshes/light_baking': 0, 'animation/import': 'false'}
     if ext == '.hdr': return 'texture', {**PIC, 'mipmaps/generate': 'false'}
     if ext not in ('.png', '.webp'): return None, None
-    if n.startswith('ground_'): return 'texture', {**PIC, 'compress/mode': 0, 'mipmaps/generate': 'false'}
+    if n.split('/')[-1].startswith('ground_'): return 'texture', {**PIC, 'compress/mode': 0, 'mipmaps/generate': 'false', 'process/fix_alpha_border': 'false'}      # numbers, not colours
+    if n.endswith('far_cover.png'): return 'texture', {**PIC, 'compress/mode': 0, 'process/fix_alpha_border': 'false'}
     if stem.endswith('_n') and d != 'tex': return 'texture', {**PIC, 'compress/normal_map': 1}
     if stem.endswith('_n'): return 'texture', {**PIC, 'compress/normal_map': 1}
     if d == 'flora' and stem.endswith('_c') and stem != 'bark_c': return 'texture', {**PIC, 'mipmaps/preserve_alpha_test_coverage': 'true', 'mipmaps/alpha_test_threshold': 0.4}

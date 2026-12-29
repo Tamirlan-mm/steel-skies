@@ -56,7 +56,6 @@ var _after: Array = []        ## what a round did to us, till it has been told t
 
 const POT := 25.0             ## s a canister on the stern smokes: by feel, the manual only says how it is lit
 const FLIES := 16              ## tenths of a second a bullet is followed: some 1200 m
-const PLACES := [[Vector2(-300, -20), Vector2(300, 30)], [Vector2(-250, 170), Vector2(290, -160)], [Vector2(-60, -300), Vector2(120, 290)], [Vector2(-320, 90), Vector2(250, 150)]]
 const PARTS := {
 	"engine": "двигатель", "transmission": "трансмиссия", "radiator": "радиатор", "breech": "затвор", "barrel": "ствол", "traverse": "поворот башни",
 	"elevation": "наводка вверх-вниз", "tracks": "гусеница", "ammoRack": "боеукладка",
@@ -81,7 +80,9 @@ func setup(w: World, seed_n := 0, many := 1, id := "tiger", rounds := {}) -> Bat
 	var rng := RandomNumberGenerator.new()
 	if seed_n: rng.seed = seed_n
 	else: rng.randomize()
-	var pair: Array = PLACES[rng.randi() % PLACES.size()]
+	var pairs: Array = world.data.starts
+	var ends: Array = pairs[rng.randi() % pairs.size()]
+	var pair: Array[Vector2] = [Vector2(ends[0], ends[1]), Vector2(ends[2], ends[3])]
 	if rng.randf() < 0.5: pair = [pair[1], pair[0]]
 	var a := _clear_spot(pair[0])
 	var b := _clear_spot(pair[1])
@@ -158,7 +159,7 @@ func _clear_spot(near: Vector2) -> Vector2:
 	for i in 220:
 		var r := sqrt(float(i)) * 6.0
 		var p := near + Vector2(cos(i * 2.4), sin(i * 2.4)) * r
-		if maxf(absf(p.x), absf(p.y)) > 390.0: continue
+		if not world.inside(p.x, p.y, 70.0): continue
 		if world.ground.normal(p.x, p.y, 3.0).y < 0.985: continue
 		if _taken.any(func(o: Vector2) -> bool: return o.distance_to(p) < 22.0): continue
 		var y := world.ground.height(p.x, p.y)
@@ -181,7 +182,7 @@ func sees(a: Vector3, b: Vector3) -> bool:
 	if world.scenery.blocked(a, b): return false
 	for s: Array in _smokes:
 		if Geometry3D.get_closest_point_to_segment(s[0], a, b).distance_to(s[0]) < 9.0: return false
-	return world.hedged(a, b) < 1.2 and world.leaves(a, b) < 3.0
+	return world.hedged(a, b) < 1.2 and world.leaves(a, b) < 3.0 and world.ground.veiled(a, b) < 7.0
 
 
 func clear_shot(t: Tank, at: Vector3) -> bool:
@@ -235,7 +236,7 @@ func free_way(t: Tank, yaw: float, side: float) -> float:
 			if near < 5.5 and near < t.position.distance_to(o_.position) - 1.0: ok = false
 		var p := t.position + d * 13.0
 		if world.ground.normal(p.x, p.z, 2.0).y < 0.88: ok = false
-		if absf(p.x) > 405.0 or absf(p.z) > 405.0: ok = false
+		if not world.inside(p.x, p.z, 55.0): ok = false
 		if ok: return y
 	return yaw + PI * side * 0.7
 
@@ -529,7 +530,7 @@ func _process(dt: float) -> void:
 		var v := absf(t.speed)
 		sound.drive(r.motor, t.revs, t.effort, t.speed, alive and t.vitals.ok.engine, dt)
 		r.smoke.breathe(dt, t.rpm, t.orders.throttle, alive and t.vitals.ok.engine)
-		var road: bool = t.ground.surface(t.position.x, t.position.z) == Spec.SURFACES.dirt
+		var road: bool = t.ground.way(t.position.x, t.position.z)
 		for d: GPUParticles3D in r.dust: d.amount_ratio = clampf(v / 9.0, 0.0, 1.0) * (1.0 if road else 0.45)
 		var side := t.basis.x
 		var at: Vector3 = t.position

@@ -20,29 +20,43 @@ void vertex() {
 	vec2 uv = land_uv(p);
 	vec4 a = textureLod(land_a, uv, 0.0);
 	vec4 b = textureLod(land_b, uv, 0.0);
-	vec4 t = textureLod(land_trail, uv, 0.0);
-	int crop = int(b.r * 255.0 / 40.0 + 0.5);
-	float tall = 0.20 + 0.20 * vnoise(p * 0.13) + 0.12 * r1;
-	vec3 c = crop_colour(0) * pasture_tint(p, b.a) * 1.35;
+	vec2 t = land_worn(p);
+	int crop = land_kind(b.r);
+	float tall = 0.16 + 0.16 * vnoise(p * 0.13) + 0.10 * r1;
+	vec3 c = crop_colour(0) * crop_tint(0, p, b.a) * 1.35;
 	float keep = 1.0;
 	bool inside = b.g > 0.07;
 	float stiff = 0.0;
-	if (inside && crop == 1) { tall = 0.72 + 0.12 * r1; c = crop_colour(1) * mix(0.85, 1.15, b.a) * 1.15; stiff = 0.8; }
-	else if (inside && crop == 2) { tall = 0.13 + 0.05 * r1; c = crop_colour(2) * mix(0.85, 1.15, b.a) * 1.1; stiff = 1.0; }
-	else if (inside && crop == 3) { tall = 0.10; keep = step(0.94, r2); }
-	else if (inside && crop == 4) { tall = 0.34 + 0.2 * r1; c = mix(c, vec3(0.30, 0.24, 0.10), 0.35 + 0.4 * r2); }
-	else if (!inside) { tall *= 1.5; c = mix(c, vec3(0.24, 0.20, 0.085), 0.4 * r3); }
+	if (inside && crop != 0) {
+		float full = crop_tall(crop);
+		vec3 own = crop_colour(crop) * crop_tint(crop, p, b.a) * 1.2;
+		if (crop == 1 || crop == 2) { tall = full * (0.88 + 0.2 * r1); c = own; stiff = crop == 1 ? 0.2 : 0.5; }
+		else if (crop == 3) { tall = full * (0.8 + 0.4 * r1); c = own; stiff = 1.0; }
+		else if (crop == 4) { tall = 0.08 + 0.1 * r1; keep = step(1.0 - 0.6 * smoothstep(0.5, 0.8, vnoise(p * 0.16) * 0.7 + b.a * 0.3), r2); }
+		else if (crop == 5) { tall = full * (0.9 + 0.15 * r1); c = own; stiff = 0.4; }
+		else if (crop == 6 || crop == 10) {
+			float row_a = b.b * 3.14159, w = dot(p, vec2(-sin(row_a), cos(row_a))) * 6.2832 / (crop == 6 ? 0.66 : 1.25);
+			tall = full * (0.7 + 0.4 * r1); c = own; keep = smoothstep(-0.35, 0.25, sin(w)); stiff = 0.9;
+		}
+		else if (crop == 9) { tall = full * (0.7 + 0.6 * r1); c = own * 0.95; stiff = 0.8; }
+		else if (crop == 13) { tall = 0.05 + 0.06 * r1; keep = 1.0 - smoothstep(0.30, 0.62, vnoise(p * 0.12) * 0.75 + vnoise(p * 0.6) * 0.25); }
+		else if (crop == 7 || crop == 8 || crop == 12) { tall = full * (0.65 + 0.55 * r1); c = mix(own, own * vec3(1.25, 1.05, 0.9), r2 * 0.7); }
+	}
+	else if (!inside) { tall *= 1.6; c = mix(c, vec3(0.24, 0.20, 0.085), 0.4 * r3); }
 	float road = a.b * 16.0;
-	keep *= smoothstep(2.9, 4.6, road + (r2 - 0.5) * 1.4) + step(road, 0.42) * step(0.7, r2);
-	if (road < 2.9) tall *= 0.35;
+	if (crop >= 17) {
+		// the wheels leave the middle and the sides alone
+		float wide = crop == 17 ? 3.2 : crop == 18 ? 2.1 : 1.3;
+		keep *= smoothstep(wide, wide + 1.2, road + (r2 - 0.5) * 1.0) + (crop == 17 ? 0.0 : step(road, 0.45) * step(crop == 18 ? 0.6 : 0.25, r2));
+		tall *= road < wide ? 0.35 : 0.8;
+	}
 	keep *= 1.0 - smoothstep(0.2, 0.6, a.r + (r3 - 0.5) * 0.3);
-	keep *= 1.0 - smoothstep(0.3, 0.6, a.g);
 	if (a.a > 0.4) { keep *= step(0.72, r2); tall *= 0.8; c *= 0.7; }
-	keep *= 1.0 - smoothstep(0.35, 0.8, t.g);
+	keep *= 1.0 - smoothstep(0.35, 0.8, t.y);
 	tall *= 1.0 - 0.82 * clamp(t.r * 1.4, 0.0, 1.0);
 	float d = distance(land_eye.xz, p);
 	float s = smoothstep(reach, reach * 0.72, d) * smoothstep(fade_in * 0.72, fade_in, d + 0.001);
-	if (keep < r1 * 0.9 + 0.08 || abs(p.x) > 510.0 || abs(p.y) > 510.0) s = 0.0;
+	if (keep < r1 * 0.9 + 0.08 || max(abs(p.x), abs(p.y)) > land_frame.x - 2.0) s = 0.0;
 	float ang = r2 * 6.2832;
 	vec2 v = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang))) * VERTEX.xz;
 	up = VERTEX.y;

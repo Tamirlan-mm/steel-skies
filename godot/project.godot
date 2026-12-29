@@ -77,6 +77,14 @@ land_blast={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 9)
 }
+land_frame={
+"type": "vec4",
+"value": Vector4(1024, 0.00048828125, 0.00048804295, 0)
+}
+land_window={
+"type": "vec4",
+"value": Vector4(0, 0, 512, 0.0009765625)
+}
 land_eye={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

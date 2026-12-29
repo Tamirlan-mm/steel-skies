@@ -7,6 +7,7 @@ var half := 0.0
 var h := PackedFloat32Array()
 var plane := Vector3.ZERO ## a plane instead of a map: (climb along x, -, climb along z)
 var masks: Image          ## ground_a.png
+var kinds: Image          ## ground_b.png: what grows there
 var surface_name := "meadow"
 
 
@@ -43,12 +44,55 @@ func normal(x: float, z: float, e := 0.6) -> Vector3:
 	return Vector3(height(x - e, z) - height(x + e, z), 2.0 * e, height(x, z - e) - height(x, z + e)).normalized()
 
 
+func _cell(of: Image, x: float, z: float) -> Color:
+	var s := of.get_width() / (2.0 * half)
+	return of.get_pixel(clampi(int((x + half) * s), 0, of.get_width() - 1), clampi(int((z + half) * s), 0, of.get_height() - 1))
+
+
+## What the place is: the numbers of shaders/land.gdshaderinc.
+func kind(x: float, z: float) -> int:
+	return roundi(_cell(kinds, x, z).r * 21.25) if kinds else 0
+
+
+## Is it a way that wheels have made, where dust lies?
+func way(x: float, z: float) -> bool:
+	return kind(x, z) >= 17
+
+
 func surface(x: float, z: float) -> Array:
-	if masks:
-		var s := masks.get_width() / (2.0 * half)
-		var c := masks.get_pixel(clampi(int((x + half) * s), 0, masks.get_width() - 1), clampi(int((z + half) * s), 0, masks.get_height() - 1))
-		if c.b * 16.0 < 4.0: return Spec.SURFACES.dirt
+	if kinds:
+		var k := kind(x, z)
+		if k == 17: return Spec.SURFACES.firm
+		if k >= 18: return Spec.SURFACES.dirt
+		if masks and _cell(masks, x, z).g > 0.6: return Spec.SURFACES.mud
+		if k == 4 or k == 6 or k == 10: return Spec.SURFACES.plough
 	return Spec.SURFACES[surface_name]
+
+
+## How high the crop stands there, m: what a low thing is lost in.
+func crop(x: float, z: float) -> float:
+	return TALL[clampi(kind(x, z), 0, 19)] if kinds else 0.0
+
+
+const TALL := [0.22, 1.42, 0.82, 0.13, 0.10, 0.62, 0.48, 0.30, 0.58, 0.09, 0.34, 0.30, 0.85, 0.10, 0.18, 0.0, 0.0, 0.0, 0.0, 0.06]
+
+
+## Metres of standing corn a straight look goes through: it dips under the tops only near its ends.
+## What has been driven flat hides nothing, but nobody keeps count of that here.
+func veiled(a: Vector3, b: Vector3) -> float:
+	if not kinds: return 0.0
+	var far := a.distance_to(b)
+	var d := (b - a) / maxf(far, 0.01)
+	var got := 0.0
+	for end in 2:
+		var t := 1.0
+		while t < minf(far * 0.5, 160.0):
+			var p := a + d * t if end == 0 else b - d * t
+			var over := p.y - height(p.x, p.z)
+			if over > 1.7 and t > 12.0: break
+			if t > 4.0 and over < crop(p.x, p.z) * 0.92: got += 4.0
+			t += 4.0
+	return got
 
 
 ## Where a segment enters the ground: share of the way, or -1.

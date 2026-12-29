@@ -494,7 +494,7 @@ func _nod(dt: float) -> void:
 	if a.length() > 60.0: a *= 60.0 / a.length()
 	# long slow rolling, and on it the clods: more of both the faster he goes, less on a road
 	var v := absf(tank.speed) + absf(tank.angular_velocity.y) * 1.4
-	var amount: float = SWAY[seat] * (1.0 - exp(-v / 4.0)) * (0.55 if tank.ground.surface(tank.position.x, tank.position.z) == Spec.SURFACES.dirt else 1.0)
+	var amount: float = SWAY[seat] * (1.0 - exp(-v / 4.0)) * (0.55 if tank.ground.way(tank.position.x, tank.position.z) else 1.0)
 	_rolled += v * dt
 	_sway_was = _sway
 	_sway = Vector3(_bumps.get_noise_2d(_rolled * 0.30, 210.0), _bumps.get_noise_2d(_rolled * 0.22, 260.0) * 0.45, _bumps.get_noise_2d(_rolled * 0.26, 310.0) * 0.8) * amount

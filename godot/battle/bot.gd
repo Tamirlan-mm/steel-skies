@@ -150,8 +150,9 @@ func _drive(dt: float, d: float) -> void:
 		to = foe.position + flank * (130.0 + 45.0 * place) - Vector3(sin(bear), 0, cos(bear)) * 40.0
 	if me.position.distance_to(last_seen) < 40.0 and not seen:
 		crew.last_seen = foe.position + Vector3(rng.randf_range(-120, 120), 0, rng.randf_range(-120, 120))
-	to.x = clampf(to.x, -395, 395)
-	to.z = clampf(to.z, -395, 395)
+	var edge := battle.world.half - 65.0
+	to.x = clampf(to.x, -edge, edge)
+	to.z = clampf(to.z, -edge, edge)
 	_way_t -= dt
 	if _way_t <= 0.0:
 		_way_t = 0.3
@@ -219,15 +220,16 @@ func _cover() -> Vector3:
 	for i in 48:
 		var far: float = [35.0, 75.0, 130.0][i / 16]
 		var p := me.position + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 16.0) * far
-		if absf(p.x) > 390.0 or absf(p.z) > 390.0: continue
+		if not battle.world.inside(p.x, p.z, 70.0): continue
 		p.y = battle.world.ground.height(p.x, p.z)
 		if battle.sees(eye, p + Vector3.UP * 2.2) or not battle.world.scenery.wall_hit(me.position + Vector3.UP, p + Vector3.UP).is_empty(): continue
 		var cost: float = far * (1.6 - (p - me.position).normalized().dot(away) * 0.6)
 		if cost < least:
 			least = cost
 			best = p
-	best.x = clampf(best.x, -390.0, 390.0)
-	best.z = clampf(best.z, -390.0, 390.0)
+	var edge := battle.world.half - 70.0
+	best.x = clampf(best.x, -edge, edge)
+	best.z = clampf(best.z, -edge, edge)
 	return best
 
 
