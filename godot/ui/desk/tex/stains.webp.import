@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b1yf8yncwgdll"
-path="res://.godot/imported/sheet_c_n.webp-71dda746d58e9f07fa48ee9e8ac78281.ctex"
+uid="uid://t1uqaej8a7vy"
+path="res://.godot/imported/stains.webp-208375c8d9c17ad26fe318d8ef89f7d9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/desk/tex/sheet_c_n.webp"
-dest_files=["res://.godot/imported/sheet_c_n.webp-71dda746d58e9f07fa48ee9e8ac78281.ctex"]
+source_file="res://ui/desk/tex/stains.webp"
+dest_files=["res://.godot/imported/stains.webp-208375c8d9c17ad26fe318d8ef89f7d9.ctex"]
 
 [params]
 

@@ -83,9 +83,9 @@ func everything(side: String) -> Page:
 	p.typed(20, 98, "Ненужное зачеркнуть:")
 	p.strike(76, 98, ["лето", "осень", "зима"], 0, no)
 	p.typed(20, 109, "Одно из трёх:")
-	p.boxes(58, 109, ["легко", "как было", "тяжело"], [1], no)
-	p.typed(20, 119, "Любое число:")
-	p.boxes(58, 119, ["туман", "дождь"], [0], no, true)
+	p.pick(62, 109, ["легко", "как было", "тяжело"], 1, no)
+	p.printed(20, 119, "То же в бланке:", 4.6)
+	p.pick(62, 119, ["да", "нет"], 0, no, 4.8)
 	p.typed(20, 130, "Громкость:")
 	p.scale(58, 130, 0.0, 1.0, 0.7, no)
 	p.typed(20, 146, "Врагов:")
@@ -230,6 +230,28 @@ func _check(side: String) -> void:
 	await process_frame
 
 
+## A stamp that has been touched says so once, however quick or clumsy the hand is.
+func _struck(d: Desk, s: Sheet, be: Pieces.Stamp, side: String) -> void:
+	var on := _point(d, s, be)
+	for gap: float in [0.0, 0.03, 0.1]:
+		be.down = false
+		said.clear()
+		_click(on)
+		if gap > 0.0: await _wait(gap)
+		_click(on)
+		await _wait(0.7)
+		ok(said.size() == 1, "%s: two clicks %.2f s apart gave %d" % [side, gap, said.size()])
+	be.down = false
+	said.clear()
+	be.grab_focus()
+	_press(KEY_ENTER)
+	await process_frame
+	_move(on)
+	_move(Vector2(4, 4))
+	await _wait(0.7)
+	ok(said.size() == 1, "%s: Enter and the pointer gone gave %d" % [side, said.size()])
+
+
 ## All the other pieces: the mouse and the keys change them and they say so.
 func _pieces() -> void:
 	for side: String in ["de", "ru"]:
@@ -239,10 +261,10 @@ func _pieces() -> void:
 		root.add_child(d)
 		var s := d.put(p, Vector2.ZERO, 2.0)
 		d.lean(s, 0.0, true)
-		await _wait(0.1)
+		await _wait(Desk.DEAF + 0.1)      # before that a click belongs to the table that was here
 		var of := func(kind: Variant) -> Array: return p.live().filter(func(m: Control) -> bool: return is_instance_of(m, kind))
 		var st: Pieces.Strike = of.call(Pieces.Strike)[0]
-		var bo: Array = of.call(Pieces.Boxes)
+		var bo: Array = of.call(Pieces.Pick)
 		var sc: Pieces.Scale = of.call(Pieces.Scale)[0]
 		var nu: Pieces.Number = of.call(Pieces.Number)[0]
 		var fi: Pieces.Field = of.call(Pieces.Field)[0]
@@ -250,9 +272,11 @@ func _pieces() -> void:
 		_click(_point(d, s, st, Vector2(0.95, 0.5)))
 		ok(st.says() == "зима", side + ": struck out wrongly: " + st.says())
 		_click(_point(d, s, bo[0], Vector2(0.02, 0.5)))
-		ok(bo[0].says() == "легко", side + ": ticked wrongly: " + bo[0].says())
+		ok(bo[0].says() == "легко", side + ": underlined wrongly: " + bo[0].says())
 		_click(_point(d, s, bo[1], Vector2(0.9, 0.5)))
-		ok(bo[1].says() == "туман, дождь", side + ": ticked wrongly: " + bo[1].says())
+		ok(bo[1].says() == "нет", side + ": underlined wrongly: " + bo[1].says())
+		_press(KEY_LEFT)
+		ok(bo[1].says() == "да", side + ": the keys do not change the word")
 		var at := Vector2(sc.long * Mark.U * 0.2, sc.rise)
 		_move(_point(d, s, sc, at / sc.size))
 		_button(_point(d, s, sc, at / sc.size), true)
@@ -288,6 +312,7 @@ func _pieces() -> void:
 		_press(KEY_ENTER)
 		await _wait(0.6)
 		ok(said.size() == 1, side + ": the stamp strikes twice")
+		await _struck(d, s, be, side)
 		d.free()
 		await process_frame
 	# and the same page without a table

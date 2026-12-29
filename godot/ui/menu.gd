@@ -34,10 +34,10 @@ var speech := 0            ## the crew speaks as it did (German in the Tiger, Ru
 var whose := ""             ## whose papers lay on the table last: "de" or "ru"; nothing: by the tank
 var side := "de"            ## whose paper this sheet is
 var where := "fight"        ## what it lies over: "fight" or "hangar"
-var page: Page              ## while it is shown
+var pages: Array[Page] = []  ## the two sheets, while they are shown
 var lines := {}             ## what can be done from it, by name
 var pieces := {}            ## what can be set on it, by name
-var _flat: Control
+var board: Desk             ## what they are clipped to
 
 
 func _init() -> void:
@@ -94,7 +94,6 @@ func _ready() -> void:
 	dim.material = m
 	add_child(dim)
 	visibility_changed.connect(_turn)
-	resized.connect(_place)
 
 
 ## In a fight it is a pause; over the hangar there is nothing to go back to but the hangar.
@@ -103,28 +102,22 @@ func show_for(fight: bool, paper := "") -> void:
 	side = paper if paper != "" else SIDE[tank]
 
 
-## The sheet is written when it is asked for, so that it says what holds now, and taken away afterwards.
+## The sheets are written when they are asked for, so that they say what holds now, and taken away afterwards.
 func _turn() -> void:
-	if visible == (_flat != null): return
+	if visible == (board != null): return
 	if not visible:
-		_flat.queue_free()
-		_flat = null
-		page = null
+		board.queue_free()
+		board = null
+		pages = []
 		lines = {}
 		pieces = {}
 		return
-	page = SettingsPage.page(side, self, where, _do, lines, pieces)
-	page.back.connect(func() -> void: go_on.emit())
-	_flat = page.flat()
-	add_child(_flat)
-	_place()
-	page.first()
-
-
-func _place() -> void:
-	if _flat == null: return
-	_flat.position = Vector2(0, size.y * 0.02)
-	_flat.size = size * Vector2(1.0, 0.96)
+	pages = SettingsPage.pages(side, self, where, _do, lines, pieces)
+	board = Desk.new(side, true)
+	SettingsPage.lay(board, pages)
+	board.back.connect(func() -> void: go_on.emit())
+	add_child(board)
+	pages[0].first()
 
 
 func _do(what: String) -> void:

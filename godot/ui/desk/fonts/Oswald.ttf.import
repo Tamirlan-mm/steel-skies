@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bppj26j6l3frv"
-path="res://.godot/imported/SofiaSansExtraCondensed.ttf-250fe9eeff51cac4e0bff58b980365ef.fontdata"
+uid="uid://rrvphvlgw47o"
+path="res://.godot/imported/Oswald.ttf-cc6c5eba8bd762281ed1261469a9c266.fontdata"
 
 [deps]
 
-source_file="res://ui/desk/fonts/SofiaSansExtraCondensed.ttf"
-dest_files=["res://.godot/imported/SofiaSansExtraCondensed.ttf-250fe9eeff51cac4e0bff58b980365ef.fontdata"]
+source_file="res://ui/desk/fonts/Oswald.ttf"
+dest_files=["res://.godot/imported/Oswald.ttf-cc6c5eba8bd762281ed1261469a9c266.fontdata"]
 
 [params]
 

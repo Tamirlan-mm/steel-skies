@@ -1,17 +1,17 @@
 class_name Reel extends Control
-## What is written over the kill cam, like the titles of a film of the time: whose tank, what came how
-## far, what it struck.
+## What is written with the kill cam, as in a training film of the time: the picture in a straight black gate, on it only thin
+## white lines and numbers, and every word on the black: whose tank and why above, what came and what it struck below.
 
 const INK := Color(0.955, 0.935, 0.875)
 const DIM := Color(0.80, 0.78, 0.72)
-const RATE := 14.0            ## times a second the film shifts in its gate
+const TOP := 112.0
+const LOW := 76.0
+const ROW := 44.0
 var show_: Replay
 var many := 1                 ## films there are to choose from
 var which := 0
 var _u := 1.0
-var _weave := Vector2.ZERO
-var _light := 1.0
-var _tick := -1
+var _rows := 0.0              ## how far the lower black has come up, in lines of the list
 
 
 func setup(r: Replay) -> Reel:
@@ -30,15 +30,10 @@ func _wide(s: String, px: float, face: String) -> float:
 	return Mark.font(face).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(px * _u)).x
 
 
-## Letters let through the film: a little light runs out round them, and under it a shadow, so that they can be read on
-## a bright field. `to`: -1 they begin at `at`, 0 they stand in the middle of it, 1 they end there.
+## `to`: -1 it begins at `at`, 0 it stands in the middle of it, 1 it ends there.
 func _text(at: Vector2, s: String, px: float, c: Color, face := "book_bold", to := -1) -> float:
-	var f := Mark.font(face)
-	var n := int(px * _u)
 	var w := _wide(s, px, face)
-	at += _weave - Vector2(w * (to + 1) * 0.5, 0)
-	for q: Array in [[9.0, 0.16], [5.0, 0.30], [2.4, 0.42]]: draw_string_outline(f, at + Vector2(0.8, 1.4) * _u, s, HORIZONTAL_ALIGNMENT_LEFT, -1, n, int(q[0] * _u), Color(0, 0, 0, q[1] * c.a))
-	draw_string(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, n, Color(c * _light, c.a))
+	draw_string(Mark.font(face), at - Vector2(w * (to + 1) * 0.5, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(px * _u), c)
 	return w
 
 
@@ -47,88 +42,80 @@ func _draw() -> void:
 	_u = size.y / 1080.0
 	var t := show_.t
 	var m := show_.marks_at
-	if int(t * RATE) != _tick:
-		_tick = int(t * RATE)
-		_weave = Vector2(randf_range(-0.35, 0.35), randf_range(-0.55, 0.55)) * _u
-		_light = randf_range(0.965, 1.0)
-	var bar := size.y * 0.085 * smoothstep(0.0, 0.4, t)
-	_gate(bar)
-	var edge := 60.0 * _u
+	var come := smoothstep(0.0, 0.4, t)
 	var a := smoothstep(0.1, 0.6, t)
-	var x := edge + _text(Vector2(edge, bar - 31 * _u), "Повтор", 33, Color(INK, a), "title")
-	if many > 1: _text(Vector2(x + 22 * _u, bar - 31 * _u), "%d из %d" % [which + 1, many], 25, Color(DIM, a))
-	_text(Vector2(size.x - edge, bar - 31 * _u), "Пробел — дальше" + ("   ·   ← → — другой танк" if many > 1 else ""), 25, Color(DIM, a), "book_bold", 1)
-	var facts := show_.facts()
-	_text(Vector2(size.x * 0.5, size.y - bar + 55 * _u), "   ·   ".join(facts if t > m.touch else facts.slice(0, 2)), 26, Color(INK, a), "book_bold", 0)
-	if t > m.touch: _labels()
+	var list := _struck()
+	var edge := 60.0 * _u
+	var across := maxi(2, int((size.x - 2.0 * edge) / (570.0 * _u)))
+	var want := float(ceili(list.size() / float(across)))
+	_rows = want if t > m.last + 0.5 else 0.0 if t <= m.touch else move_toward(_rows, want, get_process_delta_time() * 3.0)
+	var top := TOP * _u * come
+	var low := size.y - (LOW + _rows * ROW + (14.0 if _rows > 0.0 else 0.0)) * _u * come
+	if t > m.touch: _numbers(list, Rect2(0, top, size.x, low - top))
+	draw_rect(Rect2(0, 0, size.x, top), Color.BLACK)
+	draw_rect(Rect2(0, low, size.x, size.y - low), Color.BLACK)
+	var x := edge + _text(Vector2(edge, top - 44 * _u), "Повтор", 33, Color(INK, a), "title")
+	if many > 1: _text(Vector2(x + 18 * _u, top - 44 * _u), "%d из %d" % [which + 1, many], 25, Color(DIM, a))
+	_text(Vector2(size.x - edge, top - (62 if many > 1 else 44) * _u), "Дальше: Пробел", 25, Color(DIM, a), "book_bold", 1)
+	if many > 1: _text(Vector2(size.x - edge, top - 28 * _u), "Другой танк: ← →", 25, Color(DIM, a), "book_bold", 1)
 	if t > m.last:
 		var k := smoothstep(0.0, 0.5, t - m.last)
-		var mid := size.x * 0.5
-		var w := _text(Vector2(mid, bar + 74 * _u), show_.headline(), 64, Color(INK, k), "title", 0)
-		w = maxf(w, _text(Vector2(mid, bar + 122 * _u), show_.outcome(), 30, Color(INK, k), "book_bold", 0))
-		var y := bar + 88 * _u
-		draw_line(Vector2(mid - w * 0.5 * k, y) + _weave, Vector2(mid + w * 0.5 * k, y) + _weave, Color(INK, 0.75 * k), 1.6 * _u, true)
+		_text(Vector2(size.x * 0.5, top - 58 * _u), show_.headline(), 46, Color(INK, k), "title", 0)
+		_text(Vector2(size.x * 0.5, top - 20 * _u), show_.outcome(), 27, Color(INK, k), "book_bold", 0)
+	var facts := show_.facts()
+	_text(Vector2(size.x * 0.5, low + 49 * _u), ".   ".join(facts if t > m.touch else facts.slice(0, 2)) + ".", 26, Color(INK, a), "book_bold", 0)
+	var step := (size.x - 2.0 * edge) / across
+	for i in list.size():
+		var n: Dictionary = list[i]
+		var at := Vector2(edge + step * (i % across), low + (LOW + 26.0 + floorf(i / float(across)) * ROW) * _u)
+		if at.y > size.y - 8.0 * _u: continue                # the black has not come up that far yet
+		var c := Color(INK if n.bad > 0 else DIM, clampf((t - n.born) / 0.25, 0.0, 1.0))
+		_text(at + Vector2(30 * _u, 0), "%d" % (i + 1), 30, c, "title", 1)
+		var w := _text(at + Vector2(44 * _u, 0), n.text, 26, c, "book_bold" if n.bad > 0 else "book")
+		if n.sub != "": _text(at + Vector2(44 * _u + w, 0), ", " + n.sub, 25, c, "book")
 	if t < 0.35: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 1.0 - t / 0.35))
 	var left: float = m.end - t
 	if left < 0.35: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 1.0 - maxf(0.0, left) / 0.35))
 
 
-## The window of the projector: black round the picture, its corners round.
-func _gate(bar: float) -> void:
-	draw_rect(Rect2(0, 0, size.x, bar), Color.BLACK)
-	draw_rect(Rect2(0, size.y - bar, size.x, bar), Color.BLACK)
-	var r := 26.0 * _u * minf(1.0, bar / (40.0 * _u))
-	if r < 1.0: return
-	for i in 4:
-		var c := Vector2(size.x if i % 2 else 0.0, size.y - bar if i > 1 else bar)
-		var d := Vector2(-1.0 if i % 2 else 1.0, -1.0 if i > 1 else 1.0)
-		var p := PackedVector2Array([c])
-		for k in 9:
-			var w := k / 8.0 * PI * 0.5
-			p.append(c + d * r * (Vector2.ONE - Vector2(sin(w), cos(w))))
-		draw_colored_polygon(p, Color.BLACK)
+## What has been struck so far and has a name, in the order it was struck: its place in this list is its number.
+func _struck() -> Array:
+	return show_.notes.filter(func(n: Dictionary) -> bool: return n.text != "" and show_.t >= n.born)
 
 
-## Captions stand in two columns beside the tank, in the order of height of what they name.
-func _labels() -> void:
-	var cols := [[], []]
-	var many_ := [0, 0]
-	for n: Dictionary in show_.notes: if n.has("side") and n.text != "": many_[n.side] += 1
-	var mid := size.x * 0.5
-	# the eye has come to rest: every caption goes once more to the side it is nearer to
-	if show_.t >= show_.marks_at.last - 0.35 and show_.notes.any(func(n: Dictionary) -> bool: return not n.has("rest")):
-		for n: Dictionary in show_.notes:
-			n.erase("side")
-			n.rest = true
-		many_ = [0, 0]
-	for n: Dictionary in show_.notes:
-		if show_.t < n.born or n.text == "": continue
+## The numbers stand in two columns, left and right of all that was struck, in the order of height of what they name.
+func _numbers(list: Array, frame: Rect2) -> void:
+	var seen := []
+	var box := Rect2()
+	for i in list.size():
+		var n: Dictionary = list[i]
 		if show_.cam.is_position_behind(n.at): continue
 		var p := show_.cam.unproject_position(n.at) * (size / show_.cam.get_viewport().get_visible_rect().size)
-		# a caption keeps the side it has come up on; that is the nearer one, unless it is full
-		if not n.has("side"):
-			n.side = 0 if p.x < mid else 1
-			if many_[n.side] >= 5 and many_[1 - n.side] < 5: n.side = 1 - n.side
-			many_[n.side] += 1
-		cols[n.side].append([p, n])
+		box = Rect2(p, Vector2.ZERO) if seen.is_empty() else box.expand(p)
+		seen.append([p, i, n])
+	box = box.grow_individual(110.0 * _u, 0.0, 110.0 * _u, 0.0)
+	var cols := [[], []]
+	for q: Array in seen:
+		# a number keeps the side it has come up on, until the eye comes to rest
+		var rest: bool = show_.t >= show_.marks_at.last - 0.35
+		if not q[2].has("side") or rest and not q[2].has("rest"): q[2].side = 0 if q[0].x < box.get_center().x else 1
+		if rest: q[2].rest = true
+		cols[q[2].side].append(q)
 	for side in 2:
-		var list: Array = cols[side]
-		list.sort_custom(func(a: Array, b: Array) -> bool: return a[0].y < b[0].y)
-		var step := 78.0 * _u
-		var y := size.y * 0.54 - list.size() * step * 0.5
-		var x := size.x * (0.235 if side == 0 else 0.765)
-		for q: Array in list:
-			var n: Dictionary = q[1]
-			var k: float = clampf((show_.t - n.born) / 0.25, 0.0, 1.0)
-			var c := Color(n.tone, k)                 # the colour of the thing itself in the picture
-			var words := Color(INK.lerp(n.tone, 0.45 if n.bad == 2 else 0.25), k)
-			var from := Vector2(x, y)
-			var knee := Vector2(x + (34.0 if side == 0 else -34.0) * _u, y)
-			var at := x + (-10.0 if side == 0 else 10.0) * _u
-			var to := 1 if side == 0 else -1
-			var w := _text(Vector2(at, y + 9 * _u), n.text, 31 if n.bad > 0 else 27, words, "book_bold", to)
-			if n.sub != "": w = maxf(w, _text(Vector2(at, y + 42 * _u), n.sub, 25, Color(INK, 0.9 * k), "book_bold", to))
-			draw_line(from + Vector2((-w - 14.0 * _u) if side == 0 else (w + 14.0 * _u), 17 * _u), from + Vector2(0, 17 * _u), Color(c, 0.45 * k), 1.5 * _u, true)
-			draw_polyline(PackedVector2Array([from, knee, knee.lerp(q[0], k)]), Color(c, 0.85 * k), 1.8 * _u, true)
-			draw_circle(q[0], 5.0 * _u * k, c, true, -1.0, true)
+		var col: Array = cols[side]
+		col.sort_custom(func(a: Array, b: Array) -> bool: return a[0].y < b[0].y)
+		var step := 58.0 * _u
+		var x := maxf(box.position.x, 60.0 * _u) if side == 0 else minf(box.end.x, size.x - 60.0 * _u)
+		var y := frame.position.y + 50.0 * _u
+		for i in col.size():
+			var p: Vector2 = col[i][0]
+			y = clampf(p.y - 18.0 * _u, y, maxf(y, frame.end.y - 40.0 * _u - step * (col.size() - 1 - i)))
+			var k := clampf((show_.t - col[i][2].born) / 0.25, 0.0, 1.0)
+			var c := Color(1, 1, 1, 0.95 * k)
+			_text(Vector2(x, y + 13 * _u), "%d" % (col[i][1] + 1), 40, c, "title", 0)
+			var from := Vector2(x + (22.0 if side == 0 else -22.0) * _u, y)
+			var bow := (p - from).orthogonal() * 0.03
+			var line := PackedVector2Array()
+			for j in 13: line.append(from.lerp(p, j / 12.0 * k) + bow * sin(j / 12.0 * PI) * k)
+			draw_polyline(line, c, 2.0 * _u, true)
 			y += step

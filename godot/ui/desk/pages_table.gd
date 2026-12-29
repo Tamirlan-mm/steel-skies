@@ -6,9 +6,9 @@ signal went(what: String)                      ## "fight", "net", "hangar", "qui
 signal go(chapter: String, side: String)       ## into the day of the campaign
 signal home                                    ## all is put away here: back to where he came from
 
-const FRAME := Vector2(100.0, 201.8)           ## mm of the table that is looked at for typing of 2.95 mm
+const FRAME := Vector2(357.0, 199.0)           ## mm of the table that is looked at for typing of 2.95 mm, on a screen of any shape
 const FADE := 0.28                             ## s from one table to the next
-const HIGH := 4                                ## sheets under the cover of a folder, about
+const HIGH := 12                               ## sheets under the cover of a folder that nobody sees
 const SLIDE := 0.34                            ## s a sheet takes to come from the edge
 
 static var still := false                      ## no sheet slides and no line grows, for pictures
@@ -21,9 +21,13 @@ var chapter := "malinava"
 var from_hangar := false                       ## the campaign was asked for beside the tank: Esc goes back there
 var main_: Sheet                               ## the sheet that has the keys here
 var top: Sheet                                 ## what lies over all of it for the moment: a small form, a note
+var tops: Array[Sheet] = []                    ## and all the sheets of that, if they are two
+var map: Sheet                                 ## the map of an order
+var last := ""                                 ## what was chosen on the first page before
 var row: Array[Sheet] = []                     ## sheets side by side, the arrows go from one to the next
 var _data := {}
 var _old: Desk
+var _scrap: Sheet                              ## what lies on the map and says how to come nearer to it
 var _after := Callable()                       ## what is done when `top` is put away
 
 
@@ -51,6 +55,7 @@ func _lay(d: Desk, what: String) -> void:
 	scene = what
 	side = d.side
 	top = null
+	tops = []
 	visible = true
 	d.back.connect(_back)
 	add_child(d)
@@ -81,6 +86,8 @@ func _fade(d: Desk) -> void:
 func put_away() -> void:
 	scene = ""
 	top = null
+	tops = []
+	map = null
 	main_ = null
 	row = []
 	if _old: _old.queue_free()
@@ -111,6 +118,10 @@ func front() -> void:
 	main_ = _page_of(d)
 	row = []
 	await _lay(d, "front")
+	if desk != d or main_ == null or main_.page.gui_get_focus_owner(): return
+	for m: Control in main_.page.live(): if last in ["", FrontPage.NAMES[main_.page.live().find(m)]]:       # the crayon lies ready under a line
+		m.grab_focus()
+		return
 
 
 func _page_of(d: Desk) -> Sheet:
@@ -120,24 +131,38 @@ func _page_of(d: Desk) -> Sheet:
 
 func _chosen(what: String) -> void:
 	if top: _off(true)
+	last = what
 	match what:
 		"campaign": folders()
-		"fight": _over(FreePage.page(side, menu, func() -> void: went.emit("fight"), _back), Vector2(-28, 26), 2.2, func() -> void:
+		"fight": _over(FreePage.page(side, menu, func() -> void: went.emit("fight"), _back), Vector2(-24, -16), 2.2, func() -> void:
 			if menu.table_side() != side: front())
-		"settings": _over(SettingsPage.page(side, menu, "table", func(w: String) -> void: (_back if w == "go_on" else went.emit.bind(w)).call()), Vector2(0, 0), -0.4, Callable(), true, 20)
+		"settings": _two(SettingsPage.pages(side, menu, "table", func(w: String) -> void: (_back if w == "go_on" else went.emit.bind(w)).call()))
 		_: went.emit(what)
 
 
 # ---- something on top
 
-## Lays a page over the rest; it comes in from the right lower edge. `close`: he bends over it.
-func _over(p: Page, at: Vector2, turn: float, after := Callable(), close := false, high := 9) -> void:
+## Lays a page over the rest; it comes in from the right lower edge.
+func _over(p: Page, at: Vector2, turn: float, after := Callable()) -> void:
 	if top: _off(true)
-	top = desk.put(p, at, turn, high)
+	top = desk.put(p, at, turn)
+	tops = [top]
+	desk.make_room(top)
 	_after = after
 	desk.keys(top)
-	if close: desk.lean(top)
 	_slide(top, Vector2(330, 160), 7.0)
+	desk.heard.emit("paper")
+
+
+## The two sheets of the settings, seen from a little nearer.
+func _two(all: Array[Page]) -> void:
+	if top: _off(true)
+	tops = SettingsPage.lay(desk, all)
+	for s: Sheet in tops: desk.make_room(s)
+	top = tops[0]
+	_after = Callable()
+	_frame(desk, still)
+	for i in 2: _slide(tops[i], Vector2(330 + 60 * i, 160), 7.0)
 	desk.heard.emit("paper")
 
 
@@ -158,10 +183,14 @@ func _slide(s: Sheet, by: Vector2, turn: float) -> void:
 
 ## Takes the top sheet away. `quiet`: something else follows at once.
 func _off(quiet := false) -> void:
-	var s := top
+	var all := tops
 	top = null
-	if desk.on == s: _straighten(desk)
-	if s: desk.take_away(s)
+	tops = []
+	if scene == "front" and desk.on:
+		desk.remove_meta("frame")
+		desk.rest(still)
+	for s: Sheet in all: desk.take_away(s)
+	if not all.is_empty(): desk.give_back()
 	desk.keys(main_)
 	if main_ and main_.page: for m: Control in main_.page.live(): if m is Pieces.Choice: (m as Pieces.Choice).pick(false)
 	var then := _after
@@ -173,9 +202,10 @@ func _off(quiet := false) -> void:
 func tell(text: String) -> void:
 	var l := Bits.broken(text, 27)
 	var p := Page.new(Vector2(122, 34.0 + l.size() * 8.6), "ru_grey" if side == "ru" else "de_grey", side)
+	p.pitch = 3.3
 	p.note(12, 16, "\n".join(l), 7.3, Mark.LEAD if side == "ru" else Mark.NAVY, -1.0)
-	Bits.word(p, 12, p.mm.y - 8.0, "понятно", _back)
-	_over(p, Vector2(-24, 30), 3.0)
+	Bits.way(p, 12, p.mm.y - 8.0, "Понятно", "Esc", _back, 20)
+	_over(p, Vector2(-24, -14), 3.0)
 
 
 # ---- the campaign
@@ -192,12 +222,12 @@ func folders(beside_tank := from_hangar) -> void:
 		_filled(d, k, at, turn)
 		var p := CampaignPages.folder(k, _data, menu.done, chapter)
 		var s := d.put(p, at, turn, HIGH)
-		var line := p.draw(PackedVector2Array([Vector2(40, 57.5), Vector2(75, 56.6), Vector2(112, 56.8)]), 1.9, Mark.RED)
+		var line := p.draw(PackedVector2Array([Vector2(40, 57.0), Vector2(75, 56.2), Vector2(112, 56.5)]), 1.9, Mark.RED)
 		line.grow(0.0, 0.0)
 		Bits.whole(p, k, _open.bind(k), _lift.bind(d, s, line))
 		row.append(s)
-	main_ = d.put(CampaignPages.slip(d.side, _data, _back, "в ангар" if from_hangar else "к столу"), Vector2(0, 98), -0.4, 1)
-	d.set_down(Things.pencil(), Vector2(0, -20), 88.0, 1.0)
+	main_ = d.put(CampaignPages.slip(d.side, _data, _back, "в ангар" if from_hangar else "к столу"), Vector2(-14, 98), -0.4)
+	d.set_down(Things.pencil(d.side), Vector2(0, -20), 93.0)
 	d.keys(row[0] if d.side == "de" else row[1])
 	await _lay(d, "folders")
 
@@ -205,9 +235,9 @@ func folders(beside_tank := from_hangar) -> void:
 ## Papers that look out of a folder.
 func _filled(d: Desk, k: String, at: Vector2, turn: float) -> void:
 	for n in 2:
-		var p := Page.new(Vector2(145, 192), {"tint": (Page.PAPERS[k].tint as Color).darkened(0.06 * n), "wear": "", "worn": 0.0, "holes": [], "ragged": 0.12, "curl": 0.2}, k)
+		var p := Page.new(Vector2(145, 192), {"tint": (Page.PAPERS[k].tint as Color).darkened(0.06 * n), "worn": 0.6, "holes": [], "ragged": 0.12, "curl": 0.2, "seed": n + 3}, k)
 		p.dense(1.0)
-		d.put(p, at + Vector2(1.8 - n * 3.0, 3.4 - n * 1.6), turn + 0.9 - n * 1.5, n)
+		d.put(p, at + Vector2(1.8 - n * 3.0, 3.4 - n * 1.6), turn + 0.9 - n * 1.5)
 
 
 ## A folder that is meant comes up a little from the table.
@@ -215,7 +245,7 @@ func _lift(on: bool, d: Desk, s: Sheet, line: Mark.Stroke) -> void:
 	if on: d.keys(s)
 	line.grow(1.0 if on else 0.0)
 	var from := s.position.y
-	var to := (HIGH * 1.1 + (7.0 if on else 0.0)) * Desk.MM
+	var to := (HIGH * Sheet.THICK + (6.0 if on else 0.0)) * Desk.MM
 	var t := s.create_tween()
 	t.tween_method(func(v: float) -> void:
 		s.position.y = v
@@ -223,8 +253,7 @@ func _lift(on: bool, d: Desk, s: Sheet, line: Mark.Stroke) -> void:
 
 
 func _open(k: String) -> void:
-	menu.whose = k
-	menu.save()
+	menu.choose_tank("tiger" if k == "de" else "t34")          # his papers, his tank: the first page and the hangar go by it too
 	order(k)
 
 
@@ -234,11 +263,13 @@ func order(k: String) -> void:
 	var d := Desk.new(k)
 	row = []
 	var large := 1.75 if k == "de" else 1.02
-	var map := d.chart(Vector2(-62, -6) if k == "de" else Vector2(-78, -12), -2.0, 0, [], large)
-	main_ = d.put(CampaignPages.order(k, _data, chapter, CampaignPages.earlier(_data, menu.done, chapter, k), func() -> void: go.emit(chapter, k), _back), Vector2(110, 0), 1.3, 2)
-	d.put(CampaignPages.lacks(k, _data), Vector2(-124, 78), -2.2, 2)
-	d.set_down(Things.pencil(), Vector2(26, -34), 96.0, 4.5)
-	if map: Bits.whole(map.page, "карта", _bend.bind(d, map))
+	map = d.chart(Vector2(-62, -6) if k == "de" else Vector2(-78, -12), -2.0, 0, [], large)
+	main_ = d.put(CampaignPages.order(k, _data, chapter, CampaignPages.earlier(_data, menu.done, chapter, k), func() -> void: go.emit(chapter, k), _back), Vector2(110, 0), 1.3)
+	d.put(CampaignPages.lacks(k, _data), Vector2(-124, 78), -2.2)
+	if map:
+		d.set_down(Things.pencil(d.side), Vector2(-32, 66) if k == "de" else Vector2(-34, 72), -68.0 if k == "de" else 58.0)
+		Bits.whole(map.page, "карта", _bend)
+		_scrap = d.put(CampaignPages.handle(k, _bend), Vector2(-118, -52) if k == "de" else Vector2(-126, -56), -3.0)
 	d.keys(main_)
 	_frame(d)
 	await _lay(d, "order")
@@ -246,27 +277,34 @@ func order(k: String) -> void:
 
 
 ## The table seen from a little nearer than Desk does by itself.
-func _frame(d: Desk) -> void:
+func _frame(d: Desk, at_once := true) -> void:
 	var f := Sheet.new()
 	f.mm = FRAME
-	d.lean(f, 0.0, true)
+	d.lean(f, 0.0, at_once)
 	d.set_meta("frame", f)
 	d.tree_exiting.connect(f.free)
 
 
-## Down to the map and up again.
-func _bend(d: Desk, s: Sheet) -> void:
-	if d.on == s: _straighten(d)
-	else:
-		var close := 9.0 if side == "de" else 8.0
-		d.lean(s, close)
-		d.slide((s.mm.y * 1.05 - 1080.0 / close) * 0.5)
+## Down to the map and up again. While the eye is still on its way down a second click does not call it back.
+func _bend() -> void:
+	if map == null: return
+	if desk.on == map:
+		if not desk.moving(): _straighten(desk)
+		return
+	var close := 9.0 if side == "de" else 8.0
+	desk.lean(map, close, still, (map.mm.y * 1.05 - 1080.0 / close) * 0.5)
+	_scrap_says("Назад к приказу", "Esc")
+
+
+func _scrap_says(what: String, key: String) -> void:
+	if _scrap and is_instance_valid(_scrap): for m: Control in _scrap.page.live(): (m as Pieces.Choice).change(what, key)
 
 
 func _straighten(d: Desk) -> void:
-	if d.has_meta("frame"): d.lean(d.get_meta("frame"))
+	if d.has_meta("frame"): d.lean(d.get_meta("frame"), 0.0, still)
 	else: d.rest()
 	d.keys(main_)
+	_scrap_says(CampaignPages.CLOSER, "M")
 
 
 # ---- after the fight
@@ -276,10 +314,9 @@ func report(c: Chapter, b: Battle) -> void:
 	var k := c.side
 	var other := "ru" if k == "de" else "de"
 	var d := Desk.new(k)
-	main_ = d.put(ReportPages.report(c, b, func() -> void: go.emit(chapter, k), _open.bind(other), _back), Vector2(-82, 0), -1.1, 1)
-	d.put(ReportPages.truth(k, _data), Vector2(82, 2), 1.4, 1)
-	d.set_down(Things.pencil(), Vector2(0, -26), 86.0, 1.0)
-	d.set_down(Things.round_(k), Vector2(176, 88), -28.0)
+	main_ = d.put(ReportPages.report(c, b, func() -> void: go.emit(chapter, k), _open.bind(other), _back), Vector2(-82, 0), -1.1)
+	d.put(ReportPages.truth(c, b), Vector2(82, 0), 1.4)
+	d.set_down(Things.round_(k), Vector2(-178, 62), -68.0)
 	row = []
 	d.keys(main_)
 	_frame(d)
@@ -290,12 +327,16 @@ func report(c: Chapter, b: Battle) -> void:
 
 ## A closed folder with the name of the place on it. It is there when this comes back.
 func wait(kind: String, text: String, lines: PackedStringArray, note: String) -> void:
+	from_hangar = false              # whatever comes now, it is not the campaign asked for beside a tank
 	var k: String = Menu.SIDE[kind]
 	var d := Desk.new(k)
-	_filled(d, k, Vector2.ZERO, -1.0)
-	var p := CampaignPages.cover(k, Vector2(150, 192), text, "22 июля 1944 года" if k == "de" else "22 июля 1944 года", lines, note)
-	d.put(p, Vector2.ZERO, -1.0, HIGH)
-	d.set_down(Things.pencil(), Vector2(98, -10), 80.0, 0.0)
+	var at := Vector2(-46, 2)
+	d.chart(Vector2(108, -18), 5.0, 0, [], 1.45 if k == "de" else 0.95)
+	d.lay(load(Sheet.TEX + "photo_%s.webp" % k), Vector2(130, 90), Vector2(-168, 66), -9.0)
+	_filled(d, k, at, -1.0)
+	var p := CampaignPages.cover(k, Vector2(150, 192), text, "22 июля 1944 года", lines, note)
+	d.put(p, at, -1.0, HIGH)
+	d.set_down(Things.pencil(k), Vector2(70, 76), 68.0)
 	main_ = null
 	row = []
 	await _lay(d, "wait")
@@ -318,6 +359,9 @@ func _back() -> void:
 func _input(e: InputEvent) -> void:
 	if not visible or desk == null or top or not e is InputEventKey or not e.is_pressed(): return
 	if scene == "folders": _between(e)
+	elif scene == "order" and (e as InputEventKey).physical_keycode == KEY_M and not e.is_echo():
+		get_viewport().set_input_as_handled()
+		_bend()
 
 
 ## The arrows go from folder to folder, and down to the slip with the way back.

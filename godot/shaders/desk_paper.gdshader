@@ -3,6 +3,7 @@ shader_type spatial;
 // UV2.x: mm from the rim, which the mesh knows
 
 void fragment() {
+	if (holes.x > 0.0 && UV.x * mm.x < 24.0 && hole(UV * mm, fwidth(UV.x) * mm.x) > 0.5) discard;
 	vec3 albedo;
 	vec2 slope;
 	float rough;

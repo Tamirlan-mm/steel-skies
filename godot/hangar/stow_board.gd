@@ -101,10 +101,10 @@ func _write(id: String) -> void:
 	_tallies = {}
 	_sums = {}
 	if de:
-		p.middle(12.0, "Munitionsunterbringung im Pz.Kpfwg. VI", true, PITCH)
+		p.printed(X[0], 12.5, "Munitionsunterbringung im Pz.Kpfwg. VI", 7.2, "title", MM.x - X[0] * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
 		p.middle(20.0, "Где лежат снаряды. Впиши карандашом, сколько.", false, PITCH)
 	else:
-		p.middle(12.0, "ВЕДОМОСТЬ БОЕКОМПЛЕКТА", true, 3.6)
+		p.printed(X[0], 12.5, "ВЕДОМОСТЬ БОЕКОМПЛЕКТА", 8.4, "title", MM.x - X[0] * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
 		p.middle(20.0, "танк Т-34-85, № 340. Впиши карандашом, сколько.", false, PITCH)
 	p.middle(26.6, "Левая кнопка кладёт, правая убирает, колесо тоже.", false, PITCH)
 	var list: Array = ROWS[id]
@@ -149,7 +149,7 @@ func _write(id: String) -> void:
 	_gun.used.connect(_next_gun)
 	p.put(_gun, X[1] + 1.0, y + 48.5)
 	y = MM.y - 5.6
-	p.typed(X[0] + 2.0, y - 8.8, "Щелчок по названию заполняет всю укладку сразу.")
+	p.typed(X[0] + 2.0, y - 14.2, "Щелчок по названию открывает укладку, второй её\nзаполняет. Стрелки: какая укладка и сколько в ней.", false, LINE)
 	for q: Array in [["Как обычно", X[0] + 2.0, func() -> void: _all(_usual)], ["Выложить всё", 68.0, func() -> void: _all({"gun": plan.gun})], ["Готово (B)", 135.0, func() -> void: desk.stow(false)]]:
 		var l := HallMarks.Line.new(q[0], "", (q[0] as String).length(), p.side, PITCH, 8.0, "")
 		l.used.connect(q[2])
@@ -158,18 +158,19 @@ func _write(id: String) -> void:
 
 func _row(b: String, name_: String, y: float) -> void:
 	var l := HallMarks.Line.new(name_, "", name_.length(), page.side, PITCH, _line_h - 0.4, "")
-	l.mouse_entered.connect(_go_to.bind(b))
-	l.used.connect(func() -> void: _whole(b, brush))
-	l.other.connect(func() -> void: _whole(b, ""))
-	l.rolled.connect(func(way: int) -> void: turn(b, brush, way))
+	l.used.connect(_named.bind(b, false))
+	l.other.connect(_named.bind(b, true))
+	l.rolled.connect(func(way: int) -> void:
+		_come(b)
+		turn(b, brush, way))
 	_rows[b] = page.put(l, X[0] + 3.0, y + 5.0)
 	page.typed(X[1] + 4.0, y + 5.0, "%2d" % (plan[b] as Array).size())
 	_tallies[b] = {}
 	for i in 3:
 		var k: String = _kinds[i]
 		var t := HallRounds.Tally.new(Vector2(X[i + 3] - X[i + 2], _line_h), not _fits(b, k))
-		t.mouse_entered.connect(_go_to.bind(b))
 		t.turned.connect(func(way: int) -> void:
+			_come(b)
 			_take(k)
 			turn(b, k, way))
 		_tallies[b][k] = page.put(t, X[i + 2], y)
@@ -246,6 +247,15 @@ func _go_to(b: String) -> void:
 	_field.fit(spots)
 	_hold()
 	_tell()
+
+
+func _come(b: String) -> void: if b != _bin: _go_to(b)
+
+
+## A click on the name of a rack: the first one opens it, and only the next one fills or empties it.
+func _named(b: String, empty: bool) -> void:
+	if b != _bin: _go_to(b)
+	else: _whole(b, "" if empty else brush)
 
 
 func _hold() -> void:

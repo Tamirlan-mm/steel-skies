@@ -76,7 +76,7 @@ func _show(name_: String, side: String) -> void:
 		"map":
 			await t.order(side)
 			await create_timer(0.3).timeout
-			t._bend(t.desk, t.desk.sheets[0])
+			t._bend()
 			await create_timer(0.6).timeout
 		"report":
 			var f := after(side, "lost" if side == "de" else "away")
@@ -132,15 +132,16 @@ func _click(at: Vector2) -> void:
 func _on_table(s: Sheet, m: Control, share := Vector2(0.4, 0.5)) -> Vector2: return t.desk.on_screen(s, m.get_transform() * (m.size * share) / Mark.U)
 
 
-func _on_flat(m: Control, share := Vector2(0.4, 0.5)) -> Vector2:
-	var r: Rect2 = menu._flat.call("place")
-	return menu._flat.position + r.position + m.get_transform() * (m.size * share) / Mark.U * r.size.x / menu.page.mm.x
+## The same on the sheets of the pause.
+func _on_board(m: Control, share := Vector2(0.4, 0.5)) -> Vector2:
+	for s: Sheet in menu.board.sheets: if s.page and s.page.live().has(m): return menu.board.on_screen(s, m.get_transform() * (m.size * share) / Mark.U)
+	return Vector2(-1, -1)
 
 
 ## All that can be chosen on a page is come to by the arrows, and the pointer finds it.
 func _reached(what: String, p: Page, where: Callable) -> void:
 	var all := p.live()
-	var had := {}
+	var had := {p.gui_get_focus_owner(): true}
 	for i in all.size() + 2:
 		_press(KEY_DOWN)
 		await process_frame
@@ -234,7 +235,7 @@ func _first(side: String) -> void:
 	await _readable(side + " free")
 	var f := t.top.page
 	await _reached(side + " free", f, func(m: Control) -> Vector2: return _on_table(t.top, m))
-	var box: Pieces.Boxes = f.live().filter(func(m: Control) -> bool: return m is Pieces.Boxes)[0]
+	var box: Pieces.Pick = f.live().filter(func(m: Control) -> bool: return m is Pieces.Pick)[0]
 	_click(_on_table(t.top, box, Vector2(0.98, 0.5)))
 	ok(menu.foes == 5 and _filed("foes") == 5, "%s: five of them, the file says %s" % [side, _filed("foes")])
 	box.grab_focus()
@@ -260,8 +261,11 @@ func _first(side: String) -> void:
 	await _wait(1.0)
 	ok(t.top != null, side + ": no settings")
 	await _readable(side + " settings")
-	for q: String in t.top.page.faults(): ok(false, side + " settings: " + q)
-	await _reached(side + " settings", t.top.page, func(m: Control) -> Vector2: return _on_table(t.top, m))
+	ok(t.tops.size() == 2, side + ": the settings are %d sheets" % t.tops.size())
+	for s: Sheet in t.tops:
+		for q: String in s.page.faults(): ok(false, side + " settings: " + q)
+		t.desk.keys(s)
+		await _reached(side + " settings", s.page, func(m: Control) -> Vector2: return _on_table(s, m))
 	_click(_on_table(t.top, _find(t.top.page, "Обратно")))
 	await _wait(1.0)
 	ok(t.top == null and t.scene == "front", side + ": the settings do not go away")
@@ -295,9 +299,17 @@ func _day(side: String) -> void:
 	for s: Sheet in t.desk.sheets: if s.page and s.page.name != "Chart": for f: String in s.page.faults(): ok(false, "%s order: %s" % [side, f])
 	await _reached(side + " order", t.main_.page, func(m: Control) -> Vector2: return _on_table(t.main_, m))
 	var map: Sheet = t.desk.sheets.filter(func(s: Sheet) -> bool: return s.page and s.page.name == "Chart")[0]
-	_click(t.desk.size * Vector2(0.3, 0.35))
-	await _wait(0.8)
-	ok(t.desk.on == map, side + ": he does not bend over the map")
+	for by: String in ["mouse", "key"]:
+		if by == "mouse": _click(t.desk.size * Vector2(0.3, 0.35))
+		else: _press(KEY_M)
+		await _wait(0.8)
+		ok(t.desk.on == map, "%s: he does not bend over the map by %s" % [side, by])
+		var back: Control = _find(t._scrap.page, "назад") if t._scrap else null
+		ok(back != null and Rect2(Vector2.ZERO, t.desk.size).has_point(_on_table(t._scrap, back)), side + ": over the map nothing says how to come back")
+		if by == "key": break
+		_click(_on_table(t._scrap, back))
+		await _wait(0.8)
+		ok(t.desk.on != map, side + ": the scrap does not lead back")
 	_press(KEY_ESCAPE)
 	await _wait(0.8)
 	ok(t.desk.on != map and t.scene == "order", side + ": he does not look up again")
@@ -324,7 +336,7 @@ func _day(side: String) -> void:
 	_click(_on_table(t.main_, _find(t.main_.page, "ЕЩ")))
 	await _wait(0.8)
 	ok(heard == ["malinava " + side], "%s: again gave %s" % [side, heard])
-	_click(_on_table(t.main_, _find(t.main_.page, "к столу")))
+	_click(_on_table(t.main_, _find(t.main_.page, "К столу")))
 	await _wait(0.4)
 	ok(heard[-1] == "home", side + ": the way to the table")
 	_click(_on_table(t.main_, _find(t.main_.page, "за другую")))
@@ -344,22 +356,26 @@ func _pause(side: String, where: String) -> void:
 		menu.show_for(where == "fight", side)
 		menu.visible = true
 		await _wait(0.05)
-		var r: Rect2 = menu._flat.call("place")
-		ok(Rect2(Vector2.ZERO, menu.size).encloses(r), "%s %s: the sheet is larger than %s" % [side, where, screen])
-		var px := menu.page.pitch * 1.03 * r.size.y / menu.page.mm.y * 1080.0 / menu.size.y
-		ok(px >= 14.8, "%s %s: capitals of %.1f px on %s, the menu is %s" % [side, where, px, screen, menu.size])
+		for s: Sheet in menu.board.sheets:
+			if s.page == null: continue
+			for c: Vector2 in [Vector2.ZERO, Vector2(s.page.mm.x, 0), s.page.mm, Vector2(0, s.page.mm.y)]: ok(Rect2(Vector2.ZERO, menu.size).has_point(menu.board.on_screen(s, c)), "%s %s: a sheet is off a screen of %s" % [side, where, screen])
+			var o := s.page.mm * 0.5
+			var px := s.page.pitch * 1.03 * (menu.board.on_screen(s, o + Vector2(0, 5)) - menu.board.on_screen(s, o - Vector2(0, 5))).length() / 10.0 * 1080.0 / menu.size.y
+			ok(px >= 14.8, "%s %s: capitals of %.1f px on %s" % [side, where, px, screen])
 		menu.visible = false
 	root.size = SCREENS[0]
 	menu.visible = true
 	await _wait(0.1)
-	for f: String in menu.page.faults(): ok(false, "%s %s: %s" % [side, where, f])
-	await _reached("%s %s" % [side, where], menu.page, func(m: Control) -> Vector2: return _on_flat(m))
+	for s: Sheet in menu.board.row:
+		for f: String in s.page.faults(): ok(false, "%s %s: %s" % [side, where, f])
+		menu.board.keys(s)
+		await _reached("%s %s" % [side, where], s.page, func(m: Control) -> Vector2: return _on_board(m))
 	ok(menu.lines.keys() == names + ["quit"], "%s %s: lines %s" % [side, where, menu.lines.keys()])
 	for w: String in names:
 		var c: Pieces.Choice = menu.lines[w]
 		for by: String in ["mouse", "keys"]:
 			heard.clear()
-			if by == "mouse": _click(_on_flat(c))
+			if by == "mouse": _click(_on_board(c))
 			else:
 				c.grab_focus()
 				_press(KEY_ENTER)
@@ -376,13 +392,14 @@ func _pause(side: String, where: String) -> void:
 		if not menu.pieces.has(w): continue
 		var c: Control = menu.pieces[w]
 		var was: Variant = menu.get(w)
+		for s: Sheet in menu.board.sheets: if s.page and s.page.live().has(c): menu.board.keys(s)
 		c.grab_focus()
 		_press(KEY_LEFT)
 		if menu.get(w) == was: _press(KEY_RIGHT)
 		ok(menu.get(w) != was and _same(w), "%s %s: %s by keys: %s, was %s, in the file %s" % [side, where, w, menu.get(w), was, _filed(w)])
 		var had := []
 		for share: float in [0.03, 0.12, 0.5, 0.65, 0.95]:
-			_click(_on_flat(c, Vector2(share, 0.5)))
+			_click(_on_board(c, Vector2(share, 0.5)))
 			if not menu.get(w) in had: had.append(menu.get(w))
 			ok(_same(w), "%s: %s is not in the file" % [w, menu.get(w)])
 		ok(had.size() > 1, "%s %s: %s does not hear the mouse" % [side, where, w])
@@ -391,7 +408,7 @@ func _pause(side: String, where: String) -> void:
 	again.queue_free()
 	menu.visible = false
 	await _wait(0.1)
-	ok(menu._flat == null and menu.get_child_count() == 1, "the sheet of the pause stays behind")
+	ok(menu.board == null and menu.get_child_count() == 1, "the sheet of the pause stays behind")
 	paused = false
 
 

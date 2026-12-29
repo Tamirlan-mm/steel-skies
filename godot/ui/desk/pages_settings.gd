@@ -1,13 +1,13 @@
 class_name SettingsPage extends RefCounted
-## All that can be set, on paper: a typed list on the German side, the printed "Памятка экипажу" on the
-## Soviet one. The same sheet lies on the table, over a fight that stands still and over the hangar.
+## All that can be set, on two sheets side by side: a typed "Merkblatt" on the German side, the printed "Памятка
+## экипажу" on the Soviet one. The same sheets lie on the table, over a fight that stands still and over the hangar.
 ## The values and the file belong to Menu.
 
 ## Rows: [key in Menu, words, kind, what goes with it]. "scale": from, to, notch, words at its ends;
 ## "words": what can be chosen, first value; "yes": yes or no.
 const LEFT := [
 	["Мышь и звук"],
-	["sens", "Чувствительность мыши", "scale", 0.2, 3.0, 0.05, ["0,2", "3"]],
+	["sens", "Чувствительность\nмыши", "scale", 0.2, 3.0, 0.05, ["0,2", "3"]],
 	["sound", "Громкость", "scale", 0.0, 1.0, 0.05, ["0", "1"]],
 	["speech", "Экипаж говорит", "words", ["на своём языке", "по-русски", "только текст"], 0],
 ]
@@ -15,7 +15,7 @@ const RIGHT := [
 	["Когда в тебя попали"],
 	["shake", "Тряска при выстреле,\nпопадании и на ходу", "scale", 0.0, 2.0, 0.05, ["0", "2"]],
 	["ring", "Глухота и звон в ушах\nпосле попадания", "scale", 0.0, 1.0, 0.05, ["0", "1"]],
-	["night", "Чёрный экран\nпосле гибели, секунд", "scale", 0.0, 15.0, 0.5, ["0", "15"]],
+	["night", "Чёрный экран\nпосле гибели", "scale", 0.0, 15.0, 0.5, ["0", "15"], " с"],
 	["flash", "Белая вспышка при пробитии", "yes"],
 	["own_film", "Показывать, что тебя убило", "yes"],
 	["films", "Повтор подбитых танков", "words", ["после каждого", "в конце боя", "нет"], 0],
@@ -38,49 +38,49 @@ const DO := [
 ]
 
 
-## Two columns that the arrows go through one after the other, from the first line on the left.
-class Both extends Page:
-	var start: Control
-
-	func first() -> void: start.grab_focus()
-
-	func chain() -> void:
-		var all := live()
-		all.sort_custom(func(a: Control, b: Control) -> bool:
-			var l := [a.position.x + a.size.x > mm.x * U * 0.6, b.position.x + b.size.x > mm.x * U * 0.6]
-			return a.position.y < b.position.y if l[0] == l[1] else l[1])
-		start = all[0]
-		Bits.chain(all)
+const PLACES := [Vector2(-76, 0), Vector2(77, 1)]        ## where the two lie, mm from the middle
+const TURNS := [-0.7, 0.6]
 
 
 ## `where`: "fight", "hangar" or "table"; `then` gets the name of what was chosen. The lines come back in
 ## `lines` and the settings in `pieces`, by their names.
-static func page(side: String, menu: Menu, where: String, then: Callable, lines := {}, pieces := {}) -> Page:
+static func pages(side: String, menu: Menu, where: String, then: Callable, lines := {}, pieces := {}) -> Array[Page]:
 	var de := side == "de"
-	var paper: Dictionary = Page.PAPERS["de" if de else "ru_form"].duplicate()
-	if de: paper.flip = Vector2(-1, 1)      # the rust of the clip goes to the right, out of the heading
-	var p := Both.new(Vector2(297, 210) if de else Vector2(288, 203), paper, side)
-	p.pitch = 3.05
-	var x := 14.0
-	var wide := p.mm.x * 0.5 - x - 6.0
-	var mid := p.mm.x * 0.5 + 7.0
-	var y := 0.0
 	var paused := where == "fight"
+	var out: Array[Page] = []
+	for i in 2:
+		var p := Page.new(Page.A5 if de else Page.RU_HALF, "de" if de else "ru_form", side)
+		p.pitch = 3.05
+		out.append(p)
+	var p := out[0]
+	var x := 18.0 if de else 14.0
+	var wide := p.mm.x - x - (9.0 if de else 12.0)
 	if de:
-		p.typed(x, 15, "E i n s t e l l u n g e n", true, 4.25, 3.6)
-		p.typed(x, 24, "Бой остановлен. Настройки ниже и справа." if paused else "Настройки. Отметь карандашом, как надо.")
+		p.paper.holes = [65.0, 145.0]
+		out[1].paper.holes = [65.0, 145.0]
+		p.typed(x, 16, "M e r k b l a t t", true, 4.25, 3.6)
+		p.typed(x, 24, "(памятка экипажу)")
 	else:
 		p.printed(x, 18, "ПАМЯТКА ЭКИПАЖУ", 9.4, "title")
-		p.printed(x, 26, "Бой остановлен. Настройки ниже и справа." if paused else "Как настроить игру под себя", 4.6, "book_slant")
-	y = 38.0
+	_say(p, x, 32.0 if de else 27.0, "Бой остановлен." if paused else "Как настроить игру под себя.")
+	var y := 45.0 if de else 42.0
 	for a: Array in DO: if where in a[3]:
 		lines[a[0]] = p.choice(x, y, a[1], a[2], then.bind(a[0]), x + wide, 9.4, "." if de else ". ")
 		y += 9.4
-	y = maxf(y + 9.0, 112.0) if paused else y + 14.0
+	y = maxf(y + 9.0, 126.0 if paused else 68.0)
 	_rows(p, x, y, wide, LEFT, menu, pieces)
-	_rows(p, mid, 17.0 if de else 18.0, wide, RIGHT, menu, pieces)
-	p.chain()
-	return p
+	_rows(out[1], x, 18.0, wide, RIGHT, menu, pieces)
+	for q: Page in out: Bits.chain(q.live())
+	return out
+
+
+## Lays them on a table or on the board.
+static func lay(d: Desk, all: Array[Page]) -> Array[Sheet]:
+	var out: Array[Sheet] = []
+	for i in all.size(): out.append(d.put(all[i], PLACES[i], TURNS[i]))
+	d.row = out.duplicate()
+	d.keys(out[0])
+	return out
 
 
 static func _rows(p: Page, x: float, y: float, wide: float, rows: Array, menu: Menu, pieces: Dictionary) -> void:
@@ -95,13 +95,14 @@ static func _rows(p: Page, x: float, y: float, wide: float, rows: Array, menu: M
 			y += 12.0
 			continue
 		var many: int = (r[1] as String).count("\n") + 1
-		_say(p, x, y - (2.3 if many > 1 else 0.0), r[1])
+		var what := _say(p, x, y - (2.3 if many > 1 else 0.0), r[1])
 		var key: String = r[0]
 		match String(r[2]):
 			"scale":
-				var s := p.scale(x + wide - 58.0, y, r[3], r[4], menu.get(key), func(v: float) -> void: menu.put(key, v), r[5], 43.0)
+				var s := p.scale(x + wide - (56.0 if de else 60.0), y, r[3], r[4], menu.get(key), func(v: float) -> void: menu.put(key, v), r[5], 41.0)
+				var unit: String = r[7] if r.size() > 7 else ""
 				s.ends = r[6]
-				s.how = func(v: float) -> String: return String.num(v, 2).replace(".", ",")
+				s.how = func(v: float) -> String: return String.num(v, 2).trim_suffix(".0").replace(".", ",") + unit
 				pieces[key] = s
 				y += 14.5
 			"yes":
@@ -110,24 +111,24 @@ static func _rows(p: Page, x: float, y: float, wide: float, rows: Array, menu: M
 			"words":
 				var list := PackedStringArray(r[3])
 				var from: int = r[4]
-				var long := "".join(list).length() + list.size() * 3 + (r[1] as String).length() > 40
-				if long: y += 7.6
-				pieces[key] = _pick(p, x + wide, y, list, int(menu.get(key)) - from, func(i: int) -> void: menu.put(key, i + from))
+				var one := _pick(p, x + wide, y, list, int(menu.get(key)) - from, func(i: int) -> void: menu.put(key, i + from))
+				var long := one.position.x < what.position.x + what.ink().end.x + 30.0
+				if long:
+					one.position.y += 7.6 * Mark.U
+					y += 7.6
+				pieces[key] = one
 				if key == "driver":
 					y += 5.6
 					_say(p, x, y, "(игра запустится заново)")
 				y += 10.0 if not long else 10.6
 
 
-static func _say(p: Page, x: float, y: float, text: String) -> void:
-	if p.side == "de": p.typed(x, y, text, false, 4.6)
-	else: p.printed(x, y, text, 4.8)
+static func _say(p: Page, x: float, y: float, text: String) -> Mark:
+	return p.typed(x, y, text, false, 4.6) if p.side == "de" else p.printed(x, y, text, 4.8)
 
 
 ## Words to choose from, flush with the right end `x1`.
 static func _pick(p: Page, x1: float, y: float, words: PackedStringArray, now: int, then: Callable) -> Control:
-	var m: Control
-	if p.side == "de": m = p.boxes(x1, y, words, [now], then, false, 3.4)
-	else: m = Bits.pick(p, x1, y, words, now, then, 4.8)
+	var m := p.pick(x1, y, words, now, then, 0.0 if p.side == "de" else 4.8, 5.0)
 	m.position.x -= m.size.x
 	return m
