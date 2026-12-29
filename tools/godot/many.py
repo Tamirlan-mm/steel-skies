@@ -15,10 +15,9 @@ limit = float(sys.argv[8]) if len(sys.argv) > 8 else 540
 LOW = {'creationflags': subprocess.BELOW_NORMAL_PRIORITY_CLASS} if os.name == 'nt' else {}
 end = time.time() + limit
 # The game's own settings ask for the whole screen, and --windowed does not talk them out of it. What stands in this file
-# beside the engine does: the window is born small and without the keyboard, and with.gd takes it off the screen at once.
+# beside the pack does: the window is born small and without the keyboard, and with.gd takes it off the screen at once.
+OVER = os.path.join(os.path.dirname(pck), 'override.cfg')
 BORN = '[display]\nwindow/size/mode=0\nwindow/size/no_focus=true\nwindow/size/initial_position_type=0\nwindow/size/initial_position=Vector2i(20000, 20000)\n'
-if os.name == 'nt':
-    with open(os.path.join(os.path.dirname(godot), 'override.cfg'), 'w') as f: f.write(BORN)
 
 
 def run(i, line):
@@ -38,7 +37,12 @@ def run(i, line):
     return f"{code!s:>8} {time.time() - t:4.0f} s  {name}  {'SCRIPT ERROR  ' if 'SCRIPT ERROR' in text else ''}{(last or [''])[0].strip()[:150]}"
 
 
-with ThreadPoolExecutor(int(n)) as pool:
-    sys.stdout.reconfigure(encoding='utf-8')
-    lines = [l.strip() for l in open(jobs, encoding='utf-8') if l.strip() and not l.startswith('#')]
-    for r in pool.map(lambda q: run(*q), enumerate(lines)): print(r, flush=True)
+if os.name == 'nt':
+    with open(OVER, 'w') as f: f.write(BORN)
+try:
+    with ThreadPoolExecutor(int(n)) as pool:
+        sys.stdout.reconfigure(encoding='utf-8')
+        lines = [l.strip() for l in open(jobs, encoding='utf-8') if l.strip() and not l.startswith('#')]
+        for r in pool.map(lambda q: run(*q), enumerate(lines)): print(r, flush=True)
+finally:
+    if os.name == 'nt': os.remove(OVER)          # the game that lies there is started for itself as well
