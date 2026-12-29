@@ -27,6 +27,7 @@ func _run() -> void:
 	b.manned = false
 	physics_frame.connect(func() -> void: p._nod(1.0 / 120.0))     # the head still hangs on its neck
 	m.hud.help = what == "help"
+	m.hud.bare = "--clean" in a          # the glasses and the tank, not a word
 	var t := b.own
 	var far := {"marks": 16.0, "burst": 60.0, "end": 60.0, "sight": 300.0, "mg": 400.0, "kick": 300.0, "still": 300.0, "glare": 300.0, "edge": 300.0, "lean": 300.0, "glass": 300.0, "ride": 300.0, "near": 300.0}
 	# somewhere at that range that can be seen from the turret
