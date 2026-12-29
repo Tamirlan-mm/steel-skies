@@ -161,7 +161,11 @@ func enter() -> void:
 		menu.save())
 	desk.menu.connect(pause.bind(true))
 	desk.foes_chosen.connect(func(n: int) -> void: menu.choose_foes(n))
-	lobby = RoomUi.new().setup(net, menu)
+	var room := Lobby.new().setup(net, menu.nick)
+	room.named.connect(func(s: String) -> void:
+		menu.nick = s
+		menu.save())
+	lobby = RoomUi.new().setup(room)
 	lobby.gone.connect(func() -> void: desk.visible = true)
 	glass.add_child(lobby)
 	desk.online.connect(func() -> void:

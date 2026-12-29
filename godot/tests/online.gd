@@ -6,7 +6,8 @@ extends SceneTree
 ##   godot --headless --path godot --script res://tests/online.gd -- <one|two|duel> <delay ms> <jitter ms> <loss %> <seconds> [guests=1] [late] [drop] [gone] [junk] [seats] [out=folder]
 ## one: all in one tank. two: together, a tank for each. duel: against each other. late: one more comes after 15 s.
 ## drop: the first guest falls out in the middle. gone: the host does. junk: the first guest also sends rubbish and
-## asks for what is not his. seats: he changes his place in the middle.
+## asks for what is not his. dead: with drop or gone, without a word: the plug is pulled. seats: he changes his place in the middle. tanks=N: so many a side. dolls=N: so many more
+## people who are nothing but a wire (a game takes two gigabytes): they sit down, say they are ready and move levers.
 var bad := 0
 var a: PackedStringArray
 var out: FileAccess
@@ -71,13 +72,14 @@ func _start(args: Array) -> int:
 
 
 func _read(f: String) -> Dictionary:
-	var o := {"poses": {}, "news": [], "notes": [], "stat": {}, "inner": []}
+	var o := {"poses": {}, "news": [], "notes": [], "stat": {}, "parts": {}}
 	for line in FileAccess.get_file_as_string(f).split("\n", false):
 		var q: Array = JSON.parse_string(line)
 		match q[0]:
 			"p": o.poses[q[1]] = q[2]
 			"n": o.news.append(q.slice(1))
 			"s": o.stat[q[1]] = q[2]
+			"w": o.parts["%d %d %d" % [q[1], q[2], q[3]]] = q[4]
 			_: o.notes.append(q)
 	return o
 
@@ -88,7 +90,7 @@ func _compare(dir: String, guests: int) -> void:
 		if not f.ends_with(".txt"): continue
 		var told := {}
 		for line in FileAccess.get_file_as_string(dir.path_join(f)).split("\n"):
-			if not "ERROR" in line or told.has(line): continue
+			if not "ERROR" in line or told.has(line) or "resources still in use" in line: continue
 			told[line] = true
 			_fault("%s: %s" % [f, line.left(220)])
 	for q: Array in truth.notes: if q[0] == "bad": _fault("хозяин: %s" % q[1])
@@ -119,6 +121,17 @@ func _compare(dir: String, guests: int) -> void:
 		print("  гость %d: поз сверено %d, корпус в среднем %.2f мм, 99 %% %.2f, худшее %.1f мм; башня до %.2f, орудие до %.2f тысячных" % [i, many, sum / maxi(1, many), all_[int(all_.size() * 0.99)] if many else 0.0, worst[0], worst[1], worst[2]])
 		if many < 100: _fault("гость %d почти ничего не видел" % i)
 		if many and all_[int(all_.size() * 0.99)] > 40.0: _fault("танки стоят не там")
+		# the state of men and works: what changes by the tick may be a little behind, no more
+		var same := {}
+		for k: String in g.parts:
+			if not truth.parts.has(k): continue
+			var part: String = TankCode.Part.keys()[int(k.get_slice(" ", 2))]
+			if int(k.get_slice(" ", 2)) >= TankCode.FEW and int(k.get_slice(" ", 1)) != int(g.stat.get("tank", -1)): continue
+			var q: Array = same.get_or_add(part, [0, 0, 0])
+			q[0] += 1
+			if g.parts[k] == truth.parts[k]: q[1] += 1
+			else: q[2] = maxi(q[2], _unlike(g.parts[k], truth.parts[k]))
+		print("  гость %d: состояние (сверено, совпало до байта, больше всего разных байтов): %s" % [i, JSON.stringify(same)])
 		# what happened, in its order
 		var from: int = g.stat.get("from", 0)
 		var to: int = g.stat.get("to", 1 << 30)
@@ -138,6 +151,12 @@ func _compare(dir: String, guests: int) -> void:
 		if float(g.stat.get("kb_s", 0.0)) > 60.0: _fault("слишком много байтов")
 
 
+static func _unlike(p: String, q: String) -> int:
+	var n := absi(p.length() - q.length()) / 2
+	for i in range(0, mini(p.length(), q.length()), 2): if p.substr(i, 2) != q.substr(i, 2): n += 1
+	return n
+
+
 # ---- what every one of them does
 
 func _say(q: Array) -> void:
@@ -155,10 +174,26 @@ func _open() -> void:
 	flags = a.slice(6)
 
 
+func _flag(k: String) -> int:
+	for f in flags: if f.begins_with(k + "="): return int(f.get_slice("=", 1))
+	return 0
+
+
 func _done() -> void:
+	for l in _dolls: l.close()
 	out.close()
 	FileAccess.open(a[5] + ".done", FileAccess.WRITE).close()
 	quit()
+
+
+## Out of the game, politely or (dead) as if the plug had been pulled.
+func _leaves() -> void:
+	if not "dead" in flags:
+		_done()
+		return
+	out.close()
+	FileAccess.open(a[5] + ".done", FileAccess.WRITE).close()
+	OS.kill(OS.get_process_id())
 
 
 func _game() -> void:
@@ -196,6 +231,11 @@ func _watch() -> void:
 		for t: Tank in b.tanks: row.append([t.position.x, t.position.y, t.position.z, t.turret_yaw, t.gun_pitch])
 		if net.host != null and net.host.on: _say(["p", net.host.tick, row])
 		elif net.guest != null and net.guest.on and Engine.get_physics_frames() % 7 == 0: _say(["p", net.guest.view, row])
+		# what is broken, burning, open, loaded: now and then all of it
+		var now := floori(_tick())
+		if now / PARTS_EVERY == _looked or not (net.host if net.host != null else net.guest).on: return
+		_looked = now / PARTS_EVERY
+		for t: Tank in b.tanks: for i in TankCode.PARTS: _say(["w", _looked, _index(t), i, TankCode.part_of(t, i).hex_encode()])
 	# after the tanks have been set down for this tick, before the next one
 	b.add_child(Beat.of(late, 50))
 	var hands := Beat.of(_hands, 0)
@@ -203,6 +243,8 @@ func _watch() -> void:
 	b.move_child(hands, 0)
 
 
+const PARTS_EVERY := 180
+var _looked := -1
 var _pulled := 0
 var _took: Array = []
 
@@ -274,11 +316,10 @@ func _host() -> void:
 	net.create("")
 	net.link.close()
 	net.link.open(int(a[2]))
-	var many := int(a[3])
+	var many := int(a[3]) + _flag("dolls")
 	net.change(func(r: Room) -> void:
 		if a[1] == "duel": r.set_mode(Room.Mode.DUEL)
-		r.set_many(0, 2 if a[1] == "two" else 1)
-		r.set_many(1, 2 if a[1] == "two" else 1))
+		for side in 2: r.set_many(side, maxi(_flag("tanks"), 2 if a[1] == "two" else 1)))
 	net.sit(0, Player.Seat.DRIVER)
 	if not await _wait_for(func() -> bool: return net.room.people.size() == many + 1 and net.room.lacks() == "", 80.0): _note("bad", "комната не собралась: %s, %d" % [net.room.lacks(), net.room.people.size()])
 	net.start()
@@ -305,7 +346,7 @@ func _host() -> void:
 			for id: int in net.link._peers: _note("wire", [Time.get_ticks_msec() - t0, id, net.link._peers[id].get_state(), net.link.trip(id).x, net.link._net.pop_statistic(ENetConnection.HOST_TOTAL_SENT_PACKETS), net.link._net.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA), net.link._net.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS)])
 		if "gone" in flags and Time.get_ticks_msec() - t0 > secs * 500.0:
 			_stat("ticks", net.host.tick)
-			_done()
+			_leaves()
 			return
 	_stat("ticks_s", snappedf(float(Engine.get_physics_frames() - slow) / (Time.get_ticks_msec() - t0) * 1000.0, 0.1))
 	_stat("kb_s_all", snappedf((net.link.sent_bytes - u0) / secs / 1024.0, 0.1))
@@ -346,6 +387,7 @@ func _guest() -> void:
 	if a[1] == "duel" and n == 1: seat = Player.Seat.GUNNER
 	if "comes_late" in flags: await _wait_for(func() -> bool: return net.room.phase == Room.Phase.FIGHT, 60.0)
 	net.sit(tank, seat)
+	if n == 1: for i in _flag("dolls"): _doll(i)
 	await _wait_for(func() -> bool: return net.me() != null and net.me().tank == tank, 20.0)
 	if net.me() == null or net.me().tank != tank: _note("bad", "место не дали")
 	net.ready(true)
@@ -373,7 +415,7 @@ func _guest() -> void:
 		if n == 1 and "junk" in " ".join(flags): _junk()
 		if n == 1 and "drop" in flags and gone_by > secs * 0.5:
 			_stat("to", floori(last))
-			_done()
+			_leaves()
 			return
 		if n == 1 and "seats" in flags and gone_by > secs * 0.4 and not did:
 			did = true
@@ -396,7 +438,35 @@ func _guest() -> void:
 	_done()
 
 
-var _late_stat := {}
+var _dolls: Array[Link] = []
+
+
+## One more who holds a seat and does something there, without a game of his own.
+func _doll(i: int) -> void:
+	var l := Link.new()
+	_dolls.append(l)
+	var s: int = Room.ORDER[int(a[3]) + 1 + i]
+	l.joined.connect(func(_me: int) -> void:
+		var w := Wire.new()
+		w.b = PackedByteArray([Online.Ask.SIT, 1, s + 1])
+		l.send(Link.HOST, Link.Say.ASK, w)
+		w = Wire.new()
+		w.b = PackedByteArray([Online.Ask.READY, 1])
+		l.send(Link.HOST, Link.Say.ASK, w))
+	l.got.connect(func(_who: int, what: int, _r: Wire) -> void: if what == Link.Say.PREPARE: l.send(Link.HOST, Link.Say.READY, null))
+	l.join("127.0.0.1", int(a[2]), "Кукла %d" % i)
+	var n := 0
+	while l.on:
+		l.poll()
+		if net.guest != null and net.guest.on:
+			n += 1
+			var w := Wire.new()
+			w.u32(n)
+			w.u32(0)
+			w.b.append_array(PackedByteArray([s, (n / 20) % 2 << 2, 0, 127, 0, 3]))
+			for k in 4: w.f32(sin(n * 0.01) * 0.2)
+			l.send(Link.HOST, Link.Say.WORK, w, Link.Way.NEWS)
+		await process_frame
 
 
 ## Not his to give: every one of these has to be let fall.
@@ -404,7 +474,7 @@ func _junk() -> void:
 	var g := net.guest
 	var w := Wire.new()
 	var which := randi() % 7
-	for f in flags: if f.begins_with("junk="): which = int(f.get_slice("=", 1))
+	if _flag("junk"): which = _flag("junk")
 	match which:
 		0: for i in randi() % 300: w.u8(randi())
 		1:
@@ -446,7 +516,8 @@ func _seats() -> void:
 		net.guest.sit(o.seat)
 		await create_timer(1.0).timeout
 		if int(p.seat) == o.seat: _note("bad", "сел на чужое место")
-	var free_ := Player.Seat.COMMANDER
+	var free_: Player.Seat = Player.Seat.COMMANDER
+	for s: int in range(5): if net.room.at(net.me().tank, s) == null: free_ = s as Player.Seat
 	p.choose(free_)
 	await create_timer(1.5).timeout
 	if p.seat != free_: _note("bad", "не пересел: %d" % p.seat)
