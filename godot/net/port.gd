@@ -91,7 +91,8 @@ static func _give_back(u: UPNP, at: int) -> void:
 	u.delete_port_mapping(at, "UDP")
 
 
-## At the very end of the game: no thread may be left behind.
+## At the very end of the game: no thread may be left behind. The router can take some seconds: the window is out of the way by then.
 static func finish() -> void:
+	if DisplayServer.get_name() != "headless" and _left.any(func(t: Thread) -> bool: return t.is_alive()): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
 	for t in _left: if t.is_started(): t.wait_to_finish()
 	_left.clear()

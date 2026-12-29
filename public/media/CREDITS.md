@@ -126,6 +126,15 @@ The map of Malinava (tools/map), its houses (tools/village) and plants (tools/fl
 - Lettering of the paper maps: Barlow, Jost, Old Standard TT, Oranienbaum, Inter (SIL Open Font License 1.1), FreeSans and
   FreeSerif (GNU FreeFont); only what is drawn with them is in the game (tools/map/fonts/SOURCES.txt).
 
+The commander's table and its papers (godot/ui/desk):
+
+- Typewriters: TT2020 Style B and Style E, Fredrick R. Brennan. Handwriting: Bad Script, Gaslight; Marck Script, Denis Masharov
+  after Marck Fogel. Print: Old Standard, Alexey Kryukov; Oranienbaum, Oleg Pospelov and Jovanny Lemonad; Oswald, The Oswald
+  Project Authors. All SIL Open Font License 1.1, unchanged; the licences lie beside them.
+- Wood of the tables: "Fine Grained Wood", Rob Tuytel (https://polyhaven.com/a/fine_grained_wood), and "Wood Cabinet Worn Long",
+  Dimitrios Savva and Rico Cilliers (https://polyhaven.com/a/wood_cabinet_worn_long), Poly Haven, CC0.
+- Papers, stamps, pencils, folders, photographs of the tanks: made for the game after genuine forms; no scan is in it.
+
   rough_wood — Rob Tuytel — https://polyhaven.com/a/rough_wood (CC0) — logs, boards
   old_planks_02 — Rob Tuytel — https://polyhaven.com/a/old_planks_02 (CC0) — logs, boards
   wood_planks_grey — Rob Tuytel — https://polyhaven.com/a/wood_planks_grey (CC0) — logs, boards
