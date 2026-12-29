@@ -6,7 +6,7 @@ class_name T34View extends Node3D
 const DIR := "res://assets/t34/"
 ## the model's own origin lies under the middle of the hull, 65 mm below the ground it stands on
 const OFFSET := {"hull": Vector3(0, -0.065, 0), "turret": Vector3(0, -1.622, -0.5), "gun": Vector3(0.04, -2.07, -1.46), "recoil": Vector3(0.04, -2.07, -1.46)}
-const OUTSIDE := ["hull", "fit", "run", "turret"]
+const OUTSIDE := ["hull", "fit", "kit", "run", "turret"]
 const INSIDE := ["liner", "turin", "cab", "bay", "engine"]
 const RECOIL := 0.300      ## m, the manual allows 280 to 320
 const HOME := 0.55         ## s the gun takes to run out again, by eye
@@ -111,6 +111,10 @@ func setup(t: Tank) -> T34View:
 	tank = t
 	TigerView.ride(self)
 	meta = JSON.parse_string(FileAccess.get_file_as_string(DIR + "museum.json"))
+	# ropes, saw, spades, ice cleats: a tank in the field has them, No. 340 does not. They come in a pack of their own
+	if ResourceLoader.exists(DIR + "kit.glb"):
+		meta.sets.kit = {"inside": false}
+		meta.parts.kit = {"set": "kit", "frame": "hull"}
 	for f: String in OFFSET:
 		var h := Node3D.new()
 		h.name = f

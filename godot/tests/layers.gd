@@ -29,7 +29,7 @@ func _run() -> void:
 	var many := int(a[1]) if a.size() > 1 else 60000
 	var list := []
 	if what == "houses":
-		var scene: Node3D = (load("res://assets/map/houses.glb") as PackedScene).instantiate()
+		var scene: Node3D = (load("res://assets/village/village.glb") as PackedScene).instantiate()
 		root.add_child(scene)
 		await process_frame
 		list = _meshes(scene, false)

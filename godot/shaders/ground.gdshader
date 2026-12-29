@@ -131,13 +131,16 @@ void fragment() {
 				// broken stone rolled into the crown, dust and horse droppings at the sides
 				Layer st = look(7, p, 1.3, c * 1.05);
 				r = blend(r, st, 0.45 + 0.3 * vnoise(p * 0.8), 0.5);
+				r.c = mix(r.c, dot(r.c, vec3(0.3, 0.5, 0.2)) * vec3(1.10, 1.0, 0.84), 0.6);      // the dust of the road lies on every stone
 				r.c *= 1.0 - 0.16 * smoothstep(0.45, 0.1, abs(d - 1.05));
+				// what the wheels throw out: a trodden shoulder before the grass begins
+				g = blend(g, look(3, p, 2.4, c * vec3(0.86, 0.80, 0.70)), 0.85 * (1.0 - smoothstep(half_ + 0.1, half_ + 1.3, d + edge * 2.0)), 0.6);
 			} else {
 				r.c *= 1.0 - 0.24 * smoothstep(0.36, 0.1, abs(d - 0.78));
 				float strip = smoothstep(crop == 18 ? 0.40 : 0.55, 0.15, d) * smoothstep(crop == 18 ? 0.45 : 0.2, 0.65, vnoise(p * 1.7));
 				r = blend(r, grass, strip * 0.9, 0.7);
 			}
-			g = blend(g, r, 1.0 - smoothstep(half_ - 0.5, half_ + 0.4, d + edge), 0.9);
+			g = blend(g, r, 1.0 - smoothstep(half_ - (crop == 17 ? 0.35 : 0.5), half_ + (crop == 17 ? 0.35 : 0.4), d + edge), crop == 17 ? 0.4 : 0.9);
 		}
 		// where tracks have gone and shells have landed
 		vec2 t = land_worn(p);

@@ -29,7 +29,7 @@ float vnoise(vec2 x) {
 }
 // how high it stands, m
 float crop_tall(int k) {
-	const float T[20] = float[20](0.22, 1.42, 0.82, 0.13, 0.10, 0.62, 0.48, 0.30, 0.58, 0.09, 0.34, 0.30, 0.85, 0.10, 0.18, 0.0, 0.0, 0.0, 0.0, 0.06);
+	const float T[20] = float[20](0.22, 1.46, 0.90, 0.13, 0.10, 0.68, 0.53, 0.48, 0.80, 0.09, 0.42, 0.30, 0.90, 0.10, 0.18, 0.0, 0.0, 0.0, 0.0, 0.06);
 	return T[clamp(k, 0, 19)];
 }
 // the colour of a field seen from the side, linear

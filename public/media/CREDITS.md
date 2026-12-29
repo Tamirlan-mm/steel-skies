@@ -116,6 +116,10 @@ rock_face_03, stone_wall, roof_slates_02 and clay_roof_tiles.
 - Font PT Sans Narrow, © 2010 ParaType Ltd., SIL Open Font License 1.1, text in `godot/ui/OFL.txt`.
 - The figures on the drawn instrument faces (`godot/assets/extra/dials.bin`) are set in Barlow Semi Condensed, © 2017 The Barlow Project
   Authors (https://github.com/jpt/barlow), SIL Open Font License 1.1; the font itself is not in the game.
+- Font PT Mono, © 2010 ParaType Ltd., SIL Open Font License 1.1 (the orders of the campaign), out of https://www.npmjs.com/package/@fontsource/pt-mono.
+- Heights of the land of Malinava: airborne laser scanning, © Latvijas Ģeotelpiskās informācijas aģentūra (LĢIA), open data, CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/), https://www.lgia.gov.lv/lv/atvertie-dati; changed: drains, roads, house platforms and ponds of later years taken out. Farms, ways, fields and woods were drawn by hand after Soviet (1931), Latvian (1939) and German (1944)
+  maps; the maps themselves are not in the game.
 - Godot Engine 4.8, MIT, https://godotengine.org/license
 
 ### Sounds and voices cut for the Godot game (`tools/godot/sounds.py`, `tools/godot/blaze.py`, `tools/godot/engine.py`, `tools/godot/voices.py`)

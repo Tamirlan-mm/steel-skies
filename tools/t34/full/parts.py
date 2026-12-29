@@ -2,7 +2,7 @@
 frame: hull | turret (turns about the turret axis) | gun (also elevates about the trunnion) | recoil (also slides back along the bore)."""
 import spec as S
 T=S.TURRET_F;Z0=S.TURRET_Z0
-FRAME=dict(hull='hull',hull_inner='hull',hull_fit='hull',antenna_rod='turret',lid_driver='hull',lid_floor='hull',hull_mg='hull',rear='hull',deck='hull',deck_hatch='hull',rear_hatch='hull',drums='hull',running='hull',
+FRAME=dict(hull='hull',kit='hull',hull_inner='hull',hull_fit='hull',antenna_rod='turret',lid_driver='hull',lid_floor='hull',hull_mg='hull',rear='hull',deck='hull',deck_hatch='hull',rear_hatch='hull',drums='hull',running='hull',
  pedal_brake='hull',lever_fuel='hull',mg_bow='hull',mag_bow='hull',pans_hull='hull',round_hull_ap='hull',round_hull_he='hull',needle_speed='hull',needle_revs='hull',needle_oil='hull',needle_water='hull',needle_oiltemp='hull',needle_amp='hull',needle_volt='hull',needle_air='hull',clock_h='hull',clock_m='hull',
  turret='turret',turret_inner='turret',cupola_lid='turret',cupola_ring='turret',loader_lid='turret',mantlet='gun',barrel='recoil',
  head_gun='turret',head_load='turret',head_cdr='turret',

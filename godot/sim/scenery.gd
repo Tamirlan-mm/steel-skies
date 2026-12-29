@@ -1,6 +1,6 @@
 class_name Scenery extends RefCounted
 ## Houses, rocks, fences and trees as things a round can strike (scenery.js).
-## Boxes stop a round dead; a tree is chipped and lets it through.
+## Stone stops a round dead; a tree or a wooden wall is chipped and lets a solid one through.
 
 const CELL := 32.0
 const ROW := 4096       ## cells in a row of the grid's keys: far more than any map has
@@ -21,6 +21,7 @@ class Stem:
 	var h: float
 	var crown: float      ## radius of the crown a round may clip
 	var egg := Vector3(0.27, 0.39, 0.62)  ## the leaves as an egg: half its width, half its height and its middle, in shares of h
+	var dense := 0.28     ## how much of what lies behind it a metre of its leaves hides (depth)
 	var hp: float
 	var up := true
 
@@ -49,7 +50,7 @@ func add_solid(at: Transform3D, half: Vector3, rock := false, hp := INF) -> int:
 	return s.key
 
 
-func add_tree(foot: Vector3, r: float, h: float, hp := 30.0) -> int:
+func add_tree(foot: Vector3, r: float, h: float, hp := 30.0, dense := 0.28) -> int:
 	var t := Stem.new()
 	t.key = _next
 	_next += 1
@@ -58,6 +59,7 @@ func add_tree(foot: Vector3, r: float, h: float, hp := 30.0) -> int:
 	t.h = h
 	t.crown = r
 	t.hp = hp
+	t.dense = dense
 	trees.append(t)
 	_stem_of[t.key] = t
 	_put(_woods, t.key, foot, maxf(r, h * 0.3))
@@ -102,15 +104,15 @@ func _near(grid: Dictionary, a: Vector3, b: Vector3) -> Array:
 const NONE: PackedInt32Array = []
 
 
-## The nearest wall, rock or house on the way: {point, normal, rock, key}, or empty.
-func wall_hit(a: Vector3, b: Vector3) -> Dictionary:
+## The nearest wall, rock or house on the way: {point, normal, rock, key}, or empty. `but`: keys that do not count.
+func wall_hit(a: Vector3, b: Vector3, but := {}) -> Dictionary:
 	var out := {}
 	var best := 1.0
 	var near := _near(_walls, a, b)
 	var n := [Vector3.ZERO]
 	for key: int in near:
 		var s: Solid = _solid.get(key)
-		if s == null or not s.up: continue
+		if s == null or not s.up or but.has(key): continue
 		var t := Armour.segment_box(s.inv * a, s.inv * b, -s.half, s.half, n)
 		if t < 0.0 or t >= best: continue
 		best = t
@@ -213,7 +215,7 @@ func leaves(a: Vector3, b: Vector3) -> float:
 		var aa := e.length_squared()
 		var bb := o.dot(e)
 		var disc := bb * bb - aa * (o.length_squared() - 1.0)
-		if disc > 0.0: got += 2.0 * sqrt(disc) / aa * far
+		if disc > 0.0: got += 2.0 * sqrt(disc) / aa * far * t.dense
 	return got
 
 

@@ -7,6 +7,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
 uniform float reach = 27.0;
 uniform float fade_in = 0.0;
 uniform float broad = 1.0;
+uniform int carpet = 0;              // which kinds of ground have a crop of their own (crop.gdshader): a bit to each
 global uniform vec4 land_eye;
 global uniform vec4 land_blast;      // where a gun has struck the ground with its breath: x, reach, z, seconds ago
 varying vec3 shade;
@@ -22,12 +23,14 @@ void vertex() {
 	vec4 b = textureLod(land_b, land_uv(p + (vec2(r2, r3) - 0.5) * 1.1), 0.0);
 	vec2 t = land_worn(p);
 	int crop = land_kind(b.r);
+	bool other = ((carpet >> crop) & 1) == 1 && b.g > 0.07;      // there only a little grass between the stalks
 	float tall = 0.16 + 0.16 * vnoise(p * 0.13) + 0.10 * r1;
 	vec3 c = crop_colour(0) * crop_tint(0, p, b.a) * 1.35;
 	float keep = 1.0;
 	bool inside = b.g > 0.07;
 	float stiff = 0.0;
-	if (inside && crop != 0) {
+	if (other) { keep = step(0.80, r2); tall *= 0.6; }
+	else if (inside && crop != 0) {
 		float full = crop_tall(crop);
 		vec3 own = crop_colour(crop) * crop_tint(crop, p, b.a) * 1.2;
 		if (crop == 1 || crop == 2) { tall = full * (0.88 + 0.2 * r1); c = own; stiff = crop == 1 ? 0.2 : 0.5; }
@@ -37,6 +40,7 @@ void vertex() {
 		else if (crop == 6 || crop == 10) {
 			float row_a = b.b * 3.14159, w = dot(p, vec2(-sin(row_a), cos(row_a))) * 6.2832 / (crop == 6 ? 0.66 : 1.25);
 			tall = full * (0.7 + 0.4 * r1); c = own; keep = smoothstep(-0.35, 0.25, sin(w)); stiff = 0.9;
+			if (crop == 10) { keep *= step(0.72, r3); tall *= 0.6; }          // the plants of the beds stand there themselves (view/weeds.gd)
 		}
 		else if (crop == 9) { tall = full * (0.7 + 0.6 * r1); c = own * 0.95; stiff = 0.8; }
 		else if (crop == 13) { tall = 0.05 + 0.06 * r1; keep = 1.0 - smoothstep(0.44, 0.74, vnoise(p * 0.12) * 0.7 + vnoise(p * 0.6) * 0.3); tall = 0.06 + 0.12 * r1; }

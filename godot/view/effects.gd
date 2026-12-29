@@ -334,6 +334,9 @@ func impact(kind: String, info: Dictionary) -> void:
 			if he: _burst(at, info.normal, k)
 			_once(_cloud({"n": 30, "life": 4.0, "dir": info.normal, "spread": 50.0, "speed": [2.0, 13.0], "size": [1.2 * k, 2.6 * k], "damp": 5.0, "alpha": 0.5, "colour": Color(0.55, 0.52, 0.47), "g": -0.1}), at)
 			_sparks(at, info.normal, 16, 16.0, 60.0)
+		"wood":
+			_once(_cloud({"n": 26, "life": 3.2, "dir": info.normal, "spread": 55.0, "speed": [1.5, 9.0], "size": [0.5, 1.5], "damp": 4.0, "alpha": 0.5, "colour": Color(0.46, 0.41, 0.34), "g": -0.4}), at)
+			_dirt(at, info.normal, 0.35)
 		"tree":
 			_once(_cloud({"n": 14, "life": 2.0, "dir": Vector3.UP, "spread": 90.0, "speed": [1.0, 6.0], "size": [0.5, 1.2], "damp": 3.0, "alpha": 0.5, "colour": Color(0.25, 0.3, 0.14), "g": -1.6}), at)
 		"tank":

@@ -14,6 +14,7 @@ var shells := Shells.new()
 var own: Tank
 var foe: Tank               ## the first of them, for the tests; nobody has come yet: null
 var foes: Array[Tank] = []
+var gone: Array[Tank] = []      ## those who have got away
 var friends: Array[Tank] = []   ## those on our side besides us
 var tanks: Array[Tank] = []     ## all of them, in the order they came; the same list as Shells has
 var sides := [[], []]           ## the same by team
@@ -50,6 +51,8 @@ var crews: Array = []       ## every Crew at work, each correcting by the fall o
 var _taken: Array[Vector2] = []
 var _starts := [Vector2.ZERO, Vector2.ZERO]    ## where each side has begun
 var _ended := false
+var made := {}              ## Roster.Entry -> Tank
+var chapter: Chapter        ## the course of the day, when the fight is one of the campaign's
 var voices := Voices.new()
 var _lids := {}             ## how each lid stood a frame ago
 var _rustled := -10.0
@@ -103,13 +106,14 @@ func setup_roster(w: World, seed_n: int, r: Roster) -> Battle:
 		var e := r.tanks[i]
 		plan[i] = [_place(e, many[e.team], rng), rng.randi()]
 		many[e.team] += 1
-	var made := {}
+	var by := {}
 	for i: int in order:
-		made[i] = _tank(r.tanks[i], plan[i][0], plan[i][1])
-		_dress(made[i])
-	own = made[r.mine]
+		by[i] = _tank(r.tanks[i], plan[i][0], plan[i][1])
+		made[r.tanks[i]] = by[i]
+		_dress(by[i])
+	own = by[r.mine]
 	own_view = views[own]
-	for i in r.tanks.size(): _enlist(made[i])
+	for i in r.tanks.size(): _enlist(by[i])
 	if not foes.is_empty(): foe = foes[0]
 	shells.ground = w.ground
 	shells.scenery = w.scenery
@@ -130,12 +134,47 @@ func setup_roster(w: World, seed_n: int, r: Roster) -> Battle:
 	player = Player.new().setup(own, own_view, self)
 	indoor = Indoor.new().setup(player.cam)
 	add_child(player)
-	for t: Tank in foes + friends: _man(t, r.tanks[made.find_key(t)])
+	for t: Tank in foes + friends: _man(t, made.find_key(t))
 	crew = Crew.new(own, foes, self)
 	mates[own] = Mates.new(crew, self)
 	mates[own].people = [player]
 	if r.seat != player.seat: player.take(r.seat as Player.Seat)
+	for e: Roster.Entry in r.tanks: if e.later:
+		var late: Tank = made[e]
+		coming[e.team] += 1
+		late.set_off(true)
 	return self
+
+
+## One of those who were to come later comes up now, at the place of his entry.
+func bring(e: Roster.Entry) -> void:
+	var t: Tank = made[e]
+	if not t.off: return
+	coming[e.team] = maxi(0, coming[e.team] - 1)
+	t.set_off(false)
+	t.place(e.at.x, e.at.y, e.face)
+	for r: Dictionary in running: if r.tank == t: r.erase("was")
+	for b: Bot in bots:
+		if b.me.team != t.team: b.hear_of(t)
+		elif b.me == t: b.told(e.hint)
+
+
+## He has got away: over the edge of the field, and out of the fight alive.
+func leave(t: Tank) -> void:
+	if t.off or not t.alive(): return
+	t.set_off(true)
+	gone.append(t)
+	if over: return
+	if t == own: finish(true)
+	elif (sides[t.team] as Array).all(func(f: Tank) -> bool: return not f.alive()) and coming[t.team] == 0: finish(t.team != own.team)
+
+
+## It is decided, though both sides still have tanks.
+func finish(ours: bool) -> void:
+	if over: return
+	over = true
+	won = ours
+	_end()
 
 
 ## Where the tank starts, and which way it looks. A side comes on in a line, some sixty metres
@@ -218,6 +257,7 @@ func _dress(t: Tank) -> Node3D:
 func _tank(e: Roster.Entry, at: Vector3, seed_n: int) -> Tank:
 	var t := Tank.new().setup(e.id, world.ground, seed_n)
 	t.team = e.team
+	t.bound = world.half - 44.0
 	add_child(t)
 	t.place(at.x, at.z, at.y)
 	t.fired.connect(_on_fired.bind(t))
@@ -270,7 +310,8 @@ func sees(a: Vector3, b: Vector3) -> bool:
 	if world.scenery.blocked(a, b): return false
 	for s: Array in _smokes:
 		if Geometry3D.get_closest_point_to_segment(s[0], a, b).distance_to(s[0]) < 9.0: return false
-	return world.hedged(a, b) < 1.2 and world.leaves(a, b) < 3.0 and world.ground.veiled(a, b) < 7.0
+	# leaves in the way: where less than some four parts in ten of him show through, he is not made out
+	return world.hedged(a, b) + world.leaves(a, b) < 0.84 and world.ground.veiled(a, b) < 7.0
 
 
 func clear_shot(t: Tank, at: Vector3) -> bool:
@@ -399,6 +440,7 @@ func _physics_process(dt: float) -> void:
 		player.command()
 		for t: Tank in mates: mates[t].step(dt)
 	if not over: for b: Bot in bots: b.step(dt)
+	if chapter != null: chapter.step(dt)
 	for t: Tank in tanks: _brush(t, dt)
 	shells.listener = eye()
 	shells.step(dt)
@@ -576,6 +618,7 @@ func _on_fired(r: Dictionary, t: Tank) -> void:
 	var near := t == own
 	sound.play("cannon_near" if near or r.pos.distance_to(sound.ears) < 160.0 else "cannon_far", r.pos, 10.0 if near else 8.0, 1.0 if near else 1.08, 3000.0)
 	if near: tally.shots += 1
+	for b: Bot in bots: if b.asleep > 0.0 and b.me.team != t.team and b.me.position.distance_to(t.position) < b.hears: b.wake(b.rng.randf_range(4.0, 9.0))
 
 
 func _on_bullet(b: Dictionary) -> void:
@@ -631,6 +674,7 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 	for c: Crew in crews:
 		if c.me == s.shooter and c.seen and (kind == "tank" or kind in ["ground", "wall"] and s.bounces == 0): c.fell(kind == "tank")
 	if mates.has(s.shooter) and kind in ["ground", "wall"] and s.bounces == 0: mates[s.shooter].fall(at)
+	if kind == "wood": sound.play("bomb", at, -14.0, 2.1, 900.0)
 	if kind == "ground" or kind == "wall":
 		sound.play("explosion" if s.kind == "HE" else "bomb", at, 4.0 if s.kind == "HE" else -8.0, 1.0 if s.kind == "HE" else 1.5, 1800.0)
 		if s.kind == "HE":
@@ -890,7 +934,7 @@ func _end() -> void:
 
 
 static func lost(of: Array) -> int:
-	return of.filter(func(t: Tank) -> bool: return not t.alive()).size()
+	return of.filter(func(t: Tank) -> bool: return not t.vitals.alive).size()
 
 
 ## There is nothing left here for the man who is played: the fight is decided, or his tank is lost.

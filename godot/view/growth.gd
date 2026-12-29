@@ -10,6 +10,7 @@ var kit := {}               ## kind -> its line of kit.json
 var _mesh := {}
 var _leaf := {}
 var _bark := {}
+var _card := {}
 var _slots := {}            ## key -> [[MultiMesh, index, middle], ...]
 var _look := {}             ## tree key -> {kind, v, at, c}
 var _falling: Array = []
@@ -29,26 +30,53 @@ func setup(g: Ground, s: Scenery) -> Growth:
 	return self
 
 
+func meshes() -> Dictionary: return _mesh
+
+
 func leaf(kind: String) -> ShaderMaterial:
 	if not _leaf.has(kind):
 		var k: Dictionary = kit[kind]
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/leaf.gdshader")
+		m.shader = load("res://shaders/%s.gdshader" % {"weed": "crop", "crop": "crop", "stand": "stand"}.get(k["class"], "leaf"))
 		m.set_shader_parameter("colour", load(DIR + String(k.leaf) + "_c.png"))
 		m.set_shader_parameter("relief", load(DIR + String(k.leaf) + "_n.png"))
 		m.set_shader_parameter("tint", Spec.v3(k.tint))
+		if k["class"] in ["weed", "crop"]:
+			m.set_shader_parameter("high", float(k.high))
+			m.set_shader_parameter("stiff", float(k.get("stiff", 0.6)))
 		_leaf[kind] = m
 	return _leaf[kind]
 
 
 func bark(kind: String) -> ShaderMaterial:
-	var name_: String = kit[kind].get("bark", "bark")
-	if not _bark.has(name_):
+	if not _bark.has(kind):
+		var k: Dictionary = kit[kind]
+		var name_: String = k.get("bark", "bark")
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/bark.gdshader")
 		m.set_shader_parameter("colour", load(DIR + name_ + "_c.png"))
-		_bark[name_] = m
-	return _bark[name_]
+		m.set_shader_parameter("relief", load(DIR + name_ + "_n.png"))
+		var young: String = k.get("bark_young", "")
+		if young != "":
+			m.set_shader_parameter("two", true)
+			m.set_shader_parameter("young", load(DIR + young + "_c.png"))
+			m.set_shader_parameter("young_relief", load(DIR + young + "_n.png"))
+		if k.has("twig"): m.set_shader_parameter("twig", Color(k.twig[0], k.twig[1], k.twig[2]))
+		_bark[kind] = m
+	return _bark[kind]
+
+
+## The tree as a picture, for far off.
+func card(kind: String) -> ShaderMaterial:
+	if not _card.has(kind):
+		var k: Dictionary = kit[kind]
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/card.gdshader")
+		m.set_shader_parameter("colour", load(DIR + String(k.card) + "_c.png"))
+		m.set_shader_parameter("relief", load(DIR + String(k.card) + "_n.png"))
+		m.set_shader_parameter("tint", Spec.v3(k.tint))
+		_card[kind] = m
+	return _card[kind]
 
 
 ## A list of [x, z, height, turn] of one kind.
@@ -65,18 +93,18 @@ func plant(kind: String, list: Array, rng: RandomNumberGenerator) -> void:
 		var c := Color(g * rng.randf_range(0.93, 1.10), g, g * rng.randf_range(0.86, 1.04))
 		var foot := Vector3(x, ground.height(x, z), z)
 		var at := Transform3D(b, foot - Vector3(0, 0.05, 0))
-		var key: int
+		var key := 0
 		if String(k["class"]) == "tree":
-			key = scenery.add_tree(foot, float(k.stem) * s / 0.35, tall, 30.0 + 3.0 * tall)
+			key = scenery.add_tree(foot, float(k.stem) * s / 0.35, tall, 30.0 + 3.0 * tall, float(k.hides))
 			scenery.find_tree(key).egg = Spec.v3(k.egg)
 			_look[key] = {"kind": kind, "v": v, "at": at, "c": c}
-		else:
+		elif not k["class"] in ["weed", "crop"]:         # weeds and what grows on the beds bow to the wheel by themselves (crop.gdshader)
 			_keys -= 1
 			key = _keys
 			var cell := Vector2i(floori(x / 4.0), floori(z / 4.0))
 			if not _bushes.has(cell): _bushes[cell] = []
-			_bushes[cell].append({"key": key, "at": at, "h": tall, "r": float(k.get("wide", 1.9)) * s, "up": true})
-		_slots[key] = []
+			_bushes[cell].append({"key": key, "at": at, "h": tall, "r": float(k.get("wide", 1.9)) * s, "dense": float(k.hides), "up": true})
+		if key: _slots[key] = []
 		var name_ := "%s_%d" % [kind, v]
 		if not _groups.has(name_): _groups[name_] = [kind, []]
 		_groups[name_][1].append([at, c, key])
@@ -91,12 +119,13 @@ func root_all() -> void:
 		var levels: Array = []
 		var from := 0.0
 		for l in 3:
-			var to: float = far[l] if l < far.size() else 0.0
+			var to: float = far[l] + (20.0 if String(k["class"]) != "tree" else 0.0) if l < far.size() else 0.0          # the squares are 64 m wide: what is low must not turn coarse at one's feet
 			var shade: bool = l < 2 or k.get("shade", false)
 			if _mesh.has("%s_leaf_%d" % [name_, l]): levels.append([_mesh["%s_leaf_%d" % [name_, l]], leaf(kind), from, to, shade])
 			if _mesh.has("%s_bark_%d" % [name_, l]): levels.append([_mesh["%s_bark_%d" % [name_, l]], bark(kind), from, to, l == 0])
 			from = to
 			if to == 0.0: break
+		if _mesh.has(name_ + "_card_3") and from > 0.0: levels.append([_mesh[name_ + "_card_3"], card(kind), from, 0.0, true])
 		scatter(self, ground, _groups[name_][1], levels, 64.0, _slots)
 	_groups.clear()
 
@@ -134,19 +163,29 @@ static func scatter(to: Node3D, ground_: Ground, list: Array, levels: Array, cel
 			to.add_child(o)
 
 
-## The woods beyond the map: many crowns of the simplest kind. list: [x, y, z, height, kind]
-func horizon(list: Array, rng: RandomNumberGenerator) -> void:
+## The woods beyond the map: those within `near` metres of its middle like the trees on it, the rest as single crowns
+## drawn as pictures and as whole pieces of wood.
+## list: [x, y, z, height, kind]; stands: [x, y, z, kind, variant, turn, slope along its own x, along its own z]
+func horizon(list: Array, stands: Array, rng: RandomNumberGenerator, near := 0.0) -> void:
 	var by := {}
 	for q: Array in list:
 		var kind: String = q[4]
-		var k: Dictionary = kit[kind]
-		var name_ := "%s_%d" % [kind, rng.randi() % int(k.many)]
-		var s := float(q[3]) / float(k.high)
-		if not by.has(name_): by[name_] = [kind, []]
-		var g := rng.randf_range(0.72, 0.9)
-		by[name_][1].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.25, s, s * 1.25)), Vector3(q[0], q[1], q[2])), Color(g, g, g), 0])
+		var name_ := "%s_%d" % [kind, rng.randi() % int(kit[kind].many)]
+		var s := float(q[3]) / float(kit[kind].high)
+		var to := _groups if maxf(absf(q[0]), absf(q[2])) < near else by
+		if not to.has(name_): to[name_] = [kind, []]
+		var g := rng.randf_range(0.82, 1.05)
+		to[name_][1].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(q[0], q[1], q[2])), Color(g, g, g), 0])
+	for name_: String in by: scatter(self, ground, by[name_][1], [[_mesh[name_ + "_card_3"], card(by[name_][0]), 0.0, 0.0, false]], 1024.0)
+	by.clear()
+	for q: Array in stands:
+		var name_ := "%s_%d" % [q[3], q[4]]
+		if not by.has(name_): by[name_] = [q[3], []]
+		var b := Basis(Vector3.UP, q[5])
+		by[name_][1].append([Transform3D(Basis(b.x + Vector3.UP * float(q[6]), b.y, b.z + Vector3.UP * float(q[7])), Vector3(q[0], q[1], q[2])), Color.WHITE, 0])
 	for name_: String in by:
-		scatter(self, ground, by[name_][1], [[_mesh[name_ + "_leaf_2"], leaf(by[name_][0]), 0.0, 0.0, false]], 1024.0)
+		var far: float = kit[by[name_][0]].far[0]
+		scatter(self, ground, by[name_][1], [[_mesh[name_ + "_leaf_0"], leaf(by[name_][0]), 0.0, far, false], [_mesh[name_ + "_leaf_1"], leaf(by[name_][0]), far, 0.0, false]], 512.0)
 
 
 # ---- what gives way
@@ -207,7 +246,7 @@ func hedge_at(p: Vector3) -> bool:
 	return false
 
 
-## Metres of bush between two points, one by one. What grows within `free` metres of the
+## How thick the bushes stand between two points: metres of them, each by how much a metre of its kind hides. What grows within `free` metres of the
 ## eye does not count: a crew parts the twigs in front of its glass.
 func hedged(a: Vector3, b: Vector3, free := 5.0) -> float:
 	var flat := Vector2(b.x - a.x, b.z - a.z)
@@ -235,7 +274,7 @@ func hedged(a: Vector3, b: Vector3, free := 5.0) -> float:
 					# the coarser clumps drawn far off stand higher than the near ones
 					var tall := 1.0 if along < 60.0 else 1.15 if along < 220.0 else 1.3
 					if lerpf(a.y, b.y, along / far) > q.at.origin.y + float(q.h) * tall: continue
-					got += 2.0 * sqrt(r * r - off * off)
+					got += 2.0 * sqrt(r * r - off * off) * float(q.dense)
 	return got
 
 
