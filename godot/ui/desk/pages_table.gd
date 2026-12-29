@@ -2,7 +2,7 @@ class_name TablePages extends Control
 ## The commander's table as the game uses it: which papers lie there, what lies on top of them, and
 ## where one goes from each. The papers themselves are written in the other pages_*.gd.
 
-signal went(what: String)                      ## "fight", "net", "hangar", "quit": lines of the first page
+signal went(what: String)                      ## "fight", "net", "hangar", "quit": lines of the first page; "leave": Esc while a fight is being made ready
 signal go(chapter: String, side: String)       ## into the day of the campaign
 signal home                                    ## all is put away here: back to where he came from
 
@@ -16,7 +16,7 @@ static var still := false                      ## no sheet slides and no line gr
 var menu: Menu
 var desk: Desk
 var side := "de"
-var scene := ""                                ## "front", "folders", "order", "report", "wait"; "": nothing lies there
+var scene := ""                                ## "front", "door", "room", "folders", "order", "report", "wait"; "": nothing lies there
 var chapter := "malinava"
 var from_hangar := false                       ## the campaign was asked for beside the tank: Esc goes back there
 var main_: Sheet                               ## the sheet that has the keys here
@@ -25,7 +25,9 @@ var row: Array[Sheet] = []                     ## sheets side by side, the arrow
 var _data := {}
 var _old: Desk
 var _note: Sheet                               ## who is still being waited for
+var _waited := ""                              ## and what is written on it
 var _after := Callable()                       ## what is done when `top` is put away
+var others: RoomPages                          ## the papers of those who play together
 
 
 func setup(m: Menu) -> TablePages:
@@ -179,6 +181,15 @@ func tell(text: String) -> void:
 	_over(p, Vector2(-24, 30), 3.0)
 
 
+# ---- with others
+
+## The door to a room, or the room he is in.
+func together(l: Lobby) -> void:
+	if others == null: others = RoomPages.new().setup(self, l)
+	from_hangar = false
+	await others.open()
+
+
 # ---- the campaign
 
 func folders(beside_tank := from_hangar) -> void:
@@ -306,21 +317,25 @@ func wait(kind: String, text: String, lines: PackedStringArray, note: String) ->
 
 ## Who is still being waited for, pencilled on a scrap that lies on the folder.
 func waits(text: String) -> void:
-	if scene != "wait" or desk == null: return
+	if scene != "wait" or desk == null or _note and _waited == text: return
+	_waited = text
 	if _note: desk.take_away(_note)
 	_note = null
 	if text == "": return
 	var l := Bits.broken(text, 27)
-	var p := Page.new(Vector2(122, 22.0 + l.size() * 8.6), "ru_grey" if side == "ru" else "de_grey", side)
+	var p := Page.new(Vector2(122, 32.0 + l.size() * 8.6), "ru_grey" if side == "ru" else "de_grey", side)
 	p.note(12, 16, "\n".join(l), 7.3, Mark.LEAD if side == "ru" else Mark.NAVY, -1.0)
-	_note = desk.put(p, Vector2(40, 72), 2.5, HIGH + 3)
+	Bits.word(p, 12, p.mm.y - 9.0, "выйти из комнаты (Esc)", func() -> void: went.emit("leave"), 6.6)
+	_note = desk.put(p, Vector2(66, 87), 2.5, HIGH + 6)
 
 
 # ---- back, and from sheet to sheet
 
 func _back() -> void:
-	if scene in ["", "wait"]: return
+	if scene == "": return
 	if top: _off()
+	elif scene == "wait": went.emit("leave")
+	elif others and others.here(): others.back()
 	elif desk.on and desk.on != desk.get_meta("frame", null): _straighten(desk)
 	elif scene == "order": folders()
 	elif scene == "front":                 # nowhere to go back to: the way out is shown
@@ -332,6 +347,7 @@ func _back() -> void:
 func _input(e: InputEvent) -> void:
 	if not visible or desk == null or top or not e is InputEventKey or not e.is_pressed(): return
 	if scene == "folders": _between(e)
+	elif others and others.here() and others.input(e): get_viewport().set_input_as_handled()
 
 
 ## The arrows go from folder to folder, and down to the slip with the way back.

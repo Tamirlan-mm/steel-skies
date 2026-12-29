@@ -1,7 +1,7 @@
 class_name Lobby extends RefCounted
 ## What there is to see and to press before an online fight, without a picture of it: `state()` is the whole of it as
-## plain values, the functions below are everything that can be done. A screen draws the one and calls the others
-## (net/room_ui.gd); whatever it looks like, nothing has to be known there of Online, Room or the wire.
+## plain values, the functions below are everything that can be done. The papers show the one and call the others
+## (ui/desk/pages_room.gd); whatever they look like, nothing has to be known there of Online, Room or the wire.
 
 signal changed                   ## state() is another one now
 signal named(nick: String)       ## he has called himself so: to be kept for the next time

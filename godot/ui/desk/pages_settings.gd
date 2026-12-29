@@ -6,10 +6,11 @@ class_name SettingsPage extends RefCounted
 ## Rows: [key in Menu, words, kind, what goes with it]. "scale": from, to, notch, words at its ends;
 ## "words": what can be chosen, first value; "yes": yes or no.
 const LEFT := [
-	["Мышь и звук"],
+	["Мышь, звук, подсказки"],
 	["sens", "Чувствительность мыши", "scale", 0.2, 3.0, 0.05, ["0,2", "3"]],
 	["sound", "Громкость", "scale", 0.0, 1.0, 0.05, ["0", "1"]],
 	["speech", "Экипаж говорит", "words", ["на своём языке", "по-русски", "только текст"], 0],
+	["tips", "Подсказки клавиш", "words", ["нет", "пока учусь", "всегда"], 0],
 ]
 const RIGHT := [
 	["Когда в тебя попали"],
@@ -24,7 +25,6 @@ const RIGHT := [
 	["driver", "Видеодвижок", "words", ["Vulkan", "DirectX 12"], 0],
 	["show_fps", "Кадры в секунду на экране", "yes"],
 	["hud", "На экране в бою", "words", ["только экипаж", "ещё схема и снаряды"], 0],
-	["tips", "Подсказки клавиш", "words", ["нет", "пока учусь", "всегда"], 0],
 	["foes", "Врагов в следующем бою", "words", ["1", "2", "3", "4", "5"], 1],
 ]
 ## What can be done from here: [name, words, at the right end], and where the page lies when it has them.

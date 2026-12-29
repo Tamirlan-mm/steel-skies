@@ -22,7 +22,7 @@ var _busy := false
 var straight := false       ## past the table and the hangar into the fight, for the pictures
 var opens := ""             ## where it opens: "table" or "hangar"; nothing: the game at the table, a test beside the tank
 var net := Online.new()     ## playing with others; net.room is null while he plays alone
-var lobby: RoomUi
+var lobby: Lobby            ## what there is to see and to do of that before the fight
 var box: BlackBox           ## what he did last, for the day the video driver falls over
 var measuring := OS.get_cmdline_user_args().has("--bench")
 
@@ -110,10 +110,8 @@ func _ready() -> void:
 	net.back.connect(together)
 	net.changed.connect(func() -> void: if net.battle != null and table.scene == "wait" and not _busy: table.waits(net.waits()))
 	net.closed.connect(func(_why: String) -> void: if battle != null and not _busy: together())
-	var room := Lobby.new().setup(net, menu.nick)
-	room.named.connect(func(s: String) -> void: menu.put("nick", s))
-	lobby = RoomUi.new().setup(room)
-	glass.add_child(lobby)
+	lobby = Lobby.new().setup(net, menu.nick)
+	lobby.named.connect(func(s: String) -> void: menu.put("nick", s))
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--drill="): add_child(Drill.new().setup(self, a.trim_prefix("--drill=")))
 	if opens == "": opens = "table" if get_tree().get_script() == null and not Array(OS.get_cmdline_user_args()).any(func(q: String) -> bool: return q.begins_with("--drill=")) else "hangar"
 	if measuring or straight: begin()
@@ -166,12 +164,23 @@ func _went(what: String) -> void:
 		"hangar": enter()
 		"quit": get_tree().quit()
 		"net": together()
+		"leave":                    # the others are not waited for any longer
+			while _busy: await get_tree().process_frame
+			if net.room == null or table.scene != "wait": return
+			lobby.leave()
+			together()
 
 
-## The room of those who play together.
+## The papers of those who play together: the door, or the room he is in.
 func together() -> void:
-	if table.scene != "front": await front()
-	if table.scene == "front": lobby.open()
+	while _busy: await get_tree().process_frame
+	if table.scene in ["door", "room"]: return
+	_stop()
+	chapter = null
+	await table.together(lobby)
+	await _clear()
+	settle()
+	_busy = false
 
 
 func enter() -> void:
@@ -273,7 +282,6 @@ func begin(r: Roster = null) -> void:
 	if r == null: net.leave()
 	if chapter != null: chapter = Chapter.new().setup(table.chapter, chapter.side)      # from the beginning again
 	var about: PackedStringArray = ["Кампания", "", chapter.data.where] if chapter != null else ["Вместе по сети", "", "Твой танк: %s" % CampaignPages.TANK[mine]] if r != null else ["Свободный бой", "", "Твой танк: %s" % CampaignPages.TANK[mine], "Врагов: %d" % (1 if measuring else menu.foes)]
-	lobby.visible = false
 	_stop()
 	await table.wait(mine, "МАЛИНОВКА", about, "Загружаю карту.\nБой начнётся сам")
 	await _clear()
@@ -310,7 +318,8 @@ func begin(r: Roster = null) -> void:
 	if rehearsal and DisplayServer.get_name() != "headless": await _rehearse()
 	if r != null:
 		_busy = false
-		if net.room == null:            # the host has gone while the land was fetched
+		if net.room == null or net.room.phase == Room.Phase.ROOM:      # the others have gone while the land was fetched
+			net._part()
 			together()
 			return
 		table.waits(net.waits())
