@@ -66,7 +66,7 @@ func _process(dt: float) -> void:
 		_clock.write(TIME[time])
 	if _speed: _speed.write(now())
 	if note != "": slip.say(note, side, 0.3)
-	_down = move_toward(_down, 1.0 if away else 0.0, dt / 0.3)
+	_down = move_toward(_down, 1.0 if away else 0.0, HallSheet.own(dt) / 0.3)
 	var e := smoothstep(0.0, 1.0, _down)
 	sheet.position = Vector2(26.0, lerpf(24.0, -sheet.size.y + (28.0 if time >= 0 else 10.0) * sheet.close, e))
 

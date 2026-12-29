@@ -33,7 +33,8 @@ func say(what: String, side: String, time := 4.0) -> void:
 	rotation_degrees = 0.5
 
 
-func _process(dt: float) -> void:
+func _process(delta: float) -> void:
+	var dt := own(delta)
 	left = maxf(0.0, left - dt)
 	_k = move_toward(_k, 1.0 if left > 0.0 else 0.0, dt / 0.28)
 	visible = _k > 0.0

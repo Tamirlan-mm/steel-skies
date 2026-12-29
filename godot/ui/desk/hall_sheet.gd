@@ -98,6 +98,11 @@ func _leave() -> void:
 	page.gui_release_focus()
 
 
+## Seconds by his own clock: the free camera and the film stop the one of the game.
+static func own(dt: float) -> float:
+	return dt / Engine.time_scale if Engine.time_scale > 0.0 else 1.0 / clampf(Engine.get_frames_per_second(), 20.0, 240.0)
+
+
 # ---- words
 
 ## Broken into lines of at most `n` letters; from the second on they begin `hang` letters in.

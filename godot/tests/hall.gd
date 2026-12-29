@@ -527,6 +527,21 @@ func _free(u: HangarUi, h: Still, k: String) -> void:
 	var there := ""
 	for m: Node in u._air.sheet.page.body.get_children(): there += (m as Mark).says().replace("\n", " ") + "|"
 	for q: Array in HangarUi.AIR: for w: String in q: if w != "": ok(HallSheet.typeable(w) in there, "%s: free flight has lost: %s" % [k, w])
+	# in the fight the clock of the game stands still under it
+	Engine.time_scale = 0.0
+	u.set_process(false)             # it would take the note away again
+	u._air.note = "Внутри пусто"
+	var c := InputEventKey.new()
+	c.physical_keycode = KEY_C
+	c.pressed = true
+	root.push_input(c, true)
+	for i in 200: await process_frame
+	Engine.time_scale = 1.0
+	ok(u._air.away and u._air.sheet.position.y < -200.0 and u._air.slip.visible, "%s: with the time standing the card stays at %d" % [k, u._air.sheet.position.y])
+	u.set_process(true)
+	u._air.note = ""
+	u._air.away = false
+	await process_frame
 	u.fly(false)
 	var long := "Люк мехвода не закрывается: мешает ствол. Отведи башню"
 	h.said.emit(long)
