@@ -77,6 +77,8 @@ void fragment() {
 		vec2 uv = land_uv(p);
 		vec4 a = texture(land_a, uv);
 		vec2 warp = (vec2(vnoise(p * 0.45), vnoise(p * 0.45 + 5.0)) - 0.5) * 1.1;
+		vec2 grain = floor(p * 14.0);
+		warp += (vec2(hash21(grain), hash21(grain + 17.0)) - 0.5) * 1.0;      // one plant here, the other there: no edge is cut by the metre
 		vec4 b = texture(land_b, land_uv(p + warp));
 		int crop = land_kind(b.r);
 		n = land_normal(p, dist < 60.0 ? 0.8 : 2.0);
@@ -115,7 +117,7 @@ void fragment() {
 		} else if (crop == 7 || crop == 8 || crop == 12 || crop == 11) {
 			g = blend(g, look(crop == 7 || crop == 11 ? 0 : 2, p, 3.1, own), inner * (0.6 + 0.4 * vnoise(p * 0.3)), 0.8);
 		} else if (crop == 13) {
-			g = blend(g, look(3, p, 3.0, crop_colour(13) * (0.85 + 0.3 * vnoise(p * 0.4))), smoothstep(0.30, 0.62, vnoise(p * 0.12) * 0.75 + vnoise(p * 0.6) * 0.25), 0.9);
+			g = blend(g, look(3, p, 3.0, crop_colour(13) * (0.85 + 0.3 * vnoise(p * 0.4))), smoothstep(0.44, 0.74, vnoise(p * 0.12) * 0.7 + vnoise(p * 0.6) * 0.3), 0.9);
 		}
 		g = blend(g, look(4, p, 3.4, vec3(0.085, 0.062, 0.030)), smoothstep(0.25, 0.8, a.a), 0.8);
 		g = blend(g, look(6, p, 2.6, vec3(0.062, 0.056, 0.032)), smoothstep(0.55, 0.95, a.g + (vnoise(p * 0.35) - 0.5) * 0.9) * 0.8, 0.8);

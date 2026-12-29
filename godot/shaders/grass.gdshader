@@ -19,7 +19,7 @@ void vertex() {
 	vec2 p = root.xz;
 	vec2 uv = land_uv(p);
 	vec4 a = textureLod(land_a, uv, 0.0);
-	vec4 b = textureLod(land_b, uv, 0.0);
+	vec4 b = textureLod(land_b, land_uv(p + (vec2(r2, r3) - 0.5) * 1.1), 0.0);
 	vec2 t = land_worn(p);
 	int crop = land_kind(b.r);
 	float tall = 0.16 + 0.16 * vnoise(p * 0.13) + 0.10 * r1;
@@ -39,7 +39,7 @@ void vertex() {
 			tall = full * (0.7 + 0.4 * r1); c = own; keep = smoothstep(-0.35, 0.25, sin(w)); stiff = 0.9;
 		}
 		else if (crop == 9) { tall = full * (0.7 + 0.6 * r1); c = own * 0.95; stiff = 0.8; }
-		else if (crop == 13) { tall = 0.05 + 0.06 * r1; keep = 1.0 - smoothstep(0.30, 0.62, vnoise(p * 0.12) * 0.75 + vnoise(p * 0.6) * 0.25); }
+		else if (crop == 13) { tall = 0.05 + 0.06 * r1; keep = 1.0 - smoothstep(0.44, 0.74, vnoise(p * 0.12) * 0.7 + vnoise(p * 0.6) * 0.3); tall = 0.06 + 0.12 * r1; }
 		else if (crop == 7 || crop == 8 || crop == 12) { tall = full * (0.65 + 0.55 * r1); c = mix(own, own * vec3(1.25, 1.05, 0.9), r2 * 0.7); }
 	}
 	else if (!inside) { tall *= 1.6; c = mix(c, vec3(0.24, 0.20, 0.085), 0.4 * r3); }
