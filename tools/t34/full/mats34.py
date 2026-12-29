@@ -13,6 +13,7 @@ NAMES=dict(green=('465848',.52,0),greencast=('465848',.56,0),greenforge=('465848
  white_in=('c9c8bd',.55,0),grey_in=('7d8584',.6,0),greyblue_in=('6d7174',.6,0),primer=('6a3325',.75,0),rust=('5a3322',.85,.2),exhaust=('4b2f22',.8,.4),
  brass=('a8823f',.35,1),copper=('9a5a38',.4,1),alu=('a9abab',.42,1),scaleplate=('b2b4b2',.42,1),dial=('101010',.4,0),dialwhite=('dcd9cc',.5,0),ink=('0c0c0c',.6,0),inkwhite=('e6e3d8',.6,0),inkred=('8a1f16',.6,0),red=('8a1f16',.45,0),fabric=('3c3f33',.95,0),steelin=('5a5c5b',.45,.8),green_in=('5f5a3a',.46,0),leather_seat=('1e1d1d',.46,0))
 SOCK={}
+EDGE=(1.,4)      # how wide the rounded edges are against 'wide', and how many rays find them: a set may ask for more (bake2.py)
 def srgb(h): return tuple(((c/12.92) if c<=.04045 else ((c+.055)/1.055)**2.4) for c in(int(h[i:i+2],16)/255 for i in(0,2,4)))+(1,)
 class N:   # short hand for nodes
     def __init__(s,m): m.use_nodes=True;s.t=m.node_tree;s.t.nodes.clear()
@@ -51,7 +52,7 @@ def surf(name,base,fade=None,deep=None,cast=0.,rough=(.5,.66),metal=0.,chips=0.,
     mud: dried dust that gets thicker towards the ground (parts modelled at the origin, wheels and links, take it all over) | rub: edges polished by hands and boots | oil: dark wet patches"""
     m=bpy.data.materials.new(name);s=N(m);out=s.n('OutputMaterial');b=s.n('BsdfPrincipled');L=s.t.links.new;L(b.outputs[0],out.inputs[0])
     geo=s.n('NewGeometry');co=s.n('TexCoord').outputs['Object'];nz=s.n('SeparateXYZ',i={0:geo.outputs['Normal']}).outputs[2];z=s.n('SeparateXYZ',i={0:co}).outputs[2]
-    bev=s.n('Bevel',samples=4,i={'Radius':wide});dot=s.n('VectorMath',operation='DOT_PRODUCT',i={0:bev.outputs[0],1:geo.outputs['Normal']}).outputs['Value']
+    bev=s.n('Bevel',samples=EDGE[1],i={'Radius':wide*EDGE[0]});dot=s.n('VectorMath',operation='DOT_PRODUCT',i={0:bev.outputs[0],1:geo.outputs['Normal']}).outputs['Value']
     ao=s.n('AmbientOcclusion',samples=6,i={'Distance':.06}).outputs['AO'];aos=s.n('AmbientOcclusion',samples=4,i={'Distance':.014}).outputs['AO']
     edge=s.mul(s.mr(s.m('SUBTRACT',1,dot),.0008,.016),s.mr(aos,.72,.95))        # convex edges only
     big=s.noise(co,1.9,5);mid=s.noise(co,11,6,.6);fin=s.noise(co,75,6,.65);gr=s.noise(co,420,3,.7);blot=s.add(s.mul(mid,.5),s.mul(big,.5))

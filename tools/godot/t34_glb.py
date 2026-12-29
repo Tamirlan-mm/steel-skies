@@ -18,7 +18,7 @@ from glb import write_glb
 Image.MAX_IMAGE_PIXELS = None
 SRC = sys.argv[1]
 OUT = (sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../godot')) + '/assets/t34'
-SETS = ['hull', 'fit', 'run', 'turret', 'liner', 'turin', 'cab', 'bay', 'engine']
+SETS = ['hull', 'fit', 'run', 'turret', 'cup', 'liner', 'turin', 'cab', 'bay', 'engine']
 ONLY = sys.argv[3] if len(sys.argv) > 3 else ''
 if ONLY: SETS = [ONLY]
 GAME = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)      # model -> game
@@ -58,7 +58,7 @@ def main():
         if not J.get('inside') and os.path.exists(f):      # the lamps on the armour's own inner sides
             L = median_filter(np.load(f).astype('f4') @ np.array([.2126, .7152, .0722], 'f4'), 3); k = float(np.percentile(L[L > .02], 99.5))
             keep(Image.fromarray((np.sqrt(np.clip(L / k, 0, 1)) * 255).round().astype('u1')), f'{OUT}/{s}_g.webp'); meta['sets'][s]['glow'] = k
-        print(s, sum(len(m[1]['ix']) for m in meshes), 'triangles', flush=True)
+        print(s, sum(len(m[1]['ix']) for m in meshes), 'triangles', 'glow %.4f' % meta['sets'][s]['glow'] if 'glow' in meta['sets'][s] else '', flush=True)
     if not ONLY and os.path.exists(f'{SRC}/shade.json'):
         for k, t in json.load(open(f'{SRC}/shade.json')).items():
             open(f'{OUT}/shade_{k}.bin', 'wb').write(gzip.decompress(base64.b64decode(t['b64']))); meta['shade_' + k] = {'size': t['size'], 'lo': t['lo'], 'hi': t['hi']}

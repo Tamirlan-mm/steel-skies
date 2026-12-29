@@ -1,6 +1,6 @@
 extends SceneTree
 ## One battle, a picture from each seat of the player's tank: what he sees as he sits down there.
-## godot --path godot --fixed-fps 30 --script res://tests/seats.gd -- <folder> <places, by comma: 0 1 2 3 4, o = lid open, z = leaning in, g = glasses, f = from the sights, l r = the drive turning the turret, +N/-N degrees aside, vN down> [--t34]
+## godot --path godot --fixed-fps 30 --script res://tests/seats.gd -- <folder> <places, by comma: 0 1 2 3 4, o = lid open, z = leaning in, g = glasses, f = from the sights, l r = the drive turning the turret, +N/-N degrees aside, vN down> [--t34] [--best]
 func _initialize() -> void: _run()
 
 func _run() -> void:
@@ -11,7 +11,7 @@ func _run() -> void:
 	seed(4)
 	var m: Node = load("res://main.gd").new()
 	m.name = "Main"
-	m.menu.quality = 0
+	m.menu.quality = 2 if "--best" in a else 0
 	m.straight = true
 	root.add_child(m)
 	while m._busy or m.battle == null or m.hud == null: await process_frame

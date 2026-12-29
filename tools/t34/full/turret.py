@@ -320,12 +320,39 @@ def ring(M,C):
         L.append(cyl('cpin',C(s*HX-.040,HV-.018,zt+.032),(1,0,0),.0068,.080,M['gunsteel'],18))
     # upright three-cornered stop with its rubber buffer: the open flap leans on it [R fig 39, M rear]
     MF=frame(C(0,HV+.003,zt),(0,-1,0));fx=lambda x:(MF.inverted()@C(x,HV+.003,zt)).x;L.append(prism('cstop',[(fx(a),b) for a,b in((-.088,.012),(.070,.012),(.066,.022),(-.074,.146),(-.084,.150),(-.088,.144))],-.004,.004,MF,gr,.0015,2))
-    L.append(cyl('cbuffer',C(-.066,HV+.009,zt+.112),(0,1,0),.0115,.030,M['rubber'],20,.002));L.append(cyl('cbufferw',C(-.066,HV+.0055,zt+.112),(0,-1,0),.0085,.0065,M['gunsteel'],16,.001));L.append(weld('cstop',[C(-.088,HV-.0035,zt+.0165),C(.070,HV-.0035,zt+.0165)],.008,gr,133))
+    L.append(cyl('cbuffer',C(-.066,HV+.009,zt+.112),(0,1,0),.0115,.0135,M['rubber'],20,.002))      # pressed flat by the lid at its 98 degrees: longer it would come out of the other side
+    L.append(cyl('cbufferw',C(-.066,HV+.0055,zt+.112),(0,-1,0),.0085,.0065,M['gunsteel'],16,.001));L.append(weld('cstop',[C(-.088,HV-.0035,zt+.0165),C(.070,HV-.0035,zt+.0165)],.008,gr,133))
     L.append(tube('ctorsion',[C(-HX-.03,HV-.018,zt+.032)]+[C(x,HV-.018,zt+.032) for x in(-.1,0,.1)]+[C(HX+.03,HV-.018,zt+.032)],.0050,M['gunsteel'],12))
     # inside: ball race, stop pawl
     L.append(lathe('crace',[(-.040,.284),(-.040,.312),(-.013,.312),(-.013,.292),(-.018,.284)],O,Z,M['white_in'],96,35,closed=True))
     for q in ringpts(C(0,0,zt-.028),Z,.2835,30): bmx=bmesh.new();bmesh.ops.create_uvsphere(bmx,u_segments=12,v_segments=8,radius=.0062);bmx.transform(Matrix.Translation(q));L.append(obj('cball',bmx,M['bare'],180))
     L.append(boxo('cpawl',Matrix.Translation(C(.235,.150,zt-.028)),(.026,.050,.024),M['gunsteel'],.004));L.append(cyl('cpawlk',C(.235,.150,zt-.040),(0,0,-1),.007,.045,M['gunsteel'],16));return L
+def lock(at,x0,rk,h,dl,M):
+    """lock of a turret lid [R fig 38, 39: scaled off the drawing, 0.68 mm to a dot]. at(x,r,d): x sideways, r out from the lid's middle to the lock, d down from the plate's underside.
+    rk = where the key's hole is: under it the screw 20 of the latch 13; h = height of the body 10; dl = depth of the latch's upper face"""
+    gr=M['green'];st=M['gunsteel'];a=lambda x,r,d:at(x0+x,r,d);X=Vector((1,0,0));dn=(a(0,0,1)-a(0,0,0)).normalized();O=a(0,0,0);F=frame(O,X);L=[]
+    poly=lambda pts:[(-r,-d) for r,d in pts]                                   # profile in the lock's middle plane; frame's X looks forward, away from the lock
+    r0,r1=rk-.071,rk+.0225;c=(r0+r1)/2;w=.020
+    b=boxo('flock',Matrix.Translation(a(0,c,h/2-.0005)),(2*w,r1-r0,h+.001),gr,.0032,3);boolean(b,boxo('c',Matrix.Translation(a(0,r1,dl+.0060)),(.0275,.050,.0130),None,0));boolean(b,boxo('c',Matrix.Translation(a(0,rk+.004,h)),(.0095,.024,.012),None,0));sm(b,35);L.append(b)
+    L.append(weld('flock',[a(-w-.001,r0-.001,.001),a(w+.001,r0-.001,.001),a(w+.001,r1-.004,.001)],.0085,gr,151));L.append(weld('flock',[a(-w-.001,r0-.001,.001),a(-w-.001,r1-.004,.001)],.0085,gr,152))
+    n=rk+.0450;L.append(prism('flatch',poly([(r1-.040,dl),(n,dl),(n,dl+.0022),(n-.0105,dl+.0118),(r1-.040,dl+.0118)]),-.0130,.0130,F,M['steelin'],.0009,2))       # bevelled below: shutting the lid drives it in
+    L.append(cyl('flscrew',a(0,rk,h-.007),dn,.0040,.0125,st,20,.0008))
+    # pivot 19 with the handle 17, its coil spring 38 and the castle nut 18
+    p=rk-.0110-.0045;L.append(cyl('flstud',a(0,p,h-.004),dn,.0052,.0305,st,20,.0010))
+    H=[a(.0098*math.cos(t),p+.0098*math.sin(t),h+.0012+.0062*t/(2*math.pi*2.6)) for t in np.linspace(0,2*math.pi*2.6,70)];L.append(tube('flspring',H,.0012,st,8,smooth=False))
+    e=h+.0085;mid=[(0,0),(.012,0),(.026,.0005),(.042,.0045),(.058,.0060),(.078,.0040),(.098,.0010),(.110,-.0015),(.1175,-.0055),(.1205,-.0115)];q=smooth_path([Vector((s,d,0)) for s,d in mid],.003);up=[];lo=[]
+    for i,v in enumerate(q): t_=(q[min(i+1,len(q)-1)]-q[max(i-1,0)]).normalized();m_=Vector((-t_.y,t_.x,0))*.0024;up.append((p-(v+m_).x,e+(v+m_).y));lo.append((p-(v-m_).x,e+(v-m_).y))
+    B=prism('flhandle',poly(up+lo[::-1]),-.0085,.0085,F,st,0);bm=bmesh.new();bm.from_mesh(B.data)
+    for v in bm.verts:                                                          # broad at the hub, narrow at the grip
+        s=(v.co-a(0,p,h)).length;k=1-.34*min(1,s/.11);v.co.x=a(0,0,0).x+(v.co.x-a(0,0,0).x)*k
+    bm.to_mesh(B.data);bm.free();bevel(B,.0014,2,40);sm(B,40);L.append(B)
+    L.append(lathe('flhub',[(-.0030,.0056),(-.0030,.0112),(-.0022,.0120),(.0024,.0120),(.0032,.0112),(.0032,.0056)],a(0,p,e),dn,st,40,35,closed=True))
+    nut=lathe('flnut',[(0,.0050),(0,.0098),(.0008,.0104),(.0060,.0104),(.0066,.0098),(.0066,.0050)],a(0,p,e+.0034),dn,st,6,20,closed=True);L.append(nut);cr=lathe('flcrown',[(0,.0050),(0,.0088),(.0040,.0088),(.0046,.0082),(.0046,.0050)],a(0,p,e+.0099),dn,st,36,35,closed=True)
+    for k in range(3): t=math.pi*k/3;boolean(cr,boxo('c',frame(a(0,p,e+.0099+.0036),(math.cos(t),math.sin(t),0)),(.0026,.030,.0044),None,0))
+    sm(cr,35);L.append(cr);L.append(tube('flcotter',[a(-.0125,p,e+.0128),a(.0115,p,e+.0128),a(.0135,p+.0020,e+.0118)],.0010,st,8,.002));return L
+def stop(at,x0,r,M):
+    """the stop 8 the pawl of the hinge falls behind when the lid is up, welded to the plate [R fig 38, 39]"""
+    return [boxo('fstop',Matrix.Translation(at(x0,r,.0045)),(.046,.022,.011),M['green'],.0022,2),weld('fstop',[at(x0-.022,r+.0115,.0008),at(x0+.022,r+.0115,.0008)],.0070,M['green'],155)]
 def lid(M,C):
     gr=M['green'];zt=S.CUPOLA_TOP_Z-.030;Z=(0,0,1);R=.286;v0=HV-.030;pts=[(R*math.cos(t),R*math.sin(t)) for t in np.linspace(math.pi-math.asin(v0/R),2*math.pi+math.asin(v0/R),72)];z0,z1=zt+.0195,zt+.0300
     pts=[(a,b) for a,b in pts if b<=v0+1e-6];o=flatprism('flap',[(S.CUPOLA_C[0]+a,S.CUPOLA_C[1]+b) for a,b in pts],z0,z1,gr,.0035,3);grid(o,.05)
@@ -337,9 +364,8 @@ def lid(M,C):
         L+=[q for k in(-.066,-.088) for q in rivet('friv',C(s*HX,HV+k,z1+.0092),Z,gr,.0065)]
     kx,kv=.001,-.259;L.append(lathe('fkey',[(-.004,0),(-.004,.026),(.0035,.0255),(.005,.023),(.005,.0125),(.0015,.012),(.0015,0)],C(kx,kv+.03,z1),Z,gr,32,35));L.append(boxo('fkeysq',Matrix.Translation(C(kx,kv+.03,z1+.0028)),(.0095,.0095,.004),M['gunsteel'],.0008))
     a=[C(-.055,-.05,z1+.004),C(-.055,-.05,z1+.022),C(-.040,-.05,z1+.032),C(.040,-.05,z1+.032),C(.055,-.05,z1+.022),C(.055,-.05,z1+.004)];L.append(tube('fgrip',a,.0055,gr,12,.006));L+=[blob('fgripw',p,(0,0,1),.011,gr,130+i,.5) for i,p in enumerate((a[0],a[-1]))]
-    # inner side: pad, latch bar with handle
-    pin=[(q*.90 if b>-1 else q,(b*.90-.012)) for q,b in pts];L.append(flatprism('fpad',[(S.CUPOLA_C[0]+a_,S.CUPOLA_C[1]+b) for a_,b in [(a_*.80,b*.80-.018) for a_,b in pts]],zt-.0075,z0+.0015,M['white_in'],.004,2))
-    L.append(boxo('flatch',Matrix.Translation(C(0,-.170,zt-.0135)),(.036,.150,.014),M['gunsteel'],.003));L.append(cyl('flatchp',C(0,-.130,zt-.006),(0,0,-1),.012,.026,M['gunsteel'],20));L.append(tube('fhandle',[C(0,-.130,zt-.028),C(.03,-.12,zt-.034),C(.085,-.105,zt-.036)],.0065,M['gunsteel'],12));return L
+    # inner side: the bare plate with its lock and the stop of the pawl, nothing else [R fig 36, 38]
+    return L+lock(lambda x,r,d:C(x,-r,z0-d),kx,-kv-.03,.030,.0160,M)+stop(lambda x,r,d:C(x,-r,z0-d),0,-.006,M)
 # ---------------------------------------------------------------- loader's round lid with one wide hinge in front
 def loader(M,lx,lv,hv):
     gr=M['green'];Z=(0,0,1);R=S.LOADER_R;z=ZR+.0100;L=[lathe('lid',[(0,0),(0,R-.004),(.0035,R),(.0130,R),(.0165,R-.004),(.0185,R*.72),(.0195,0)],P(lx,lv,z),Z,gr,110,35)]
@@ -348,8 +374,7 @@ def loader(M,lx,lv,hv):
     L.append(weld('lidstrap',[P(lx-.060,hv-.030,z+.018),P(lx-.060,hv-.127,z+.0185),P(lx+.060,hv-.127,z+.0185),P(lx+.060,hv-.030,z+.018)],.0085,gr,141))
     kx,kv=lx-.024,lv-.205;L.append(lathe('lidkey',[(-.002,0),(-.002,.028),(.0035,.0275),(.0055,.0245),(.0055,.0130),(.0018,.0125),(.0018,0)],P(kx,kv,z+.0175),Z,gr,32,35));L.append(boxo('lidkeysq',Matrix.Translation(P(kx,kv,z+.0205)),(.0100,.0100,.005),M['gunsteel'],.0008))
     a=[P(lx-.060,lv-.075,z+.014),P(lx-.060,lv-.075,z+.036),P(lx-.044,lv-.075,z+.047),P(lx+.044,lv-.075,z+.047),P(lx+.060,lv-.075,z+.036),P(lx+.060,lv-.075,z+.014)];L.append(tube('lidgrip',a,.0060,gr,12,.006));L+=[blob('lidgripw',p+Vector((0,0,.004)),(0,0,1),.012,gr,150+i,.5) for i,p in enumerate((a[0],a[-1]))]
-    L.append(lathe('lidpad',[(0,0),(0,.224),(-.004,.228),(-.011,.226),(-.015,.216),(-.0165,0)][::-1],P(lx,lv,z+.001),Z,M['white_in'],72,40))
-    L.append(boxo('lidlatch',Matrix.Translation(P(kx,kv+.045,z-.022)),(.034,.170,.013),M['gunsteel'],.003));L.append(cyl('lidlatchp',P(kx,kv,z-.012),(0,0,-1),.012,.030,M['gunsteel'],20));L.append(tube('lidhandle',[P(kx,kv,z-.038),P(kx+.035,kv+.012,z-.044),P(kx+.095,kv+.030,z-.046)],.0065,M['gunsteel'],12));return L
+    at=lambda x,r,d:P(lx+x,lv-r,z-d);return L+lock(at,kx-lx,lv-kv,.0445,.0315,M)+stop(at,0,-.206,M)      # "lock and stop like those of the cupola" [R p 58]: bare plate too
 PIVOTS=dict(head_gun=((S.PERI_GUN[0],TF+S.PERI_GUN[1],ZR),(0,0,1)),head_load=((S.PERI_LOAD[0],TF+S.PERI_LOAD[1],ZR),(0,0,1)),head_cdr=((S.PERI_CDR[0],TF+S.PERI_CDR[1],S.CUPOLA_TOP_Z),(0,0,1)),loader_lid=((S.LOADER_C[0],TF+S.LOADER_C[1]+S.LOADER_R+.022,ZR+.026),(1,0,0)),cupola_lid=((S.CUPOLA_C[0],TF+S.CUPOLA_C[1]+HV-.018,S.CUPOLA_TOP_Z+.002),(1,0,0)),cupola_ring=((S.CUPOLA_C[0],TF+S.CUPOLA_C[1],ZR),(0,0,1)))
 # ---------------------------------------------------------------- moving mask
 def mask(M):

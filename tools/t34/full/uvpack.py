@@ -37,10 +37,27 @@ def seen(P,N,name,inside):
         for d in D:
             k=np.nonzero(N@d>.03)[0];h=s.run(c[k],np.broadcast_to(d,(len(k),3)).copy(),query='DISTANCE');e[k[h>50]]+=1
     w=.20+.80*np.clip(e/(3*m*.16),0,1)**.5
+    if name=='cup': return over_the_rim(P,N,w*.42)
     # the undersides of the crew's lids and the openings round them: seen from a seat, half a metre away
     c=P.mean(1)*np.array([1,-1,1]);Z=lambda x,f,r,z0,z1:(np.hypot(c[:,0]-x,c[:,1]-f)<r)&(c[:,2]>z0)&(c[:,2]<z1)
     for k,m_ in dict(turret=[('commander',Z(.371,.082,.33,2.55,2.72)),('loader',Z(-.436,.14,.28,2.40,2.50))],hull=[('driver',(abs(c[:,0]-.272)<.36)&(c[:,1]>1.40)&(c[:,1]<2.05)&(c[:,2]>1.05)&(c[:,2]<1.60))]).get(name,[]):
         i=np.nonzero(m_)[0];q=np.array(CREW[k])*np.array([1,-1,1])-P.mean(1)[i];L=np.linalg.norm(q,axis=1);w[i]=np.maximum(w[i],np.where((q*N[i]).sum(1)>.02*L,np.minimum(1.6,.6/L),0))
+    return w
+def over_the_rim(P,N,w):
+    """the cupola and the lids as the man sees them who stands in the hatch: weight 1 at half a metre. The lid he looks at stands open,
+    so his eye is swung back into the frame of the shut one"""
+    c=P.mean(1).copy();far=c[:,2];lids=[(far>30)&(far<44.5),far>44.5];c[lids[0],2]-=40;c[lids[1],2]-=44      # bake2.py sets the lids that high aside, one after the other
+    L_=[(.371,.070,(2.86,3.022,3.20),(.116,2.692),98.),(-.436,.140,(2.70,2.792,2.95),(.444,2.484),105.)]      # x, F and heights of the eyes; hinge F,z; how far it opens (view/t34_view.gd: OUT, LIDS)
+    for k,(x,f,H,(hf,hz),deg) in enumerate(L_):
+        a=np.radians(deg);E=[]
+        for h in H:
+            for dx,df in((0,0),(.08,0),(-.08,0),(0,-.06)): E.append((x+dx,f+df,h))
+        for e in E:
+            y,q=e[1]-hf,e[2]-hz;back=(e[0],hf+y*np.cos(a)-q*np.sin(a),hz+y*np.sin(a)+q*np.cos(a))
+            for eye,on in((back,lids[k]),(e,~lids[0]&~lids[1])):
+                i=np.nonzero(on)[0];d=np.array(eye)*np.array([1,-1,1])-c[i];r=np.linalg.norm(d,axis=1);ok=(d*N[i]).sum(1)>.03*r;w[i[ok]]=np.maximum(w[i[ok]],np.clip(.5/np.maximum(r[ok],.05),0,2.8))
+    for k in('commander','loader'):                                            # and from his seat, with the lid shut over him
+        d=np.array(CREW[k])*np.array([1,-1,1])-c;r=np.linalg.norm(d,axis=1);ok=(d*N).sum(1)>.05*r;w[ok]=np.maximum(w[ok],np.clip(.28/r[ok],0,1.2))
     return w
 def shelves(w,h,R):
     """next-fit by falling height -> total height, x, y"""

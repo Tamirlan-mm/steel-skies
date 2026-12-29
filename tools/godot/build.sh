@@ -14,7 +14,7 @@ sees() { (cd export && "$G" --headless --main-pack "Tiger 131.pck" --fixed-fps 3
 if [ "$2" != code ]; then
 	for p in t34 tiger_outside tiger_inside tiger_engine; do "$G" --headless --path . --export-pack $p export/data/$p.pck; done
 	# the land in packs of its own, none too big for GitHub: what lies where, what stands there, what grows, what is under foot
-	"$G" --headless --path . --script "$PWD/../tools/godot/parts.gd" -- export/data 95 land_ground=tex,sky land_place=places land_plants=flora land_village=village t34_kit=t34/kit.glb,t34/kit_c.webp,t34/kit_n.webp,t34/kit_o.webp
+	"$G" --headless --path . --script "$PWD/../tools/godot/parts.gd" -- export/data 95 land_ground=tex,sky land_place=places land_plants=flora land_village=village t34_kit=t34/kit.glb,t34/kit_c.webp,t34/kit_n.webp,t34/kit_o.webp,t34/cup.glb,t34/cup_c.webp,t34/cup_n.webp,t34/cup_o.webp,t34/cup_g.webp
 fi
 got=$(sees); echo "$got" | grep "pack:\|not found\|SCRIPT ERROR" | sort -u | head || true
 case "$got" in *"not found"*|*"SCRIPT ERROR"*) exit 1;; *"pack: ok"*) ;; *) exit 1;; esac

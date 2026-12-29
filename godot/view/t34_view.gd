@@ -6,7 +6,11 @@ class_name T34View extends Node3D
 const DIR := "res://assets/t34/"
 ## the model's own origin lies under the middle of the hull, 65 mm below the ground it stands on
 const OFFSET := {"hull": Vector3(0, -0.065, 0), "turret": Vector3(0, -1.622, -0.5), "gun": Vector3(0.04, -2.07, -1.46), "recoil": Vector3(0.04, -2.07, -1.46)}
-const OUTSIDE := ["hull", "fit", "kit", "run", "turret"]
+const OUTSIDE := ["hull", "fit", "kit", "run", "turret", "cup"]
+## The commander's cupola and the lids stand a hand's breadth from the eyes of who looks out: they
+## have pictures of their own, in the pack of the kit
+const NEAR := ["cupola_ring", "cupola_lid", "loader_lid", "head_cdr"]
+const NEAR_GLOW := 1.732      ## how strong the lamps are in cup_g: what t34_glb.py says as it writes them
 const INSIDE := ["liner", "turin", "cab", "bay", "engine"]
 const RECOIL := 0.300      ## m, the manual allows 280 to 320
 const HOME := 0.55         ## s the gun takes to run out again, by eye
@@ -115,6 +119,9 @@ func setup(t: Tank) -> T34View:
 	if ResourceLoader.exists(DIR + "kit.glb"):
 		meta.sets.kit = {"inside": false}
 		meta.parts.kit = {"set": "kit", "frame": "hull"}
+	if ResourceLoader.exists(DIR + "cup.glb"):
+		meta.sets.cup = {"inside": false, "glow": NEAR_GLOW}
+		for k: String in NEAR: meta.parts[k].set = "cup"
 	for f: String in OFFSET:
 		var h := Node3D.new()
 		h.name = f
@@ -165,7 +172,7 @@ func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
 		inside_mats.append(m)
 	else:
 		m.set_shader_parameter("relief", load(DIR + s + "_n.webp"))
-		m.set_shader_parameter("is_turret", 1.0 if s == "turret" else 0.0)
+		m.set_shader_parameter("is_turret", 1.0 if s in ["turret", "cup"] else 0.0)
 		m.set_shader_parameter("links", 1.0 if s == "run" else 0.0)
 		for k: String in ["hull", "turret"]:
 			var lo := Spec.v3(meta["shade_" + k].lo)
@@ -181,7 +188,7 @@ func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
 		var name_ := String(c.name)
 		# the importer takes a name that ends in "_wheel" for a car's wheel and cuts the end off
 		if not meta.parts.has(name_) and meta.parts.has(name_ + "_wheel"): name_ += "_wheel"
-		if not meta.parts.has(name_): continue
+		if not meta.parts.has(name_) or meta.parts[name_].set != s: continue      # the turret's own pictures still hold the lids as they were
 		var q: Dictionary = meta.parts[name_]
 		var mesh: Mesh = (c as MeshInstance3D).mesh
 		var o: GeometryInstance3D

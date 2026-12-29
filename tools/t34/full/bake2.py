@@ -6,7 +6,7 @@ from lib import *;import mats34 as mats,importlib,time,json,parts
 from sets import SETS
 name,res,out=sys.argv[1],int(sys.argv[2]),sys.argv[3];
 t0=time.time();log=lambda *a:print('##',name,*a,round(time.time()-t0,1),flush=True)
-reset();M=mats.make();S=SETS[name];groups={};LAY={};PV={}
+reset();S=SETS[name];mats.EDGE=(S.get('edge',1.),16 if S.get('fine') else 4);M=mats.make();groups={};LAY={};PV={}
 for mod,g in S['parts']:
     if (mod,) in groups: continue
     m=importlib.import_module(mod);groups[(mod,)]=m.build(M);PV.update(getattr(m,'PIVOTS',{}));LAY.update(m.layout() if hasattr(m,'layout') else {})
@@ -16,8 +16,9 @@ G={};used=set()
 for mod,g in S['parts']:
     for k,L in groups[(mod,)].items():
         if g in('*',k): G.setdefault(k,[]).extend(L);used|={o.name for o in L}
+near={o.name for mod,g in S.get('near',()) for o in groups[(mod,)][g]}
 for o in list(bpy.data.objects):
-    if o.name not in used: bpy.data.objects.remove(o,do_unlink=True)
+    if o.name not in used|near: bpy.data.objects.remove(o,do_unlink=True)
 flatink=('ink','inkred','inkwhite');SHARP=('pt','po','tick','decal_tick','box');lows=[];rows=[];OFF={}
 for i,g in enumerate(k for k in G if k in LAY):      # repeated parts are all modelled at the origin: stand them apart while baking
     OFF[g]=Vector((12+3.0*i,0,0))
@@ -98,9 +99,10 @@ def bake(key,typ,spp,noncolor):
     im.filepath_raw=os.path.abspath(f'{out}_{key}.png');im.file_format='PNG';im.save();log(key);return n
 def emit(fn):
     for k,(S_,col,ro,me,o) in mats.SOCK.items(): e=S_.n('Emission',i={'Color':fn(S_,col,ro,me)});S_.t.links.new(e.outputs[0],o.inputs[0])
-nn=bake('normal','NORMAL',4,True);emit(lambda S_,c,r,m:c);nc=bake('color','EMIT',4,False)
+fine=S.get('fine',1)      # so many times the rays: what is looked at from a hand's breadth shows the grain of a quick bake
+nn=bake('normal','NORMAL',4*fine,True);emit(lambda S_,c,r,m:c);nc=bake('color','EMIT',4*fine,False)
 emit(lambda S_,c,r,m:S_.n('CombineColor',i={0:S_.n('AmbientOcclusion',samples=8,i={'Distance':S.get('ao',.22)}).outputs['AO'],1:r,2:m}).outputs[0])
-no=bake('orm','EMIT',8,True)
+no=bake('orm','EMIT',8*fine,True)
 if APART: shift(-1);shift(-1,'apart')
 bpy.data.objects.remove(H_,do_unlink=True)
 # ---- geometry per group: unique (position, normal, uv) corners, vertices in order of first use

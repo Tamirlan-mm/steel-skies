@@ -38,6 +38,9 @@ Tags: [S] name of spec.py, [R] manual, [B2] turret blueprint sheet 02, [M nn] me
 
 ## Cupola (`cupola_ring`, `cupola_lid`; body belongs to `turret`)
 Body S.CUPOLA_C, S.CUPOLA_R, S.CUPOLA_TOP_Z; five slits every 72 degrees, the first 44 degrees from the front to the left, z = roof + 47 mm [M 05,11,12] H; inner radius .318 [E]. Rim of the turning roof 11 mm thick [M 12]. Rear half = flap with two hinges at x +-.195, v +.034 from the middle [R fig 38, 39] M. Three-cornered stop, 146 mm high [M 12] H. Wire eyes at 192 and 85 degrees [M 11,12] H, a third one [E].
+Underside of the lid: bare plate, no pad [R fig 36, 38]. Lock near its edge, scaled off fig 38 (0.68 mm to a dot): body 40 x 93 x 30 mm welded on, latch 26 mm wide with its nose bevelled below, handle 120 mm on a pivot 11 mm inward of the key's screw, coil spring, castle nut with a cotter [R fig 38, 39] M; width of body, latch and handle [E]. Stop of the pawl by the hinge 46 x 22 x 11 [R fig 38; width E]. The pawl itself, its bracket and loop (3, 6, 7 of fig 39) are not made. The loader's lid has "a lock and a stop like those of the cupola" [R p 58]: same parts, its body 44 mm high so that the latch passes under the rim [E].
+In fig 38 the lid is a plate of about 19 mm level with the fixed half; here it is 10.5 mm and lies on top of it, the outside heights being those of the photos and the drawing. Colour of the underside not known, taken green [E].
+Both lids, the turning roof and the head of the commander's MK-4 have an atlas of their own (`cup`): a man with his head out has the lid 8 to 30 cm from his eyes.
 
 ## Mantlet (`mantlet`, gun frame)
 | part | size | source | conf |

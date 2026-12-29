@@ -1,7 +1,7 @@
 """python full/all.py <out folder> [px] [set,set,...]     bakes the sets side by side (JOBS at a time, default 4), then the light of the inside sets. Logs in <out>/log. DEV=GPU THREADS=6
 LAYERS=<folder>: only the three light layers the game mixes (lamps, day, open hatches) for the inside sets -> <folder>/<set>_g.webp"""
 import sys,os,subprocess,time
-out=sys.argv[1];px=sys.argv[2] if len(sys.argv)>2 else '4096';OUTS=['turret','hull','run','fit'];INS=['liner','turin','cab','engine'];want=sys.argv[3].split(',') if len(sys.argv)>3 else OUTS+INS;J=int(os.environ.get('JOBS','4'));os.makedirs(out+'/log',exist_ok=True);t0=time.time()
+out=sys.argv[1];px=sys.argv[2] if len(sys.argv)>2 else '4096';OUTS=['turret','cup','hull','run','fit'];INS=['liner','turin','cab','engine'];want=sys.argv[3].split(',') if len(sys.argv)>3 else OUTS+INS;J=int(os.environ.get('JOBS','4'));os.makedirs(out+'/log',exist_ok=True);t0=time.time()
 def run(jobs,n):
     live={};bad=[]
     while jobs or live:
