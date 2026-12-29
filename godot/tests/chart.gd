@@ -98,6 +98,8 @@ func _checks(b: Battle, p: Player, c: Chart) -> void:
 	# up and down
 	p.take(Player.Seat.COMMANDER)
 	ok(not c.on, "he begins without it")
+	ok(c.marks.size() == 1 and c.marks[0].points.size() == 25, "a ring where the others are expected")
+	c.lay([])
 	key(p, "chart")
 	ok(c.on, "M: he takes it")
 	await wait(60)

@@ -60,6 +60,7 @@ var chapter: Chapter        ## the course of the day, when the fight is one of t
 var voices := Voices.new()
 var skill := 1              ## how good the crews on the other side are, 0..2 (Crew.LEVEL)
 var rumour := 90.0          ## m by which they are out, who are told where the others have come up
+var _near := -99.0          ## when a round last came down beside our tank and they called it out
 var _doubt := 0.0           ## s till his men make up their minds whether to stay without him
 var flashed := {}           ## tank -> when its gun last went off
 var _lids := {}             ## how each lid stood a frame ago
@@ -67,6 +68,7 @@ var _rustled := -10.0
 var _after: Array = []        ## what a round did to us, till it has been told that it came
 
 const APART := [850.0, 1450.0]     ## m between two sides that come on: nearer than that the first shots fall before anybody has got to his place
+const CRIES := {"engine": "engine", "stall": "engine", "fuel": "engine", "drive": "transmission", "side_l": "tracks", "side_r": "tracks", "ring": "traverse", "elev": "elevation", "gun": "breech"}      ## what does not work -> what is called out
 const OUT := 1.6             ## s after his tank is lost that he looks at it from outside: there is nothing left to do in it
 const POT := 25.0             ## s a canister on the stern smokes: by feel, the manual only says how it is lit
 const FLIES := 16              ## tenths of a second a bullet is followed: some 1200 m
@@ -260,6 +262,13 @@ func _man(t: Tank, e: Roster.Entry) -> void:
 	bots[-1].place = (foes if t.team != own.team else friends).find(t)
 	bots[-1].crew.trade = trade
 	bots[-1].told(e.hint)
+
+
+## Where the others are expected, as our people have been told before a fight without a chapter: out by some two hundred metres.
+func expected() -> Vector2:
+	var p := Vector2.ZERO
+	for f: Tank in foes: p += Vector2(f.position.x, f.position.z) / foes.size()
+	return p + Vector2.from_angle(randf() * TAU) * randf_range(60.0, 200.0)
 
 
 ## A tank that comes later. It is one of those `coming`, if any were promised.
@@ -759,6 +768,9 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 		if c.me == s.shooter and c.seen and (kind == "tank" or kind in ["ground", "wall"] and s.bounces == 0): c.fell(kind == "tank")
 	if mates.has(s.shooter) and kind in ["ground", "wall"] and s.bounces == 0: mates[s.shooter].fall(at)
 	if kind == "wood": sound.play("bomb", at, -14.0, 2.1, 900.0)
+	if kind in ["ground", "wall", "wood"] and s.shooter != null and s.shooter.team != own.team and own.position.distance_to(at) < 45.0 and clock - _near > 14.0:
+		_near = clock
+		tell("По нам бьют!", "bad", ["near"])
 	if kind == "ground" or kind == "wall":
 		sound.play("explosion" if s.kind == "HE" else "bomb", at, 4.0 if s.kind == "HE" else -8.0, 1.0 if s.kind == "HE" else 1.5, 1800.0)
 		if s.kind == "HE":
@@ -853,7 +865,9 @@ func _tell(t: Tank, r: String, res: Dictionary, by: Tank = null) -> void:
 	for role: String in v.film.get("men", {}):
 		if v.film.men[role] != "wounded": continue
 		if role == Player.ROLES[player.seat]: said.emit("Тебя ранило: %s" % v.ails(role), "bad")
-		else: hurt_.append("%s: %s" % [man(role), v.ails(role)])
+		else:
+			if hurt_.is_empty(): voices.say(["hurt_" + role])
+			hurt_.append("%s: %s" % [man(role), v.ails(role)])
 	if hurt_.size() == 1: said.emit("Ранен " + hurt_[0], "warn")
 	elif hurt_.size() > 1: said.emit("Ранены " + "; ".join(hurt_), "warn")
 	_lost(res.losses)
@@ -877,6 +891,10 @@ func _lost(list: Array) -> void:
 	var worst := list.filter(func(l: Dictionary) -> bool: return l.bad > 0)
 	worst.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.bad > b.bad)
 	for l: Dictionary in worst.slice(0, 2): said.emit(l.text, "bad" if l.bad > 1 else "warn")
+	for l: Dictionary in worst:
+		if l.bad < 2 or not CRIES.has(l.key): continue
+		voices.say([CRIES[l.key]])
+		return
 
 
 func _on_event(kind: String, data: Dictionary, t: Tank) -> void:

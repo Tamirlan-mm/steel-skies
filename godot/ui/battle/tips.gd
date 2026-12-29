@@ -53,7 +53,7 @@ func _rows() -> Array:
 	var out: Array = SEAT[player.seat].filter(func(r: Array) -> bool:
 		if r[0] in ["hatch", "lid"]: return player.view.OUT.has(player.seat)
 		return true)
-	return out + ANY
+	return [CHART] + out + ANY.slice(1)
 
 
 func _name(id: String) -> String:

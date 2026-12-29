@@ -4,7 +4,7 @@ class_name Voices extends Node
 
 const DIR := "res://assets/extra/"
 ## 3 cuts in at once, 2 goes first, 1 waits, 0 only if nobody speaks
-const WEIGHT := {"us_pierced": 3, "fire_us": 3, "bail": 3, "us_held": 2, "us_bounced": 2, "fire": 3, "tank": 2, "target": 1, "gunner": 2, "dead": 2, "hit": 2, "ap": 1, "he": 1, "apcr": 1, "short": 2, "over": 2, "left": 2, "right": 2, "close": 2, "bounced": 2, "smoke": 2}
+const WEIGHT := {"us_pierced": 3, "fire_us": 3, "bail": 3, "us_held": 2, "us_bounced": 2, "fire": 3, "tank": 2, "target": 1, "gunner": 2, "dead": 2, "hit": 2, "ap": 1, "he": 1, "apcr": 1, "short": 2, "over": 2, "left": 2, "right": 2, "close": 2, "bounced": 2, "smoke": 2, "near": 1, "hurt_commander": 2, "hurt_gunner": 2, "hurt_loader": 2, "hurt_driver": 2, "hurt_radio": 2}
 const STALE := 4.0
 
 var lang := "de"             ## "de", "ru" or "" for silence
@@ -16,6 +16,7 @@ var _queue: Array = []       ## [keys, weight, age]
 var _now := 0
 var _rest: Array = []
 var _had := {}
+var _last := {}              ## key -> which way it was said the last time
 
 
 func _ready() -> void:
@@ -74,8 +75,13 @@ func _next() -> void:
 	_start(q[0], q[1])
 
 
+## There are up to three ways to say a thing; never the same one twice running.
 func _line(key: String) -> AudioStreamMP3:
-	var name_ := "%s_%s" % [lang, key]
+	var ways: Array = ["", "_2", "_3"].filter(func(w: String) -> bool: return w == "" or has(key + w, lang))
+	if ways.size() > 1: ways.erase(_last.get(key, "-"))
+	var way: String = ways.pick_random()
+	_last[key] = way
+	var name_ := "%s_%s%s" % [lang, key, way]
 	if not _had.has(name_):
 		var path := DIR + "say_%s.bin" % name_
 		_had[name_] = AudioStreamMP3.load_from_buffer(FileAccess.get_file_as_bytes(path)) if FileAccess.file_exists(path) else null

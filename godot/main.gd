@@ -336,6 +336,14 @@ func begin(r: Roster = null) -> void:
 	if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var them := "Т-34-85" if battle.foe.id == "t34" else "«Тигр»" if battle.foes.size() == 1 else "«Тигры»"
 	if chapter == null: battle.tell("Найди и подбей %s" % them if battle.foes.size() == 1 else "Найди и подбей все %s, их %d" % [them, battle.foes.size()], "plain", ["begin"])
+	if chapter == null:
+		# he starts with a place on the map to begin with: a ring round where they are expected
+		var there := battle.expected()
+		var ring := PackedVector2Array()
+		for i in 25: ring.append(there + Vector2.from_angle(TAU * i / 24.0) * 230.0)
+		battle.player.chart.marks.append({"colour": Chart.CASE[Chart.mine].foe, "points": ring})
+		battle.player.chart.redraw()
+		battle.word(Chart.named("Командир: их ждут отсюда: {%d,%d}. На карте обведено, M" % [there.x, there.y]))
 	_busy = false
 	if measuring and get_node_or_null("bench") == null:
 		var m := Bench.new()
