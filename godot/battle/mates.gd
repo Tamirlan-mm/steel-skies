@@ -119,12 +119,12 @@ func _call_out(f: Tank) -> void:
 		elif battle.clock - _spoke < 2.5: return
 		var far := crew.called(f)
 		var one := "Цель" if not new_ else "Танк" if _told.is_empty() else "Ещё танк"
-		tell("%s! На %s, метров %d" % [one, Battle.HOURS[h], far], "warn", ["tank" if new_ else "target", "h%d" % (h if h > 0 else 12), "d%d" % clampi(roundi(far / 100.0), 1, 10)])
+		tell("Командир: %s! На %s, метров %d" % [one, Battle.HOURS[h], far], "warn", ["tank" if new_ else "target", "h%d" % (h if h > 0 else 12), "d%d" % clampi(roundi(far / 100.0), 1, 10)])
 		_told[f] = [battle.clock, h]
 		_spoke = battle.clock
 	elif _told.has(f) and s.noticed <= 0.0:
 		_told.erase(f)
-		if f.alive(): tell("Потерял его из виду", "plain", ["lost"])
+		if f.alive(): tell("Командир: потерял его из виду", "plain", ["lost"])
 
 
 ## The commander shows the gunner where to lay.

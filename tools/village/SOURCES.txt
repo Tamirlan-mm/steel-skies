@@ -1,0 +1,17 @@
+Textures of the village kit. Every picture that went in is CC0 1.0 (public domain), from Poly Haven; it was cut, straightened, recoloured and mixed by out/tools/textures.py.
+part <- source | url | author | licence
+log, logwall, wood, paint (grain) <- Rough Wood | https://polyhaven.com/a/rough_wood | Rob Tuytel | CC0
+log, logwall, wood, paint (grain) <- Old Planks 02 | https://polyhaven.com/a/old_planks_02 | Rob Tuytel | CC0
+log, logwall, wood, paint (grain) <- Wood Planks Grey | https://polyhaven.com/a/wood_planks_grey | Rob Tuytel | CC0
+paint (flakes) <- Wood Peeling Paint Weathered | https://polyhaven.com/a/wood_peeling_paint_weathered | Rob Tuytel, Dimitrios Savva | CC0
+thatch <- Reed Roof 03 | https://polyhaven.com/a/reed_roof_03 | Rob Tuytel | CC0
+thatch <- Reed Roof 04 | https://polyhaven.com/a/reed_roof_04 | Rob Tuytel | CC0
+thatch <- Thatch Roof Angled | https://polyhaven.com/a/thatch_roof_angled | Rob Tuytel, Dimitrios Savva | CC0
+shingle <- Grey Roof 01 | https://polyhaven.com/a/grey_roof_01 | Rob Tuytel | CC0
+stone <- Rock Wall 12 | https://polyhaven.com/a/rock_wall_12 | Amal Kumar | CC0
+brick <- Mixed Brick Wall | https://polyhaven.com/a/mixed_brick_wall | Dimitrios Savva | CC0
+tin <- Rusty Metal Sheet | https://polyhaven.com/a/rusty_metal_sheet | Amal Kumar | CC0
+lime <- White Rough Plaster | https://polyhaven.com/a/white_rough_plaster | Rob Tuytel | CC0
+far <- strips cut from all the parts above by out/tools/atlas.py, for everything further than 60 m; logwall goes into it only.
+fringe, glass, signs, the ends of the logs in log: drawn by textures.py, no picture source. The letters on signs are set in DejaVu Sans Bold (free font of the DejaVu project, only its drawn letters are in the picture).
+Models: made by out/tools/models.py and kit.py, no source. Photographs in ../ref were only looked at.

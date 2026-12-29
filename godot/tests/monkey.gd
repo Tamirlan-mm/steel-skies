@@ -6,7 +6,7 @@ extends SceneTree
 
 const KEYS := {
 	KEY_O: 12, KEY_L: 12, KEY_1: 2, KEY_2: 3, KEY_3: 2, KEY_4: 2, KEY_5: 2, KEY_C: 2, KEY_P: 4, KEY_T: 3, KEY_K: 3, KEY_ESCAPE: 5,
-	KEY_ENTER: 1, KEY_F1: 1, KEY_H: 1, KEY_F: 1, KEY_G: 1, KEY_B: 1, KEY_R: 1, KEY_Q: 1, KEY_E: 1, KEY_Z: 1, KEY_X: 1, KEY_V: 1, KEY_SHIFT: 1,
+	KEY_ENTER: 1, KEY_F1: 1, KEY_H: 1, KEY_F: 1, KEY_G: 1, KEY_B: 1, KEY_M: 4, KEY_N: 1, KEY_R: 1, KEY_Q: 1, KEY_E: 1, KEY_Z: 1, KEY_X: 1, KEY_V: 1, KEY_SHIFT: 1,
 	KEY_W: 4, KEY_A: 2, KEY_D: 2, KEY_S: 1, KEY_SPACE: 2}
 
 var rng := RandomNumberGenerator.new()

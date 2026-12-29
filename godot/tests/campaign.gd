@@ -2,6 +2,7 @@ extends SceneTree
 ## From the hangar to the papers, into the day, to its end and back. With a folder (and without
 ## --headless) it takes pictures of the pages.
 ## godot --headless --path godot --fixed-fps 60 --script res://tests/campaign.gd -- [folder] [only: pages]
+const FEW := 4                ## Tigers that come later
 var bad := 0
 var n := 0
 var m: Node
@@ -90,13 +91,13 @@ func _run() -> void:
 	var c: Chapter = m.chapter
 	ok("наш танк на месте Кершера", b.own == b.made[c.men.kerscher] and b.own.id == "tiger" and b.own.position.z > 940.0)
 	ok("задача сказана: %s" % m.hud.task, m.hud.task != "")
-	ok("на поле %d, ждут %s" % [b.tanks.filter(func(t: Tank) -> bool: return not t.off).size(), b.coming], b.coming == [2, 0] and b.friends.size() == 3 and b.foes.size() == 15)
+	ok("на поле %d, ждут %s" % [b.tanks.filter(func(t: Tank) -> bool: return not t.off).size(), b.coming], b.coming == [FEW, 0] and b.friends.size() == 5 and b.foes.size() == 15)
 	ok("ждущих никто не видит и не заденет", not (b.made[c.men.fourth] as Tank).alive() and not b.over)
 	await shot("start_de")
 	b.bring(c.men.fourth)
 	await wait(0.5)
 	var late: Tank = b.made[c.men.fourth]
-	ok("подошедший стоит на земле и едет: %.1f м/с" % late.speed, late.alive() and absf(late.position.y - b.world.ground.height(late.position.x, late.position.z)) < 0.5 and b.coming == [1, 0])
+	ok("подошедший стоит на земле и едет: %.1f м/с" % late.speed, late.alive() and absf(late.position.y - b.world.ground.height(late.position.x, late.position.z)) < 0.5 and b.coming == [FEW - 1, 0])
 	b.leave(b.made[c.men.z2])
 	ok("ушедший не потерян", b.gone.size() == 1 and Battle.lost(b.foes) == 0 and not b.over)
 	for t: Tank in b.foes: if t.alive(): t.vitals.destroy(false)
@@ -116,7 +117,7 @@ func _run() -> void:
 	await wait(0.5)
 	b = m.battle
 	c = m.chapter
-	ok("теперь мы на Т-34-85 к северо-востоку", b.own.id == "t34" and b.own.position.x > 500.0 and b.foes.size() == 4 and not paused)
+	ok("теперь мы на Т-34-85 к северо-востоку", b.own.id == "t34" and b.own.position.x > 500.0 and b.foes.size() == 6 and not paused)
 	b.bots.clear()
 	b.own.place(952.0, -500.0, PI * 0.5)
 	await wait(0.4)

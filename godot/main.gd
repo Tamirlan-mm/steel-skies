@@ -236,10 +236,13 @@ func _rehearse() -> void:
 	var p := battle.player
 	var first := p.seat
 	battle.indoor.rehearse = true
+	p.chart.rehearse = true
 	for s: Player.Seat in [Player.Seat.GUNNER, Player.Seat.LOADER, Player.Seat.DRIVER, Player.Seat.RADIO, first]:
 		p.take(s)
 		for i in 3: await get_tree().process_frame
 	battle.indoor.rehearse = false
+	p.chart.rehearse = false
+	p.chart.put_down(true)
 	await battle.effects.rehearse(p.cam)
 	hud.visible = true
 	sheet.visible = false

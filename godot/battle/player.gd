@@ -76,6 +76,7 @@ var _near := false          ## leant in by a click, till the next one
 var _lean := Vector3.UP     ## what he feels as up inside: the tank's own up, a little late
 var _focus := CameraAttributesPractical.new()
 var hands: Hands            ## what the loader can do where he looks
+var chart: Chart            ## the map in his hands
 var climb: Climb            ## the way out of his hatch, if he has one of his own
 var rise: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]    ## m along it where the wheel has put him, by seat
 var way := 0.0              ## and where he is
@@ -121,6 +122,8 @@ func setup(t: Tank, v: Node3D, b: Battle) -> Player:
 	t.fired.connect(_on_fired)
 	if t.loader != null: hands = Hands.of(t)
 	rounds = Spec.rounds(t.id)
+	chart = Chart.new().setup(self)
+	add_child(chart)
 	return self
 
 
@@ -129,7 +132,7 @@ static func bind() -> void:
 		"ahead": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "coax": [KEY_SPACE], "sight": [KEY_SHIFT],
 		"ap": [KEY_Z], "he": [KEY_X], "third": [KEY_V], "extinguish": [KEY_F], "aid": [KEY_H], "smoke": [KEY_G], "seat": [KEY_C],
 		"seat_0": [KEY_1], "seat_1": [KEY_2], "seat_2": [KEY_3], "seat_3": [KEY_4], "seat_4": [KEY_5],
-		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "lid": [KEY_L], "own_gear": [KEY_R], "free": [KEY_P], "mg_scale": [KEY_B], "reel": [KEY_K], "help": [KEY_F1], "again": [KEY_ENTER, KEY_KP_ENTER],
+		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "lid": [KEY_L], "own_gear": [KEY_R], "free": [KEY_P], "mg_scale": [KEY_B], "chart": [KEY_M], "chart_up": [KEY_N], "reel": [KEY_K], "help": [KEY_F1], "report": [KEY_TAB], "again": [KEY_ENTER, KEY_KP_ENTER],
 	}
 	for a: String in keys:
 		if InputMap.has_action(a): continue
@@ -228,6 +231,7 @@ func look_dir() -> Vector3:
 
 
 func take(s: Seat) -> void:
+	if s != seat: chart.put_down(true)
 	# he ducks and pulls his lid shut behind him; the commander's place is taken by the next man
 	if not idle:
 		if s != seat and seat != Seat.COMMANDER and up and tank.vitals.staffed(ROLES[seat]): tank.hatches.open(ROLES[seat], false)
@@ -304,6 +308,7 @@ func _bound() -> Seat:
 ## The man he was is dead: there is nothing more to see, only to hear.
 func killed() -> void:
 	if dead >= 0.0: return
+	chart.put_down(true)
 	up = false
 	zoom = false
 	_near = false
@@ -352,6 +357,7 @@ func input(e: InputEvent) -> void:
 	if dead >= 0.0:                 # he cannot do anything any more; whoever does not want to wait presses Space
 		if dead > 0.6 and e is InputEventKey and e.pressed and e.physical_keycode == KEY_SPACE: dead = maxf(dead, night)
 		return
+	if chart.input(e): return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var k := 0.0021 * sens * (_fov / 55.0) * (0.75 if works() and tank.loader.hands != "" else 1.0) * (1.0 - 0.5 * shock.daze)
 		var by := Vector2(-e.relative.x, -e.relative.y) * k
@@ -580,7 +586,7 @@ func command() -> void:
 		o.by_hand = true
 		o.lay = lay
 		o.fire = live and sight and Input.is_action_pressed("fire")
-		o.coax = live and Input.is_action_pressed("coax")
+		o.coax = live and not chart.on and Input.is_action_pressed("coax")
 	elif seat == Seat.RADIO:
 		var m: Dictionary = tank.spec.mgMounts.hull
 		bow = Vector2(clampf(bow.x, -m.yaw, m.yaw), clampf(bow.y, -m.down, m.up))
@@ -612,7 +618,8 @@ func _process(dt: float) -> void:
 		dead += dt
 		if dead >= maxf(night, 0.25): _wake()
 	# held: as long as it is held; clicked: till the next click
-	if away: _pressed = 0.0
+	chart.step(dt)
+	if away or chart.on: _pressed = 0.0
 	elif Input.is_action_pressed("zoom"): _pressed += dt
 	elif _pressed > 0.0:
 		_near = not _near if _pressed < 0.28 else false
@@ -652,6 +659,10 @@ func _process(dt: float) -> void:
 		eye = f * ((climb.at(way) if way > 0.0 else s[0]) + _bend) + off
 		d = look_dir()
 		want = FIELD_GLASS if glasses() else 38.0 if zoom else s[2]
+		if chart.k > 0.0:
+			var to := chart.gaze(yaw, pitch)
+			d = Vector3(sin(to.x) * cos(to.y), sin(to.y), cos(to.x) * cos(to.y))
+			want = lerpf(want, 58.0, chart.k * (1.0 - chart.glance))
 	_fov = lerpf(_fov, want, minf(1.0, dt * 14.0)) if absf(_fov - want) > 0.02 else want
 	gaze = 0.0
 	if sight and seat == Seat.GUNNER and view.DIP > 0.0:
@@ -674,6 +685,7 @@ func _process(dt: float) -> void:
 	if not sight: q = q * Basis.from_euler(_held if glasses() else jar)
 	cam.global_transform = Transform3D(q, eye)
 	head = q.inverse() * off
+	chart.place(eye, off, yaw, _lean, _sway_was.lerp(_sway, Engine.get_physics_interpolation_fraction()))
 	if hands != null:
 		tank.loader.sit(battle.mates[tank].at(Seat.LOADER) != null)
 		if works():

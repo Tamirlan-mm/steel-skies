@@ -45,6 +45,13 @@ func _run() -> void:
 	b.said.connect(func(t: String, _tone: String) -> void: print("%6.1f  %s" % [b.clock, t]))
 	c.tasked.connect(func(t: String) -> void: print("%6.1f  ЗАДАЧА: %s" % [b.clock, t]))
 	b.ended.connect(func(_won: bool) -> void: print("%6.1f  КОНЕЦ: %s" % [b.clock, c.result().title]))
+	var names := {}
+	for k: String in c.men: names[b.made[c.men[k]]] = k
+	b.filmed.connect(func(i: int) -> void:
+		var f: Dictionary = b.reel[i]
+		var by: Tank = f.shooter
+		var at: Vector3 = f.target.position
+		print("%6.1f  ПОДБИТ %s: %s, %.0f м, %s, стрелял %.1f м/с, цель %.1f м/с, осталось с каждой стороны %s" % [b.clock, names[f.target], names.get(by, "?"), by.position.distance_to(at) if by else -1.0, f.why, by.speed if by else 0.0, (f.target as Tank).speed, [b.friends.filter(func(t: Tank) -> bool: return t.alive()).size() + int(b.own.alive()), b.foes.filter(func(t: Tank) -> bool: return t.alive()).size()]]))
 	var next := 0.0
 	var watch := OS.get_environment("WATCH")      # one of them: what goes on in his head
 	var real := Time.get_ticks_msec()

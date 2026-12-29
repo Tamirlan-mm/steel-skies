@@ -2,6 +2,7 @@ class_name Chapter extends RefCounted
 ## One chapter of the campaign: a real place on a real day, for either side. The file says who stood
 ## where, what each side had been told, and what comes when (data/chapters). It makes the Roster, and
 ## during the fight it sends the messages, brings up those who come later and says when it is over.
+## A place in a message stands as {x,z}, metres of the game, and is said as a square of the map.
 
 const DIR := "res://data/chapters/"
 const ALL := ["malinava"]
@@ -41,6 +42,7 @@ func roster(world: World) -> Roster:
 		var e := r.add(u.tank, 0 if u.side == side else 1, _clear(world, Vector2(u.at[0], u.at[1]), taken), deg_to_rad(float(u.face)))
 		taken.append(e.at)
 		e.name = u.name
+		e.trade = u.get("trade", "")
 		e.later = u.get("later", false)
 		e.hint = order(u.get("does", {}))
 		men[k] = e
@@ -133,7 +135,7 @@ func _do(s: Dictionary) -> void:
 	for k: String in s.get("order", {}):
 		for b: Bot in battle.bots: if b.me == tank(k) and b.me.alive(): b.told(order(s.order[k]))
 	for k: String in s.get("leave", []): battle.leave(tank(k))
-	if s.has("say") and (not s.has("by") or _speaks(tank(s.by))): for line: Variant in s.say if s.say is Array else [s.say]: battle.word(line, s.get("tone", "plain"))
+	if s.has("say") and (not s.has("by") or _speaks(tank(s.by))): for line: Variant in s.say if s.say is Array else [s.say]: battle.word(Chart.named(line, side), s.get("tone", "plain"))
 	if s.has("task"):
 		task = s.task
 		tasked.emit(task)
