@@ -54,6 +54,9 @@ var _fov := 55.0
 var _jar := Vector3.ZERO    ## the head knocked about: nod, turn, lean, rad
 var _jar_v := Vector3.ZERO
 var _ring := 0.0            ## rad, how strongly everything rattles just now
+var shock := Shock.new()    ## what a blow on the tank leaves in his ears and eyes
+var ring := 1.0             ## how much of the deafness and the ringing he wants to hear
+var dazzle := true          ## and whether he can bear a white flash
 var _breath := 2.0         ## until he coughs next, in the worst of the smoke
 var _ring_t := 0.0
 var _held := Vector3.ZERO   ## what is left of the knocks in the field glasses
@@ -309,7 +312,7 @@ func arrive(s: Seat) -> void:
 
 func input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var k := 0.0021 * sens * (_fov / 55.0) * (0.75 if works() and tank.loader.hands != "" else 1.0)
+		var k := 0.0021 * sens * (_fov / 55.0) * (0.75 if works() and tank.loader.hands != "" else 1.0) * (1.0 - 0.5 * shock.daze)
 		var by := Vector2(-e.relative.x, -e.relative.y) * k
 		if sight and seat == Seat.GUNNER: lay += by
 		elif sight and seat == Seat.RADIO: bow += by
@@ -481,7 +484,7 @@ func _shaken(dt: float) -> Vector3:
 	_ring *= exp(-dt / 0.17)
 	_ring_t += dt * 15.0
 	var buzz := Vector3(_bumps.get_noise_2d(_ring_t, 610.0), _bumps.get_noise_2d(_ring_t, 660.0), _bumps.get_noise_2d(_ring_t, 710.0) * 0.6) * _ring
-	return _jar + buzz + _sway_was.lerp(_sway, Engine.get_physics_interpolation_fraction())
+	return _jar + buzz + shock.sway() + _sway_was.lerp(_sway, Engine.get_physics_interpolation_fraction())
 
 
 ## Back from the free camera: his hands find the gun where his mate has left it.
@@ -537,8 +540,15 @@ func _frame_yaw() -> float:
 	return atan2(z.x, z.z)
 
 
+## Where in the picture a round came in: the eye is burnt out there.
+func flash_at(p: Vector3) -> void:
+	var s := cam.get_viewport().get_visible_rect().size
+	shock.spot = Vector2(0.5, 0.4) if cam.is_position_behind(p) else (cam.unproject_position(p) / s).clamp(Vector2.ONE * -0.2, Vector2.ONE * 1.2)
+
+
 func _process(dt: float) -> void:
 	_climb(dt)
+	shock.step(dt)
 	_asked_t = maxf(0.0, _asked_t - dt)
 	_veil = maxf(0.0, _veil - dt * 1.4)
 	if dying > 0.0:

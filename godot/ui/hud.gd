@@ -59,6 +59,8 @@ var _b: Font = load("res://ui/PTSansNarrow-Bold.ttf")
 var _hurt := 0.0
 var _sheet: Array = []      ## HELP with its gaps filled
 var _u := 1.0
+var _copy: BackBufferCopy
+var _daze: ColorRect        ## his eyes after a blow, over the glass and under the letters
 
 
 func setup(b: Battle) -> Hud:
@@ -70,6 +72,18 @@ func setup(b: Battle) -> Hud:
 	var gaps: Array = OWN[b.own.id].duplicate()
 	for row: Array in HELP: _sheet.append([row[0], row[1] % gaps.pop_front() if "%s" in row[1] else row[1]])
 	add_child(Optic.new().setup(player))
+	_copy = BackBufferCopy.new()
+	_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_copy.show_behind_parent = true
+	add_child(_copy)
+	_daze = ColorRect.new()
+	_daze.show_behind_parent = true
+	_daze.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_daze.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/daze.gdshader")
+	_daze.material = m
+	add_child(_daze)
 	return self
 
 
@@ -89,6 +103,13 @@ func say(text: String, tone := "plain") -> void:
 
 func _process(dt: float) -> void:
 	_hurt = maxf(0.0, _hurt - dt * 1.4)
+	var k := player.shock
+	var white := k.blaze if player.dazzle else k.blaze * 0.25
+	_daze.visible = k.daze > 0.02 or white > 0.01 or k.after > 0.0 or k.lids > 0.0
+	_copy.visible = _daze.visible
+	if _daze.visible:
+		var m := _daze.material as ShaderMaterial
+		for a: Array in [["daze", k.daze], ["blaze", white], ["after", k.after], ["spot", k.spot], ["lids", k.lids], ["aspect", size.x / size.y]]: m.set_shader_parameter(a[0], a[1])
 	for i in range(feed.size() - 1, -1, -1):
 		feed[i][2] += dt
 		if feed[i][2] > 7.0: feed.remove_at(i)

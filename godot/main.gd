@@ -188,6 +188,8 @@ func settle() -> void:
 	if battle:
 		battle.player.sens = menu.sens
 		battle.player.jolt = menu.shake
+		battle.player.ring = menu.ring
+		battle.player.dazzle = menu.flash
 		battle.voices.lang = [battle.own_view.VOICE, "ru", ""][menu.speech]
 	wing.sens = menu.sens
 	if hangar: hangar.wing.sens = menu.sens

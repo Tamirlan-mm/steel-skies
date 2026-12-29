@@ -273,7 +273,7 @@ func _air(dt: float) -> void:
 	fumes.hatches = _holes + hatches.count() + (1 if vitals.burning else 0)
 	fumes.step(dt)
 	var t := fumes.toll(dt)
-	vitals.hands = t.hands
+	vitals.hands = t.hands * (1.0 - 0.5 * pow(vitals.stun, 1.5))
 	if t.harm > 0.0:
 		for r: String in vitals.roles:
 			if vitals.crew[r] > 0.0: vitals.hurt(r, t.harm)

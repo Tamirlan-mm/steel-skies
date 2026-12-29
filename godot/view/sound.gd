@@ -6,6 +6,14 @@ const RAW := "res://assets/extra/"
 var _bank := {}
 var _late: Array = []
 var ears := Vector3.ZERO
+var deaf := 0.0                    ## 0..1: his ears after a blow on the tank
+var mute := 0.0                    ## 1: for a second he hears nothing at all
+var sings := 0.0                   ## the ringing in them
+var _ringing: AudioStreamPlayer
+## The worst passing loss that was measured on men after shell bursts (Murray and Reid, 1946), dB,
+## for every band of the equaliser: 31 62 125 250 500 1000 2000 4000 8000 16000 Hz
+const LOSS := [-2.0, -3.0, -5.0, -9.0, -15.0, -35.0, -60.0, -60.0, -60.0, -60.0]
+var _bands := {}                   ## bus -> its equaliser, on only while he is deaf
 var _hum: AudioStreamPlayer3D      ## the turret drive
 
 
@@ -84,6 +92,10 @@ func _ready() -> void:
 		var lp := AudioEffectLowPassFilter.new()
 		lp.cutoff_hz = 20000.0
 		AudioServer.add_bus_effect(AudioServer.bus_count - 1, lp)
+	if FileAccess.file_exists(RAW + "ears.bin"):
+		_ringing = AudioStreamPlayer.new()
+		_ringing.stream = _ring(RAW + "ears.bin", 2)
+		add_child(_ringing)
 	for k: String in ["amb_wind", "amb_battle"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = _bank[k][0]
@@ -93,13 +105,14 @@ func _ready() -> void:
 		p.play()
 
 
-static func _ring(path: String) -> AudioStreamWAV:
+static func _ring(path: String, sides := 1) -> AudioStreamWAV:
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = 32000
 	w.data = FileAccess.get_file_as_bytes(path)
 	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	w.loop_end = w.data.size() / 2
+	w.stereo = sides == 2
+	w.loop_end = w.data.size() / 2 / sides
 	return w
 
 
@@ -109,7 +122,32 @@ func muffle(inside: bool) -> void:
 	(AudioServer.get_bus_effect(b, 0) as AudioEffectLowPassFilter).cutoff_hz = 1700.0 if inside else 20000.0
 	var n := AudioServer.get_bus_index("Inside")
 	(AudioServer.get_bus_effect(n, 0) as AudioEffectLowPassFilter).cutoff_hz = 20000.0 if inside else 1100.0
-	AudioServer.set_bus_volume_db(n, 0.0 if inside else -9.0)
+	var hush := -50.0 * mute
+	AudioServer.set_bus_volume_db(b, hush)
+	AudioServer.set_bus_volume_db(n, (0.0 if inside else -9.0) + hush)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Intercom"), hush)
+	for bus: String in ["Outside", "Inside", "Intercom"]: _deafen(bus, deaf * (0.8 if bus == "Intercom" else 1.0))     # the phones lie on the ears
+	if _ringing == null: return
+	if sings > 0.03 and not _ringing.playing: _ringing.play()
+	elif sings <= 0.03 and _ringing.playing: _ringing.stop()
+	_ringing.volume_db = linear_to_db(maxf(0.0001, 0.11 * sings * sqrt(sings)))
+
+
+## The high notes go first and the rumble stays: speech without words.
+func _deafen(bus: String, how: float) -> void:
+	var b := AudioServer.get_bus_index(bus)
+	if not _bands.has(bus):
+		for i in AudioServer.get_bus_effect_count(b):
+			if AudioServer.get_bus_effect(b, i) is AudioEffectEQ10: _bands[bus] = i
+		if not _bands.has(bus):
+			AudioServer.add_bus_effect(b, AudioEffectEQ10.new())
+			_bands[bus] = AudioServer.get_bus_effect_count(b) - 1
+	var i: int = _bands[bus]
+	var on := how > 0.02
+	if AudioServer.is_bus_effect_enabled(b, i) != on: AudioServer.set_bus_effect_enabled(b, i, on)
+	if not on: return
+	var e := AudioServer.get_bus_effect(b, i) as AudioEffectEQ10
+	for k in LOSS.size(): e.set_band_gain_db(k, LOSS[k] * how)
 
 
 ## A sound made inside the tank, close by; it goes along with whatever made it.

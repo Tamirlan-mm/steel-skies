@@ -207,6 +207,65 @@ func light(at: Vector3, energy: float, reach: float, life: float, c := Color(1.0
 	_lights.append([l, energy, life, life])
 
 
+## Seen from within. In the T-34 scale jumps off the plate that was struck; in the Tiger there was
+## a yellow flash and no word of scale. Behind a hole there are splinters and sparks in both.
+func inside_hit(view: Node3D, at: Vector3, dir: Vector3, how: String, weight: float) -> void:
+	var hull: Node3D = view.frames.hull
+	var heart: Vector3 = (view.frames.turret as Node3D).global_position + Vector3.DOWN * 0.15
+	var through := how == "pen" or how == "kill"
+	var from := at + dir.normalized() * 0.22
+	# where the plate is from within: on the way from the middle of the men's room to the place
+	for i in 24:
+		if view.holds(from): break
+		from = from.lerp(heart, 0.08)
+	if view.NAME != "Т-34-85" and not through:
+		light(from, 1.6 * weight, 2.2, 0.09, Color(1.0, 0.82, 0.38))
+		return
+	if through: light(from, 9.0, 4.0, 0.12, Color(1.0, 0.95, 0.88))
+	var p := GPUParticles3D.new()
+	p.amount = int({"ricochet": 26, "nonpen": 90}.get(how, 150) * clampf(weight, 0.4, 1.3))
+	p.lifetime = 2.6
+	p.one_shot = true
+	p.explosiveness = 0.94
+	p.randomness = 0.5
+	p.local_coords = true
+	p.visibility_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := ParticleProcessMaterial.new()
+	var q := hull.global_basis.inverse() * (heart - from).normalized()
+	m.direction = q
+	m.spread = 62.0
+	m.initial_velocity_min = 0.4
+	m.initial_velocity_max = 6.5 if through else 3.8
+	m.damping_min = 1.2
+	m.damping_max = 4.0
+	m.gravity = Vector3(0, -4.2, 0)
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 0.16
+	m.scale_min = 0.25
+	m.scale_max = 1.5
+	m.angle_max = 360.0
+	m.angular_velocity_min = -700.0
+	m.angular_velocity_max = 700.0
+	m.lifetime_randomness = 0.6
+	p.process_material = m
+	var flake := QuadMesh.new()
+	flake.size = Vector2(0.007, 0.0045)
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	look.albedo_color = Color(0.40, 0.37, 0.29) if view.NAME != "Т-34-85" else Color(0.36, 0.38, 0.34)
+	look.disable_fog = true
+	flake.material = look
+	p.draw_pass_1 = flake
+	hull.add_child(p)
+	p.position = hull.to_local(from)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+	if through: _sparks(from, dir.normalized(), 46, 11.0, 34.0, 0.5)
+
+
 # ---- the gun
 
 ## As wartime film shows it by day: hardly any fire, and it is gone within a frame; by the next

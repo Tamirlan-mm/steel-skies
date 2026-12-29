@@ -14,6 +14,7 @@ const HEAL_RATE := 0.035
 const SWAP_TIME := 5.0        ## s to pull a dead man aside and get into his place, within the turret or within the hull
 const SWAP_FAR := 9.0         ## and from the one into the other, past the gun and the floor of the turret: both by feel
 const HULL := ["driver", "radio"]
+const STUN := 15.0            ## s till a hand is steady again after a start (tests on pilots)
 const FIRE_SMOTHER := 25.0
 const FIRE_TICK := 3.2
 const BLAST_PEN := 9.0
@@ -43,6 +44,7 @@ var speed := 0.0        ## the tank tells: a crew mends only what stands still
 ## down on the way; it throws no dice and changes nothing.
 var film := {}
 var hands := 1.0        ## how well the men can work: fouled air takes it down
+var stun := 0.0         ## 0..1: a blow on the armour has knocked the wits out of them for a while
 
 # what the crew and the machinery leave of the tank's abilities
 var command := 1.0
@@ -141,6 +143,7 @@ func step(dt: float, orders: Orders) -> void:
 		if crew[r] > 0.0 and crew[r] < HEAL_CAP:
 			crew[r] = minf(HEAL_CAP, crew[r] + dt * HEAL_RATE * (0.45 if burning else 1.0))
 	_wait = maxf(0.0, _wait - dt)
+	stun = maxf(0.0, stun - dt / STUN)
 	_plan_swaps()
 	for s: Dictionary in swaps.duplicate():
 		s.t += dt / _swap_time(s)
@@ -219,6 +222,11 @@ func destroy(blown: bool) -> void:
 func pierced() -> void:
 	holes += 1
 	if holes >= 3 and not (ok.tracks and ok.engine and ok.transmission): destroy(false)
+
+
+## The blow of a round on the plates is felt by everyone inside, more when it came through.
+func shaken(result: String, caliber: float) -> void:
+	stun = minf(1.0, stun + {"ricochet": 0.08, "nonpen": 0.22, "pen": 0.7, "kill": 0.7}.get(result, 0.0) * clampf(caliber / 88.0, 0.3, 1.2))
 
 
 func break_module(key: String) -> void:

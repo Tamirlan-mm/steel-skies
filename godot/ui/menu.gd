@@ -16,6 +16,8 @@ var show_fps := true
 var tank := "tiger"         ## which of the two is ours in the next fight; the other one is the enemy
 var foes := 1               ## how many stand against us there
 var shake := 1.0            ## how much of the jolts the eye is given
+var ring := 1.0             ## deafness and ringing after a hit: for those whose ears ring anyway
+var flash := true           ## the white flash of a round coming in
 var films := 0              ## the kill cam: after every tank, only at the end, never
 var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
 var _head: Label
@@ -36,6 +38,8 @@ func _init() -> void:
 		foes = clampi(c.get_value("a", "foes", foes), 1, MOST)
 		tank = "t34" if c.get_value("a", "tank", tank) == "t34" else "tiger"
 		shake = c.get_value("a", "shake", shake)
+		ring = c.get_value("a", "ring", ring)
+		flash = c.get_value("a", "flash", flash)
 		films = c.get_value("a", "films", films)
 
 
@@ -49,6 +53,8 @@ func save() -> void:
 	c.set_value("a", "foes", foes)
 	c.set_value("a", "tank", tank)
 	c.set_value("a", "shake", shake)
+	c.set_value("a", "ring", ring)
+	c.set_value("a", "flash", flash)
 	c.set_value("a", "films", films)
 	c.save(FILE)
 	changed.emit()
@@ -83,11 +89,19 @@ func _ready() -> void:
 	_home = _button(box, "В ангар", func() -> void: home.emit())
 	_slider(box, "Чувствительность мыши", 0.2, 3.0, sens, func(v: float) -> void: sens = v)
 	_slider(box, "Тряска при выстреле, попадании и на ходу", 0.0, 2.0, shake, func(v: float) -> void: shake = v)
+	_slider(box, "Глухота и звон в ушах после попадания", 0.0, 1.0, ring, func(v: float) -> void: ring = v)
 	_slider(box, "Громкость", 0.0, 1.0, sound, func(v: float) -> void: sound = v)
 	_foes = _choice(box, "Врагов в следующем бою", range(1, MOST + 1).map(func(n: int) -> String: return str(n)), foes - 1, func(i: int) -> void: foes = i + 1)
 	_choice(box, "Графика", ["Быстрая", "Средняя", "Лучшая"], quality, func(i: int) -> void: quality = i)
 	_choice(box, "Килкам", ["После каждого танка", "Только в конце боя", "Выключен"], films, func(i: int) -> void: films = i)
 	_choice(box, "Экипаж говорит", ["На своём языке", "По-русски", "Только текстом"], speech, func(i: int) -> void: speech = i)
+	var w := CheckButton.new()
+	w.text = "Белая вспышка при пробитии"
+	w.button_pressed = flash
+	w.toggled.connect(func(on: bool) -> void:
+		flash = on
+		save())
+	box.add_child(w)
 	var f := CheckButton.new()
 	f.text = "Показывать кадры в секунду"
 	f.button_pressed = show_fps

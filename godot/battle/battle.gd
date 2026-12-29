@@ -442,7 +442,7 @@ func look_round() -> void:
 		_inside_was = how
 		if how == 1: own_view.open_up(true)
 		else: own_view.set_inside(how == 2)
-	if how: own_view.light_inside(1.0, minf(1.0, own.hatches.count() * 0.7), 0.0 if how == 2 else own.fumes.haze)
+	if how: own_view.light_inside(1.0, minf(1.0, own.hatches.count() * 0.7), 0.0 if how == 2 else own.fumes.haze, 0.9 * (1.0 - 0.93 * player.shock.dim))
 	_visit(at)
 	# leaves give way to two tanks at a time: ours, and of the others the one nearest to the eye
 	var near := foe
@@ -487,6 +487,10 @@ func _process(dt: float) -> void:
 	sound.ears = eye()
 	look_round()
 	var in_ := _inside_was == 2 or _visited != null
+	var his := player.ring if watcher == null else 0.0
+	sound.deaf = player.shock.ears * his
+	sound.mute = player.shock.mute * his
+	sound.sings = player.shock.ring * his
 	sound.muffle(in_ or watcher == null and player.sight)
 	sound.hum(own_view.frames.turret, own.turret_vel if own.alive() else 0.0, 1.0 if own.spec.lay.kind == "hydraulic" else 0.35, 1.0 if own.spec.lay.kind == "hydraulic" else 1.5)
 	for l: String in own.hatches.k:
@@ -590,7 +594,12 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 		if s.kind == "HE":
 			world.scenery.blast(at, 5.0, 60.0)
 			var near := 1.0 - own.position.distance_to(at) / 16.0
-			if near > 0.0: player.knock(own.position + Vector3.UP - at, 0.8 * near)
+			if near > 0.0:
+				player.knock(own.position + Vector3.UP - at, 0.8 * near)
+				var heavy := clampf(float(s.shell.caliber) / 88.0, 0.5, 1.3)
+				if near > 0.25:
+					player.shock.blow("blast", heavy, 1.0 + 3.0 * (1.0 - near), player.head_out())
+					sound.near("burst", own_view.frames.hull, own_view.frames.hull.to_local(at).limit_length(2.0), lerpf(-8.0, 6.0, near), 1.0 / sqrt(heavy))
 		return
 	if kind != "tank": return
 	var t: Tank = info.target
@@ -607,13 +616,26 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 		tally.taken += 1
 		var hull: Node3D = own_view.frames.hull
 		var weight := clampf(float(s.shell.caliber) / 88.0, 0.5, 1.2)
-		sound.near("hit_in", hull, hull.to_local(at), 5.0 * weight, 1.0 / weight)
-		if r == "pen" or r == "kill": sound.near("pen_in", hull, hull.to_local(at), 6.0)
+		var through: bool = r == "pen" or r == "kill"
+		var there := hull.to_local(at)
+		var far := player.cam.global_position.distance_to(at)
+		var loud := Shock.close_to(far)            # at the other end of the tank it is a thud, hardly heard over the engine
+		var how := "blast" if s.kind == "HE" and not through else "pen" if through else r
+		sound.near("hit_in", hull, there, (lerpf(-7.0, 5.0, loud) if not through else 5.0) * weight, 1.0 / weight)
+		if how == "blast": sound.near("burst", hull, there, lerpf(0.0, 8.0, loud))
+		else: sound.near("bell", hull, there, linear_to_db(loud) + {"ricochet": 5.0, "nonpen": 9.0}.get(r, 6.0) * weight, 1.0 / sqrt(weight))
+		if through:
+			sound.near("pen_in", hull, there, 6.0)
+			sound.near("rip", hull, there, 11.0)
+		player.flash_at(at)
+		player.shock.blow(how, weight, far, player.head_out())
+		if (player.inside() or player.sight) and (through or loud > 0.3): effects.inside_hit(own_view, at, info.dir, r, weight)
 		player.knock(info.dir, {"ricochet": 0.65, "nonpen": 1.15}.get(r, 1.6) * weight)
 	else:
 		tally.hits += 1
 		if r == "pen" or r == "kill": tally.pens += 1
 		for b: Bot in bots: if b.me == t: b.struck(r)
+	t.vitals.shaken(r, float(s.shell.caliber))
 	_tell(t, r, info.result.events, s.type)
 	if r == "pen": t.vitals.pierced()
 
