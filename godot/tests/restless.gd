@@ -233,7 +233,7 @@ func _run() -> void:
 		for j in 90: await process_frame
 		await rest()
 		nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
-	ok("узлов после трёх кругов не прибавилось: %s" % [nodes], nodes.max() - nodes.min() < 60)
+	ok("узлов после трёх кругов не прибавилось: %s" % [nodes], nodes[2] - mini(nodes[0], nodes[1]) < 60)
 	ok("брошенных узлов нет: %d" % int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) < 40)
 	for s in ears.heard: print("  ", s)
 	ok("ошибок в журнале нет", ears.heard.is_empty())

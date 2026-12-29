@@ -77,8 +77,12 @@ void fragment() {
 		vec2 uv = land_uv(p);
 		vec4 a = texture(land_a, uv);
 		vec2 warp = (vec2(vnoise(p * 0.45), vnoise(p * 0.45 + 5.0)) - 0.5) * 1.1;
-		vec2 grain = floor(p * 14.0);
-		warp += (vec2(hash21(grain), hash21(grain + 17.0)) - 0.5) * 1.0;      // one plant here, the other there: no edge is cut by the metre
+		// one plant here, the other there: no edge is cut by the metre
+		if (dist < 40.0) warp += (vec2(vnoise(p * 9.0) + vnoise(p * 23.0) * 0.7, vnoise(p * 9.0 + 17.0) + vnoise(p * 23.0 + 5.0) * 0.7) - 0.85) * 0.8;
+		else {
+			vec2 grain = floor(p * 14.0);
+			warp += (vec2(hash21(grain), hash21(grain + 17.0)) - 0.5) * 1.0;
+		}
 		vec4 b = texture(land_b, land_uv(p + warp));
 		int crop = land_kind(b.r);
 		n = land_normal(p, dist < 60.0 ? 0.8 : 2.0);

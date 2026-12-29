@@ -122,6 +122,10 @@ def main(clean, roads, orient, far, farwood, out):
     os.makedirs(out, exist_ok=True); R = json.load(open(roads)); O = np.load(orient)
     h = heights(clean, R); h.tofile(out + '/height.f32'); print('height', h.shape, h.min(), h.max())
     r, which, al, side, exact = nearest_on([R[k] for k in ROADS]); names = list(ROADS); cls = np.array([''] + [ROADS[k][0] for k in names]); wid = np.array([0] + [ROADS[k][1] for k in names], 'f4')
+    # where two ways meet the greater one goes through whole, the other one ends at its shoulder
+    for c, w in ('road', 2.6), ('highway', 3.9):
+        them = [k for k in names if ROADS[k][0] == c]; r2, w2, a2, s2, e2 = nearest_on([R[k] for k in them]); over = (e2 < w) & (r2 < w + 1.)
+        r, exact, which = np.where(over, r2, r), np.where(over, e2, exact), np.where(over, np.array([0] + [names.index(k) + 1 for k in them])[w2], which)
     kind = cls[which]; half = wid[which] / 2
     margin = np.select([kind == 'highway', kind == 'road', kind == 'track'], [9.5, 4.6, 1.8]); ways = r < margin
     wood, marsh, meadow, garden = poly(WOOD), poly(MARSH), poly(MEADOW), poly(GARDENS)
@@ -133,12 +137,14 @@ def main(clean, roads, orient, far, farwood, out):
     # the gardens: a strip behind every house, square to the highway; the near end is the kitchen garden, then potatoes, the rest rye, oats, flax
     q0, t, n, _, swing = street(R['highway']); Z, X = np.mgrid[0:S, 0:S] + .5 - H
     along = (X - q0[0]) * t[0] + (Z - q0[1]) * t[1]; off = (X - q0[0]) * n[0] + (Z - q0[1]) * n[1] - swing(along); left = off > 0; off = np.abs(off)
-    lots = np.floor(along / PLOT).astype(int) + 200 * left; g = garden & ~ways; far_end = {}
-    for l in np.unique(lots[g]):
+    lots = np.floor(along / PLOT).astype(int) + 200 * left; g = garden & ~ways
+    here = np.unique(lots[g]); front = arable & (off < 62) & np.isin(lots, here); g |= front      # up to the fence: no rye between it and the house
+    for l in here:
         m = g & (lots == l); z0, z1 = rng.uniform(62, 78), rng.uniform(92, 125); lo = off[m]
         c = np.where(lo < 14, CROP['grass'], np.where(lo < z0, CROP['yard'], np.where(lo < z1, CROP['garden'], CROP[rng.choice(['rye', 'oats', 'potato', 'orchard', 'flax', 'clover'], p=[.26, .2, .22, .14, .08, .1])])))
         crop[m] = c; field[m] = 200000 + l * 10 + np.where(lo < 14, 0, np.where(lo < z0, 1, np.where(lo < z1, 2, 3))); row[m] = np.arctan2(-t[0], t[1]) % np.pi
     hay = meadow & ~ways; f2, c2, r2 = strips(hay, ways, O, False, 100000); field[hay], crop[hay], row[hay] = f2[hay], c2[hay], r2[hay]      # cut piece by piece
+    ids, back, many = np.unique(field, return_inverse=True, return_counts=True); crop[(many[back.reshape(field.shape)] < 180) & arable & ~front] = CROP['grass']      # nobody sows a corner of ten paces
     crop[marsh & ~ways] = CROP['sedge']; crop[wood] = CROP['wood']; crop[ways] = 0; field[ways] = -1
     far_edge = edges(field)
     near = r < np.select([kind == 'highway', kind == 'road', kind == 'track'], [9.4, 4.4, 1.7])
