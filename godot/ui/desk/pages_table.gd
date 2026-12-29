@@ -369,7 +369,7 @@ func waits(text: String) -> void:
 	var p := Page.new(Vector2(122, 32.0 + l.size() * 8.6), "ru_grey" if side == "ru" else "de_grey", side)
 	p.pitch = 3.3
 	p.note(12, 16, "\n".join(l), 7.3, Mark.LEAD if side == "ru" else Mark.NAVY, -1.0)
-	Bits.way(p, 12, p.mm.y - 9.0, "Выйти из комнаты", "Esc", func() -> void: went.emit("leave"), 24)
+	Bits.way(p, 12, p.mm.y - 9.0, "Выйти из комнаты", "Esc", func() -> void: went.emit("leave"), 30)
 	_note = desk.put(p, Vector2(66, 87), 2.5, HIGH + 6)
 	desk.make_room(_note)
 
