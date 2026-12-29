@@ -424,8 +424,15 @@ func _day(b: Battle) -> void:
 
 # ---- a guest
 
+## A picture takes seconds without a graphics card: between them nothing is drawn.
+func _draws(yes: bool) -> void:
+	RenderingServer.render_loop_enabled = yes
+	root.disable_3d = not yes
+
+
 func _guest() -> void:
 	_open()
+	if "look" in flags: _draws(false)
 	await _game()
 	var n := int(a[3])
 	if "comes_late" in flags: await create_timer(15.0).timeout
@@ -472,9 +479,12 @@ func _guest() -> void:
 		await process_frame
 		var gone_by := (Time.get_ticks_msec() - t0) / 1000.0
 		if net.guest == null: break
-		if n == 1 and "look" in flags and gone_by > _seen * 2.5:
+		if n == 1 and "look" in flags and gone_by > _seen * 5.0:
 			_seen += 1
-			root.get_texture().get_image().save_png("%s_%02d.png" % [a[5], _seen])
+			_draws(true)
+			for i in 3: await process_frame
+			if net.guest != null: root.get_texture().get_image().save_png("%s_%02d.png" % [a[5], _seen])
+			_draws(false)
 		if n == 1 and "junk" in " ".join(flags): _junk()
 		if n == 1 and "drop" in flags and gone_by > secs * 0.5:
 			_stat("to", floori(last))

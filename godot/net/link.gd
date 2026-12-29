@@ -149,9 +149,10 @@ func _take(p: ENetPacketPeer, id: int) -> void:
 ## The other end has answered. Nothing is held back when the line gets slow: what is late is of no use, what is needed is small.
 func _tune(p: ENetPacketPeer) -> void:
 	_lock.lock()
-	p.throttle_configure(5000, 32, 0)
-	p.set_timeout(PATIENCE[0], PATIENCE[1], PATIENCE[2])
-	_alive.append(p)
+	if p.get_state() == ENetPacketPeer.STATE_CONNECTED:          # else he is gone again, and the news of it comes next
+		p.throttle_configure(5000, 32, 0)
+		p.set_timeout(PATIENCE[0], PATIENCE[1], PATIENCE[2])
+		_alive.append(p)
 	_lock.unlock()
 
 

@@ -237,7 +237,7 @@ func take(s: Seat) -> void:
 		if s != seat and seat != Seat.COMMANDER and up and tank.vitals.staffed(ROLES[seat]): tank.hatches.open(ROLES[seat], false)
 		tank.vitals.held.erase(ROLES[seat])
 	tank.vitals.held[ROLES[s]] = true
-	if s != Seat.DRIVER and (battle.far == null or seat == Seat.DRIVER and not idle): tank.orders.gear = 0
+	if s != Seat.DRIVER and (battle == null or battle.far == null or seat == Seat.DRIVER and not idle): tank.orders.gear = 0
 	idle = false
 	_settle(s)
 	if s != Seat.GUNNER: tank.orders.by_hand = false
@@ -687,7 +687,8 @@ func _process(dt: float) -> void:
 	head = q.inverse() * off
 	chart.place(eye, off, yaw, _lean, _sway_was.lerp(_sway, Engine.get_physics_interpolation_fraction()))
 	if hands != null:
-		tank.loader.sit(battle.mates[tank].at(Seat.LOADER) != null)
+		# any person in this tank may be the loader; the workshop's tests have a man without a fight
+		tank.loader.sit(battle.mates[tank].at(Seat.LOADER) != null if battle != null else seat == Seat.LOADER and not away and able())
 		if works():
 			var to_hull: Transform3D = (view.nodes.hull.global_transform as Transform3D).affine_inverse()
 			hands.look(to_hull * cam.global_position, (to_hull.basis * -cam.global_basis.z).normalized())
