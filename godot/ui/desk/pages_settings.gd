@@ -57,7 +57,9 @@ class Both extends Page:
 ## `lines` and the settings in `pieces`, by their names.
 static func page(side: String, menu: Menu, where: String, then: Callable, lines := {}, pieces := {}) -> Page:
 	var de := side == "de"
-	var p := Both.new(Vector2(297, 210), "de") if de else Both.new(Vector2(288, 203), "ru_form")
+	var paper: Dictionary = Page.PAPERS["de" if de else "ru_form"].duplicate()
+	if de: paper.flip = Vector2(-1, 1)      # the rust of the clip goes to the right, out of the heading
+	var p := Both.new(Vector2(297, 210) if de else Vector2(288, 203), paper, side)
 	p.pitch = 3.05
 	var x := 14.0
 	var wide := p.mm.x * 0.5 - x - 6.0
