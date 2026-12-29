@@ -34,6 +34,13 @@ func laid_out(page: Control) -> bool:
 	return had.size() > 3 and page.size == all.size
 
 
+## The sheet over a fight or the hangar: whole on the screen, nothing on it runs into anything else.
+func on_paper(menu: Menu) -> bool:
+	if menu.page == null: return false
+	var r: Rect2 = menu._flat.call("place")
+	return Rect2(Vector2.ZERO, menu._flat.size).encloses(r) and menu.page.faults().is_empty() and menu.page.live().size() > 12
+
+
 func until(what: Callable, frames: int) -> void:
 	for i in frames:
 		if what.call(): return
@@ -92,7 +99,7 @@ func _run() -> void:
 	await key(KEY_4)
 	ok("T и 4: снова Tiger, мехвод", h.kind == "tiger" and h.seat == 3)
 	await key(KEY_ESCAPE)
-	ok("Esc: настройки, без «Нового боя»", m.menu.visible and not m.menu._again.visible and paused and laid_out(m.menu))
+	ok("Esc: настройки, без «Нового боя»", m.menu.visible and not m.menu.lines.has("again") and paused and on_paper(m.menu))
 	await key(KEY_ESCAPE)
 	ok("Esc: обратно", not m.menu.visible and not paused)
 	await key(KEY_ENTER)
@@ -119,8 +126,9 @@ func _run() -> void:
 	ok("пересел к прицелу: люк мехвода закрыт", b.own.hatches.k.lid_driver == 0.0 and not b.own.hatches.out.get("driver", false))
 	await _killed(m, b)
 	await key(KEY_ESCAPE)
-	ok("Esc в бою: пауза с «Новым боем» и «В ангар»", m.menu.visible and m.menu._again.visible and m.menu._home.visible and laid_out(m.menu))
-	m.menu._home.pressed.emit()
+	ok("Esc в бою: пауза с «Новым боем» и «В ангар»", m.menu.visible and m.menu.lines.has_all(["again", "home"]) and on_paper(m.menu))
+	m.menu.lines.home.grab_focus()
+	await key(KEY_ENTER, 20)
 	await until(func() -> bool: return m.hangar != null and not m._busy, 200)
 	ok("«В ангар»: ангар, боя больше нет", m.hangar != null and m.battle == null and not is_instance_valid(b) and not paused)
 	printerr("мимо: %d из %d" % [bad, n])
@@ -164,7 +172,8 @@ func _t34() -> void:
 	ok("V: просит каморный", b.own.orders.shell == "APHE")
 	await _killed(m, b)
 	await key(KEY_ESCAPE)
-	m.menu._home.pressed.emit()
+	m.menu.lines.home.grab_focus()
+	await key(KEY_ENTER, 20)
 	await until(func() -> bool: return m.hangar != null and not m._busy, 200)
 	ok("«В ангар»: снова Т-34-85 на месте", m.hangar.kind == "t34")
 	await key(KEY_T, 3)

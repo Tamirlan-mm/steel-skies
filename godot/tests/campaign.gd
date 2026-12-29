@@ -99,7 +99,6 @@ func _run() -> void:
 		await at("front")
 		had.append([root.get_child_count(), t.get_child_count(), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)])
 	ok("к папкам и назад: ничего не остаётся %s" % [had], had[1] == had[2])
-	var was := m.find_children("*", "", true, false)
 	await take(t.main_, "Вместе по сети")
 	await wait(0.6)
 	ok("«Вместе по сети» никто не слушает: записка", t.top != null and t.scene == "front")
@@ -170,7 +169,9 @@ func _run() -> void:
 	ok("итог: %s; прежняя удача не стёрта: %s" % [m.chapter.result().title, m.menu.done], m.chapter.end == "lost" and m.menu.done.malinava.ru == "away")
 	await take(t.main_, "к столу")
 	ok("и к столу: боя больше нет", await at("front") and m.battle == null and m.world == null and not paused and not is_instance_valid(b))
-	for q: Node in m.find_children("*", "", true, false): if not q in was: print("       новый узел: ", m.get_path_to(q), " ", q.get_class(), " ", q.get_script().resource_path if q.get_script() else "")
+	m.menu.whose = "de"           # the Soviet table has other things on it: count the same one
+	m.front()
+	await at("front")
 	var now := [root.get_child_count(), t.get_child_count(), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)]
 	ok("после трёх боёв узлов столько же: было %s, стало %s" % [had[-1], now], now == had[-1])
 

@@ -95,12 +95,12 @@ static func folder(side: String, data: Dictionary, done: Dictionary, name_: Stri
 
 
 ## The slip under the folders: which day it is, and the way back.
-static func slip(side: String, data: Dictionary, back: Callable) -> Page:
+static func slip(side: String, data: Dictionary, back: Callable, to := "к столу") -> Page:
 	var p := Page.new(Vector2(286, 36), {"tint": Page.PAPERS[side].tint, "wear": "", "worn": 0.0, "holes": [], "ragged": 0.14, "curl": 2.0}, side)
 	p.pitch = 3.35
 	p.typed(12, 11, Bits.typist("Кампания 1944–1945. %s, %s, %s." % [data.title, data.day, data.hour], side))
 	p.typed(12, 19, Bits.typist(String(data.where) + ". Чью папку возьмёшь?", side))
-	Bits.word(p, 12, 29.5, "назад, к столу", back)
+	Bits.word(p, 12, 29.5, "назад, " + to, back)
 	return p
 
 

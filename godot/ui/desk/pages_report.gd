@@ -16,7 +16,7 @@ static func figures(c: Chapter, b: Battle, then: Dictionary) -> Array:
 		if not t.vitals.alive: lost[c.data.units[k].side] += 1
 	var got := b.reel.filter(func(f: Dictionary) -> bool: return f.shooter == b.own and f.target != b.own and not (f.target as Tank).vitals.alive).size()
 	return [["Советские танки", "%d из %d" % [lost.ru, all.ru], then.get("ru", "")], ["«Тигры»", "%d из %d" % [lost.de, all.de], then.get("de", "")],
-		["Бой длился", "%d мин %02d с" % [int(b.clock) / 60, int(b.clock) % 60], then.get("long", "")],
+		["Бой длился", "%d м %02d с" % [int(b.clock) / 60, int(b.clock) % 60], then.get("long", "")],
 		["Подбил экипаж", str(got), ""], ["Выстрелов", str(b.tally.shots), ""], ["Попаданий", str(b.tally.hits), ""], ["Пробитий", str(b.tally.pens), ""], ["Попали в тебя", str(b.tally.taken), ""]]
 
 

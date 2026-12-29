@@ -196,7 +196,7 @@ func folders(beside_tank := from_hangar) -> void:
 		line.grow(0.0, 0.0)
 		Bits.whole(p, k, _open.bind(k), _lift.bind(d, s, line))
 		row.append(s)
-	main_ = d.put(CampaignPages.slip(d.side, _data, _back), Vector2(0, 98), -0.4, 1)
+	main_ = d.put(CampaignPages.slip(d.side, _data, _back, "в ангар" if from_hangar else "к столу"), Vector2(0, 98), -0.4, 1)
 	d.set_down(Things.pencil(), Vector2(0, -20), 88.0, 1.0)
 	d.keys(row[0] if d.side == "de" else row[1])
 	await _lay(d, "folders")

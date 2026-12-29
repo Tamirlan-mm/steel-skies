@@ -145,7 +145,7 @@ class Pick extends Pieces.Live:
 			chance.seed = hash(list[i]) + i
 			var w := _w(list[i])
 			_x.append(x)
-			var s := stroke(sweep(Vector2(x - 4.0, rise + 11.0), Vector2(x + w + 5.0, rise + 8.0), 0.02), 7.0, VIOLET, "pen", 1.0 if i == now else 0.0)
+			var s := stroke(sweep(Vector2(x - 4.0, rise + 11.0), Vector2(x + w + 5.0, rise + 8.0), 0.02), 9.0, LEAD, "lead", 1.0 if i == now else 0.0)
 			_line.append(s)
 			x += w + gap * U
 		size = Vector2(x - gap * U, tall * U * 1.5)

@@ -32,6 +32,14 @@ The rest: `table` `photo` `seal` `sign` `draw`. On the table: `put` `lay` (photo
 - Sounds: `heard("pencil")` and `heard("stamp")` come from Page and Desk; nothing plays them yet.
 - Pictures and checks: `tests/desk.gd` (see its head). Textures: `tools/ui/paper.py`.
 
+## The papers of the game
+
+- `pages_table.gd` (`TablePages`): which papers lie there and where one goes from each. `main.gd` hears its signals `went`, `go`, `home`.
+- `pages_free.gd`, `pages_campaign.gd`, `pages_report.gd`, `pages_settings.gd`: the sheets. `pages_bits.gd` (`Bits`): words by hand to click, a whole sheet as a button, printed words to choose from, the order of the arrows.
+- `data/papers/<chapter>.json`: a day in the words of the two forms, and the pencil marks for the map in metres. Without it the texts of the chapter are typed as they are.
+- `Menu` keeps the settings (`user://settings.cfg`) and shows their sheet over a fight or the hangar.
+- `tests/papers.gd`: every line by mouse and by keys, every setting in the file, pictures. `tests/campaign.gd`: the way through a real fight. `tests/pause.gd -- sheet`: the pause.
+
 ## Whose work
 
 | What | Author | Licence |
