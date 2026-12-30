@@ -16,6 +16,11 @@ var _half := 0.0
 var _squares := {}         ## square -> [level, [[MultiMesh, name], ...], node]
 var _wait: Array = []
 var _at := Vector2i(1 << 20, 0)
+var _extra := {}           ## squares round the tanks beyond the rings: what stands there hides them all the same
+var _extra_t := 0
+var _m := 0
+var _tops := PackedFloat32Array()      ## for every 4 m: how high the tall ones stand there, m
+var _dense := PackedFloat32Array()     ## and how much of them a metre's look goes through, as Growth.hedged counts
 
 
 func setup(g: Growth, file: String, kinds_: Array, half: float) -> Weeds:
@@ -28,7 +33,68 @@ func setup(g: Growth, file: String, kinds_: Array, half: float) -> Weeds:
 	var cut := (_n * _n + 1) * 4
 	_first = raw.slice(0, cut).to_int32_array()
 	_all = raw.slice(cut).to_float32_array()
+	_reckon()
 	return self
+
+
+const TALL := 1.0          ## m: lower ones hide nothing of a tank
+
+
+func _reckon() -> void:
+	_m = _n * 4
+	_tops.resize(_m * _m)
+	_dense.resize(_m * _m)
+	var own: Array = kinds.map(func(k: String) -> Array: return [float(growth.kit[k].get("wide", growth.kit[k].high * 0.5)) / float(growth.kit[k].high), float(growth.kit[k].hides)])
+	for a in _all.size() / 5:
+		var s := _all[a * 5 + 2]
+		if s < TALL: continue
+		var c := floori((_all[a * 5 + 1] + _half) / 4.0) * _m + floori((_all[a * 5] + _half) / 4.0)
+		if c < 0 or c >= _tops.size(): continue
+		var k: Array = own[int(_all[a * 5 + 4]) >> 3]
+		var r: float = s * k[0]
+		var d: float = PI * r * r / 16.0 * k[1]
+		_tops[c] = (_tops[c] * _dense[c] + s * d) / (_dense[c] + d)
+		_dense[c] += d
+
+
+## What a look goes through of them: near the eye, and round the one looked at.
+func through(a: Vector3, b: Vector3) -> float:
+	if _m == 0: return 0.0
+	var far := a.distance_to(b)
+	var d := (b - a) / maxf(far, 0.01)
+	var got := 0.0
+	for end in 2:
+		var t := 3.0 if end == 0 else 1.0
+		while t < (minf(far * 0.5, float(LOOK[2])) if end == 0 or far < 2.0 * float(LOOK[2]) else CELL):
+			var p := a + d * t if end == 0 else b - d * t
+			var i := floori((p.x + _half) / 4.0)
+			var j := floori((p.z + _half) / 4.0)
+			if i >= 0 and j >= 0 and i < _m and j < _m:
+				var c := j * _m + i
+				if _dense[c] > 0.0 and p.y - growth.ground.height(p.x, p.z) < _tops[c]: got += 2.0 * _dense[c]
+			t += 2.0
+	return got
+
+
+## The squares round the tanks that stand beyond the rings.
+func afar(eye: Vector3, at: Array) -> void:
+	_extra_t -= 1
+	if _extra_t > 0 or _all.is_empty(): return
+	_extra_t = 12
+	var want := {}
+	for p: Vector3 in at:
+		if Vector2(p.x - eye.x, p.z - eye.z).length() < float(LOOK[2]) - 40.0: continue
+		for dj in [-10.0, 10.0]:
+			for di in [-10.0, 10.0]:
+				var i := floori((p.x + di + _half) / CELL)
+				var j := floori((p.z + dj + _half) / CELL)
+				if i >= 0 and j >= 0 and i < _n and j < _n and _first[j * _n + i] != _first[j * _n + i + 1]: want[j * _n + i] = true
+	for k: int in _extra:
+		if not want.has(k) and _squares.has(k) and _level(k % _n, k / _n) > 2:
+			_squares[k][2].queue_free()
+			_squares.erase(k)
+	_extra = want
+	for k: int in want: if not _squares.has(k): _sow(k)
 
 
 func _process(_dt: float) -> void:
@@ -53,7 +119,7 @@ func follow(eye: Vector3) -> void:
 				if _squares[k][0] != l: _show(_squares[k], l)
 			else: fresh.append([Vector2(i - c.x, j - c.y).length_squared(), k])
 	for k: int in _squares.keys():
-		if _level(k % _n, k / _n) > 2:
+		if _level(k % _n, k / _n) > 2 and not _extra.has(k):
 			_squares[k][2].queue_free()
 			_squares.erase(k)
 	fresh.sort()

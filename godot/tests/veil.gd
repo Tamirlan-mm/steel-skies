@@ -2,7 +2,7 @@ extends SceneTree
 ## Do the others see through hay and leaves better than he who is played? For pairs of places all over the field the
 ## picture is drawn and it is counted how much of a tank can really be seen in it; beside that stands what the bots
 ## reckon with (Battle.shown), from the commander's eye and from the gunner's sight, there and back.
-## xvfb-run godot --path godot --resolution 480x270 --fixed-fps 30 --script res://tests/veil.gd -- <seed> <pairs> [folder for pictures]
+## xvfb-run godot --path godot --resolution 480x270 --fixed-fps 30 --script res://tests/veil.gd -- <seed> <pairs> [folder for pictures] [only these pairs: 4,13]
 const EYES := {"commander": 2.75, "sight": 2.15}
 var cam := Camera3D.new()
 var w: World
@@ -28,7 +28,7 @@ func rays(e: Vector3) -> Array:
 		var p: Vector3 = q[0]
 		var d := p - e
 		var free := w.ground.look(e, d.normalized(), d.length()) >= d.length() - 1.0 and not w.scenery.blocked(e, p)
-		out.append([snappedf(w.hedged(e, p, 0.0) + w.leaves(e, p), 0.01) if free else 99.0, w.ground.veiled(e, p)])
+		out.append([snappedf(w.hedged(e, p, 2.5) + w.leaves(e, p) + w.reeds(e, p), 0.01) if free else 99.0, w.ground.veiled(e, p)])
 	return out
 
 func count(i: Image) -> int:
@@ -113,9 +113,12 @@ func _run() -> void:
 		many -= 1
 		dummy.position = qa
 		dummy.rotation.y = rng.randf() * TAU
+		if a.size() > 3 and not str(many) in a[3].split(","): continue
 		w.follow(from)
 		w.carpet._far_t = 0
 		w.carpet.afar(from, [qa])
+		w.weeds._extra_t = 0
+		w.weeds.afar(from, [qa])
 		for who: String in EYES:
 			var e := pa + Vector3.UP * float(EYES[who])
 			cam.look_at_from_position(e, mid)

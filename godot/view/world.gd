@@ -314,7 +314,14 @@ func follow(eye: Vector3) -> void:
 
 ## The corn round those who stand so far off that no other is drawn there.
 func carpet_afar(eye: Vector3, tanks: Array) -> void:
-	if carpet != null: carpet.afar(eye, tanks.filter(func(t: Tank) -> bool: return not t.off).map(func(t: Tank) -> Vector3: return t.position))
+	if carpet == null: return
+	var at: Array = tanks.filter(func(t: Tank) -> bool: return not t.off).map(func(t: Tank) -> Vector3: return t.position)
+	carpet.afar(eye, at)
+	weeds.afar(eye, at)
+
+
+## Reed, hemp and such, taller than a man, that a look goes through.
+func reeds(a: Vector3, b: Vector3) -> float: return weeds.through(a, b) if weeds != null else 0.0
 
 
 func hedge_at(p: Vector3) -> bool: return growth.hedge_at(p)
