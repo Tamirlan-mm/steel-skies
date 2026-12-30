@@ -54,7 +54,7 @@ func _choice() -> void:
 	var x0 := size.x * 0.5 - all * 0.5
 	var tall := cells.size() * LINE * _u
 	var y := size.y * 0.45 - tall * 0.5
-	Letters.shade(self, Vector2(size.x * 0.5, y + tall * 0.5), Vector2(all * 0.80 + 120 * _u, tall * 0.85 + 150 * _u), 0.62 * k)
+	Letters.shade(self, Vector2(size.x * 0.5, y + tall * 0.5), Vector2(all * 0.95 + 200 * _u, tall * 0.95 + 210 * _u), 0.72 * k)
 	var room := change.left()
 	var head := "В какой танк пересесть?"
 	Letters.put(self, Vector2(size.x * 0.5, y - 52 * _u), head, 40 * _u, Color(Letters.INK, k), true, 1)
@@ -75,4 +75,4 @@ func _choice() -> void:
 	var foot := y + tall + 50 * _u
 	var says := "Менять танк можно сколько угодно раз" if room == Switch.ALWAYS else "Сменить танк можно ещё %s" % Switch.times(room)
 	Letters.put(self, Vector2(size.x * 0.5, foot), says, 25 * _u, Color(Letters.INK, 0.86 * k), false, 1)
-	Letters.put(self, Vector2(size.x * 0.5, foot + 36 * _u), "цифра — пересесть   ·   колесо и Enter — тоже   ·   U или Esc — остаться", 25 * _u, Color(Letters.INK, 0.72 * k), false, 1)
+	Letters.put(self, Vector2(size.x * 0.5, foot + 36 * _u), "цифра или колесо и Enter — пересесть   ·   U или Esc — остаться", 25 * _u, Color(Letters.INK, 0.72 * k), false, 1)
