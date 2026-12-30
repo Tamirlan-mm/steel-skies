@@ -3,8 +3,9 @@ extends SceneTree
 ## from every seat, with the hatch open, over the map and at the sight; as often as he has allowed himself and no more. After
 ## each change the eye, the hands and the instruments are those of the new tank, and the old one fights on by itself.
 ## godot --headless --path godot --fixed-fps 60 --audio-driver Dummy --script res://tests/switch.gd -- <de|ru> [seats|harm|limit]
-## The levers and the trigger are tried only where there is a screen (xvfb-run, without --headless).
-## Pictures instead of checks (needs a screen): -- <de|ru> pic <folder>
+## The levers and the trigger are tried only where the pointer can be caught: instead of --headless,
+## xvfb-run -a godot --rendering-method dummy ...
+## Pictures instead of checks (needs a screen): -- <de|ru> pic <folder> [list after crew lost]
 var bad := 0
 var n := 0
 var m: Node
@@ -86,12 +87,12 @@ func drives(b: Battle) -> void:
 	if DisplayServer.get_name() == "headless": return            # without a pointer that can be caught nothing is steered
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var t := b.own
-	var at := t.position
-	var turned := t.rotation.y
 	Input.action_press("back")
-	await wait(2.5)
+	for i in 80:                          # it may still roll ahead, as its bot has driven it
+		if t.speed < -0.3 or not t.vitals.works.can_go(): break
+		await wait(0.1)
+	ok("  едет по рычагам: %.1f м/с" % t.speed, t.speed < -0.3 or not t.vitals.works.can_go())
 	Input.action_release("back")
-	ok("  едет по рычагам: %.1f м" % at.distance_to(t.position), at.distance_to(t.position) > 0.3 or absf(angle_difference(turned, t.rotation.y)) > 0.05 or not t.vitals.works.can_go())
 	var p := b.player
 	if not t.vitals.staffed("gunner"): return
 	p.take(Player.Seat.GUNNER)
@@ -124,7 +125,8 @@ func stars() -> void:
 	q.queue_free()
 
 
-func nodes() -> Array: return [m.battle.get_child_count(), m.battle.effects.get_child_count(), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)]
+## Pieces of a tank that has burst meanwhile are not counted.
+func nodes() -> Array: return [m.battle.get_children().filter(func(q: Node) -> bool: return not q is PhysicsBody3D).size(), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)]
 
 
 ## From every seat, over the map, out of the hatch, at the sight; and the one he has left goes on by itself.
@@ -144,7 +146,7 @@ func seats() -> void:
 			await wait(1.2)
 		await over(s[0])
 		had.append(nodes())
-	ok("узлы не копятся: %s" % [had], had[-1][2] <= had[0][2] and had[-1][0] <= had[0][0] + 2)
+	ok("узлы не копятся: %s" % [had], had[-1] == had[0])
 	if goes.get("do", "") == "run" or goes.has("to"): ok("первый танк идёт дальше сам: %.0f м" % at.distance_to(first.position), at.distance_to(first.position) > 15.0 or not first.alive())
 	else: print("       первому приказано: ", goes)
 
@@ -170,10 +172,9 @@ func harm() -> void:
 	ok("прежний потерян, исход открыт", not b.over and not b.done() and m.chapter.end == "")
 	# the tank is lost, he goes over at once, and the look at it from outside must not come after him
 	b.own.vitals.destroy(false)
-	await wait(0.2)
-	if b.player.dead < 0.0: await over("сразу после потери")
+	b.change.over_to(b.change.others()[0])
 	await wait(3.0)
-	ok("взгляд снаружи не догоняет", b.onlooker == null or not b.own.alive())
+	ok("взгляд снаружи не догоняет", b.onlooker == null and b.own.alive() and b.player.cam.current)
 	# his own man is killed: dark, then he is another of them, and then he may go
 	b.own.vitals.kill_man("commander")
 	b.player.killed()
@@ -240,9 +241,15 @@ func _run() -> void:
 	m.rehearsal = false
 	m.opens = "table"
 	TablePages.still = true
+	if "pic" in a:                       # straight into the fight, and nothing is drawn but what is kept
+		RenderingServer.render_loop_enabled = false
+		root.disable_3d = true
+		m.straight = true
+		m.menu.quality = 1
+		m.menu.changes = 2
+		m.chapter = Chapter.new().setup("malinava", side)
 	root.add_child(m)
-	RenderingServer.render_loop_enabled = false
-	while m._busy or m.table.scene != "front": await process_frame
+	while "pic" not in a and (m._busy or m.table.scene != "front"): await process_frame
 	if "pic" in a: await pictures(a[a.find("pic") + 1])
 	else:
 		stars()
@@ -257,27 +264,43 @@ func _run() -> void:
 
 # ---- pictures
 
-func shoot(to: String, what: String) -> void:
-	RenderingServer.render_loop_enabled = true
-	for i in 6: await process_frame
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/%s_%s_%d.png" % [to, what, side, root.size.x])
-	RenderingServer.render_loop_enabled = false
+## On both shapes of screen, or on the usual one only.
+func shoot(to: String, what: String, wide := false) -> void:
+	var only := Array(OS.get_cmdline_user_args()).slice(3)
+	if not only.is_empty() and not what in only: return
+	for z: Vector2i in [Vector2i(1920, 1080), Vector2i(3440, 1440)] if wide else [Vector2i(1920, 1080)]:
+		root.size = z
+		for i in 2: await process_frame
+		root.disable_3d = false
+		RenderingServer.render_loop_enabled = true
+		for i in 3: await process_frame
+		await RenderingServer.frame_post_draw
+		var i := root.get_texture().get_image()
+		if i != null: i.save_png("%s/%s_%s_%d.png" % [to, what, side, z.x])
+		RenderingServer.render_loop_enabled = false
+		root.disable_3d = true
+		print(what, " ", z, " after ", Time.get_ticks_msec() / 1000, " s")
 
 
 func pictures(to: String) -> void:
-	await day(2)
+	while m._busy or m.battle == null or m.hud == null: await process_frame
+	print("in the fight after ", Time.get_ticks_msec() / 1000, " s")
 	var b: Battle = m.battle
-	b.friends[0].vitals.works.engine = 0.0
+	for q: Bot in b.bots.duplicate(): if q.me in b.foes: b.bots.erase(q)
+	for k: Roster.Entry in b.made: if b.made[k].off and b.made[k] in b.friends: b.bring(k)
+	await wait(12.0)
+	b.friends[0].vitals.works.engine_ok = false
+	b.friends[1].vitals.kill_man("loader")
 	await press(KEY_U)
 	await wait(0.6)
-	await shoot(to, "list")
+	await shoot(to, "list", true)
 	await press(KEY_2)
 	await wait(1.5)
 	await shoot(to, "after")
-	await press(KEY_TAB)
-	await wait(0.4)
+	Input.action_press("report")
+	await wait(0.6)
 	await shoot(to, "crew")
+	Input.action_release("report")
 	b.own.vitals.destroy(false)
 	for i in 100:
 		if b.done(): break

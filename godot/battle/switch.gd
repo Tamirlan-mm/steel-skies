@@ -242,6 +242,7 @@ func over_to(t: Tank) -> void:
 	_fit = t.vitals.works.can_go() and t.vitals.works.gun_ok
 	_dead = false
 	moved.emit()
+	b.said.emit("Теперь твой танк: %s. Сменить можно %s" % [name_of(t).trim_suffix(", твой прежний"), words()] if left() != 0 else "Теперь твой танк: %s. Больше менять нельзя" % name_of(t).trim_suffix(", твой прежний"), "plain")
 
 
 ## He gets out: the men are left to themselves, nothing of his hands stays on the levers and at the breech.
