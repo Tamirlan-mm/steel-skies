@@ -22,6 +22,7 @@ static func after(side: String, how: String) -> Array:
 	var b := Battle.new()
 	b.clock = 700.0
 	b.tally = {"shots": 14, "hits": 9, "pens": 6, "taken": 3}
+	Switch.new().setup(b, 3).used = 2
 	return [c, b]
 
 
@@ -48,7 +49,7 @@ func _shots(to: String, which: PackedStringArray) -> void:
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(back)
 	root.move_child(back, 0)
-	menu.done = {"malinava": {"de": "lost", "ru": "away"}}
+	menu.done = {"malinava": {"de": "won", "ru": "away", "stars": {"de": 4, "ru": 2}}}
 	for what: String in which:
 		var side := "ru" if what.ends_with("ru") else "de"
 		var name_ := what.trim_suffix("_" + side)
@@ -80,7 +81,7 @@ func _show(name_: String, side: String) -> void:
 			t._bend()
 			await create_timer(0.6).timeout
 		"report":
-			var f := after(side, "lost" if side == "de" else "away")
+			var f := after(side, "won" if side == "de" else "away")
 			await t.report(f[0], f[1])
 			(f[1] as Battle).free()
 		"wait": await t.wait(menu.tank, "МАЛИНОВКА", ["Кампания", "", "Латвия, шоссе Двинск — Резекне"], "Загружаю карту.\nБой начнётся сам")
@@ -301,6 +302,20 @@ func _day(side: String) -> void:
 	await _readable(side + " order")
 	for s: Sheet in t.desk.sheets: if s.page and s.page.name != "Chart": for f: String in s.page.faults(): ok(false, "%s order: %s" % [side, f])
 	await _reached(side + " order", t.main_.page, func(m: Control) -> Vector2: return _on_table(t.main_, m))
+	# how often he may change his tank: the mouse, the keys, and the file remembers
+	var slip: Sheet = t.desk.row[0]
+	var many: Stars.Allowed = slip.page.live()[0]
+	for i: int in [3, 0]:
+		var spot: Rect2 = many._spots[i]
+		_click(t.desk.on_screen(slip, many.get_transform() * spot.get_center() / Mark.U))
+		ok(menu.changes == i and _filed("changes") == i, "%s: change %d of tank, the file says %s" % [side, i, _filed("changes")])
+	many.grab_focus()
+	_press(KEY_LEFT)
+	ok(menu.changes == 4 and _filed("changes") == 4, side + ": the keys do not choose how often")
+	_press(KEY_RIGHT)
+	ok(menu.changes == 0, side + ": the keys do not go round")
+	_press(KEY_DOWN)
+	ok(t.desk._keys == t.main_, side + ": from the slip the keys do not come to the order")
 	var map: Sheet = t.desk.sheets.filter(func(s: Sheet) -> bool: return s.page and s.page.name == "Chart")[0]
 	for by: String in ["mouse", "key"]:
 		if by == "mouse": _click(t.desk.size * Vector2(0.3, 0.35))

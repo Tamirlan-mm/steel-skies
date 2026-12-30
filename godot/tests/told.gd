@@ -58,7 +58,9 @@ func _run() -> void:
 			hud.feed.clear()
 			b.crew.sights[b.foe].seen = true
 			var lines: Array = []
-			var hear := func(text: String, _tone: String) -> void: lines.append(text)
+			# a frightened man's cry is not a report
+			var hear := func(text: String, _tone: String) -> void:
+				if not b.cries().values().any(func(c: Array) -> bool: return c[1].any(func(q: Array) -> bool: return text.ends_with(": " + q[2]))): lines.append(text)
 			b.said.connect(hear)
 			var was: bool = b.player.dead >= 0.0
 			var through := shoot(b, t, by)

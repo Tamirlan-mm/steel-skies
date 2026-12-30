@@ -14,7 +14,7 @@ const MOST := 5
 const FILE := "user://settings.cfg"
 const SIDE := {"tiger": "de", "t34": "ru"}
 const KEYS := {"show_fps": "fps"}       ## what has another name in the file
-const ALL := ["sens", "sound", "music", "quality", "show_fps", "speech", "foes", "skill", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "whose", "nick", "hud", "tips", "letters"]
+const ALL := ["sens", "sound", "music", "quality", "show_fps", "speech", "foes", "skill", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "changes", "whose", "nick", "hud", "tips", "letters"]
 var sens := 1.0
 var sound := 0.8
 var music := 0.35           ## the gramophone at the table and in the hangar; 0: silent
@@ -33,7 +33,8 @@ var night := 5.0            ## s it stays dark after the death of the man who is
 var own_film := true        ## then he sees what killed him
 var driver := 1             ## how the picture gets to the card: Vulkan, or DirectX 12 (the first choice: under Vulkan the card's driver fell over three times); from the next start
 var nick := ""              ## what the others see him by when they play together
-var done := {}               ## the campaign: chapter -> {side: which end he came to}
+var done := {}               ## the campaign: chapter -> {side: which end he came to, "stars": {side: the most he had}}
+var changes := 0            ## how often he may take another tank in a day of the campaign: the place in Switch.CHOICES
 var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
 var hud := 0                ## in the fight: only the crew's voice, or the plan in its corner too (Hud.always)
 var tips := 1               ## the keys under the picture: never, until he knows them, always (Tips.mode)
@@ -57,6 +58,7 @@ func _init() -> void:
 			if typeof(v) == typeof(get(k)) or v is float and get(k) is int or v is int and get(k) is float: set(k, v)
 		foes = clampi(foes, 1, MOST)
 		skill = clampi(skill, 0, 2)
+		changes = clampi(changes, 0, Switch.CHOICES.size() - 1)
 		if tank != "t34": tank = "tiger"
 		if not whose in ["de", "ru"]: whose = ""
 		if not letters in ["", "ru", "de", "en"]: letters = ""
@@ -69,6 +71,16 @@ func save() -> void:
 	for k: String in ALL: c.set_value("a", KEYS.get(k, k), get(k))
 	c.save(FILE)
 	changed.emit()
+
+
+## A day of the campaign is over: the better of its results stays, and the more stars. They lie beside the ends, so that an
+## older game reads the file as before.
+func result(chapter: String, whom: String, end: String, was_won: bool, won: bool, stars: int) -> void:
+	var had: Dictionary = done.get_or_add(chapter, {})
+	var best: Dictionary = had.get_or_add("stars", {})
+	if not was_won or won and stars > int(best.get(whom, 0)): had[whom] = end
+	if stars > 0: best[whom] = maxi(int(best.get(whom, 0)), stars)
+	save()
 
 
 ## One of the settings gets a new value: kept, and told to whoever goes by it.

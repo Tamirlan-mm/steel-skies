@@ -58,6 +58,7 @@ var _starts := [Vector2.ZERO, Vector2.ZERO]    ## where each side has begun
 var _ended := false
 var made := {}              ## Roster.Entry -> Tank
 var chapter: Chapter        ## the course of the day, when the fight is one of the campaign's
+var change: Switch          ## and how he goes over into another tank; null: he has only the one
 var voices := Voices.new()
 var skill := 1              ## how good the crews on the other side are, 0..2 (Crew.LEVEL)
 var rumour := 90.0          ## m by which they are out, who are told where the others have come up
@@ -129,9 +130,7 @@ func setup_roster(w: World, seed_n: int, r: Roster) -> Battle:
 	shells.impact.connect(_on_impact)
 	shells.passed.connect(func(p: Vector3, miss: float) -> void: sound.play("whiz", p, 4.0 - miss * 0.4, 1.0, 200.0, false))
 	for t: Tank in tanks: _run_up(t)
-	for q: Array in own_view.VENTS: _vents.append(effects.vent(own_view.frames.turret, q[1], q[2]))
-	own.breech_open.connect(func() -> void: effects.breech_smoke(own_view.frames.gun, own_view.BREECH))
-	if own.loader != null: own.loader.did.connect(_on_loader)
+	live_in(true)
 	effects.warm(own_view)
 	Replay.warm()
 	var warm := {own.id: true}
@@ -153,6 +152,23 @@ func setup_roster(w: World, seed_n: int, r: Roster) -> Battle:
 		coming[e.team] += 1
 		late.set_off(true)
 	return self
+
+
+## What is heard and seen of our own tank only, by those who sit in it: its breech, its loader, the smoke that leaves it.
+func live_in(on: bool) -> void:
+	if on:
+		for q: Array in own_view.VENTS: _vents.append(effects.vent(own_view.frames.turret, q[1], q[2]))
+		own.breech_open.connect(_on_breech)
+		if own.loader != null: own.loader.did.connect(_on_loader)
+		return
+	for p: GPUParticles3D in _vents: p.queue_free()
+	_vents.clear()
+	own.breech_open.disconnect(_on_breech)
+	if own.loader != null: own.loader.did.disconnect(_on_loader)
+
+
+func _on_breech() -> void:
+	effects.breech_smoke(own_view.frames.gun, own_view.BREECH)
 
 
 ## One of those who were to come later comes up now, at the place of his entry.
@@ -759,6 +775,11 @@ func go_out() -> void:
 	if watcher == null: watch_from(null)
 
 
+## The same some time after his tank was lost: by then he may sit in another.
+func _step_out(of: Tank) -> void:
+	if of == own and not own.alive(): go_out()
+
+
 ## A free camera takes over, or (null) the man in the seat looks again.
 func watch_from(c: Camera3D) -> void:
 	if c == null and onlooker != null: c = onlooker.cam
@@ -951,7 +972,7 @@ func _film(via: String, info: Dictionary, hole: Breach = null) -> void:
 	var path: PackedVector3Array = s.path.duplicate()
 	path.append(info.point)
 	reel.append({"target": t, "film": t.vitals.film, "path": path, "dir": info.get("dir", s.vel.normalized()), "normal": info.get("normal", Vector3.UP), "via": via, "hole": hole,
-		"hit": info.get("hit", {}), "caliber": float(s.shell.caliber), "speed": s.vel.length(), "time": Shells.LIFE - float(s.life), "why": t.vitals.why, "shooter": s.shooter})
+		"hit": info.get("hit", {}), "caliber": float(s.shell.caliber), "speed": s.vel.length(), "time": Shells.LIFE - float(s.life), "why": t.vitals.why, "shooter": s.shooter, "ours": s.shooter == own})
 
 
 ## Why the turret does not go on.
@@ -1142,7 +1163,7 @@ func _dies(t: Tank, data: Dictionary) -> void:
 	if over:                                      # it was decided before
 		if t != own: return
 		tell("Экипаж покидает машину" if t.vitals.living() > 0 else "Экипаж погиб", "bad", [])
-		if not dead: get_tree().create_timer(OUT, false).timeout.connect(go_out)
+		if not dead: get_tree().create_timer(OUT, false).timeout.connect(_step_out.bind(t))
 		return
 	get_tree().create_timer(1.5, false).timeout.connect(func() -> void:
 		var i := _reel_of(t)
@@ -1165,7 +1186,7 @@ func _dies(t: Tank, data: Dictionary) -> void:
 	elif ours: said.emit("Потерян последний наш танк: %s" % views[t].NAME, "bad")
 	elif seen(t): tell(("Готов!" if not blown else "Горит боеукладка!") + (" Экипаж бросает машину" if t.vitals.living() > 0 else ""), "good")
 	if dead: return                               # the rest when it has been dark long enough: passed()
-	if t == own: get_tree().create_timer(OUT, false).timeout.connect(go_out)
+	if t == own: get_tree().create_timer(OUT, false).timeout.connect(_step_out.bind(t))
 	if over: get_tree().create_timer(3.2, false).timeout.connect(_end)
 
 

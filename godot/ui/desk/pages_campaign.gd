@@ -119,7 +119,10 @@ static func folder(side: String, data: Dictionary, done: Dictionary, name_: Stri
 	lines.append("")
 	lines.append(Bits.typist("Твой танк: " + String(TANK[data.units[me.me].tank]), side))
 	var was := earlier(data, done, name_, side)
-	return cover(side, size_mm, String(data.title).to_upper(), Bits.typist(data.day, side), lines, "Твой прошлый итог:\n" + was if was != "" else "")
+	var p := cover(side, size_mm, String(data.title).to_upper(), Bits.typist(data.day, side), lines, "Твой прошлый итог:\n" + was if was != "" else "")
+	var had: Dictionary = (done.get(name_, {}) as Dictionary).get("stars", {})
+	if had.has(side): p.put(Stars.new(int(had[side]), side, 5.6), 14, size_mm.y - 29.5).rotation_degrees = -1.0
+	return p
 
 
 ## The slip under the folders: which day it is, and the way back.

@@ -132,7 +132,7 @@ static func bind() -> void:
 		"ahead": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "coax": [KEY_SPACE], "sight": [KEY_SHIFT],
 		"ap": [KEY_Z], "he": [KEY_X], "third": [KEY_V], "extinguish": [KEY_F], "aid": [KEY_H], "smoke": [KEY_G], "seat": [KEY_C],
 		"seat_0": [KEY_1], "seat_1": [KEY_2], "seat_2": [KEY_3], "seat_3": [KEY_4], "seat_4": [KEY_5],
-		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "lid": [KEY_L], "own_gear": [KEY_R], "free": [KEY_P], "mg_scale": [KEY_B], "chart": [KEY_M], "chart_names": [KEY_N], "reel": [KEY_K], "help": [KEY_F1], "report": [KEY_TAB], "again": [KEY_ENTER, KEY_KP_ENTER],
+		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "lid": [KEY_L], "own_gear": [KEY_R], "free": [KEY_P], "mg_scale": [KEY_B], "chart": [KEY_M], "chart_names": [KEY_N], "reel": [KEY_K], "change": [KEY_U], "help": [KEY_F1], "report": [KEY_TAB], "again": [KEY_ENTER, KEY_KP_ENTER],
 	}
 	for a: String in keys:
 		if InputMap.has_action(a): continue
