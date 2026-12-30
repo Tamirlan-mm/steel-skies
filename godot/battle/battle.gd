@@ -70,6 +70,7 @@ var _after: Array = []        ## what a round did to us, till it has been told t
 
 const APART := [850.0, 1450.0]     ## m between two sides that come on: nearer than that the first shots fall before anybody has got to his place
 const CRIES := {"engine": "engine", "stall": "engine", "fuel": "engine", "drive": "transmission", "side_l": "tracks", "side_r": "tracks", "ring": "traverse", "elev": "elevation", "gun": "breech"}      ## what does not work -> what is called out
+const LEFT := ["lame", "mute", "useless", "nerves", "changed"]      ## why they get out of a tank that is not lost to the enemy in that moment
 const OUT := 1.6             ## s after his tank is lost that he looks at it from outside: there is nothing left to do in it
 const POT := 25.0             ## s a canister on the stern smokes: by feel, the manual only says how it is lit
 const FLIES := 16              ## tenths of a second a bullet is followed: some 1200 m
@@ -932,8 +933,8 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 			sound.play("cook", t.position, 4.0, randf_range(0.85, 1.15), 1500.0)
 		"burst":
 			if t == own:
-				if player.dead < 0.0: go_out()
-				else: player.shock.boom()
+				if player.dead < 0.0 and onlooker == null: player.killed()
+				if player.dead >= 0.0: player.shock.boom()
 			if far != null: seed(7 + tanks.find(t))      # everywhere the same lids fly
 			pyre(t).burst(data.how)
 			if far != null: randomize()
@@ -1015,6 +1016,9 @@ func _dies(t: Tank, data: Dictionary) -> void:
 	var blown: bool = data.blown
 	voices.hush(INF if t == own else 8.0)         # no word over the end of a tank: only the blow, the fire and the battle
 	pyre(t)
+	# shot or burnt out from under him: that is the end of it for him too, whether he got out or not. He looks on from
+	# outside at once only if they left a tank that could do no more
+	if t == own and player.dead < 0.0 and onlooker == null and not t.vitals.why in LEFT: player.killed()
 	var dead := t == own and player.dead >= 0.0
 	var at := _reel_of(t)
 	if at >= 0: reel[at].why = t.vitals.why

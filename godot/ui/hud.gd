@@ -59,6 +59,7 @@ var _copy: BackBufferCopy
 var _daze: ColorRect        ## his eyes after a blow, over the glass and under the letters
 var _plan := ColorRect.new()
 var _over := Control.new()  ## the talk: it is read over the report too
+var _black := ColorRect.new()   ## he is dead, or his tank is lost: nothing shines through it, not the glass, not a word
 var _n := 0
 var _task_t := -1.0
 var _end_k := 0.0
@@ -104,6 +105,11 @@ func setup(b: Battle) -> Hud:
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.draw.connect(_talk)
 	add_child(_over)
+	_black.color = Color.BLACK
+	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_black.visible = false
+	add_child(_black)
 	tips = Tips.new(b)
 	return self
 
@@ -299,6 +305,8 @@ func _process(dt: float) -> void:
 	_u = minf(size.y / 1080.0, size.x / 1728.0)
 	var k := player.shock
 	var white := k.blaze if player.dazzle else k.blaze * 0.25
+	_black.visible = battle.onlooker == null and player.dead >= 0.0
+	_black.color.a = player.dark()
 	_daze.visible = battle.onlooker == null and (k.daze > 0.02 or white > 0.01 or k.after > 0.0 or k.lids > 0.0 or k.blur > 0.0004)
 	_copy.visible = _daze.visible
 	if _daze.visible:
@@ -339,9 +347,7 @@ func _draw() -> void:
 		return
 	var t := battle.own
 	var night := player.dark()
-	if player.dead >= 0.0:                # the dead read nothing
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, night))
-		return
+	if player.dead >= 0.0: return         # the dead read nothing: _black lies over everything
 	if night > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.012, 0.01, 0.01, night))
 		Letters.put(self, size * Vector2(0.5, 0.48), _why(t), 38 * _u, Color(Letters.INK, night), true, 1)

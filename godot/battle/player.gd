@@ -341,8 +341,8 @@ func _another() -> void:
 
 ## How dark it is before his eyes, 0..1: he is dead, or on his way through the tank.
 func dark() -> float:
+	if dead >= 0.0: return smoothstep(0.07, 0.20, dead) if shock.struck() else smoothstep(0.0, 0.8, dead)      # by a round: at once; by fire and wounds: his senses leave him
 	if away: return 0.0
-	if dead >= 0.0: return smoothstep(0.07, 0.20, dead) if shock.struck() else smoothstep(0.0, 1.3, dead)      # by a round: at once; by fire and wounds: his senses leave him
 	var t := tank.vitals.moving(ROLES[seat]) if tank.alive() else -1.0
 	return smoothstep(0.0, 1.0, _veil) if t < 0.0 else smoothstep(0.0, 0.12, t)
 

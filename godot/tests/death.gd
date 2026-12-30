@@ -147,14 +147,32 @@ func _run() -> void:
 	await wait(0.7)
 	ok("пробел обрывает темноту, повтор выключен: снаружи, «%s»" % m.hud.result, p.dead < 0.0 and not m.replay.on and m.battle.onlooker != null and m.hud.result != "")
 
-	# left the tank alive: as it was before
+	# the tank is shot out from under him, he gets out alive: black as well, the film, then from outside
 	await fight()
 	p = m.battle.player
+	m.menu.night = 2.0
+	m.menu.own_film = true
+	m.settle()
 	var own: Vitals = m.battle.own.vitals
 	own.rng.seed = 3                         # one in thirty dies getting out of a sound tank: not this time
+	await hit([])
 	own.destroy(false)
+	await wait(0.3)
+	ok("танк подбит, а он жив: тоже черно (%.2f)" % p.dark(), p.dark() == 1.0 and own.crew.commander > 0.0 and m.battle.onlooker == null)
+	s = await film_after(3.0)
+	ok("повтор через %.2f с (просили 2)" % (s + 0.3), absf(s + 0.3 - 2.0) < 0.12)
+	m.replay.finish()
+	await wait(0.5)
+	ok("потом снаружи", m.battle.onlooker != null and p.dark() == 0.0)
+
+	# they leave a tank that could do no more: nobody has killed it in that moment, so there is no darkness
+	await fight()
+	p = m.battle.player
+	own = m.battle.own.vitals
+	own.rng.seed = 3
+	own.give_up("lame")
 	await wait(1.0)
-	ok("танк брошен, а он жив: темноты нет", p.dead < 0.0 and p.dark() == 0.0)
+	ok("бросили неподвижный танк сами: темноты нет", p.dead < 0.0 and p.dark() == 0.0)
 	await wait(2.4)
 	ok("потом снаружи", m.battle.onlooker != null)
 	printerr("мимо %d из %d" % [bad, n])
