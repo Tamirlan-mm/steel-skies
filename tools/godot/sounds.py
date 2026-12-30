@@ -1,4 +1,4 @@
-"""The sounds of the loader's work and of being hit, cut from real recordings, all CC0
+"""The sounds of the loader's work and of being hit, cut from real recordings, all CC0 or CC BY
 (public/media/CREDITS.md). Every entry is a list of layers: recording, from, length (s),
 speed (below 1 = bigger and heavier), dB, start in the mix, low cut and high cut (Hz).
 usage: python3 tools/godot/sounds.py <folder with <freesound id>.wav> godot/assets/extra [only=<names that begin so>, or the names themselves ...]"""
@@ -58,6 +58,33 @@ P = {
  'wood_hit_1': [(794523, 0, .9, .80, 0, 0, 60, 11000), (376035, 7.0, .5, .60, -7, .01, 60, 6000)],
  'wood_hit_2': [(675851, .22, .9, 1.05, 0, 0, 80, 11000), (794523, 0, .9, .62, -4, .01, 50, 7000)],
  'wood_hit_3': [(794523, 0, .9, .68, 0, 0, 60, 11000), (376035, 12.0, 1.0, .75, -5, .06, 80, 8000)],
+ # a machine gun's bullet: a short hard blow and the crumbs of lead after it. Nobody has given away a recording of bullets
+ # on armour; these are real blows on plate of 3, 6 and 16 mm (386111, 386129, 386108), taken faster: the thing that strikes is small
+ 'bullet_plate_1': [(386108, 0, .42, 1.45, 0, 0, 350, 14000), (275727, .5, .30, 1.3, -17, .02, 2500, 14000)],
+ 'bullet_plate_2': [(386108, 0, .40, 1.75, 0, 0, 400, 14000), (386111, 0, .25, 1.5, -9, .003, 900, 14000)],
+ 'bullet_plate_3': [(386129, 0, .40, 1.35, 0, 0, 350, 14000), (275727, 1.1, .30, 1.4, -16, .02, 2500, 14000)],
+ 'bullet_plate_4': [(386129, 0, .38, 1.65, 0, 0, 400, 14000), (386108, 0, .30, 1.2, -8, .002, 300, 9000)],
+ 'bullet_plate_5': [(386111, 0, .36, 1.25, 0, 0, 350, 14000), (386108, 0, .30, 1.3, -5, .001, 300, 9000)],
+ 'bullet_plate_6': [(386111, 0, .34, 1.55, 0, 0, 400, 14000), (275727, 1.9, .30, 1.2, -15, .02, 2500, 14000)],
+ # and in there: what the plate itself carries. A hammer on a steel plate, taken with a microphone fixed to the plate
+ 'bullet_in_1': [(273975, .50, .8, 1.25, 0, 0, 120, 6500), (386108, 0, .3, 1.1, -11, 0, 200, 4000)],
+ 'bullet_in_2': [(273975, 4.81, .8, 1.40, 0, 0, 120, 6500), (386129, 0, .3, 1.0, -11, 0, 200, 4000)],
+ 'bullet_in_3': [(273975, 8.92, .8, 1.15, 0, 0, 120, 6500), (386111, 0, .3, 1.1, -12, 0, 200, 4000)],
+ 'bullet_in_4': [(273975, 15.70, .8, 1.35, 0, 0, 120, 6500), (386108, 0, .3, 1.3, -11, 0, 200, 4000)],
+ 'bullet_in_5': [(273975, 4.81, .8, 1.05, 0, 0, 140, 6500), (386108, 0, .3, .95, -12, 0, 200, 4000)],
+ # the block of glass before a slit takes one: it cracks in its frame and does not fall out
+ 'bullet_glass_1': [(427788, 0, .31, 1.0, 0, 0, 500, 15000), (386129, 0, .25, 1.4, -8, 0, 400, 9000), (155620, 1.05, .5, 1.4, -13, .02, 2500, 15000)],
+ 'bullet_glass_2': [(367624, .03, .45, 1.25, 0, 0, 600, 15000), (386108, 0, .25, 1.5, -8, 0, 400, 9000)],
+ 'bullet_glass_3': [(155620, 6.70, .5, 1.3, 0, 0, 700, 15000), (386111, 0, .25, 1.4, -8, 0, 400, 9000)],
+ # into the ground: a true bullet, the microphone stood by the place where it went in
+ 'bullet_earth_1': [(52357, .04, .55, 1.25, 0, 0, 90, 11000)],
+ 'bullet_earth_2': [(52357, .04, .50, 1.45, 0, 0, 100, 11000), (389630, .18, .3, 1.3, -9, 0, 60, 5000)],
+ 'bullet_earth_3': [(52357, .04, .60, 1.10, 0, 0, 80, 11000)],
+ 'bullet_earth_4': [(389630, .18, .3, 1.5, -2, 0, 70, 7000), (52357, .16, .45, 1.35, 0, 0, 200, 11000)],
+ # into a log or a stem
+ 'bullet_wood_1': [(794523, 0, .5, 1.45, 0, 0, 150, 13000)],
+ 'bullet_wood_2': [(794523, 0, .45, 1.75, 0, 0, 180, 13000), (675851, .22, .3, 1.6, -8, .005, 300, 13000)],
+ 'bullet_wood_3': [(675851, .22, .5, 1.55, 0, 0, 150, 13000)],
  # a wall is torn open, a part of a roof comes down
  'timber_1': [(675851, 2.6, 1.9, .80, 0, 0, 50, 10000), (487142, 2.7, 2.6, .85, -3, .25, 45, 9000)],
  'timber_2': [(487142, 2.8, 3.2, .78, 0, 0, 45, 10000), (811116, .45, 1.9, .72, -5, .35, 40, 7000)],

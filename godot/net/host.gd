@@ -11,7 +11,7 @@ const TWICE := 4
 const BULLETS := 8           ## ticks a bullet is told of again
 const STILL := 30            ## snaps without a change after which a tank is only told of now and then
 const LOOK := 4              ## parts looked at every tick for something new
-const PRIVATE := ["in_the_way", "loaded", "hot", "cool", "seized", "lost", "started", "broke", "fitted", "repaired", "fire_out", "fire_held", "tied", "bled", "dazed", "burnt", "killed", "down", "swap", "swap_done", "healed", "throttle", "shift"]
+const PRIVATE := ["in_the_way", "loaded", "hot", "cool", "seized", "lost", "started", "broke", "fitted", "repaired", "fire_out", "fire_held", "tied", "bled", "dazed", "burnt", "shot", "killed", "down", "swap", "swap_done", "healed", "throttle", "shift"]
 
 ## What a letter is made of.
 enum Ev { PART, FIRED, HIT, FILM, FATE, EVENT, SMOKE, BREECH, DID, SAID, FELL, CRUSH, COME, COMING, BITS, END, LINE, TASK, OFF, MARKS, WOUND }

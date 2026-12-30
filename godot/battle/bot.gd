@@ -45,6 +45,11 @@ func _init(tank: Tank, enemies: Array, b: Battle, had: Crew = null) -> void:
 	me = tank
 	battle = b
 	crew = had if had != null else Crew.new(tank, enemies, b)
+	crew.rides = true
+	if had == null:           # he has come here standing in his cupola, like the commander of the player's tank
+		me.hatches.open("commander", true)
+		me.hatches.k[me.hatches.of.commander] = 1.0
+		me.hatches.climb("commander", 0.0, 0.0)
 	rng.seed = randi()      # so that a fight started from a known seed can be run again
 	_side = 1.0 if rng.randf() < 0.5 else -1.0
 	for f: Tank in enemies: if had == null or crew.sights[f].last == Vector3.INF: hear_of(f)
@@ -105,6 +110,8 @@ func step(dt: float) -> void:
 	var o := me.orders
 	o.fire = false
 	o.coax = false
+	o.bow = false
+	crew.head(dt)
 	asleep = maxf(0.0, asleep - dt)
 	if asleep > 0.0:
 		o.throttle = 0.0
@@ -120,6 +127,7 @@ func step(dt: float) -> void:
 	_smoked = maxf(0.0, _smoked - dt)
 	crew.watch(dt)
 	seen = crew.seen
+	crew.guns(dt)
 	var d := me.position.distance_to(foe.position)
 	o.shell = "AP"
 	for k: String in ["AP", "APHE", "APCR", "HE"]:

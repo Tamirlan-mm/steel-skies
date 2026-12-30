@@ -4,6 +4,12 @@ class_name Hatches extends RefCounted
 ## barrel lies; the engine deck's opens towards the rear. Sizes measured on the model
 ## (tests/hatches.gd holds them against it).
 
+## The lid of the cupola as it stands open, in the turret's frame, measured on the model: middle, the way of its hinge,
+## the way it faces, half its width and height. No bullet goes through it: the T-34's stands before its man like a shield.
+const SHIELD := {
+	"tiger": [Vector3(0.224, 1.393, -0.315), Vector3(-0.309, 0, -0.951), Vector3(-0.930, -0.208, 0.302), Vector2(0.27, 0.27)],
+	"t34": [Vector3(0.371, 1.222, -0.377), Vector3(1, 0, 0), Vector3(0, -0.139, 0.990), Vector2(0.286, 0.166)],
+}
 const SWING := 0.7        ## s from shut to open
 const THICK := 0.035      ## half of what a plate and its ribs take
 ## For each tank: the lids, whose they are, and
@@ -166,6 +172,19 @@ func aside(yaw: float, pitch: float) -> float:
 		if not _barred(_barrel(yaw, pitch), l, k[l]): return yaw
 		return signf(yaw) * PI * 0.5 if l == "deck_hatch" else 0.0
 	return NAN
+
+
+## Where the open lid stands in a bullet's way, both ends in the turret's frame: 0..1 of it, or -1.
+static func shield(id: String, a: Vector3, b: Vector3) -> float:
+	var q: Array = SHIELD[id]
+	var n: Vector3 = q[2]
+	var way := (b - a).dot(n)
+	if absf(way) < 1e-6: return -1.0
+	var t := (q[0] as Vector3 - a).dot(n) / way
+	if t < 0.0 or t > 1.0: return -1.0
+	var p := a.lerp(b, t) - (q[0] as Vector3)
+	var half: Vector2 = q[3]
+	return t if Vector2(p.dot(q[1]) / half.x, p.dot((q[1] as Vector3).cross(n)) / half.y).length() < 1.0 else -1.0
 
 
 ## Can he put his head out, and has he?

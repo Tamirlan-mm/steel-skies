@@ -1022,6 +1022,40 @@ func encloses(p: Vector3) -> bool:
 	return open_ < 2
 
 
+## A man with his head out of a hatch whom this stretch of a bullet's way meets: {role, limb, t, point}, or empty. What
+## strikes his open lid instead has "" for a role.
+func bared(a: Vector3, b: Vector3) -> Dictionary:
+	var best := {}
+	if not hatches.out.values().has(true): return best
+	var hull := transform.affine_inverse()
+	var stand := {"yaw": turret_yaw, "pitch": gun_pitch, "recoil": 0.0}
+	for role: String in hatches.out:
+		if not hatches.up(role) or float(vitals.crew.get(role, 0.0)) <= 0.0: continue
+		for p: Anatomy.Part in vitals.a.poses.get(role + "_out", []):
+			var limb := Anatomy.limb_of(p.unit)
+			if p.shape == Anatomy.Shape.BOX or limb.begins_with("leg"): continue
+			var u := vitals.a.into(p.frame, hull * a, stand)
+			var v := vitals.a.into(p.frame, hull * b, stand)
+			var c := Geometry3D.get_closest_points_between_segments(u, v, p.a, p.b)
+			var t := u.distance_to(c[0]) / maxf(0.001, u.distance_to(v))
+			if c[0].distance_to(c[1]) <= p.r and (best.is_empty() or t < best.t): best = {"role": role, "limb": limb, "t": t, "point": a.lerp(b, t)}
+	if best.is_empty() or best.role != "commander": return best
+	var s := Hatches.shield(spec.id, vitals.a.into(1, hull * a, stand), vitals.a.into(1, hull * b, stand))
+	return {"role": "", "limb": "", "t": s, "point": a.lerp(b, s)} if s >= 0.0 and s < best.t else best
+
+
+## Where such a man's head is, for those who lay on it; INF while they are all under their lids, or behind an open one
+## for him who looks from `from`.
+func head(from := Vector3.INF) -> Vector3:
+	for role: String in hatches.out:
+		if not hatches.up(role) or float(vitals.crew.get(role, 0.0)) <= 0.0: continue
+		for p: Anatomy.Part in vitals.a.poses.get(role + "_out", []):
+			if Anatomy.limb_of(p.unit) != "head": continue
+			var at := transform * (vitals.a.pivot + p.mid.rotated(Vector3.UP, turret_yaw) if p.frame == 1 else p.mid)
+			if from == Vector3.INF or bared(from, at + Vector3.UP * p.r * 0.5).get("role", "") == role: return at + (Vector3.UP * p.r * 0.5 if from != Vector3.INF else Vector3.ZERO)
+	return Vector3.INF
+
+
 ## A round has come: what it does, and the shove it gives.
 func take(hit: Dictionary, with: Dictionary, dir: Vector3) -> Dictionary:
 	var res := vitals.apply_hit(hit, with)

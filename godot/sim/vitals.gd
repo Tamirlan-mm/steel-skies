@@ -373,6 +373,13 @@ func wound(role: String, limb: String, k: float, main := false) -> String:
 	return "wounded"
 
 
+## A bullet has found a man who had his head out.
+func shot(role: String, limb: String) -> String:
+	var got := wound(role, limb, 0.9)
+	if got == "wounded": event.emit("shot", {"role": role})
+	return got
+
+
 func burn_man(role: String, bad: bool) -> void:
 	if crew.get(role, 0.0) <= 0.0: return
 	for w: Dictionary in wounds[role]:

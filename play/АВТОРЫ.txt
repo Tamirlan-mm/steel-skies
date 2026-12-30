@@ -73,6 +73,9 @@ The commander's table and its papers (godot/ui/desk):
   maps; the maps themselves are not in the game.
 - Godot Engine 4.8, MIT, https://godotengine.org/license
 
+The commanders in their hatches: body from MakeHuman (https://github.com/makehumancommunity/makehuman), assets CC0 1.0;
+clothes, headgear and pose made for this game.
+
 Sounds and voices cut for the Godot game (tools/godot/sounds.py, tools/godot/blaze.py, tools/godot/engine.py, tools/godot/voices.py)
 
 A number is a recording on Freesound (https://freesound.org/s/<id>/). All are CC0 1.0 on their own pages, unless a
@@ -117,6 +120,15 @@ All were changed: cut, slowed or quickened, filtered, levelled and laid over one
   https://freesound.org/s/530163/ — Heavy explosion in forest debris tree falling.flac, wyskoj — the great explosion and what comes down after it
   https://freesound.org/s/587443/ — Scrap metal dropping / crashing, SamsterBirdies — iron coming down, bits on the walls, shell bursts heard inside
   https://freesound.org/s/381645/ — RockFall1b.wav, AlanCat — earth and stones coming down
+  https://freesound.org/s/386108/ — Anvil - Lokomo 125 kg - Hammer on 16mm steel 1 time, ldezem — bullets on armour
+  https://freesound.org/s/386129/ — Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time, ldezem — bullets on armour
+  https://freesound.org/s/386111/ — Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time, ldezem — bullets on armour
+  https://freesound.org/s/273975/ — hammer_on_metal_plate_02.wav (taken with a contact microphone), magedu, CC BY 3.0 — bullets on armour, heard inside
+  https://freesound.org/s/427788/ — Metal To Glass05 (Broke It).wav, FullMetalJedi — bullets on the glass of the slits
+  https://freesound.org/s/367624/ — Crash.wav, FxKid2 — bullets on the glass of the slits
+  https://freesound.org/s/155620/ — IMPACT_GLASS_BIG_WINDOW_PANE_SMASH_HAMMER, samueljustice00 — bullets on the glass of the slits
+  https://freesound.org/s/52357/ — gun shot.aif (a rifle bullet going into the ground, the microphone near the place), trip2000 — bullets into the ground
+  https://freesound.org/s/389630/ — Thump 2, _stubb — bullets into the ground
   https://freesound.org/s/275727/ — throwing_pebbles_onto_metal11.wav, wjoojoo, CC BY 4.0 — splinters on the armour, heard inside
   https://freesound.org/s/611673/ — heavy_chain_211112-152243.WAV, genel — a track that parts and falls
   https://freesound.org/s/734608/ — Chains - heavy, Vrymaa — a track that parts and drags

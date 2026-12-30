@@ -22,6 +22,7 @@ var _called_for := false    ## the commander has named the round he wants
 func _init(c: Crew, b: Battle) -> void:
 	crew = c
 	me = c.me
+	c.rides = false
 	battle = b
 
 
@@ -68,6 +69,7 @@ func step(dt: float) -> void:
 	if battle.over or not me.alive(): return
 	var v := me.vitals
 	_order = maxf(0.0, _order - dt)
+	crew.head(dt)
 	# the commander looks out unless a person does; buttoned up he sees half as well
 	crew.watch(dt, EYES if v.staffed("commander") else 0.35 * EYES)
 	var boss: Variant = at(Player.Seat.COMMANDER)
@@ -84,6 +86,7 @@ func step(dt: float) -> void:
 	else: _called_for = false
 	var shown: Vector3 = boss.shown if commands else Vector3.INF
 	crew.choose(shown)
+	crew.guns(dt, at(Player.Seat.GUNNER) == null, at(Player.Seat.RADIO) == null)
 	if at(Player.Seat.GUNNER) != null: return
 	# the gunner lays on what he is shown; he fires on the commander's word
 	var o := me.orders

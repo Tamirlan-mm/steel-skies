@@ -103,6 +103,40 @@ func shaken(p: Vector3, yaw: float, k: float) -> Array:
 	return news
 
 
+## Which glass or sight stands behind the slit a bullet has found (`hit` as Tank.struck has it), "" for none. Only what
+## lies in the bullet's own way counts, and only from before: along the plate, or from the side into the hole of the
+## sight, there is no way in; a hand's breadth beside it there is nothing but armour.
+func behind(hit: Dictionary) -> String:
+	if hit.zone == "gear": return ""
+	var steep := -(hit.nl as Vector3).dot(hit.dir) > 0.4
+	var p: Vector3 = hit.hp
+	var d: Vector3 = hit.hdir
+	var yaw: float = hit.yaw
+	var best := ""
+	var least := INF
+	for key: String in of:
+		var q: Array = of[key]
+		if not q[0] in ["glass", "sight"]: continue
+		var at := _own(p, yaw, q[1])
+		var way := Internals.to_turret(d, yaw) if q[1] else d
+		if q[0] == "sight" and way.z > -0.94: continue
+		var on := (q[2] as Vector3 - at).dot(way)
+		if on > (1.2 if q[0] == "sight" else 0.2) or on > 0.0 and not steep: continue      # less than nothing: an open slit, and he flew in by it
+		var miss := (at + way * on).distance_to(q[2])
+		if miss < float(q[3]) * (0.6 if q[0] == "sight" else 1.0) and miss < least:
+			least = miss
+			best = key
+			hit.deep = on
+	return best
+
+
+## A bullet has struck it: glass cracks, and what is cracked already breaks.
+func shot(key: String) -> Array:
+	var news: Array = []
+	if _rng.randf() < 0.5: _break(key, mini(2, how(key) + 1), news)
+	return news
+
+
 func scar(p: Vector3, d: Vector3, turret: bool, r: float, what: String) -> void:
 	for s: Dictionary in scars:
 		if s.turret == turret and (s.p as Vector3).distance_to(p) < 0.12:

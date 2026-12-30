@@ -415,7 +415,9 @@
 		"левее": "left",
 		"правее": "right",
 		"рядом": "close",
-		"Там сидит %s": "%s is sitting there"
+		"Там сидит %s": "%s is sitting there",
+		"По нам пулемёт!": "Machine gun on us!",
+		"По нам пулемёт! Голову вниз!": "Machine gun on us! Heads down!"
 	},
 	"the loader's hands": {
 		"открыть: %s, снарядов %d": "open: %s, %d round{s}",

@@ -68,6 +68,8 @@ Commander: left button: "Fire!", T: show the target to the gunner, right button:
 Gunner: mouse: turret and gun, left button: fire, Space: machine gun,
 right button: closer view, hold or click. Wheel: range by 50 m, with Ctrl by 25 m.
 B: the machine-gun scale: set the range on it and the burst goes into the triangle.
+A machine gun does nothing to armour, but it tells on what is outside: a commander in his hatch is wounded, killed or ducks and sees less; the glass of the slits and the sight crack and break; a crew under a burst is afraid.
+The enemy fires his machine guns at you in the same way when your head is out. The first burst usually goes wide: get down (O). An open lid stops bullets.
 The turret is slow, as the real one was: a full circle in 60 seconds. Help it with the hull.
 Driver: W A S D. You cannot drive with your head out, as in the real one: O: get down.
 The pedal under the gunner's foot rocks with the turret: left for left, right for right.

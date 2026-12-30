@@ -178,6 +178,11 @@ The commander's table and its papers (godot/ui/desk):
   maps; the maps themselves are not in the game.
 - Godot Engine 4.8, MIT, https://godotengine.org/license
 
+### The commanders in their hatches (`tools/godot/crewman.py`)
+
+Body, male shape and joints: MakeHuman base mesh and targets (https://github.com/makehumancommunity/makehuman), assets released under
+CC0 1.0. Pose, clothes, headgear and colours were made for this game.
+
 ### Sounds and voices cut for the Godot game (`tools/godot/sounds.py`, `tools/godot/blaze.py`, `tools/godot/engine.py`, `tools/godot/voices.py`)
 
 A number is a recording on Freesound (`https://freesound.org/s/<id>/`). All are CC0 1.0 on their own pages, unless a
@@ -226,12 +231,21 @@ All were changed: cut, slowed or quickened, filtered, levelled and laid over one
 | 530163 | Heavy explosion in forest debris tree falling.flac, wyskoj | the great explosion and what comes down after it |
 | 587443 | Scrap metal dropping / crashing, SamsterBirdies | iron coming down, bits on the walls, shell bursts heard inside |
 | 381645 | RockFall1b.wav, AlanCat | earth and stones coming down |
-| 275727 | throwing_pebbles_onto_metal11.wav, wjoojoo, CC BY 4.0 | splinters on the armour, heard inside |
+| 386108 | Anvil - Lokomo 125 kg - Hammer on 16mm steel 1 time, ldezem | bullets on armour |
+| 386129 | Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time, ldezem | bullets on armour |
+| 386111 | Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time, ldezem | bullets on armour |
+| 273975 | hammer_on_metal_plate_02.wav (taken with a contact microphone), magedu, CC BY 3.0 | bullets on armour, heard inside |
+| 427788 | Metal To Glass05 (Broke It).wav, FullMetalJedi | bullets on the glass of the slits |
+| 367624 | Crash.wav, FxKid2 | bullets on the glass of the slits |
+| 155620 | IMPACT_GLASS_BIG_WINDOW_PANE_SMASH_HAMMER, samueljustice00 | bullets on the glass of the slits |
+| 52357 | gun shot.aif (a rifle bullet going into the ground, the microphone near the place), trip2000 | bullets into the ground |
+| 389630 | Thump 2, _stubb | bullets into the ground |
+| 275727 | throwing_pebbles_onto_metal11.wav, wjoojoo, CC BY 4.0 | splinters on the armour, heard inside; bullets on armour |
 | 487142 | R29-04-Crashing Collapse of Wood Building.wav, craigsmith | houses coming down |
 | 675967 | S10-19 Falling wooden beam; big interior crash; house collapses; long.wav, craigsmith | houses coming down |
 | 675851 | S10-23 Wood and glass crash.wav, craigsmith | walls torn open, rounds through logs |
 | 811116 | log collapse 1, Logicogonist | houses coming down, trees |
-| 794523 | Wooden Structure Breaking, modusmogulus | rounds through logs and stems |
+| 794523 | Wooden Structure Breaking, modusmogulus | rounds and bullets through logs and stems |
 | 376035 | Falling Plank.MP3, Relenzo2 | rounds through logs |
 | 494071 | Big Tree Fall in Forest, Kinoton | falling trees |
 | 515313 | timber tree falling 1, matt_beer | falling trees |

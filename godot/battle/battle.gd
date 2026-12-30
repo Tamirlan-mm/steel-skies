@@ -62,6 +62,9 @@ var change: Switch          ## and how he goes over into another tank; null: he 
 var voices := Voices.new()
 var skill := 1              ## how good the crews on the other side are, 0..2 (Crew.LEVEL)
 var rumour := 90.0          ## m by which they are out, who are told where the others have come up
+var bosses := {}            ## tank -> Boss, its commander when he stands in the hatch
+var _rain := {}             ## tank -> when bullets last told on its men
+var _rained := -99.0        ## when he was last told of them
 var _near := -99.0          ## when a round last came down beside our tank and they called it out
 var _doubt := 0.0           ## s till his men make up their minds whether to stay without him
 var flashed := {}           ## tank -> when its gun last went off
@@ -79,6 +82,7 @@ const PARTS := {
 	"engine": "двигатель", "transmission": "трансмиссия", "radiator": "радиатор", "breech": "затвор", "barrel": "ствол", "traverse": "поворот башни",
 	"elevation": "наводка вверх-вниз", "tracks": "гусеница", "ammoRack": "боеукладка",
 }
+const CUPOLA := {"tiger": Vector3(0.545, 0.0, -0.422), "t34": Vector3(0.371, 0.0, -0.537)}      ## its middle, in the frame of the turret
 const OWNER := {"lid_driver": "мехвода", "lid_radio": "радиста", "loader_lid": "заряжающего", "cupola_lid": "командира", "deck_hatch": "моторного отделения"}
 const HOURS := ["12 часов", "1 час", "2 часа", "3 часа", "4 часа", "5 часов", "6 часов", "7 часов", "8 часов", "9 часов", "10 часов", "11 часов"]
 const MEN := {"commander": "командир", "gunner": "наводчик", "loader": "заряжающий", "driver": "мехвод", "radio": "радист"}
@@ -338,6 +342,7 @@ func _dress(t: Tank) -> Node3D:
 	var v: Node3D = TigerView.new().setup(t) if t.id == "tiger" else T34View.new().setup(t)
 	t.add_child(v)
 	views[t] = v
+	bosses[t] = Boss.new().setup(t, v.frames.turret)
 	return v
 
 
@@ -676,12 +681,66 @@ func _physics_process(dt: float) -> void:
 		b.t -= dt
 		if b.t <= 0.0:
 			_bullets.remove_at(i)
-			effects.bullet(b.at, b.n, b.tank != null)
-			if b.tank:
-				var before: int = b.tank.marks.size()
-				b.tank.scuff(b.hit, 7.9)
-				if b.tank.marks.size() > before or before >= 96: effects.mark(_view(b.tank), b.tank.marks[-1])
-				if randf() < 0.4: sound.play("clang", b.at, -16.0, 1.7, 200.0)
+			if b.has("by"): sound.play("whiz", b.at, -9.0, 1.7, 120.0, false)
+			else: _bullet_strikes(b)
+
+
+## A bullet at the end of its way: every one is heard, on what it struck. Armour it does nothing to; glass behind a slit
+## it breaks, and a man with his head out it wounds or kills, whoever sits in that tank. On another's machine (mirror)
+## only what is seen and heard: what it did is told from there.
+func _bullet_strikes(b: Dictionary) -> void:
+	var t: Tank = b.tank
+	if t == null:
+		effects.bullet(b.at, b.n, false)
+		if b.wood: sound.play("bullet_wood", b.at, -5.0, 1.0, 400.0)
+		else: sound.play("bullet_earth", b.at, -10.0, 1.0, 300.0)
+		for c: Crew in crews: if c.me.team != b.shooter.team and c.me.alive() and c.me.position.distance_to(b.at) < 7.0: _under_fire(c.me, b.shooter, false)
+		return
+	var v := t.vitals
+	if not b.man.is_empty() and b.man.role == "":
+		effects.bullet(b.at, b.n, true)
+		sound.play("bullet_plate", b.at, -4.0, 1.0, 700.0)
+		if t.alive(): _under_fire(t, b.shooter, true)
+		return
+	if not b.man.is_empty():
+		sound.play("bullet_earth", b.at, -12.0, 0.8, 120.0)
+		if not mirror and t.alive():
+			var his: bool = t == own and b.man.role == Player.ROLES[player.seat]
+			if his: player.shock.blow("ricochet", 0.7, 0.0, true)
+			v.shot(b.man.role, b.man.limb)
+			_under_fire(t, b.shooter, true)
+		return
+	var key: String = v.fittings.behind(b.hit)
+	if key != "" and b.hit.deep < 0.0: b.at += (t.basis * (b.hit.hdir as Vector3)) * float(b.hit.deep)
+	else:
+		var before: int = t.marks.size()
+		t.scuff(b.hit, 7.9)
+		if t.marks.size() > before or before >= 96: effects.mark(_view(t), t.marks[-1])
+	effects.bullet(b.at, b.n, true)
+	sound.play("bullet_glass" if key != "" else "bullet_plate", b.at, -4.0, 1.0, 700.0)
+	if t == own and player.inside() or t == own and player.sight:
+		var hull: Node3D = own_view.frames.hull
+		var there := hull.to_local(b.at)
+		var loud := linear_to_db(maxf(0.25, Shock.close_to(player.cam.global_position.distance_to(b.at))))
+		sound.near("bullet_in", hull, there, 2.0 + loud)
+		if key != "": sound.near("bullet_glass", hull, there, 3.0 + loud)
+	if not t.alive(): return
+	if key != "" and not mirror:
+		var news := v.fittings.shot(key)
+		if not news.is_empty(): v.event.emit("broke", {"keys": news})
+	_under_fire(t, b.shooter, true)
+
+
+## They hear it on their armour; what a burst does to a crew is reckoned once in a while, not bullet by bullet.
+func _under_fire(t: Tank, by: Tank, hit: bool) -> void:
+	if clock - float(_rain.get(t, -9.0)) < 0.6: return
+	_rain[t] = clock
+	var c := crew_of(t)
+	if c != null and not mirror: c.rained(by, hit)
+	for b: Bot in bots: if b.me == t: b.wake(b.rng.randf_range(3.0, 7.0))
+	if t == own and by.team != own.team and clock - _rained > 25.0:
+		_rained = clock
+		tell("По нам пулемёт! Голову вниз!" if own.hatches.out.values().has(true) else "По нам пулемёт!", "warn", [])
 
 
 func _view(t: Tank) -> Node3D:
@@ -760,8 +819,23 @@ func _visit(at: Vector3) -> void:
 	if in_ != null: in_.light_inside(1.0, minf(1.0, in_.tank.hatches.count() * 0.7), in_.tank.fumes.haze)
 
 
+## The commanders who stand in their hatches. Whose eyes one looks through is not seen, nor who stands above one inside.
+func _men(dt: float) -> void:
+	for t: Tank in bosses:
+		if not is_instance_valid(bosses[t]): continue
+		var out: bool = t.hatches.out.get("commander", false) and float(t.vitals.crew.commander) > 0.0 and t.alive()
+		var mine := t == own and watcher == null and (_inside_was == 2 or player.seat == Player.Seat.COMMANDER)
+		var c := crew_of(t)
+		var to := 0.0
+		if c != null and c.last_seen != Vector3.INF:
+			var d := t.turret_transform().basis.inverse() * (c.last_seen - t.position)
+			to = clampf(atan2(d.x, d.z), -1.8, 1.8)
+		bosses[t].step(dt, out, mine, float(t.hatches.k[t.hatches.of.commander]), to, CUPOLA[t.id])
+
+
 ## The same while time stands still: nothing moves but the eye.
 func hold_still() -> void:
+	_men(0.0)
 	effects.tracers(shells.live, _ahead)
 	look_round()
 	indoor.step(0.0, _inside_was == 2, own, own_view)      # the eye may have gone out through the armour
@@ -798,6 +872,7 @@ func _process(dt: float) -> void:
 	effects.tracers(shells.live, _ahead)
 	sound.ears = eye()
 	look_round()
+	_men(dt)
 	var in_ := _inside_was == 2 or _visited != null
 	var his := player.ring if watcher == null else 0.0
 	sound.deaf = player.shock.ears * his
@@ -860,6 +935,9 @@ func _on_bullet(b: Dictionary) -> void:
 	var hit := {}
 	var who: Tank = null
 	var met := false
+	var wood := false
+	var near := false           # it goes by close to his ears
+	var man_ := {}
 	for i in FLIES:
 		var from := at
 		var s := (i + 1) * 0.1
@@ -875,22 +953,30 @@ func _on_bullet(b: Dictionary) -> void:
 		if not w.is_empty():
 			at = w.point
 			n = w.normal
+			wood = true
 			met = true
 		for t: Tank in shells.tanks:
 			if t == b.shooter: continue
 			var h := t.struck(from, at)
-			if h.is_empty(): continue
+			var m := t.bared(from, h.point if not h.is_empty() else at)
+			if h.is_empty() and m.is_empty(): continue
 			hit = h
+			man_ = m
 			who = t
-			at = h.point
-			n = h.normal
+			at = m.point if not m.is_empty() else h.point
+			n = -way if not m.is_empty() else h.normal
 			met = true
+		if not near and b.shooter != own:
+			var c := Geometry3D.get_closest_point_to_segment(sound.ears, from, at)
+			if c.distance_to(sound.ears) < 5.0 and c.distance_to(at) > 1.0:
+				near = true
+				_bullets.append({"t": a.distance_to(c) / float(b.speed), "at": c, "by": true})
 		if met: break
 	var d := a.distance_to(at)
 	effects.mg_shot(a, b.dir)
 	effects.streak(a, at, b.speed)
 	sound.play("mg", a, -6.0, 1.0, 900.0)
-	if met: _bullets.append({"t": d / float(b.speed), "at": at, "n": n, "tank": who, "hit": hit})
+	if met: _bullets.append({"t": d / float(b.speed), "at": at, "n": n, "tank": who, "hit": hit, "man": man_, "wood": wood and who == null, "shooter": b.shooter})
 
 
 func _on_impact(kind: String, info: Dictionary) -> void:
@@ -1044,6 +1130,9 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 		_after.append([kind, data, t])       # the round comes first, then what it did
 		return
 	if kind in ["killed", "down", "fire"]: _fright(t, kind)
+	if kind in ["killed", "down"] and not mirror and t.hatches.of.has(data.role):
+		t.hatches.out[data.role] = false
+		if data.role == "commander" and crew_of(t) != null: crew_of(t).down = 30.0        # the next man does not put his head out at once
 	elif kind == "fire_out": _calm(t, "fire_out")
 	elif kind == "swap_done" and crew_of(t) != null: crew_of(t).fear.move(data.from, data.to)
 	match kind:
@@ -1098,6 +1187,11 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 			var others: Array = (data.roles as Array).filter(func(r: String) -> bool: return r != Player.ROLES[player.seat])
 			if others.size() < (data.roles as Array).size(): said.emit("Тебя контузило", "bad")
 			if not others.is_empty(): said.emit(("Контужен " if others.size() == 1 else "Контужены ") + ", ".join(PackedStringArray(others.map(func(r: String) -> String: return man(r)))), "warn")
+		"shot":
+			if data.role == Player.ROLES[player.seat]: said.emit("Тебя ранило: %s" % t.vitals.ails(data.role), "bad")
+			else:
+				voices.say(["hurt_" + String(data.role)])
+				said.emit("Ранен %s: %s" % [man(data.role), t.vitals.ails(data.role)], "warn")
 		"burnt":
 			if data.role == Player.ROLES[player.seat]: said.emit("Тебя сильно обожгло" if data.bad else "Тебя обожгло", "bad")
 			else: said.emit("%s %s" % ["Сильно обгорел" if data.bad else "Обгорел", man(data.role)], "warn")

@@ -7,7 +7,7 @@ class_name Fear extends RefCounted
 ## thing weighs and how fast it passes nobody has measured: these figures are by feel.
 
 ## 0..1 put on every man in there by what happens to them
-const BLOW := {"tank": 0.10, "tiger": 0.22, "near": 0.14, "ricochet": 0.18, "nonpen": 0.24, "blast": 0.20, "pen": 0.50, "kill": 0.60, "hurt": 0.14, "down": 0.24, "killed": 0.30, "fire": 0.45, "mate": 0.12, "stuck": 0.10}
+const BLOW := {"tank": 0.10, "tiger": 0.22, "near": 0.14, "ricochet": 0.18, "nonpen": 0.24, "blast": 0.20, "pen": 0.50, "kill": 0.60, "hurt": 0.14, "down": 0.24, "killed": 0.30, "fire": 0.45, "mate": 0.12, "stuck": 0.10, "bullets": 0.035}
 const EASE := {"dead": 0.30, "hit": 0.06, "fire_out": 0.20, "word": 0.10}      ## what gives it back
 const NERVE := {"new": 1.35, "": 1.0, "old": 0.62}      ## how hard it strikes men by how long they have been at it
 const HALF := 38.0           ## s of quiet in which half of it passes
