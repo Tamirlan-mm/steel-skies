@@ -22,6 +22,8 @@ A chapter is one real place and one day. The first: Malinava near Dvinsk, 22 Jul
 The ground was measured from an aircraft by laser, roads and houses come from old maps and photographs, the course of the battle from the records of both sides.
 First the order, then the battle. How it ended is written in the file: the best result stays, even if you do worse later.
 The IS-2 is not ready yet; T-34-85s stand in its place for now.
+Beside the order you choose how many times you may change your tank. Stars for a victory: never 5, once 4, twice 3, three times 2, without count 1.
+U in battle: go over into any tank of your side on the field, whenever you like: yours may be whole, damaged or lost. The old one, if alive, fights on by itself.
 
 PLAYING TOGETHER
 Up to 16 men and up to 5 tanks a side. You can sit in one tank, in different ones side by side, or against each other.
@@ -48,14 +50,18 @@ THE BATTLE
 There are no panels or markers on the screen: the crew tell you everything, in a line at the bottom. Tab: the report: who is alive, what is broken, how many rounds.
 Keys are hinted at one by one until you are used to them. Settings: "On screen in battle" adds a plan of the tank,
 "Key hints": always, till learnt or never.
-M: the paper map, from any seat in the tank. The Germans and the Russians each have their own, as in 1944. The mouse moves your eye, the wheel goes closer and farther,
-the left button draws in pencil, the right one changes red for blue. The ring with a dash is your tank and where it looks. In a single battle the place where the enemy is expected is ringed.
+M: the paper map, from any seat in the tank. The Germans and the Russians each have their own, as in 1944. The sheet stays where it is, the mouse moves the pencil, the wheel goes closer and farther,
+the left button draws, the right one changes red for blue. The mark with a dash is your tank and where it looks, the broken line is the way it has come.
+N: names by hand over the printed ones: in Russian, in English or none. In a single battle the place where the enemy is expected is ringed.
 You see only what the crew sees. 1–5: seats, C: next one, F1: all the controls,
 Esc: menu, settings and "To the hangar".
 O: head out of the hatch and down again. L: only your own hatch, open or shut, sitting inside.
 In an open hatch the mouse wheel raises and lowers your head.
 If you are killed: a black screen, the battle can be heard, after 5 seconds the replay of what killed you, and you are another man of the crew.
 How long the dark lasts and whether you want the replay: Esc. Space: do not wait.
+What is broken is written low on the right: the grave things in red, beside them which part it is and how long the mending takes.
+Fear builds up in every man of the crew: from the sight of a tank, a blow on the armour, a hole in it, the death of a mate. A frightened man shouts, swears and works worse; in the quiet it passes.
+Grass, corn, bushes and leaves hide you from the enemy as they hide him from you.
 The dead cannot be played. To put a living man in a dead one's seat, press the number of the seat twice.
 P: pause and free camera: the battle stands still, fly about and look. T: let time run slowly or as it is.
 Commander: left button: "Fire!", T: show the target to the gunner, right button: field glasses.
