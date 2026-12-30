@@ -132,7 +132,7 @@ static func bind() -> void:
 		"ahead": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "coax": [KEY_SPACE], "sight": [KEY_SHIFT],
 		"ap": [KEY_Z], "he": [KEY_X], "third": [KEY_V], "extinguish": [KEY_F], "aid": [KEY_H], "smoke": [KEY_G], "seat": [KEY_C],
 		"seat_0": [KEY_1], "seat_1": [KEY_2], "seat_2": [KEY_3], "seat_3": [KEY_4], "seat_4": [KEY_5],
-		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "lid": [KEY_L], "own_gear": [KEY_R], "free": [KEY_P], "mg_scale": [KEY_B], "chart": [KEY_M], "chart_up": [KEY_N], "reel": [KEY_K], "help": [KEY_F1], "report": [KEY_TAB], "again": [KEY_ENTER, KEY_KP_ENTER],
+		"show": [KEY_T], "up": [KEY_E], "down": [KEY_Q], "hatch": [KEY_O], "lid": [KEY_L], "own_gear": [KEY_R], "free": [KEY_P], "mg_scale": [KEY_B], "chart": [KEY_M], "chart_names": [KEY_N], "reel": [KEY_K], "help": [KEY_F1], "report": [KEY_TAB], "again": [KEY_ENTER, KEY_KP_ENTER],
 	}
 	for a: String in keys:
 		if InputMap.has_action(a): continue
@@ -663,7 +663,7 @@ func _process(dt: float) -> void:
 		if chart.k > 0.0:
 			var to := chart.gaze(yaw, pitch)
 			d = Vector3(sin(to.x) * cos(to.y), sin(to.y), cos(to.x) * cos(to.y))
-			want = lerpf(want, 58.0, chart.k * (1.0 - chart.glance))
+			want = lerpf(want, Chart.FOV, chart.k * (1.0 - chart.glance))
 	_fov = lerpf(_fov, want, minf(1.0, dt * 14.0)) if absf(_fov - want) > 0.02 else want
 	gaze = 0.0
 	if sight and seat == Seat.GUNNER and view.DIP > 0.0:

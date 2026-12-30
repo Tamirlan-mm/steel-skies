@@ -303,6 +303,7 @@ func _answer(dt: float) -> void:
 func _process(dt: float) -> void:
 	_hurt = maxf(0.0, _hurt - dt * 1.4)
 	_u = minf(size.y / 1080.0, size.x / 1728.0)
+	Letters.paper = player.chart.k * (1.0 - player.chart.glance) if battle.onlooker == null else 0.0
 	var k := player.shock
 	var white := k.blaze if player.dazzle else k.blaze * 0.25
 	_black.visible = battle.onlooker == null and player.dead >= 0.0
