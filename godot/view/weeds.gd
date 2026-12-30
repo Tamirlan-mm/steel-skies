@@ -63,16 +63,18 @@ func through(a: Vector3, b: Vector3) -> float:
 	var far := a.distance_to(b)
 	var d := (b - a) / maxf(far, 0.01)
 	var got := 0.0
-	for end in 2:
-		var t := 3.0 if end == 0 else 1.0
-		while t < (minf(far * 0.5, float(LOOK[2])) if end == 0 or far < 2.0 * float(LOOK[2]) else CELL):
-			var p := a + d * t if end == 0 else b - d * t
-			var i := floori((p.x + _half) / 4.0)
-			var j := floori((p.z + _half) / 4.0)
-			if i >= 0 and j >= 0 and i < _m and j < _m:
-				var c := j * _m + i
-				if _dense[c] > 0.0 and p.y - growth.ground.height(p.x, p.z) < _tops[c]: got += 1.2 * _dense[c]
-			t += 2.0
+	var t := 2.0
+	while t < far:
+		if t > float(LOOK[2]) and t < far - CELL: t = far - CELL
+		var p := a + d * t
+		var over := p.y - growth.ground.height(p.x, p.z)
+		if over > 2.8:
+			t += clampf((over - 2.4) * 3.0, 2.0, 20.0)
+			continue
+		var i := floori((p.x + _half) / 4.0)
+		var j := floori((p.z + _half) / 4.0)
+		if i >= 0 and j >= 0 and i < _m and j < _m and over < _tops[j * _m + i]: got += 1.2 * _dense[j * _m + i]
+		t += 2.0
 	return got
 
 

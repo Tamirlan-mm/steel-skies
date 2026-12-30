@@ -106,22 +106,27 @@ func crop(x: float, z: float) -> float:
 const TALL := [0.22, 1.46, 0.90, 0.13, 0.10, 0.68, 0.53, 0.48, 0.80, 0.09, 0.42, 0.30, 0.90, 0.10, 0.18, 0.0, 0.0, 0.0, 0.0, 0.06]
 
 
-## Metres of standing corn a straight look goes through: it dips under the tops only near its ends.
+## Metres of standing corn a straight look goes through: where it is drawn, in the rings round the eye and in a patch round
+## a tank far off (view/carpet.gd). A rise with rye on it a hundred metres on hides as well as the rye before the glass.
 ## What has been driven flat hides nothing, but nobody keeps count of that here.
+const DRAWN := 205.0
+const PATCH := 14.0
+
 func veiled(a: Vector3, b: Vector3) -> float:
 	if not kinds: return 0.0
 	var far := a.distance_to(b)
 	var d := (b - a) / maxf(far, 0.01)
 	var got := 0.0
-	for end in 2:
-		var t := 1.0
-		# as it is drawn: in the rings round the eye, and in a patch round a tank far off (view/carpet.gd)
-		while t < (minf(far * 0.5, 160.0) if end == 0 or far < 200.0 else 14.0):
-			var p := a + d * t if end == 0 else b - d * t
-			var over := p.y - height(p.x, p.z)
-			if over > 1.7 and t > 12.0: break
-			if t > 4.0 and over < crop(p.x, p.z) * 0.92: got += 4.0
-			t += 4.0
+	var t := 5.0
+	while t < far:
+		if t > DRAWN and t < far - PATCH: t = far - PATCH
+		var p := a + d * t
+		var over := p.y - height(p.x, p.z)
+		if over > 1.8:
+			t += clampf((over - 1.6) * 3.0, 3.0, 20.0)          # high above it: no ground climbs that quickly
+			continue
+		if over < crop(p.x, p.z): got += 3.0
+		t += 3.0
 	return got
 
 

@@ -413,7 +413,7 @@ func shown(a: Vector3, b: Vector3) -> float:
 
 
 const SEEN := 0.15         ## the least share of a tank that must show for it to be made out at all
-const GREEN := 2.6        ## how fast leaves shut him off, and metres of corn: fitted to pictures of the field (tests/veil.gd),
+const GREEN := 1.2        ## how fast leaves shut him off, and metres of corn: fitted to pictures of the field (tests/veil.gd),
 const CORN := 14.0          ## so that nobody sees by the numbers what a person would not see on the screen
 
 

@@ -2,7 +2,7 @@ extends SceneTree
 ## Do the others see through hay and leaves better than he who is played? For pairs of places all over the field the
 ## picture is drawn and it is counted how much of a tank can really be seen in it; beside that stands what the bots
 ## reckon with (Battle.shown), from the commander's eye and from the gunner's sight, there and back.
-## xvfb-run godot --path godot --resolution 480x270 --fixed-fps 30 --script res://tests/veil.gd -- <seed> <pairs> [folder for pictures] [only these pairs: 4,13]
+## xvfb-run godot --path godot --resolution 480x270 --fixed-fps 30 --script res://tests/veil.gd -- <seed> <pairs> [folder for pictures] [only these pairs: 4,13] [way: only the numbers, no pictures, may be --headless]
 const EYES := {"commander": 2.75, "sight": 2.15}
 var cam := Camera3D.new()
 var w: World
@@ -124,6 +124,13 @@ func _run() -> void:
 			cam.look_at_from_position(e, mid)
 			cam.fov = clampf(rad_to_deg(2.0 * atan(5.0 / far)), 0.8, 40.0)
 			dummy.visible = true
+			if a.size() > 4:         # what stands on the way: metres from the eye, height over the ground there, crop
+				var line := ""
+				for i in 16:
+					var at := e + (mid - e).normalized() * (0.5 + i * 1.5)
+					line += "%.1f:%.2f/%.2f(%d)  " % [0.5 + i * 1.5, at.y - w.ground.height(at.x, at.z), w.ground.crop(at.x, at.z), w.ground.kind(at.x, at.z)]
+				print("VEIL WAY ", many, " ", who, " ", line)
+				continue
 			var n := await shot("%s/%s_%d_%s.png" % [a[2], a[0], many, who] if a.size() > 2 else "")
 			var all := await alone(e, mid)
 			print("VEIL ", JSON.stringify({"n": many, "who": who, "far": int(far), "rule": snappedf(b.open_share(e, Battle.spots(e, dummy.global_transform, 3.1, 6.0, 1.15, 2.2)), 0.01), "drawn": snappedf(float(n) / maxf(all, 1.0), 0.01), "bots": snappedf(b.shown(e, mid), 0.01), "back": snappedf(b.shown(mid + Vector3.UP * 1.2, pa + Vector3.UP * 1.5), 0.01),
