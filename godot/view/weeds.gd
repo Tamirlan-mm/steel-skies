@@ -71,7 +71,7 @@ func through(a: Vector3, b: Vector3) -> float:
 			var j := floori((p.z + _half) / 4.0)
 			if i >= 0 and j >= 0 and i < _m and j < _m:
 				var c := j * _m + i
-				if _dense[c] > 0.0 and p.y - growth.ground.height(p.x, p.z) < _tops[c]: got += 2.0 * _dense[c]
+				if _dense[c] > 0.0 and p.y - growth.ground.height(p.x, p.z) < _tops[c]: got += 1.2 * _dense[c]
 			t += 2.0
 	return got
 

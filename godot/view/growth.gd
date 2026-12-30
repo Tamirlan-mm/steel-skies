@@ -449,7 +449,7 @@ func through(list: Array[Dictionary], a: Vector3, b: Vector3, free := 5.0) -> fl
 		var r: float = q.r
 		if off >= r: continue
 		# the coarser clumps drawn far off stand higher than the near ones
-		var tall := 1.0 if on < 60.0 else 1.15 if on < 220.0 else 1.3
+		var tall := 1.0 if on < 60.0 else 1.08 if on < 220.0 else 1.15
 		if lerpf(a.y, b.y, on / far) > q.at.origin.y + float(q.h) * tall: continue
 		got += 2.0 * sqrt(r * r - off * off) * float(q.dense)
 	return got

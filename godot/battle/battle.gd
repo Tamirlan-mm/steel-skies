@@ -447,7 +447,7 @@ func open_share(from: Vector3, places: Array) -> float:
 		var free := world.ground.look(from, d / far, far) >= far - 1.0 and not world.scenery.blocked(from, p)
 		if free: for s: Array in _smokes: if Geometry3D.get_closest_point_to_segment(s[0], from, p).distance_to(s[0]) < 9.0: free = false
 		if free and bushes == null: bushes = world.growth.along(from, places[0][0]) if world.growth != null else ([] as Array[Dictionary])
-		if free: got += float(q[1]) * exp(-GREEN * ((world.growth.through(bushes, from, p, 2.5) if world.growth != null else 0.0) + world.leaves(from, p) + world.reeds(from, p)) - world.ground.veiled(from, p) / CORN)
+		if free: got += float(q[1]) * exp(-GREEN * ((world.growth.through(bushes, from, p, 1.0) if world.growth != null else 0.0) + world.leaves(from, p) + world.reeds(from, p)) - world.ground.veiled(from, p) / CORN)
 		if got + left < SEEN: return 0.0
 	return got
 

@@ -28,7 +28,7 @@ func rays(e: Vector3) -> Array:
 		var p: Vector3 = q[0]
 		var d := p - e
 		var free := w.ground.look(e, d.normalized(), d.length()) >= d.length() - 1.0 and not w.scenery.blocked(e, p)
-		out.append([snappedf(w.hedged(e, p, 2.5) + w.leaves(e, p) + w.reeds(e, p), 0.01) if free else 99.0, w.ground.veiled(e, p)])
+		out.append([snappedf(w.hedged(e, p, 1.0) + w.leaves(e, p) + w.reeds(e, p), 0.01) if free else 99.0, w.ground.veiled(e, p)])
 	return out
 
 func count(i: Image) -> int:

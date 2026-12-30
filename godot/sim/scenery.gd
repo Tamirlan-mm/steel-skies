@@ -293,6 +293,8 @@ func about(at: Vector3, r: float) -> Array:
 
 
 ## Metres of leaves between two points: every crown is taken as an egg.
+const LEAVES := 1.15
+
 func leaves(a: Vector3, b: Vector3) -> float:
 	var d := b - a
 	var far := d.length()
@@ -305,9 +307,9 @@ func leaves(a: Vector3, b: Vector3) -> float:
 		var q := Vector2(t.pos.x - a.x, t.pos.z - a.z)
 		var k := q.dot(flat) / l2
 		if k < 0.0 or k > 1.0: continue
-		var wide := t.h * t.egg.x
+		var wide := t.h * t.egg.x * LEAVES      # twigs hang out of the egg the crown is reckoned as
 		if q.distance_squared_to(flat * k) > wide * wide: continue
-		var s := Vector3(1.0 / wide, 1.0 / (t.h * t.egg.y), 1.0 / wide)
+		var s := Vector3(1.0 / wide, 1.0 / (t.h * t.egg.y * LEAVES), 1.0 / wide)
 		var o := (a - t.pos - Vector3.UP * t.h * t.egg.z) * s
 		var e := d * s
 		var aa := e.length_squared()
