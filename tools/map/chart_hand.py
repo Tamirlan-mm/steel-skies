@@ -60,10 +60,9 @@ def sheet(army):
             t = '%02d/%02d' % (e % 100, n % 100) if army == 'heer' else '%02d%02d' % (n % 100, e % 100)
             for corner in (0, 1)[:s]:
                 X, Y = at(*(float(v) for v in grids.ungrid(h['g'], (e + corner * s) * 1000., (n + corner * s) * 1000.))); X += cap * (-.35 if corner else .35); Y += cap * (1.35 if corner else -.4)
-                for _ in range(12):                      # along the line to the first free place
-                    a, b = (X - 2.9 * cap, X) if corner else (X, X + 2.9 * cap)
-                    if not any(a < q[2] and b > q[0] and Y - cap < q[3] and Y > q[1] for q in taken): break
-                    X += cap * (-.7 if corner else .7)
+                for i in range(30):                      # along the line to the first free place, else in a second row, a third
+                    x_, y_ = X + cap * .7 * (i % 10) * (-1 if corner else 1), Y + cap * 1.6 * (i // 10) * (1 if corner else -1); a, b = (x_ - 2.9 * cap, x_) if corner else (x_, x_ + 2.9 * cap)
+                    if not any(a < q[2] and b > q[0] and y_ - cap < q[3] and y_ > q[1] for q in taken): X, Y = x_, y_; break
                 write(cx[2], 'note', t, X, Y, cap, bold=.075 * cap, anchor=corner)
     a = []
     for i, q in enumerate(inks):

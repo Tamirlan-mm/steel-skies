@@ -236,7 +236,7 @@ func _names(b: Battle, p: Player, c: Chart) -> void:
 			var q := Transform2D(gx / 1000.0, gz / 1000.0, o).affine_inverse() * g
 			var at := (Chart.on_paper(q, of) - Vector2(w.rect[0], w.rect[1])) * ink.get_width() / float(w.rect[2] - w.rect[0])
 			var most := 0.0
-			for i in 400: for j in range(8, 40, 4): most = maxf(most, ink.get_pixelv((Vector2i(at) + Vector2i(i, -j)).clamp(Vector2i.ZERO, ink.get_size() - Vector2i.ONE)).b)
+			for i in 400: for j in range(8, 160, 4): most = maxf(most, ink.get_pixelv((Vector2i(at) + Vector2i(i, -j)).clamp(Vector2i.ZERO, ink.get_size() - Vector2i.ONE)).b)
 			if most < 0.5: bare += 1
 		ok(bare == 0, "%s: every square of the field has its number, %d have none" % [of, bare])
 	key(p, "chart")

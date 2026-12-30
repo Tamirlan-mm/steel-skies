@@ -17,7 +17,7 @@ uniform sampler2D hand : filter_linear_mipmap_anisotropic, repeat_disable, hint_
 uniform vec4 hand_at = vec4(0.0, 0.0, 1.0, 1.0);        // where that strip lies on the sheet, mm
 uniform vec2 hand_on = vec2(0.0);              // which of the two is to be read
 uniform vec3 stock : source_color = vec3(0.86, 0.85, 0.80);      // the bare paper
-uniform vec3 aniline : source_color = vec3(0.23, 0.03, 0.37);     // an indelible pencil
+uniform vec3 aniline : source_color = vec3(0.29, 0.05, 0.46);     // an indelible pencil
 varying vec3 right;
 varying vec3 top;
 varying vec3 out_;
@@ -52,7 +52,7 @@ void fragment() {
 	vec3 pick = vec3(hand_on, 1.0) * step(0.0, min(min(h.x, h.y), min(1.0 - h.x, 1.0 - h.y)));
 	float clean = max(dot(textureLod(hand, h, 3.3).rgb, pick), dot(textureLod(hand, h, 4.3).rgb, pick) * 1.3);
 	p.rgb = mix(p.rgb, stock, clamp(clean * 3.0, 0.0, 1.0) * 0.72);       // rubbed clean where something is written
-	p.rgb = mix(p.rgb, aniline, min(dot(texture(hand, h, -0.4).rgb, pick), 1.0) * 0.92);
+	p.rgb = mix(p.rgb, aniline, 1.0 - pow(1.0 - min(dot(texture(hand, h, -0.4).rgb, pick), 1.0) * 0.96, 2.2));      // as the eye counts, not as the light does
 	c = mix(c, p.rgb, on);
 	n = mix(n, bump(texture(sheet_n, s), 1.4), on);
 	gloss = mix(gloss, 0.04, on);
@@ -78,7 +78,7 @@ void fragment() {
 	NORMAL = seen;
 	ALBEDO = c * outside;
 	ROUGHNESS = rough;
-	SPECULAR = 0.5 * outside * mix(1.0, 0.2, on * (1.0 - frame));
-	CLEARCOAT = film * outside * 0.9;
-	CLEARCOAT_ROUGHNESS = 0.16;
+	SPECULAR = 0.5 * outside * mix(1.0, 0.05, on * (1.0 - frame));
+	CLEARCOAT = film * outside * 0.12;            // he holds it so that the sun does not shine back into his eyes
+	CLEARCOAT_ROUGHNESS = 0.4;
 }
