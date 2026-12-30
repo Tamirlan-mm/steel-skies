@@ -312,6 +312,11 @@ func follow(eye: Vector3) -> void:
 
 # ---- what stands between two points
 
+## The corn round those who stand so far off that no other is drawn there.
+func carpet_afar(eye: Vector3, tanks: Array) -> void:
+	if carpet != null: carpet.afar(eye, tanks.filter(func(t: Tank) -> bool: return not t.off).map(func(t: Tank) -> Vector3: return t.position))
+
+
 func hedge_at(p: Vector3) -> bool: return growth.hedge_at(p)
 func hedged(a: Vector3, b: Vector3, free := 5.0) -> float: return growth.hedged(a, b, free)
 func leaves(a: Vector3, b: Vector3) -> float: return scenery.leaves(a, b)

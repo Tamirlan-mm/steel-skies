@@ -23,10 +23,9 @@ func shot(pic := "") -> int:
 
 ## Leaves and corn before five places of it.
 func rays(e: Vector3) -> Array:
-	var on := ((dummy.position - e) * Vector3(1, 0, 1)).normalized()
 	var out := []
-	for q: Vector2 in [Vector2(0, 2.4), Vector2(-1.8, 1.2), Vector2(1.8, 1.2), Vector2(0, 1.2), Vector2(-0.7, 1.8), Vector2(0.7, 1.8)]:
-		var p := dummy.position + Vector3(-on.z, 0, on.x) * q.x + Vector3.UP * q.y
+	for q: Array in Battle.spots(e, dummy.global_transform, 3.1, 6.0, 1.15, 2.2):
+		var p: Vector3 = q[0]
 		var d := p - e
 		var free := w.ground.look(e, d.normalized(), d.length()) >= d.length() - 1.0 and not w.scenery.blocked(e, p)
 		out.append([snappedf(w.hedged(e, p, 0.0) + w.leaves(e, p), 0.01) if free else 99.0, w.ground.veiled(e, p)])
@@ -115,6 +114,8 @@ func _run() -> void:
 		dummy.position = qa
 		dummy.rotation.y = rng.randf() * TAU
 		w.follow(from)
+		w.carpet._far_t = 0
+		w.carpet.afar(from, [qa])
 		for who: String in EYES:
 			var e := pa + Vector3.UP * float(EYES[who])
 			cam.look_at_from_position(e, mid)
@@ -122,6 +123,6 @@ func _run() -> void:
 			dummy.visible = true
 			var n := await shot("%s/%s_%d_%s.png" % [a[2], a[0], many, who] if a.size() > 2 else "")
 			var all := await alone(e, mid)
-			print("VEIL ", JSON.stringify({"n": many, "who": who, "far": int(far), "drawn": snappedf(float(n) / maxf(all, 1.0), 0.01), "bots": snappedf(b.shown(e, mid), 0.01), "back": snappedf(b.shown(mid + Vector3.UP * 1.2, pa + Vector3.UP * 1.5), 0.01),
+			print("VEIL ", JSON.stringify({"n": many, "who": who, "far": int(far), "rule": snappedf(b.open_share(e, Battle.spots(e, dummy.global_transform, 3.1, 6.0, 1.15, 2.2)), 0.01), "drawn": snappedf(float(n) / maxf(all, 1.0), 0.01), "bots": snappedf(b.shown(e, mid), 0.01), "back": snappedf(b.shown(mid + Vector3.UP * 1.2, pa + Vector3.UP * 1.5), 0.01),
 				"green": snappedf(w.hedged(e, mid, 0.0) + w.leaves(e, mid), 0.01), "near": snappedf(w.hedged(e, mid, 0.0) - w.hedged(e, mid), 0.01), "corn": w.ground.veiled(e, mid), "rays": rays(e)}))
 	quit()

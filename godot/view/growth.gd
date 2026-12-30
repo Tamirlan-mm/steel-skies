@@ -409,32 +409,49 @@ func hedge_at(p: Vector3) -> bool:
 ## How thick the bushes stand between two points: metres of them, each by how much a metre of its kind hides. What grows within `free` metres of the
 ## eye does not count: a crew parts the twigs in front of its glass.
 func hedged(a: Vector3, b: Vector3, free := 5.0) -> float:
+	return through(along(a, b), a, b, free)
+
+
+## All that stands within some eight metres of the line between them.
+func along(a: Vector3, b: Vector3) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var p := Vector2(a.x, a.z) / 4.0
+	var d := Vector2(b.x, b.z) / 4.0 - p
+	var over := absf(d.x) >= absf(d.y)           # walks along x, and looks two squares to either side
+	if not over:
+		p = Vector2(p.y, p.x)
+		d = Vector2(d.y, d.x)
+	if d.x < 0.0:
+		p += d
+		d = -d
+	var slope := d.y / maxf(d.x, 0.001)
+	for i in range(floori(p.x) - 1, floori(p.x + d.x) + 2):
+		var at := floori(p.y + slope * clampf(i + 0.5 - p.x, 0.0, d.x))
+		for j in range(at - 2, at + 3):
+			var k := Vector2i(i, j) if over else Vector2i(j, i)
+			if _bushes.has(k): out.append_array(_bushes[k])
+	return out
+
+
+## How much of `list` is on the way from a to b.
+func through(list: Array[Dictionary], a: Vector3, b: Vector3, free := 5.0) -> float:
 	var flat := Vector2(b.x - a.x, b.z - a.z)
 	var far := flat.length()
 	if far < 1.0: return 0.0
 	var n := flat / far
 	var got := 0.0
-	var done := {}
-	for i in int(far / 3.0) + 1:
-		var p := a.lerp(b, minf(1.0, i * 3.0 / far))
-		var c := Vector2i(floori(p.x / 4.0), floori(p.z / 4.0))
-		for dx in range(-1, 2):
-			for dz in range(-1, 2):
-				var k := c + Vector2i(dx, dz)
-				if done.has(k): continue
-				done[k] = true
-				for q: Dictionary in _bushes.get(k, []):
-					if not q.up: continue
-					var o := Vector2(q.at.origin.x - a.x, q.at.origin.z - a.z)
-					var along := o.dot(n)
-					if along < free or along > far: continue
-					var off := absf(o.dot(Vector2(n.y, -n.x)))
-					var r: float = q.r
-					if off >= r: continue
-					# the coarser clumps drawn far off stand higher than the near ones
-					var tall := 1.0 if along < 60.0 else 1.15 if along < 220.0 else 1.3
-					if lerpf(a.y, b.y, along / far) > q.at.origin.y + float(q.h) * tall: continue
-					got += 2.0 * sqrt(r * r - off * off) * float(q.dense)
+	for q: Dictionary in list:
+		if not q.up: continue
+		var o := Vector2(q.at.origin.x - a.x, q.at.origin.z - a.z)
+		var on := o.dot(n)
+		if on < free or on > far: continue
+		var off := absf(o.dot(Vector2(n.y, -n.x)))
+		var r: float = q.r
+		if off >= r: continue
+		# the coarser clumps drawn far off stand higher than the near ones
+		var tall := 1.0 if on < 60.0 else 1.15 if on < 220.0 else 1.3
+		if lerpf(a.y, b.y, on / far) > q.at.origin.y + float(q.h) * tall: continue
+		got += 2.0 * sqrt(r * r - off * off) * float(q.dense)
 	return got
 
 

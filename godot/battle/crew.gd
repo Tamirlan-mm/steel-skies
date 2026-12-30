@@ -34,6 +34,7 @@ static func skilled(trade_: String, level: int) -> Dictionary:
 ## What he knows of one of them.
 class Sight:
 	var seen := false          ## there is a clear line to him now
+	var laid := false          ## and one from the sight: without it nobody can lay on him
 	var hull := true           ## the hull can be laid on, not the turret alone
 	var clear := 1.0           ## 0..1: how little stands before him
 	var need := 1.0            ## how long it takes to find him, this time, against the average
@@ -105,6 +106,11 @@ func _misjudge() -> float:
 	return clampf(rng.randfn(0.0, JUDGE * float(trade.judge)), -0.35, 0.35)
 
 
+## Where the gunner's eye is: his sight looks out beside the gun.
+func gunner_eye() -> Vector3:
+	return me.gun_transform().origin
+
+
 func eye() -> Vector3:
 	return me.turret_transform() * Vector3(0, 1.1, 0)
 
@@ -166,10 +172,11 @@ func watch(dt: float, sharp := 1.0) -> void:
 	for f: Tank in foes:
 		var s: Sight = sights[f]
 		if again:
-			s.clear = battle.shown(eye(), middle(f)) if f.alive() else 0.0
-			s.hull = s.clear > 0.0
-			if not s.hull and f.alive(): s.clear = 0.5 * battle.shown(eye(), f.turret_transform() * Vector3(0, 0.5, 0))
+			s.clear = battle.clear(eye(), f) if f.alive() else 0.0
+			s.hull = s.clear > 0.0 and battle.shown(eye(), middle(f)) > 0.0
 			s.seen = s.clear > 0.0
+			# the commander stands higher than the gunner sits: what he sees the man at the sight need not see
+			s.laid = s.seen and (f != foe or battle.clear(gunner_eye(), f) > 0.0)
 		if not f.alive():          # they see him go up, or his men run: nobody wastes a round on a wreck
 			s.noticed = 0.0
 			continue
@@ -238,7 +245,7 @@ func lay(dt: float) -> bool:
 	if off < 0.03: on_target += dt
 	else: on_target = maxf(0.0, on_target - dt)
 	# from the cupola one sees over a bank that the gun, half a metre lower, still points into
-	var free: bool = off > 0.03 or absf(want.short) < 0.0015 and battle.clear_shot(me, at)
+	var free: bool = sights[foe].laid and (off > 0.03 or absf(want.short) < 0.0015 and battle.clear_shot(me, at))
 	masked = 0.0 if free else masked + dt
 	# a turret that is stuck is laid by the driver with the whole tank: near enough has to do
 	var fine := 0.0011 if me.vitals.works.jam == 0 and (me.vitals.works.trav_hand or me.vitals.works.trav_power) else maxf(0.0011, 0.8 / maxf(far, 1.0))

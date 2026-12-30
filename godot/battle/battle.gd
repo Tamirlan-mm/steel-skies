@@ -396,6 +396,46 @@ func shown(a: Vector3, b: Vector3) -> float:
 	return maxf(0.2, (1.0 - green) * (1.0 - corn / 9.0))
 
 
+const SEEN := 0.15         ## the least share of a tank that must show for it to be made out at all
+const GREEN := 2.6        ## how fast leaves shut him off, and metres of corn: fitted to pictures of the field (tests/veil.gd),
+const CORN := 14.0          ## so that nobody sees by the numbers what a person would not see on the screen
+
+
+## The places of a tank that are looked for: turret, and three along the hull as it stands to the eye: [point, its share of him].
+static func spots(from: Vector3, foot: Transform3D, wide: float, long: float, deck: float, top: float) -> Array:
+	var on := ((foot.origin - from) * Vector3(1, 0, 1)).normalized()
+	var fore := absf(on.dot(foot.basis.z))
+	var half := 0.36 * (wide * fore + long * sqrt(maxf(0.0, 1.0 - fore * fore)))
+	var side := Vector3(-on.z, 0, on.x) * half
+	var hull := foot.origin + foot.basis.y * deck
+	return [[foot.origin + foot.basis.y * top, 0.34], [hull, 0.26], [hull + side, 0.20], [hull - side, 0.20]]
+
+
+## How much of a tank shows from there past the ground, walls, smoke, leaves and corn: 0..1, or 0 where that is too little
+## to make him out. It is the same for whoever looks, a person's crew or the others'.
+func clear(from: Vector3, t: Tank) -> float:
+	var h: Dictionary = t.spec.hull
+	var k := open_share(from, spots(from, t.global_transform, h.w, h.len, float(h.trackH) + float(h.h) * 0.5, float(h.trackH) + float(h.h) + 0.45))
+	return k if k >= SEEN else 0.0
+
+
+func open_share(from: Vector3, places: Array) -> float:
+	var got := 0.0
+	var left := 1.0
+	var bushes: Variant = null
+	for q: Array in places:
+		left -= q[1]
+		var p: Vector3 = q[0]
+		var d := p - from
+		var far := d.length()
+		var free := world.ground.look(from, d / far, far) >= far - 1.0 and not world.scenery.blocked(from, p)
+		if free: for s: Array in _smokes: if Geometry3D.get_closest_point_to_segment(s[0], from, p).distance_to(s[0]) < 9.0: free = false
+		if free and bushes == null: bushes = world.growth.along(from, places[0][0]) if world.growth != null else ([] as Array[Dictionary])
+		if free: got += float(q[1]) * exp(-GREEN * ((world.growth.through(bushes, from, p, 2.5) if world.growth != null else 0.0) + world.leaves(from, p)) - world.ground.veiled(from, p) / CORN)
+		if got + left < SEEN: return 0.0
+	return got
+
+
 func clear_shot(t: Tank, at: Vector3) -> bool:
 	var a := t.muzzle()
 	var d := (at - a).normalized()
@@ -566,7 +606,7 @@ static func first_up(s: String) -> String:
 ## Our men have that tank before their eyes now.
 func seen(t: Tank) -> bool:
 	if crew.sights.has(t): return crew.sights[t].seen
-	return t != own and own.alive() and sees(crew.eye(), Crew.middle(t))
+	return t != own and own.alive() and clear(crew.eye(), t) > 0.0
 
 
 ## How far apart two places lie as `from` sees them, ours if nobody is named.
@@ -688,6 +728,7 @@ func look_round() -> void:
 	# leaves give way to two tanks at a time: ours, and of the others the one nearest to the eye
 	var near := foe
 	for t: Tank in tanks: if t != own and (near == null or t.position.distance_squared_to(at) < near.position.distance_squared_to(at)): near = t
+	world.carpet_afar(at, tanks)
 	World.stand(([own_view, views[near]] if near != null else [own_view]).map(func(v: Node3D) -> Array: return [v.frames, v.BOX_HULL, v.BOX_TURRET]))
 
 

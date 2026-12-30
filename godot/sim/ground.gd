@@ -115,7 +115,8 @@ func veiled(a: Vector3, b: Vector3) -> float:
 	var got := 0.0
 	for end in 2:
 		var t := 1.0
-		while t < minf(far * 0.5, 160.0):
+		# as it is drawn: in the rings round the eye, and in a patch round a tank far off (view/carpet.gd)
+		while t < (minf(far * 0.5, 160.0) if end == 0 or far < 200.0 else 14.0):
 			var p := a + d * t if end == 0 else b - d * t
 			var over := p.y - height(p.x, p.z)
 			if over > 1.7 and t > 12.0: break
