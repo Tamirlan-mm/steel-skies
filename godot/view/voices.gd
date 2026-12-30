@@ -4,7 +4,7 @@ class_name Voices extends Node
 
 const DIR := "res://assets/extra/"
 ## 3 cuts in at once, 2 goes first, 1 waits, 0 only if nobody speaks
-const WEIGHT := {"us_pierced": 3, "fire_us": 3, "bail": 3, "us_held": 2, "us_bounced": 2, "fire": 3, "tank": 2, "target": 1, "gunner": 2, "dead": 2, "hit": 2, "ap": 1, "he": 1, "apcr": 1, "short": 2, "over": 2, "left": 2, "right": 2, "close": 2, "bounced": 2, "smoke": 2, "near": 1, "hurt_commander": 2, "hurt_gunner": 2, "hurt_loader": 2, "hurt_driver": 2, "hurt_radio": 2}
+const WEIGHT := {"us_pierced": 3, "fire_us": 3, "us_held": 2, "us_bounced": 2, "fire": 3, "tank": 2, "target": 1, "gunner": 2, "dead": 2, "hit": 2, "ap": 1, "he": 1, "apcr": 1, "short": 2, "over": 2, "left": 2, "right": 2, "close": 2, "bounced": 2, "smoke": 2, "near": 1, "hurt_commander": 2, "hurt_gunner": 2, "hurt_loader": 2, "hurt_driver": 2, "hurt_radio": 2}
 const STALE := 4.0
 
 var lang := "de"             ## "de", "ru" or "" for silence

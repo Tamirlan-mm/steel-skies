@@ -249,8 +249,8 @@ The engine loops are the firing of twelve cylinders over those recordings, colou
 Tiger 131 running; no sound of the films themselves is distributed here. Loops that a player has cut from his own
 films (`tools/godot/engine_films.cjs`) can be laid beside the game in `data/motor` and are used instead when found.
 
-The crew's lines are synthetic speech made with Piper (https://github.com/OHF-Voice/piper1-gpl; only its
-output is used) from the voices `de_DE-thorsten_emotional-medium` (Thorsten Müller, dataset CC0),
-`ru_RU-dmitri-medium` and `ru_RU-denis-medium` (datasets CC0), https://huggingface.co/rhasspy/piper-voices.
+The crew's lines are synthetic speech. Nobody real speaks: ten invented men were made with VoxCPM2 (OpenBMB, Apache-2.0,
+https://huggingface.co/openbmb/VoxCPM2) from a written description of each, and the takes were chosen with Whisper
+large-v3-turbo (OpenAI, MIT). The script is tools/godot/voices.py. The words are the authors' own.
 No recording from another game is used.
 <!-- godot:end -->
