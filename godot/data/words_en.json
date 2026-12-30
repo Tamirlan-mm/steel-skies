@@ -439,7 +439,7 @@
 		"левая задняя укладка": "left rear rack",
 		"передний ящик": "front bin",
 		"задний ящик": "rear bin",
-		"короб под полом": "bin under the floor",
+		"короб под полом": "bin under floor",
 		"левый передний ящик": "left front bin",
 		"левый задний ящик": "left rear bin",
 		"короб у мехвода": "bin by the driver",
@@ -1171,7 +1171,7 @@
 		"Назад в ангар": "Back to the hangar",
 		"Назад к папкам": "Back to folders",
 		"(устный приказ командира роты)": "(company commander's verbal order)",
-		"Экз. №": "Copy No",
+		"Экз. №": "Copy",
 		"БОЕВОЕ РАСПОРЯЖЕНИЕ": "COMBAT ORDER",
 		"БОЕВОЕ РАСПОРЯЖЕНИЕ № %d": "COMBAT ORDER No. %d",
 		"Прошлый раз: %s": "Last time: %s",
@@ -1248,11 +1248,11 @@
 		"Держаться станет нечем – выводи машину на восток, к лесу.": "If you can hold no longer, take your tank out east, to the woods.",
 		"13, ушли двое": "13, two got away",
 		"ни одного": "none",
-		"до 15 минут": "under 15 minutes"
+		"до 15 минут": "under 15 min"
 	},
 	"after the battle": {
 		"(донесение о бое)": "(report on the action)",
-		"Исход": "Outcome",
+		"Исход": "Result",
 		"КОМАНДИРУ 3 ТБ 41 ТБР": "TO OC 3 TK BN 41 TK BDE",
 		"БОЕВОЕ ДОНЕСЕНИЕ": "COMBAT REPORT",
 		"Потери и твой счет": "Losses and your score",
@@ -1283,6 +1283,7 @@
 		"Если повторится: Esc → «Видеодвижок» → DirectX 12": "If it happens again: Esc → “Video driver” → DirectX 12",
 		"Открываю ангар": "Opening the hangar",
 		"Загружаю карту.\nБой начнётся сам": "Loading the map.\nThe battle starts by itself",
+		"Загружаю карту.": "Loading the map.",
 		"Врагов: %d": "Enemies: %d",
 		"Врагов": "Enemies",
 		"Латвия": "Latvia"

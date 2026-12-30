@@ -11,7 +11,7 @@ extends "res://tests/sheets.gd"
 const Papers := ["front", "free", "settings", "note", "folders", "order", "report", "wait", "door", "host", "guest", "full", "advice"]
 const Hall := preload("res://tests/hall.gd")
 ## made up by the tests, or names people have given themselves
-const MADE_UP := ["Проверка записки от руки", "несколько строк подряд", "чтобы их сложить", "Загружаю карту", "Вася", "Сергей", "Очень длинное имя", "Роутер молчит", "Петя"]
+const MADE_UP := ["Проверка записки от руки", "несколько строк подряд", "чтобы их сложить", "Вася", "Сергей", "Очень длинное имя", "Роутер молчит", "Петя"]
 
 var left := {}                   ## Russian that came out in English mode -> how it came out
 var heard_ := 0
@@ -261,6 +261,7 @@ func _show(c: Control, frames: int) -> void:
 # ---- pictures
 
 func _pictures(to: String, which: PackedStringArray) -> void:
+	menu.tongue = Tongue.EN
 	Tongue.to = Tongue.EN
 	TablePages.still = true
 	RenderingServer.render_loop_enabled = false
