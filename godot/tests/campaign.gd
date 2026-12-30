@@ -81,6 +81,7 @@ func _run() -> void:
 	m.menu.tank = "tiger"
 	m.menu.whose = "de"
 	m.menu.films = 2
+	m.menu.night = 5.0
 	m.menu.done = {}
 	m.menu.racks = {}
 	m.rehearsal = false

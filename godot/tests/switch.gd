@@ -38,6 +38,7 @@ func press(k: Key) -> void:
 ## A day from its beginning. Those of the other side stand still and do not shoot: here it is not about them.
 func day(changes: int) -> void:
 	m.menu.changes = changes
+	m.menu.night = 5.0
 	m.chapter = Chapter.new().setup("malinava", side)
 	m.table.chapter = "malinava"
 	paused = false
