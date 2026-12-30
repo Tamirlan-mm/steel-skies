@@ -30,6 +30,8 @@ func _init() -> void:
 			if not Tongue.has_russian(l[1]) or _aside(f, text.get_slice("\n", l[0] - 1)): continue
 			n += 1
 			_ask(f, l[0], l[1])
+			# the film says "Upper fuel tank" of what is called "Upper fuel tank, left"
+			if f.begins_with("data/anatomy") and "," in l[1]: _ask(f, l[0], (l[1] as String).get_slice(",", 0), true)
 	_twice()
 	print("%d Russian texts, without English: %d" % [n, bad])
 	quit(1 if bad > 0 else 0)
@@ -39,13 +41,13 @@ func _aside(f: String, line: String) -> bool:
 	return ASIDE.any(func(a: Array) -> bool: return a[0] == f and (a[1] == "" or a[1] in line))
 
 
-func _ask(f: String, line: int, s: String) -> void:
+func _ask(f: String, line: int, s: String, whole := false) -> void:
 	var say := sample(s)
 	if Tongue.stays(s) != "": return
 	if Tongue.knows(say):
 		if Array(OS.get_cmdline_user_args()).has("all"): print("ok   %s:%d\t%s\t%s" % [f, line, s.c_escape(), Tongue.say(say).c_escape()])
 		return
-	if Tongue.part_of_key(s): return
+	if not whole and Tongue.part_of_key(s): return
 	bad += 1
 	print("%s:%d\t%s" % [f, line, s.c_escape()])
 

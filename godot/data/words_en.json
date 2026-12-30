@@ -1037,6 +1037,25 @@
 		"Маслопроводы двигателя": "Engine oil pipes",
 		"Топливопровод от помпы к фильтру": "Fuel pipe from pump to filter"
 	},
+	"units: the first words alone, as the film writes them": {
+		"Баллон на перегородке": "Bottle on the bulkhead",
+		"Бортовая передача левая": "Left final drive",
+		"Бортовая передача правая": "Right final drive",
+		"Верхний топливный бак": "Upper fuel tank",
+		"Нижний топливный бак": "Lower fuel tank",
+		"Воздухоочиститель": "Air cleaner",
+		"Выпускной коллектор": "Exhaust manifold",
+		"Коробка отбора мощности": "Power take-off",
+		"Крышка распредвала": "Camshaft cover",
+		"Механизм поворота": "Steering unit",
+		"Патрубок к радиатору": "Pipe to the radiator",
+		"Патрубок от водяного насоса": "Pipe from the water pump",
+		"Патрубок от радиатора": "Pipe from the radiator",
+		"Прицел TZF 9b": "TZF 9b sight",
+		"Радиостанция 9-РС": "9-RS radio",
+		"Спаренный пулемёт": "Co-ax machine gun",
+		"Уравновешиватель": "Counterbalance"
+	},
 	"the table: first page, settings, small sheets": {
 		"Кампания": "Campaign",
 		"Малиновка": "Malinava",
