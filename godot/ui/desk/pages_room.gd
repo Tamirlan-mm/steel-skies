@@ -389,10 +389,10 @@ class Paper extends Page:
 	func rows() -> Array: return live().map(func(m: Control) -> Array: return [m])
 
 	## The same words are not written twice.
-	static func note_(n: Pieces.Note, text: String) -> void: if n.text != text: n.write(text)
+	static func note_(n: Pieces.Note, text: String) -> void: if n.text != Tongue.say(text): n.write(text)
 
 	static func words_(c: Pieces.Choice, left: String, right: String) -> void:
-		if c.left == left and c.right == right: return
+		if c.left == Tongue.typed(left) and c.right == Tongue.typed(right): return
 		c.change(left, right)
 		c.pick(false)
 
@@ -433,7 +433,8 @@ static func post(id: String, s: int) -> String:
 
 ## One line by hand that has only so much room: what is long is written smaller.
 class Hand extends Mark:
-	var text := ""
+	var text := "":
+		set(v): text = Tongue.sure(v)
 	var tall := 5.2
 	var room := 40.0                ## mm
 	var colour := LEAD
@@ -464,7 +465,7 @@ class Hand extends Mark:
 	func says() -> String: return text
 
 	func write(t: String) -> void:
-		if t == text: return
+		if Tongue.sure(t) == text: return
 		text = t
 		stir()
 
@@ -473,6 +474,7 @@ class Hand extends Mark:
 
 ## Broken into lines that are no longer than `room` mm in the hand of that side.
 static func by_hand(text: String, tall: float, room_: float, k: String) -> String:
+	text = Tongue.say(text)
 	var m := Hand.new(tall, room_, Mark.LEAD, Mark.HANDS[k])
 	var out := ""
 	var line := ""
@@ -493,7 +495,8 @@ class Line extends Pieces.Live:
 	var most := 20                  ## letters
 	var tall := 8.0
 	var machine := ""               ## "de" or "ru": typed; else by hand
-	var hint := ""
+	var hint := "":
+		set(v): hint = Tongue.say(v)
 	var at := 0                     ## before which letter the pencil stands
 	var _was := ""
 

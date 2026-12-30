@@ -180,7 +180,8 @@ func _row(b: String, name_: String, y: float) -> void:
 class Head extends Mark:
 	const TALL := 5.1
 	var key_ := ""
-	var text := ""
+	var text := "":
+		set(v): text = Tongue.say(v)
 	var army := ""                  ## what the army itself calls it
 	var on := false
 	var _line_: Stroke

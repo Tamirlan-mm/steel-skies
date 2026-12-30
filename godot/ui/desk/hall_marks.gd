@@ -43,7 +43,7 @@ class Line extends Pieces.Choice:
 		stir()
 
 	func change(l: String, r: String) -> void:
-		if l == left and r == right: return
+		if Tongue.typed(l) == left and Tongue.typed(r) == right: return
 		if _line_ == null: _warm(false)          # so that the parent clears all strokes, which are as long as the old words
 		super(l, r)
 		_ring = null
@@ -66,7 +66,8 @@ class Line extends Pieces.Choice:
 class Tab extends Mark:
 	const TALL := {"de": 3.95, "ru": 3.6}         ## mm; the letters of the hand fill all of theirs
 	var number := ""
-	var text := ""
+	var text := "":
+		set(v): text = Tongue.say(v)
 	var side := "de"
 	var front := false
 	var low := 0.0                  ## mm it stands lower than the next one

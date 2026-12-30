@@ -55,6 +55,7 @@ static func cover(side: String, size_mm: Vector2, place: String, when: String, l
 		p.note(w * 0.5 + 25.0, 28.6, number if number != "" else "17", 9.0, Mark.VIOLET, -2.0)
 	var at := Rect2(17, 38, w - 34.0, 35) if side == "de" else Rect2(13, 38, w - 29.0, 34)
 	p.put(Label_.new(at.size, side), at.position.x, at.position.y).rotation_degrees = -0.7 if side == "de" else 0.6
+	place = Tongue.say(place)
 	var tall := minf(6.0, (at.size.x - 12.0) / place.length())
 	p.middle(52.5, place, false, tall, at.position.x, at.end.x)
 	p.middle(65, when, false, 3.4, at.position.x, at.end.x)
@@ -180,7 +181,7 @@ static func order(side: String, data: Dictionary, name_: String, was: String, st
 		if q.seat != "": all.append([q.seat, "", ""])
 		var y := Bits.paragraphs(p, x, 54, n, all, 5.2, 2.6)
 		p.typed(x, y + 5.0, q.sign)
-		p.sign(x + (String(q.sign).length() + 1) * PITCH, y + 4.0, 4, 34.0, Mark.VIOLET, -5.0)
+		p.sign(x + (Tongue.typed(q.sign).length() + 1) * PITCH, y + 4.0, 4, 34.0, Mark.VIOLET, -5.0)
 	Bits.way(p, x, p.mm.y - 9.0, "Назад к папкам", "Esc", back, 23)
 	if was != "": p.note(x, p.mm.y - (19.0 if de else 26.0), "Прошлый раз: " + was[0].to_lower() + was.substr(1), 6.0, Mark.LEAD, -1.5)
 	p.stamp(p.mm.x - 48.0, p.mm.y - 14.0, "В БОЙ", start, 9.6)

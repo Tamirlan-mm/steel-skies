@@ -5,7 +5,8 @@ class_name Pieces extends RefCounted
 
 ## Typed on a machine of the time: every letter struck a little harder, higher or slanted than the last.
 class Typed extends Mark:
-	var text := ""
+	var text := "":
+		set(v): text = Tongue.typed(v)
 	var pitch := 2.54               ## mm from letter to letter
 	var step := 4.25                ## mm from line to line
 	var machine := "de"
@@ -45,7 +46,7 @@ class Typed extends Mark:
 	func lost() -> String: return _lost
 
 	func write(what: String) -> void:
-		if what == text: return
+		if Tongue.typed(what) == text: return
 		text = what
 		_type()
 		stir()
@@ -104,8 +105,10 @@ class Typed extends Mark:
 
 ## A typed line to be chosen: words, a row of dots, more words. Red crayon goes under it while it is meant.
 class Choice extends Typed:
-	var left := ""
-	var right := ""
+	var left := "":
+		set(v): left = Tongue.typed(v)
+	var right := "":
+		set(v): right = Tongue.typed(v)
 	var wide := 40                  ## letters in the whole line
 	var dots := "."                 ## what leads the eye: "." or ". "
 	var picked := false
@@ -125,6 +128,8 @@ class Choice extends Typed:
 
 	## Words, a row of dots, more words: `letters` in all.
 	static func line(l: String, r: String, letters: int, lead := ".") -> String:
+		l = Tongue.typed(l)
+		r = Tongue.typed(r)
 		if lead == "": return l
 		var n := letters - l.length() - r.length() - 1 - (1 if r != "" else 0)
 		var row_ := ""
@@ -218,7 +223,8 @@ class Live extends Mark:
 
 ## Words of which one holds: it has a ring of red crayon round it. The old ring goes away when another word is taken.
 class Among extends Live:
-	var words: PackedStringArray
+	var words: PackedStringArray:
+		set(v): words = Tongue.all(v)
 	var index := 0
 	var _spots: Array[Rect2] = []       ## where each of them is written
 	var _ring: Stroke
@@ -291,6 +297,7 @@ class Pick extends Among:
 
 	func _init(list: PackedStringArray, now := 0, mach := "", wide := 2.54, gap := 4.5, tall := 4.4, kind := "book") -> void:
 		super(list, now)
+		list = words
 		_typed = mach != ""
 		_face = kind
 		_px = int(tall * U)
@@ -352,7 +359,7 @@ class Scale extends Live:
 
 	func wants() -> Vector2: return Vector2(long * U + (186.0 if show_number else 0.0), 92.0)
 
-	func says() -> String: return how.call(value)
+	func says() -> String: return Tongue.say(how.call(value))
 
 	func _x() -> float: return (value - lo) / (hi - lo) * long * U
 
@@ -383,10 +390,10 @@ class Scale extends Live:
 			draw_line(Vector2(x, rise), Vector2(x, rise + (16.0 if i % 10 == 0 else 11.0 if i % 5 == 0 else 7.0)), PRINT, 1.6, true)
 		var f := font("book")
 		for i in 2:
-			var t: String = ends[i] if ends.size() == 2 else how.call([lo, hi][i])
+			var t := Tongue.say(ends[i] if ends.size() == 2 else how.call([lo, hi][i]))
 			var l := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
 			draw_string(f, Vector2(clampf(w * i - l * 0.5, -8.0, w), rise + 44.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, PRINT)
-		if show_number: scrawl(Vector2(w + 66.0, rise + 12.0), how.call(value), 62, LEAD, "quick")
+		if show_number: scrawl(Vector2(w + 66.0, rise + 12.0), says(), 62, LEAD, "quick")
 
 
 ## A number written by hand. The old one is rubbed out when another is written.
@@ -512,7 +519,8 @@ class Field extends Live:
 
 ## Written by hand: a note in the margin, a name, the number of the sheet.
 class Note extends Mark:
-	var text := ""
+	var text := "":
+		set(v): text = Tongue.say(v)
 	var tall := 5.0                 ## mm from line to line, about
 	var colour := LEAD
 	var face := "hand"
@@ -602,7 +610,8 @@ class Sign extends Mark:
 ## The rubber stamp: the one big button of a page. At rest there is only the dry trace of an old one, and the tool lies beside
 ## the sheet; pressed, that comes down with its weight and leaves its ink, never quite on the trace.
 class Stamp extends Mark:
-	var text := ""
+	var text := "":
+		set(v): text = Tongue.say(v)
 	var tall := 9.0                 ## mm of its letters
 	var colour := RED
 	var rise := 0.0
@@ -784,7 +793,8 @@ class Stamp extends Mark:
 
 ## Printed words of a form: "book" and "title" are book faces, "form" and "block" narrow ones without feet.
 class Printed extends Mark:
-	var text := ""
+	var text := "":
+		set(v): text = Tongue.say(v)
 	var face := "book"
 	var tall := 3.6                 ## mm, the size a printer would call it
 	var room := 0.0                 ## mm; nought: as wide as it is, else lines are broken there

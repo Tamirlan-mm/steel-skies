@@ -23,11 +23,13 @@ static func face(bold := false) -> Font:
 
 
 static func width(s: String, px: float, bold := false) -> float:
+	s = Tongue.say(s)
 	return face(bold).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(px)).x
 
 
 ## `mid` 0: from here to the right, 1: about this point, 2: up to it.
 static func put(on: CanvasItem, at: Vector2, s: String, px: float, col := INK, bold := false, mid := 0) -> float:
+	s = Tongue.say(s)
 	var n := int(px)
 	var f := face(bold)
 	var w := width(s, px, bold)
@@ -43,6 +45,7 @@ static func put(on: CanvasItem, at: Vector2, s: String, px: float, col := INK, b
 
 ## Cut into rows no wider than this, at the blanks, and as even as they get: no word alone in the last.
 static func rows(s: String, px: float, wide: float, bold := false) -> PackedStringArray:
+	s = Tongue.say(s)
 	var best := _cut(s, px, wide, bold)
 	if best.size() < 2: return best
 	for i in range(1, 12):

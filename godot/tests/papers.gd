@@ -216,7 +216,7 @@ func _first(side: String) -> void:
 	ok(t.desk.side == side, "the table is not that of the tank: " + side)
 	var p := t.main_.page
 	var lines := p.live()
-	ok(lines.size() == 6, "%s: %d lines on the first page" % [side, lines.size()])
+	ok(lines.size() == 7, "%s: %d lines on the first page" % [side, lines.size()])
 	for w: String in ["net", "hangar", "quit"]:
 		heard.clear()
 		_click(_on_table(t.main_, lines[FrontPage.NAMES.find(w)]))
@@ -224,7 +224,7 @@ func _first(side: String) -> void:
 		ok(heard == [w], "%s: the line %s gave %s" % [side, w, heard])
 	_press(KEY_ESCAPE)
 	await _wait(0.1)
-	ok(t.scene == "front" and p.gui_get_focus_owner() == lines[5], side + ": Esc on the first page does not show the way out")
+	ok(t.scene == "front" and p.gui_get_focus_owner() == lines[6], side + ": Esc on the first page does not show the way out")
 	t.tell("Проверка записки от руки, несколько строк подряд, чтобы их сложить.")
 	await _wait(0.6)
 	await _reached(side + " note", t.top.page, func(m: Control) -> Vector2: return _on_table(t.top, m))

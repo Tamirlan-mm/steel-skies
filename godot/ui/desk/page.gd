@@ -95,6 +95,7 @@ func typed(x: float, y: float, text: String, under := false, step := 4.25, wide 
 
 ## The same in the middle of the sheet; of what is left of it beside a margin x0; or of the stretch from x0 to x1.
 func middle(y: float, text: String, under := false, wide := 0.0, x0 := 0.0, x1 := 0.0) -> Pieces.Typed:
+	text = Tongue.typed(text)
 	var w := wide if wide > 0.0 else pitch
 	var n := 0
 	for l: String in text.split("\n"): n = maxi(n, l.length())

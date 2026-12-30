@@ -176,6 +176,7 @@ static func own(dt: float) -> float:
 
 ## Broken into lines of at most `n` letters; from the second on they begin `hang` letters in.
 static func fold(text: String, n: int, hang := 0) -> String:
+	text = Tongue.say(text)
 	var out := PackedStringArray()
 	for part: String in text.split("\n"):
 		var line := ""
@@ -191,4 +192,4 @@ static func fold(text: String, n: int, hang := 0) -> String:
 
 ## As a machine of the time can write it.
 static func typeable(text: String) -> String:
-	return text.replace("«", "\"").replace("»", "\"").replace("—", "-").replace("–", "-").replace("−", "-").replace("→", "-")
+	return Tongue.typed(text).replace("«", "\"").replace("»", "\"").replace("—", "-").replace("–", "-").replace("−", "-").replace("→", "-")

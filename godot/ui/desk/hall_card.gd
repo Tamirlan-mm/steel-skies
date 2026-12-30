@@ -151,6 +151,7 @@ func _printed(w: Dictionary) -> float:
 
 
 func _print(y: float, what: String, face: String) -> float:
+	what = Tongue.say(what)
 	var em := 4.75
 	var f := Mark.font(face)
 	var room := (WIDE - LEFT - 5.5) * Mark.U

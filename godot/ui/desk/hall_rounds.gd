@@ -145,7 +145,7 @@ class Sketch extends Mark:
 				if not gone: draw_circle(at, r * 0.90, Color(LEAD, 0.10), true, -1.0, true)
 				_ring(at, r * 0.94, 4.2, 0.95, 0.5 if gone else 1.0)
 				if not gone: _ring(at, r * 0.90, 2.4, 0.5)
-				var t: String = LETTER[kind]
+				var t := Tongue.of("sketch", LETTER[kind])
 				var w := hand.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 				for k in 2: draw_string(hand, at + Vector2(-w * 0.5 + k * 1.2, px * 0.24), t, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(LEAD, 0.55 if gone else 1.0))
 			if i == board._over: _ring(at, r * 1.10, 5.0, 0.9)

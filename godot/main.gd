@@ -56,7 +56,7 @@ func _ready() -> void:
 	var lack := ["res://assets/places/malinava/ground_a.png", "res://assets/tiger/hull.glb", "res://assets/tiger/bay.glb"].filter(func(f: String) -> bool: return not ResourceLoader.exists(f))
 	if not FileAccess.file_exists("res://assets/extra/puff_a.bin"): lack.append("extra")
 	if not lack.is_empty():
-		OS.alert("Не нахожу модели или карту.\nРаспакуй оба архива целиком, лучше в одну папку, и запусти игру снова.", "Tiger 131")
+		OS.alert(Tongue.say("Не нахожу модели или карту.\nРаспакуй оба архива целиком, лучше в одну папку, и запусти игру снова."), "Tiger 131")
 		get_tree().quit()
 		return
 	Player.bind()

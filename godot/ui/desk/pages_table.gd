@@ -41,6 +41,7 @@ var others: RoomPages                          ## the papers of those who play t
 
 func setup(m: Menu) -> TablePages:
 	menu = m
+	m.translated.connect(_anew)
 	return self
 
 
@@ -175,6 +176,23 @@ func front() -> void:
 		return
 
 
+## The other language: the first page again, and the settings if they lie on it.
+func _anew() -> void:
+	if scene != "front" or menu.board: return
+	var set_ := tops.size() == 2
+	var was := still
+	still = true
+	front()
+	if set_: _settings()
+	still = was
+
+
+func _settings() -> void:
+	var pieces := {}
+	_two(SettingsPage.pages(side, menu, "table", func(w: String) -> void: (_back if w == "go_on" else went.emit.bind(w)).call(), {}, pieces))
+	if still: (pieces.tongue as Control).grab_focus()
+
+
 func _page_of(d: Desk) -> Sheet:
 	for s: Sheet in d.sheets: if s.page and s.page.name != "Chart": return s
 	return null
@@ -187,7 +205,8 @@ func _chosen(what: String) -> void:
 		"campaign": folders()
 		"fight": _over(FreePage.page(side, menu, func() -> void: went.emit("fight"), _back), Vector2(-24, -16), 2.2, func() -> void:
 			if menu.table_side() != side: front())
-		"settings": _two(SettingsPage.pages(side, menu, "table", func(w: String) -> void: (_back if w == "go_on" else went.emit.bind(w)).call()))
+		"settings": _settings()
+		"tongue": menu.put("tongue", Tongue.EN if Tongue.to == Tongue.RU else Tongue.RU)
 		_: went.emit(what)
 
 
