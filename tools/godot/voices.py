@@ -7,6 +7,7 @@ usage, on a machine with a graphics card:
   python voices.py <work folder> men            the ten men
   python voices.py <work folder> say [seconds]  all lines; goes on where it stopped, ends after so many seconds
   python voices.py <work folder> pick [seconds] listens to them and chooses
+  python voices.py <work folder> more [seconds] more takes of the lines that came out badly; then pick again
   python voices.py <work folder> out <folder>   say_<de|ru>_<key>[_2|_3].bin (mp3) and report.json"""
 import json, os, sys, time
 import numpy as np
@@ -103,13 +104,16 @@ L = {
 }
 for i in range(12): L[f'h{i + 1}'] = ('c', [[TENSE, UHR[i] + ' Uhr!', CHAS[i] + '!']])
 for i in range(10): L[f'd{i + 1}'] = ('c', [[TENSE, HDE[i] + '!', HRU[i] + '!']])
-TAKES = 4
+TAKES, MORE = 4, 10   # so many takes of every line; so many of those of which none was good
 
 
 def jobs():
     for lang, at in (('de', 1), ('ru', 2)):
         for key, (who, ways) in L.items():
             for n, w in enumerate(ways): yield lang, key, n + 1, who, w[0], w[at]
+
+
+LINES = {f'{q[0]}_{q[1]}_{q[2]}': (q[4], q[5]) for q in jobs()}
 
 
 def model():
@@ -134,6 +138,16 @@ def pitch(x, r):
     return float(np.median(f)), float(s[(q > 1000) & (q < 5000)].sum() / s[q > 80].sum())
 
 
+NUMBERS = {'de': [(str(100 * i + 100), w) for i, w in enumerate(HDE)] + [('40', 'vierzig')] + [(str(i + 1), w) for i, w in enumerate(UHR)],
+           'ru': [(str(100 * i + 100), w) for i, w in enumerate(HRU)] + [(str(i + 1), w.split()[1] if i else 'час') for i, w in enumerate(CHAS)]}
+
+
+def words(s, lang):
+    """The recogniser writes some numbers in figures."""
+    for a, b in sorted(NUMBERS[lang], key=lambda q: -len(q[0])): s = s.replace(a, b)
+    return s
+
+
 def bare(s): return ''.join(c for c in s.lower().replace('ё', 'е') if c.isalnum())
 
 
@@ -155,12 +169,13 @@ def men():
                 print(lang, who, t, '%.1f s, %.0f Hz' % (len(x) / m.tts_model.sample_rate, pitch(x, m.tts_model.sample_rate)[0]), flush=True)
 
 
-def say():
+def say(only=None, takes=TAKES):
     end = time.time() + float(sys.argv[3]) if len(sys.argv) > 3 else 1e12
     m = model(); r = m.tts_model.sample_rate; os.makedirs(f'{WORK}/say', exist_ok=True)
     kept = json.load(open(f'{WORK}/men.json')); left = done = 0
     for lang, key, n, who, mood, text in jobs():
-        for t in range(TAKES):
+        if only is not None and f'{lang}_{key}_{n}' not in only: continue
+        for t in range(takes):
             p = f'{WORK}/say/{lang}_{key}_{n}_{t}.wav'
             if os.path.exists(p): continue
             if time.time() > end: left += 1; continue
@@ -176,7 +191,7 @@ def pick():
     ear = pipeline('automatic-speech-recognition', 'openai/whisper-large-v3-turbo', device=0, dtype=torch.float16)
     f = f'{WORK}/heard.json'; had = json.load(open(f, encoding='utf-8')) if os.path.exists(f) else {}; left = 0
     for lang, key, n, who, mood, text in jobs():
-        for t in range(TAKES):
+        for t in range(MORE):
             name = f'{lang}_{key}_{n}_{t}'
             if name in had or not os.path.exists(f'{WORK}/say/{name}.wav'): continue
             if time.time() > end: left += 1; continue
@@ -186,19 +201,32 @@ def pick():
             hz, sharp = pitch(x, r)
             had[name] = {'got': got, 'off': round(apart(text, got), 2), 's': round(len(x) / r, 2), 'hz': round(hz), 'sharp': round(sharp, 3)}
     json.dump(had, open(f, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
-    best = {}
+    best = {}; level = {}
+    for name, h in had.items():
+        lang, rest = name.split('_', 1); h['off'] = round(apart(LINES[name.rsplit('_', 1)[0]][1], words(h['got'], lang)), 2)
+    for lang, key, n, who, mood, text in jobs():   # how high the man speaks when he does not shout
+        level.setdefault((lang, who, mood in LOUD), []).extend(h['hz'] for t in range(MORE) if (h := had.get(f'{lang}_{key}_{n}_{t}')))
+    level = {k: float(np.median(v)) for k, v in level.items()}
     for lang, key, n, who, mood, text in jobs():
-        q = [(t, had[f'{lang}_{key}_{n}_{t}']) for t in range(TAKES) if f'{lang}_{key}_{n}_{t}' in had]
+        q = [(t, had[f'{lang}_{key}_{n}_{t}']) for t in range(MORE) if f'{lang}_{key}_{n}_{t}' in had]
         if not q: continue
         least = min(h['off'] for _, h in q)
-        ok = [(t, h) for t, h in q if h['off'] <= max(.2, least + .05) and h['s'] < 1.0 + .16 * len(text)]
-        ok = ok or [min(q, key=lambda a: a[1]['off'])]
-        t, h = max(ok, key=lambda a: (a[1]['hz'] / 200 + 2 * a[1]['sharp'] if mood in LOUD else -a[1]['off']))
-        best[f'{lang}_{key}_{n}'] = dict(h, take=t, text=text)
+        ok = [(t, h) for t, h in q if h['off'] <= max(.12, least + .05) and .3 < h['s'] < 1.0 + .16 * len(text)] or [min(q, key=lambda a: a[1]['off'])]
+        # a shout is high and sharp, but above 380 Hz a man shrieks; whoever does not shout keeps to his own level
+        def worth(h):
+            hz = h['hz']
+            if mood in LOUD: return min(hz, 340) / 200 - max(0, hz - 380) / 60 + 2 * h['sharp'] - 4 * h['off']
+            return -2 * abs(np.log2(hz / level[lang, who, False])) - 4 * h['off'] + .5 * h['sharp']
+        t, h = max(ok, key=lambda a: worth(a[1]))
+        wild = h['hz'] > 420 if mood in LOUD else abs(np.log2(h['hz'] / level[lang, who, False])) > .6
+        best[f'{lang}_{key}_{n}'] = dict(h, take=t, text=text, bad=bool(h['off'] > .15 or wild))
     json.dump(best, open(f'{WORK}/best.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
-    far = [(k, b['text'], b['got'], b['off']) for k, b in best.items() if b['off'] > .34]
+    far = [(k, b['text'], b['got'], b['off'], b['hz']) for k, b in best.items() if b['bad']]
     sys.stdout.reconfigure(encoding='utf-8')
-    print(len(best), 'chosen,', left, 'left,', len(far), 'not understood:'); [print(' ', *q, sep=' | ') for q in far]
+    print(len(best), 'chosen,', left, 'left,', len(far), 'not good:'); [print(' ', *q, sep=' | ') for q in far]
+
+
+def more(): say({k for k, b in json.load(open(f'{WORK}/best.json', encoding='utf-8')).items() if b['bad']}, MORE)
 
 
 def out():
@@ -220,4 +248,4 @@ def out():
     print(len(best), 'files,', total // 1024, 'KB')
 
 
-{'men': men, 'say': say, 'pick': pick, 'out': out}[WHAT]()
+{'men': men, 'say': say, 'more': more, 'pick': pick, 'out': out}[WHAT]()
