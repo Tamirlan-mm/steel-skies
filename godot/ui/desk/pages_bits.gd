@@ -7,6 +7,7 @@ static var _places := RegEx.create_from_string("(Малиновк|Двинск|�
 
 ## As a typewriter puts it: straight quotes, a hyphen for the dash; the Soviet one has no ё, and a staff wrote places in capitals.
 static func typist(text: String, side: String) -> String:
+	text = Tongue.typed(text)
 	for a: Array in [["«", "\""], ["»", "\""], ["—", "-"], ["–", "-"]]: text = text.replace(a[0], a[1])
 	if side != "ru": return text
 	for m: RegExMatch in _places.search_all(text): text = text.replace(m.get_string(), m.get_string().to_upper())
@@ -15,6 +16,7 @@ static func typist(text: String, side: String) -> String:
 
 ## Lines of at most `n` letters; the first is moved in by `first`, the rest by `rest`.
 static func broken(text: String, n: int, first := "", rest := "") -> PackedStringArray:
+	text = Tongue.say(text)
 	var out := PackedStringArray()
 	for part: String in text.split("\n"):
 		if part.strip_edges() == "": continue

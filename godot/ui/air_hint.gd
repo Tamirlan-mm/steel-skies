@@ -38,7 +38,7 @@ func now() -> String:
 
 
 func _write() -> void:
-	_made = side
+	_made = side + str(Tongue.to)
 	_said = -9
 	var body: Array = rows.map(func(r: Array) -> Array: return [HallSheet.typeable(r[0]), HallSheet.fold(HallSheet.typeable(r[1] if r[1] != "" else now()), N - KEY_)])
 	var n := 0
@@ -60,7 +60,7 @@ func _write() -> void:
 
 func _process(dt: float) -> void:
 	if not visible or not is_visible_in_tree(): return
-	if _made != side or (_clock == null) != (time < 0): _write()
+	if _made != side + str(Tongue.to) or (_clock == null) != (time < 0): _write()
 	if time >= 0 and _said != time:
 		_said = time
 		_clock.write(TIME[time])

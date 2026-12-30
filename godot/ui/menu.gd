@@ -8,13 +8,14 @@ signal home                 ## to the hangar
 signal table                ## to the papers
 signal changed
 signal free
+signal translated           ## another language: what lies there is written anew
 signal other                ## the other way to the video card is wanted
 
 const MOST := 5
 const FILE := "user://settings.cfg"
 const SIDE := {"tiger": "de", "t34": "ru"}
 const KEYS := {"show_fps": "fps"}       ## what has another name in the file
-const ALL := ["sens", "sound", "music", "quality", "show_fps", "speech", "foes", "skill", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "whose", "nick", "hud", "tips"]
+const ALL := ["sens", "sound", "music", "quality", "show_fps", "speech", "foes", "skill", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "whose", "nick", "hud", "tips", "tongue"]
 var sens := 1.0
 var sound := 0.8
 var music := 0.35           ## the gramophone at the table and in the hangar; 0: silent
@@ -37,6 +38,7 @@ var done := {}               ## the campaign: chapter -> {side: which end he cam
 var speech := 0            ## the crew speaks as it did (German in the Tiger, Russian in the T-34), always Russian, or only in letters
 var hud := 0                ## in the fight: only the crew's voice, or the plan in its corner too (Hud.always)
 var tips := 1               ## the keys under the picture: never, until he knows them, always (Tips.mode)
+var tongue := Tongue.RU     ## what the player reads: Russian or English
 var whose := ""             ## whose papers lay on the table last: "de" or "ru"; nothing: by the tank
 var side := "de"            ## whose paper this sheet is
 var where := "fight"        ## what it lies over: "fight", a fight with others: "among" or, if it is his room, "host"; "hangar"
@@ -60,6 +62,8 @@ func _init() -> void:
 		if not whose in ["de", "ru"]: whose = ""
 		night = clampf(night, 0.0, 15.0)
 		music = clampf(music, 0.0, 1.0)
+		tongue = clampi(tongue, Tongue.RU, Tongue.EN)
+	Tongue.to = tongue
 
 
 func save() -> void:
@@ -74,6 +78,21 @@ func put(key: String, v: Variant) -> void:
 	set(key, v)
 	save()
 	if key == "driver": other.emit.call_deferred()
+	if key == "tongue" and Tongue.to != tongue:
+		Tongue.to = tongue
+		translated.emit.call_deferred()
+		if board: _anew.call_deferred()
+
+
+## The sheets in the other language, with the keys where they were.
+func _anew() -> void:
+	if board == null: return
+	board.queue_free()
+	board = null
+	lines = {}
+	pieces = {}
+	_turn()
+	(pieces.tongue as Control).grab_focus()
 
 
 func choose_foes(n: int) -> void:

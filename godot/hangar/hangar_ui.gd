@@ -49,6 +49,7 @@ var _lids: HallMarks.Line:       ## and what it says of his own lid
 var _tell: HallSlip
 var _air: AirHint
 var _n := 1
+var _read := Tongue.to          ## the language it is all written in
 
 
 func setup(h: Hangar) -> HangarUi:
@@ -207,6 +208,10 @@ func _tick() -> void:
 
 
 func _process(_dt: float) -> void:
+	if _read != Tongue.to:
+		_read = Tongue.to
+		_dress()
+		if board.visible: board.fill()
 	_tick()
 	if hangar.free: _air.note = "Внутри Т-34-85 пусто: нет файла с его нутром" if not hangar.has_inside() and Fly.near_to(hangar.cam.global_position, [hangar.tank]) > 0.97 else ""
 

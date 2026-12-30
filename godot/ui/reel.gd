@@ -25,11 +25,12 @@ func _process(_dt: float) -> void:
 
 
 func _wide(s: String, px: float, face: String) -> float:
-	return Mark.font(face).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(px * _u)).x
+	return Mark.font(face).get_string_size(Tongue.say(s), HORIZONTAL_ALIGNMENT_LEFT, -1, int(px * _u)).x
 
 
 ## `to`: -1 it begins at `at`, 0 it stands in the middle of it, 1 it ends there.
 func _text(at: Vector2, s: String, px: float, c: Color, face := "book_bold", to := -1) -> float:
+	s = Tongue.say(s)
 	var w := _wide(s, px, face)
 	draw_string(Mark.font(face), at - Vector2(w * (to + 1) * 0.5, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(px * _u), c)
 	return w

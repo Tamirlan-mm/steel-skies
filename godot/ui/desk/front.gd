@@ -2,10 +2,10 @@ class_name FrontPage extends RefCounted
 ## The first page of the game, for each side on its own table. It is also the pattern for the others:
 ## page() writes the sheet, desk() lays the table round it.
 
-const NAMES := ["campaign", "fight", "net", "hangar", "settings", "quit"]
+const NAMES := ["campaign", "fight", "net", "hangar", "settings", "tongue", "quit"]
 const LINES := {
-	"de": [["1.) Кампания", "Малиновка"], ["2.) Свободный бой", "на выбор"], ["3.) Вместе по сети", "до 16"], ["4.) Осмотр танка", "ангар"], ["5.) Настройки", "звук, мышь"], ["6.) Выход", ""]],
-	"ru": [["1. Кампания", "МАЛИНОВКА"], ["2. Свободный бой", "на выбор"], ["3. Вместе по сети", "до 16"], ["4. Осмотр танка", "ангар"], ["5. Настройки", "памятка"], ["6. Выход", ""]],
+	"de": [["1.) Кампания", "Малиновка"], ["2.) Свободный бой", "на выбор"], ["3.) Вместе по сети", "до 16"], ["4.) Осмотр танка", "ангар"], ["5.) Настройки", "звук, мышь"], ["6.) Язык / Language", "English"], ["7.) Выход", ""]],
+	"ru": [["1. Кампания", "МАЛИНОВКА"], ["2. Свободный бой", "на выбор"], ["3. Вместе по сети", "до 16"], ["4. Осмотр танка", "ангар"], ["5. Настройки", "памятка"], ["6. Язык / Language", "English"], ["7. Выход", ""]],
 }
 
 
@@ -13,7 +13,7 @@ const LINES := {
 static func page(side: String, then: Callable) -> Page:
 	var p := Page.new(Page.A5, "de") if side == "de" else Page.new(Page.RU_HALF, "ru")
 	var first := 82.0
-	var step := 15.0
+	var step := 13.0
 	if side == "de":
 		p.pitch = 3.3
 		p.paper.folds = [["h", 0.497, 1.0], ["v", 0.505, 0.7]]
@@ -35,9 +35,9 @@ static func page(side: String, then: Callable) -> Page:
 		first = 72.0
 		p.seal(80, 176, "3 танковый батальон\n41 танковой бригады", 3.7, Mark.VIOLET, -3.0, true)
 		p.note(20, 178, "Машина\nзаправлена", 9.4, Mark.VIOLET, -3.0)
-	for i in 6:
+	for i in NAMES.size():
 		var name_: String = NAMES[i]
-		p.choice(18 if side == "de" else 16, first + i * step, LINES[side][i][0], LINES[side][i][1], then.bind(name_), 137 if side == "de" else 132, step, "." if side == "de" else ". ", 3.95)
+		p.choice(18 if side == "de" else 16, first + i * step, LINES[side][i][0], "Русский" if name_ == "tongue" and Tongue.to == Tongue.EN else LINES[side][i][1], then.bind(name_), 137 if side == "de" else 132, step, "." if side == "de" else ". ", 3.95)
 	return p
 
 

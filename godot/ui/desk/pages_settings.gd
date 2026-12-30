@@ -7,6 +7,7 @@ class_name SettingsPage extends RefCounted
 ## "words": what can be chosen, first value; "yes": yes or no.
 const LEFT := [
 	["Мышь, звук, подсказки"],
+	["tongue", "Язык / Language", "words", ["Русский", "English"], 0],
 	["sens", "Чувствительность\nмыши", "scale", 0.2, 3.0, 0.05, ["0,2", "3"]],
 	["sound", "Громкость", "scale", 0.0, 1.0, 0.05, ["0", "1"]],
 	["music", "Музыка в меню", "scale", 0.0, 1.0, 0.05, ["нет", "1"]],
@@ -107,7 +108,7 @@ static func _rows(p: Page, x: float, y: float, wide: float, rows: Array, menu: M
 			"scale":
 				var s := p.scale(x + wide - (56.0 if de else 60.0), y, r[3], r[4], menu.get(key), func(v: float) -> void: menu.put(key, v), r[5], 41.0)
 				var unit: String = r[7] if r.size() > 7 else ""
-				s.ends = r[6]
+				s.ends = (r[6] as Array).map(func(q: String) -> String: return Tongue.of(key, q))
 				s.how = func(v: float) -> String: return String.num(v, 2).trim_suffix(".0").replace(".", ",") + unit
 				pieces[key] = s
 				y += 14.5
@@ -115,7 +116,7 @@ static func _rows(p: Page, x: float, y: float, wide: float, rows: Array, menu: M
 				pieces[key] = _pick(p, x + wide, y, ["да", "нет"], 0 if menu.get(key) else 1, func(i: int) -> void: menu.put(key, i == 0))
 				y += 9.6
 			"words":
-				var list := PackedStringArray(r[3])
+				var list := PackedStringArray((r[3] as Array).map(func(q: String) -> String: return Tongue.of(key, q)))
 				var from: int = r[4]
 				var one := _pick(p, x + wide, y, list, int(menu.get(key)) - from, func(i: int) -> void: menu.put(key, i + from))
 				var long := one.position.x < what.position.x + what.ink().end.x + 30.0
