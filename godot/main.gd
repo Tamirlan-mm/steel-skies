@@ -332,6 +332,7 @@ func begin(r: Roster = null) -> void:
 	if chapter != null:
 		hud.next = "Enter — итог и как было"
 		chapter.tasked.connect(hud.order)
+	battle.player.chart.lettered.connect(func() -> void: menu.put("letters", Chart.letters))
 	battle.ended.connect(func(won: bool) -> void: if hud: hud.result = chapter.result().title if chapter != null else "Победа" if won else "Поражение" if battle.own.alive() else "Танк потерян")
 	battle.filmed.connect(_filmed)
 	battle.mourned.connect(func(i: int) -> void: if menu.own_film and not measuring and not wing.on and not get_tree().paused: roll(i, not battle.over))
@@ -400,6 +401,7 @@ func settle() -> void:
 	if hud: hud.show_fps = menu.show_fps
 	Hud.always = menu.hud == 1
 	Tips.mode = menu.tips
+	Chart.letters = menu.letters
 	if desk: desk.count(menu.foes)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, menu.sound)))
 	gramophone.set_loud(0.0 if measuring else menu.music)

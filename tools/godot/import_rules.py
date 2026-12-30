@@ -19,7 +19,7 @@ def rule(f):
     if ext == '.hdr': return 'texture', {**PIC, 'mipmaps/generate': 'false'}
     if ext not in ('.png', '.webp'): return None, None
     if n.split('/')[-1].startswith('ground_'): return 'texture', {**PIC, 'compress/mode': 0, 'mipmaps/generate': 'false', 'process/fix_alpha_border': 'false'}      # numbers, not colours
-    if n.split('/')[-1].startswith('chart_'): return 'texture', {**PIC, 'compress/mode': 0 if stem.endswith('_n') else 1, 'compress/lossy_quality': 0.95, 'compress/normal_map': 0, 'roughness/mode': 0}      # print a hair wide: block packing eats it
+    if n.split('/')[-1].startswith('chart_'): return 'texture', {**PIC, 'compress/mode': 0 if stem.endswith(('_n', '_hand')) else 1, 'compress/lossy_quality': 0.95, 'compress/normal_map': 0, 'roughness/mode': 0}      # print a hair wide: block packing eats it
     if n.endswith('far_cover.png'): return 'texture', {**PIC, 'compress/mode': 0, 'process/fix_alpha_border': 'false'}
     if d == 'flora' and (stem.endswith('_card_n') or stem == 'stand_n'): return 'texture', {**PIC, 'compress/high_quality': 'true', 'process/fix_alpha_border': 'false'}      # normal, depth and share of the sky: four numbers, not a normal map
     if stem.endswith('_n') and d != 'tex': return 'texture', {**PIC, 'compress/normal_map': 1}

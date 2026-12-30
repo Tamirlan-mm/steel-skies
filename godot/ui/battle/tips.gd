@@ -16,7 +16,7 @@ const SEAT := [
 ]
 const CHART := ["chart", "M", "карта: где ты и куда ехать"]
 const ANY := [CHART, ["report", "Tab", "доклад экипажа: люди, поломки, снаряды"], ["round", "Z X V", "какой снаряд следующий"], ["place", "1 2 3 4 5", "пересесть на другое место"], ["help", "F1", "все клавиши этого места"]]
-const MAP := [["look", "Мышь и колесо", "двигать карту, ближе и дальше"], ["fire", "Левая кнопка", "рисовать, правая меняет цвет"], ["chart", "M", "убрать карту"]]
+const MAP := [["look", "Колесо", "ближе или вся карта"], ["fire", "Левая кнопка", "рисовать, правая меняет цвет"], ["chart_names", "N", "надписи на другом языке"], ["chart", "M", "убрать карту"]]
 ## what the hands do -> the keys that count as having done it
 const DOES := {"range": ["farther", "nearer"], "up": ["up", "down"], "round": ["ap", "he", "third"], "place": ["seat", "seat_0", "seat_1", "seat_2", "seat_3", "seat_4"], "look": ["farther", "nearer"]}
 

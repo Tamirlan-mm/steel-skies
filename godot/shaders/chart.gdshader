@@ -13,6 +13,11 @@ uniform vec2 paper = vec2(274.0, 264.0);       // the sheet
 uniform vec2 at = vec2(137.0, 132.0);          // which place of it lies in the middle of the window
 uniform vec4 window = vec4(0.0, 3.0, 122.0, 95.0);      // its middle and half its size: the sheet is folded round to this
 uniform float glazed = 0.0;                    // celluloid over it
+uniform sampler2D hand : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_black;      // written on it: red and green the names in two languages, blue the squares
+uniform vec4 hand_at = vec4(0.0, 0.0, 1.0, 1.0);        // where that strip lies on the sheet, mm
+uniform vec2 hand_on = vec2(0.0);              // which of the two is to be read
+uniform vec3 stock : source_color = vec3(0.86, 0.85, 0.80);      // the bare paper
+uniform vec3 aniline : source_color = vec3(0.23, 0.03, 0.37);     // an indelible pencil
 varying vec3 right;
 varying vec3 top;
 varying vec3 out_;
@@ -43,6 +48,11 @@ void fragment() {
 	float on = clamp(min(rim.x, rim.y) / px + 0.5, 0.0, 1.0) * clamp(min(lip.x, lip.y) / px + 0.5, 0.0, 1.0) * p.a;
 	float off = max(max(-lip.x, -lip.y), 0.0);
 	c *= 1.0 - 0.45 * exp(-off / 1.6) * step(0.001, off);              // it throws a small shadow on the board
+	vec2 h = (s * paper - hand_at.xy) / (hand_at.zw - hand_at.xy);
+	vec3 pick = vec3(hand_on, 1.0) * step(0.0, min(min(h.x, h.y), min(1.0 - h.x, 1.0 - h.y)));
+	float clean = max(dot(textureLod(hand, h, 3.3).rgb, pick), dot(textureLod(hand, h, 4.3).rgb, pick) * 1.3);
+	p.rgb = mix(p.rgb, stock, clamp(clean * 3.0, 0.0, 1.0) * 0.72);       // rubbed clean where something is written
+	p.rgb = mix(p.rgb, aniline, min(dot(texture(hand, h, -0.4).rgb, pick), 1.0) * 0.92);
 	c = mix(c, p.rgb, on);
 	n = mix(n, bump(texture(sheet_n, s), 1.4), on);
 	gloss = mix(gloss, 0.04, on);

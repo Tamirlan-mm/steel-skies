@@ -65,6 +65,10 @@ static func _cut(s: String, px: float, wide: float, bold := false) -> PackedStri
 	return out
 
 
+## 0..1: there is white paper behind the words, not the land: the breath is heavier then.
+static var paper := 0.0
+
+
 ## A dark breath behind words, without an edge.
 static func shade(on: CanvasItem, mid: Vector2, half: Vector2, k: float) -> void:
 	if _soft == null:
@@ -80,4 +84,4 @@ static func shade(on: CanvasItem, mid: Vector2, half: Vector2, k: float) -> void
 		t.fill_from = Vector2(0.5, 0.5)
 		t.fill_to = Vector2(1.0, 0.5)
 		_soft = t
-	on.draw_texture_rect(_soft, Rect2(mid - half, half * 2.0), false, Color(1, 1, 1, k))
+	on.draw_texture_rect(_soft, Rect2(mid - half, half * 2.0), false, Color(1, 1, 1, lerpf(k, minf(0.85, k * 2.0), paper)))

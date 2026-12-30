@@ -9,12 +9,12 @@ import grids
 HERE = os.path.dirname(os.path.abspath(__file__))
 if 'FONTCONFIG_FILE' not in os.environ:             # our own free faces beside those of the system
     f = tempfile.NamedTemporaryFile('w', suffix='.conf', delete=False)
-    f.write(f'<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>{HERE}/fonts</dir><include ignore_missing="yes">/etc/fonts/fonts.conf</include><cachedir>{tempfile.gettempdir()}/chart_fonts</cachedir></fontconfig>')
+    f.write(f'<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>{HERE}/fonts</dir><dir>{HERE}/../../godot/ui/desk/fonts</dir><include ignore_missing="yes">/etc/fonts/fonts.conf</include><cachedir>{tempfile.gettempdir()}/chart_fonts</cachedir></fontconfig>')
     f.close(); os.environ['FONTCONFIG_FILE'] = f.name
 import cairo
 NORMAL, SLANT = cairo.FONT_SLANT_NORMAL, cairo.FONT_SLANT_ITALIC
 FACES = {'village': ('Inter SemiBold', NORMAL, 0, .727), 'farm': ('Inter ExtraBold', SLANT, 0, .727), 'light': ('Inter', NORMAL, 0, .727), 'italic': ('FreeSerif', SLANT, 1, .66), 'river': ('FreeSerif', SLANT, 1, .66), 'digits': ('Inter SemiBold', NORMAL, 0, .727),
-         'latin': ('Old Standard TT', NORMAL, 1, .7), 'plain': ('Old Standard TT', NORMAL, 0, .7), 'plain_i': ('Old Standard TT', SLANT, 0, .7), 'title': ('Oranienbaum', NORMAL, 0, .7), 'jost': ('Jost', NORMAL, 0, .7), 'heer': ('Barlow Medium', NORMAL, 0, .7), 'heer_light': ('Barlow', NORMAL, 0, .7), 'grot': ('FreeSans', NORMAL, 0, .729), 'grot_b': ('FreeSans', NORMAL, 1, .729)}
+         'latin': ('Old Standard TT', NORMAL, 1, .7), 'plain': ('Old Standard TT', NORMAL, 0, .7), 'plain_i': ('Old Standard TT', SLANT, 0, .7), 'title': ('Oranienbaum', NORMAL, 0, .7), 'jost': ('Jost', NORMAL, 0, .7), 'heer': ('Barlow Medium', NORMAL, 0, .7), 'heer_light': ('Barlow', NORMAL, 0, .7), 'grot': ('FreeSans', NORMAL, 0, .729), 'grot_b': ('FreeSans', NORMAL, 1, .729), 'hand': ('Marck Script', NORMAL, 0, .62), 'note': ('Bad Script', NORMAL, 0, .73)}
 
 
 class Sheet:
