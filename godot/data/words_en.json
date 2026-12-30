@@ -1658,7 +1658,10 @@
 		"U — пересесть в другой танк (%s),  ": "U: change to another tank (%s),  ",
 		"пересесть в другой танк": "change to another tank",
 		"пересесть в другой танк (%s)": "change to another tank (%s)",
-		"Ещё одна машина вышла к лесу": "One more tank has come out to the wood"
+		"Ещё одна машина вышла к лесу": "One more tank has come out to the wood",
+		"Теперь твой танк: %s. Сменить можно %s": "Your tank now: %s. You may change %s",
+		"Теперь твой танк: %s. Больше менять нельзя": "Your tank now: %s. No more changing",
+		"цифра или колесо и Enter — пересесть   ·   U или Esc — остаться": "number, or wheel and Enter: change   ·   U or Esc: stay"
 	},
 	"the map in the hand": {
 		"немецкие": "German",
