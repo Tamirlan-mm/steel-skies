@@ -372,7 +372,9 @@ func _draw() -> void:
 	if battle == null or bare: return
 	if battle.onlooker != null:           # outside there are no instruments, only words
 		if result != "": _end()
-		elif not battle.over: Letters.put(self, Vector2(size.x * 0.5, size.y - 36 * _u), "Свои ещё в бою.  %s%s,  Esc — в ангар" % ["U — пересесть в другой танк (%s),  " % battle.change.words() if battle.change != null and battle.change.may() else "", next] if battle.far == null else "Свои ещё в бою.  Esc — выйти из боя", 25 * _u, Letters.DIM, false, 1)
+		elif not battle.over:
+			if battle.change != null: Letters.shade(self, Vector2(size.x * 0.5, size.y - 44 * _u), Vector2(860, 74) * _u, 0.6)
+			Letters.put(self, Vector2(size.x * 0.5, size.y - 36 * _u), "Свои ещё в бою.  %s%s,  Esc — в ангар" % ["U — пересесть в другой танк (%s),  " % battle.change.words() if battle.change != null and battle.change.may() else "", next] if battle.far == null else "Свои ещё в бою.  Esc — выйти из боя", 25 * _u, Letters.INK if battle.change != null else Letters.DIM, false, 1)
 		return
 	var t := battle.own
 	var night := player.dark()
