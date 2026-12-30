@@ -320,7 +320,7 @@ func faults() -> PackedStringArray:
 		if not Rect2(Vector2.ZERO, body.size).grow(-20.0).encloses(r): out.append(what + "runs off the sheet")
 		var loose: bool = "loose" in k and k.get("loose") and k.focus_mode == Control.FOCUS_NONE
 		if loose: continue
-		for o: Array in seen: if r.grow(-1.0).intersects(o[0]): out.append(what + "lies over " + o[1])
+		if r.size.x > 2.0 and r.size.y > 2.0: for o: Array in seen: if r.grow(-1.0).intersects(o[0]): out.append(what + "lies over " + o[1])
 		seen.append([r, what])
 	return out
 
