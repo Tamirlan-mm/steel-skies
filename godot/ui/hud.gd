@@ -53,6 +53,7 @@ var show_fps := false
 var bare := false           ## only the glasses, for clean pictures
 var tips: Tips
 var report: Report
+var damage: Damage
 var _hurt := 0.0
 var _u := 1.0
 var _copy: BackBufferCopy
@@ -111,6 +112,7 @@ func setup(b: Battle) -> Hud:
 	_black.visible = false
 	add_child(_black)
 	tips = Tips.new(b)
+	damage = Damage.new().setup(self)
 	return self
 
 
@@ -316,6 +318,7 @@ func _process(dt: float) -> void:
 	_pick(dt)
 	_watch(dt)
 	_answer(dt)
+	damage.step(dt)
 	if _task_t > 0.0 and report.k <= 0.0 and player.dark() <= 0.0: _task_t -= dt
 	var in_ := battle.onlooker == null and player.dead < 0.0
 	report.what = "keys" if help else "crew" if in_ and result == "" and not bare and Input.is_action_pressed("report") else ""
@@ -359,6 +362,7 @@ func _draw() -> void:
 		draw_polygon([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)], [e, no, no, e])
 		draw_polygon([Vector2(size.x - w, 0), Vector2(size.x, 0), size, Vector2(size.x - w, size.y)], [no, e, e, no])
 	if player.works(): _dot()
+	if t.alive() and night <= 0.0 and result == "" and report.k <= 0.0 and not player.chart.on: damage.draw(_u)
 	if _up.range > 0.0: _range(smoothstep(0.0, 1.0, _up.range))
 	if _up.gear > 0.0: _gear(t, smoothstep(0.0, 1.0, _up.gear))
 	if _up.seats > 0.0: _places(smoothstep(0.0, 1.0, _up.seats))

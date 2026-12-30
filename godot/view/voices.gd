@@ -32,7 +32,7 @@ static func has(key: String, lang_ := "de") -> bool:
 
 func say(keys: Array, weight := -1) -> void:
 	if lang == "" or keys.is_empty() or still > 0.0 or shut.is_valid() and shut.call(): return
-	var w: int = weight if weight >= 0 else int(WEIGHT.get(keys[0], 1))
+	var w: int = weight if weight >= 0 else int(WEIGHT.get(String(keys[0]).replace("tiger", "tank").trim_suffix("_f"), 1))
 	if _p.playing or not _rest.is_empty():
 		if w == 3 and _now < 3:
 			_queue.clear()

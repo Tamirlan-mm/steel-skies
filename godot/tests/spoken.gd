@@ -5,6 +5,11 @@ func _initialize() -> void:
 	var bad := 0
 	var n := 0
 	var keys: Array = Voices.WEIGHT.keys() + Battle.CRIES.values() + ["lost", "want_ap", "want_he", "want_apcr", "masked", "fire_out", "fixed", "swap", "back", "pass", "blocked", "begin", "no_commander", "no_gunner", "no_loader", "no_driver", "no_radio"]
+	# recorded on another machine: till that is done the frightened men are only written on the screen
+	var cries: Dictionary = Battle.cries()
+	var recorded: bool = Voices.has("steady", "ru")
+	if recorded: keys.append_array(cries.keys())
+	else: print("  what frightened men shout is not recorded yet: ", cries.size(), " keys")
 	for i in 12: keys.append("h%d" % (i + 1))
 	for i in 10: keys.append("d%d" % (i + 1))
 	for lang: String in ["de", "ru"]:

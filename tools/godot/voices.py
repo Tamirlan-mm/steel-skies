@@ -104,6 +104,13 @@ L = {
 }
 for i in range(12): L[f'h{i + 1}'] = ('c', [[TENSE, UHR[i] + ' Uhr!', CHAS[i] + '!']])
 for i in range(10): L[f'd{i + 1}'] = ('c', [[TENSE, HDE[i] + '!', HRU[i] + '!']])
+# what frightened men shout: the game writes these words too, so they stand in its own data (godot/data/cries.json);
+# on another machine the file lies beside this one. A fourth word there is the English of it, for the screen.
+for near in ('cries.json', '../../godot/data/cries.json'):
+    cries = os.path.join(os.path.dirname(os.path.abspath(__file__)), near)
+    if os.path.exists(cries):
+        for key, (who, ways) in json.load(open(cries, encoding='utf-8')).items(): L[key] = (who, [[globals()[w[0]], w[1], w[2]] for w in ways])
+        break
 TAKES, MORE = 4, 10   # so many takes of every line; so many of those of which none was good
 
 

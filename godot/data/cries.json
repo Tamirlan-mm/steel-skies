@@ -1,0 +1,80 @@
+{
+	"curse_commander": ["c", [
+		["ANGRY", "Verdammte Scheiße! Weiter, Männer!", "Твою мать! Работаем, работаем!", "Bloody hell! Keep at it!"],
+		["ALARM", "Scheiße! Die haben uns im Visier!", "Сука, он нас видит!", "Shit, he has seen us!"],
+		["ANGRY", "Reißt euch zusammen, verdammt!", "Соберись, мать вашу!", "Pull yourselves together, damn it!"]
+	]],
+	"cry_commander": ["c", [
+		["PANIC", "Scheiße! Weg hier! Weg hier!", "Назад! Назад, бля, уходим!", "Back! Get us the hell out!"],
+		["PANIC", "Die machen uns fertig! Schießt doch!", "Стреляй! Стреляй, сука, стреляй!", "Shoot! Shoot, damn you, shoot!"],
+		["PANIC", "Oh Gott! Oh Gott!", "Господи! Да твою ж мать!", "Oh God! Oh God!"]
+	]],
+	"curse_gunner": ["g", [
+		["ANGRY", "Verfluchte Scheiße! Halt still!", "Да стой ты, сука!", "Hold still, you bastard!"],
+		["ALARM", "Mist! Meine Hände zittern!", "Чёрт, руки трясутся!", "Damn, my hands are shaking!"],
+		["ANGRY", "Na komm, du Drecksau!", "Ну давай, гад, давай!", "Come on, you swine!"]
+	]],
+	"cry_gunner": ["g", [
+		["PANIC", "Scheiße! Ich treff ihn nicht!", "Бля! Не попадаю! Не попадаю!", "Fuck! I can't hit him!"],
+		["PANIC", "Der schießt! Der schießt schon wieder!", "Он опять стреляет! Опять стреляет!", "He's firing again! He's firing!"],
+		["PANIC", "Ich will hier raus!", "Выпустите меня отсюда!", "Let me out of here!"]
+	]],
+	"curse_loader": ["l", [
+		["ANGRY", "Scheiße! Scheiße! Scheiße!", "Сука! Сука! Сука!", "Shit! Shit! Shit!"],
+		["ALARM", "Verdammt, mir rutscht alles weg!", "Бля, из рук валится!", "Damn, it's slipping out of my hands!"],
+		["ANGRY", "Leck mich am Arsch! War das knapp!", "Ни хрена себе! Совсем рядом!", "Kiss my arse, that was close!"]
+	]],
+	"cry_loader": ["l", [
+		["PANIC", "Die bringen uns um! Die bringen uns um!", "Убьют нас! Убьют нас, бля!", "They'll kill us! They'll kill us!"],
+		["PANIC", "Mama! Mama!", "Мама! Мамочка!", "Mum! Mummy!"],
+		["PANIC", "Raus! Ich will raus!", "Пиздец! Пиздец нам!", "We're fucked! We're fucked!"]
+	]],
+	"curse_driver": ["d", [
+		["ANGRY", "Verdammter Mist! Fahr schon, Mädchen!", "Давай, родная! Давай, мать твою!", "Damn it! Come on, girl!"],
+		["ALARM", "Scheiße! Wohin denn?", "Сука, куда ехать-то?", "Shit! Which way?"],
+		["ANGRY", "Himmel, Arsch und Zwirn!", "Ёб твою мать!", "Fucking hell!"]
+	]],
+	"cry_driver": ["d", [
+		["PANIC", "Wir brennen gleich! Raus hier!", "Сгорим! Сгорим, к чёртовой матери!", "We'll burn! We'll burn in here!"],
+		["PANIC", "Scheiße! Der knallt uns ab!", "Бля, он нас сейчас сделает!", "Fuck, he's going to finish us!"],
+		["PANIC", "Schießt doch endlich! Schießt!", "Стреляйте! Чего ждёте, стреляйте!", "Shoot! What are you waiting for? Shoot!"]
+	]],
+	"curse_radio": ["r", [
+		["ALARM", "Oh Scheiße! Oh Scheiße!", "Ой, бля! Ой, бля!", "Oh shit! Oh shit!"],
+		["TENSE", "Herrgott, hilf uns!", "Господи, пронеси!", "Lord, help us!"],
+		["ALARM", "Verdammt, sind das viele!", "Мать моя, да сколько ж их!", "Christ, how many are there?"]
+	]],
+	"cry_radio": ["r", [
+		["PANIC", "Ich will nicht sterben! Ich will nicht!", "Не хочу умирать! Не хочу!", "I don't want to die! I don't!"],
+		["PANIC", "Lasst mich raus! Lasst mich raus!", "Выпустите! Выпустите меня!", "Let me out! Let me out!"],
+		["PANIC", "Mutter! Mutter!", "Мама! Мама, мне страшно!", "Mother! Mother!"]
+	]],
+	"steady": ["c", [
+		["BARK", "Ruhe im Panzer! Jeder macht seine Arbeit!", "Тихо! Без паники! Каждый делает своё дело!", "Quiet! No panic! Everyone do your job!"],
+		["CALM", "Ruhig, Jungs. Ruhig. Wir schaffen das.", "Спокойно, ребята. Спокойно. Прорвёмся.", "Easy, lads. Easy. We'll make it."]
+	]],
+	"tank_f": ["c", [
+		["PANIC", "Panzer! Scheiße, Panzer!", "Танк! Сука, танк!", "Tank! Shit, a tank!"],
+		["PANIC", "Da! Da ist noch einer!", "Вон! Вон ещё один, бля!", "There! There's another one!"]
+	]],
+	"tiger_f": ["c", [
+		["PANIC", "Panzer! Scheiße, Panzer!", "«Тигр»! Мать твою, «Тигр»!", "Tiger! Bloody hell, a Tiger!"],
+		["PANIC", "Panzer! Ein schwerer!", "«Тигр»! Пиздец, «Тигр»!", "Tiger! We're fucked, a Tiger!"]
+	]],
+	"near_f": ["r", [
+		["PANIC", "Scheiße! Der nächste sitzt!", "Бля! Следующий наш!", "Shit! The next one is ours!"],
+		["PANIC", "Die haben uns! Weg! Weg!", "Пристрелялся, сука! Уходи!", "He has our range! Move! Move!"]
+	]],
+	"us_bounced_f": ["d", [
+		["PANIC", "Scheiße! Scheiße! Abgeprallt!", "Ой, бля! Отскочил! Отскочил!", "Fuck! It bounced! It bounced!"],
+		["PANIC", "Noch so einer und wir sind hin!", "Ещё один такой, и нам хана!", "One more like that and we're done!"]
+	]],
+	"us_held_f": ["d", [
+		["PANIC", "Verdammte Scheiße! Mein Kopf!", "Твою мать! Голова! Не слышу ни хрена!", "Bloody hell! My head! I can't hear a thing!"],
+		["PANIC", "Der knackt uns gleich! Weg!", "Сейчас пробьёт! Уходим, бля!", "He'll crack us! Move, damn it!"]
+	]],
+	"us_pierced_f": ["d", [
+		["PANIC", "Durchschlag! Scheiße! Scheiße!", "Пробили! Пробили, суки!", "They're through! The bastards are through!"],
+		["PANIC", "Wir sind durch! Raus! Raus!", "Пробитие! Пиздец! Все живы?", "We're holed! Fuck! Anyone alive?"]
+	]]
+}

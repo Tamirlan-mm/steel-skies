@@ -52,7 +52,9 @@ var trade: Dictionary = TRADE[""]:
 	set(x):
 		trade = x
 		wrong = _misjudge()
+var fear := Fear.new()
 var rng := RandomNumberGenerator.new()
+var _met := {}            ## those who have given them a fright by coming in sight
 var seen: bool:
 	get: return foe != null and sights[foe].seen
 var noticed: float:
@@ -77,6 +79,7 @@ func _init(tank: Tank, enemies: Array, b: Battle) -> void:
 	battle = b
 	b.crews.append(self)
 	rng.seed = randi()      # so that a fight started from a known seed can be run again
+	fear.setup(me.vitals.roles, "", rng.seed ^ 0x5eed)      # no dice of its own out of the common ones
 	for f: Tank in foes: _new_sight(f)
 	wrong = _misjudge()
 
@@ -153,7 +156,7 @@ func choose(shown := Vector3.INF) -> void:
 
 
 func watch(dt: float, sharp := 1.0) -> void:
-	sharp *= float(trade.look)
+	sharp *= float(trade.look) / fear.toll("commander", "eyes")
 	# he looks through the glass of the turret: what is crazed shows him nothing
 	var glass := me.vitals.fittings
 	if not glass.state.is_empty() and not me.hatches.out.get("commander", false): sharp *= 1.0 - 0.7 * float(glass.count("glass")) / maxi(1, glass.many("glass"))
@@ -176,7 +179,11 @@ func watch(dt: float, sharp := 1.0) -> void:
 			s.noticed = maxf(0.0, s.noticed - dt * 0.05)
 			continue
 		s.noticed = minf(1.0, s.noticed + finds(f, s) * sharp * dt)
-		if s.noticed >= 1.0: s.last = f.position
+		if s.noticed >= 1.0:
+			s.last = f.position
+			if not _met.has(f):
+				_met[f] = true
+				fear.stir("tiger" if f.id == "tiger" else "tank", clampf(700.0 / maxf(me.position.distance_to(f.position), 1.0), 0.5, 1.6))
 	if not seen:
 		on_target = maxf(0.0, on_target - dt * 2.0)
 		masked = 0.0
@@ -218,7 +225,7 @@ func lay(dt: float) -> bool:
 	_hand_t -= dt
 	if _hand_t <= 0.0:
 		_hand_t = rng.randf_range(0.7, 1.3)
-		var still := HAND * float(trade.hand)
+		var still := HAND * float(trade.hand) * fear.toll("gunner", "hand")
 		_hand = Vector2(rng.randfn(0.0, still), rng.randfn(0.0, still)) * float(BLIND[me.vitals.fittings.how("sight")]) * (1.0 + 6.0 * exp(-on_target / 1.5))
 	# he puts the triangle on the target and holds off for its travel, all at the range he believes
 	var d := at + foe.linear_velocity * (guess / float(shell.speed)) - from
@@ -235,7 +242,7 @@ func lay(dt: float) -> bool:
 	masked = 0.0 if free else masked + dt
 	# a turret that is stuck is laid by the driver with the whole tank: near enough has to do
 	var fine := 0.0011 if me.vitals.works.jam == 0 and (me.vitals.works.trav_hand or me.vitals.works.trav_power) else maxf(0.0011, 0.8 / maxf(far, 1.0))
-	return free and off < fine and on_target > FIRST * float(trade.first) and me.can_fire() and me.steady()
+	return free and off < fine and on_target > FIRST * float(trade.first) * fear.toll("gunner", "late") and me.can_fire() and me.steady()
 
 
 ## Turn the gun towards a place without a target in it.

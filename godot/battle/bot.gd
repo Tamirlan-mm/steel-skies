@@ -31,6 +31,7 @@ var _way_t := 0.0
 var _shaken := 0.0
 var _smoked := 0.0
 var _blind := 0.0
+var _kept := 0.0            ## s till fright may drive him back once more
 var _refuge := Vector3.INF  ## where he hides without a gun
 var _laid: Tank             ## whom that order was about
 var _beaten := 0            ## how many places he has searched in vain
@@ -125,6 +126,11 @@ func step(dt: float) -> void:
 		if int(me.ammo.get(k, 0)) > 0:
 			o.shell = k
 			break
+	# a commander beside himself pulls back, whether he has been hit or not
+	_kept = maxf(0.0, _kept - dt)
+	if _kept <= 0.0 and crew.knows() and crew.fear.of("commander") > Fear.WILD + 0.1:
+		_kept = 30.0
+		_shaken = maxf(_shaken, 4.0)
 	if foe != _laid:
 		_laid = foe
 		_called = 0.0

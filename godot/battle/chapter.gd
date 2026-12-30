@@ -39,12 +39,15 @@ func roster(world: World) -> Roster:
 	var taken: Array[Vector2] = []
 	for k: String in data.units:
 		var u: Dictionary = data.units[k]
-		var e := r.add(u.tank, 0 if u.side == side else 1, _clear(world, Vector2(u.at[0], u.at[1]), taken), deg_to_rad(float(u.face)))
+		# whom the day finds otherwise when it is seen from this side: which place he faces, and what he has been told
+		var other: Dictionary = mine().get("start", {}).get(k, {})
+		var at := _clear(world, Vector2(u.at[0], u.at[1]), taken)
+		var e := r.add(u.tank, 0 if u.side == side else 1, at, atan2(float(other.toward[0]) - at.x, float(other.toward[1]) - at.y) if other.has("toward") else deg_to_rad(float(u.face)))
 		taken.append(e.at)
 		e.name = u.name
 		e.trade = u.get("trade", "")
 		e.later = u.get("later", false)
-		e.hint = order(u.get("does", {}))
+		e.hint = order(other.get("does", u.get("does", {})))
 		men[k] = e
 	var me: Roster.Entry = men[mine().me]
 	r.mine = r.tanks.find(me)

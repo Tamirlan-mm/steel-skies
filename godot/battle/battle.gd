@@ -144,6 +144,7 @@ func setup_roster(w: World, seed_n: int, r: Roster) -> Battle:
 	for t: Tank in foes + friends: _man(t, made.find_key(t))
 	crew = Crew.new(own, foes, self)
 	crew.trade = Crew.TRADE[(made.find_key(own) as Roster.Entry).trade]
+	crew.fear.trade = (made.find_key(own) as Roster.Entry).trade
 	mates[own] = Mates.new(crew, self)
 	mates[own].people = [player]
 	if r.seat != player.seat: player.take(r.seat as Player.Seat)
@@ -260,11 +261,13 @@ func _man(t: Tank, e: Roster.Entry) -> void:
 	if not e.men.is_empty():
 		mates[t] = Mates.new(Crew.new(t, with, self), self)
 		mates[t].crew.trade = Crew.TRADE[e.trade]
+		mates[t].crew.fear.trade = e.trade
 		return
 	var trade := Crew.skilled(e.trade, skill) if t.team != own.team else Crew.TRADE[e.trade] as Dictionary
 	bots.append(Bot.new(t, with, self))
 	bots[-1].place = (foes if t.team != own.team else friends).find(t)
 	bots[-1].crew.trade = trade
+	bots[-1].crew.fear.trade = e.trade
 	bots[-1].told(e.hint)
 
 
@@ -461,6 +464,66 @@ func clear_behind(t: Tank) -> bool:
 	return world.scenery.wall_hit(a, a - t.basis.z * 12.0).is_empty()
 
 
+# ---- their nerves
+
+const FULL := {"tank": "commander", "near": "radio", "us_bounced": "driver", "us_held": "driver", "us_pierced": "driver"}      ## who calls out what, that a frightened man calls out otherwise
+static var _cries: Dictionary = {}
+
+
+func crew_of(t: Tank) -> Crew:
+	for c: Crew in crews: if c.me == t: return c
+	return null
+
+
+func s_of(info: Dictionary) -> float: return clampf(float(info.shell.shell.caliber) / 88.0, 0.5, 1.3)
+
+
+func _fright(t: Tank, what: String, k := 1.0) -> void:
+	var c := crew_of(t)
+	if c != null and Fear.BLOW.has(what): c.fear.stir(what, clampf(k, 0.5, 1.3))
+
+
+func _calm(t: Tank, what: String) -> void:
+	var c := crew_of(t)
+	if c != null: c.fear.ease(what)
+
+
+static func cries() -> Dictionary:
+	if _cries.is_empty(): _cries = JSON.parse_string(FileAccess.get_file_as_string("res://data/cries.json"))
+	return _cries
+
+
+## The way a thing is said when the one who says it is afraid.
+func _voice(key: String) -> String:
+	return key + "_f" if crew != null and crew.fear.of(FULL[key]) >= Fear.LOUD and Voices.has(key + "_f", voices.lang) else key
+
+
+## It passes slowly, tells on their work, and in our own tank it is heard.
+func _nerves(dt: float) -> void:
+	for c: Crew in crews:
+		if not c.me.alive(): continue
+		c.fear.step(dt)
+		c.me.vitals.fumble = c.fear.toll("loader", "load")
+	if over or own == null or not own.alive() or player.dead >= 0.0 or onlooker != null: return
+	var me: String = Player.ROLES[player.seat]
+	var c := crew.fear.cry(own.vitals.roles.filter(func(r: String) -> bool: return r != me and own.vitals.staffed(r)))
+	if c.is_empty(): return
+	# the commander, if he keeps his own head, brings them to themselves
+	if c.role != "commander" and c.wild and me != "commander" and own.vitals.staffed("commander") and crew.fear.of("commander") < 0.6 and randf() < 0.3:
+		cry_out("steady", "commander")
+		crew.fear.ease("word")
+	else: cry_out(("cry_" if c.wild else "curse_") + String(c.role), c.role)
+
+
+var _cried := {}             ## key -> which way the last time
+func cry_out(key: String, role: String) -> void:
+	var ways: Array = range(cries()[key][1].size())
+	ways.erase(_cried.get(key, -1))
+	var n: int = ways.pick_random()
+	_cried[key] = n
+	tell("%s: %s" % [first_up(man(role)), cries()[key][1][n][2]], "bad", [key + ("" if n == 0 else "_%d" % (n + 1))], 2)
+
+
 # ---- the rest of our crew
 
 ## What is said is written on the screen and spoken over the intercom.
@@ -535,6 +598,7 @@ func _physics_process(dt: float) -> void:
 		player.command()
 		for t: Tank in mates: mates[t].step(dt)
 	if not over: for b: Bot in bots: b.step(dt)
+	_nerves(dt)
 	if chapter != null: chapter.step(dt)
 	if not mirror:
 		for t: Tank in tanks: _brush(t, dt)
@@ -769,6 +833,7 @@ func _on_bullet(b: Dictionary) -> void:
 
 func _on_impact(kind: String, info: Dictionary) -> void:
 	if kind == "blast":
+		if info.result.result != "none": _fright(info.target, "blast", s_of(info))
 		if info.result.result in ["pen", "kill"]: _film("blast", info)
 		if info.target == own and info.result.result != "none": _tell(own, "blast", info.result)
 		return
@@ -780,9 +845,11 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 		if c.me == s.shooter and c.seen and (kind == "tank" or kind in ["ground", "wall"] and s.bounces == 0): c.fell(kind == "tank")
 	if mates.has(s.shooter) and kind in ["ground", "wall"] and s.bounces == 0: mates[s.shooter].fall(at)
 	if kind == "wood": sound.play("bomb", at, -14.0, 2.1, 900.0)
+	if kind in ["ground", "wall", "wood"] and s.shooter != null:
+		for c: Crew in crews: if c.me.team != s.shooter.team and c.me.alive() and c.me.position.distance_to(at) < 50.0: c.fear.stir("near", 1.4 - c.me.position.distance_to(at) / 50.0)
 	if kind in ["ground", "wall", "wood"] and s.shooter != null and s.shooter.team != own.team and own.position.distance_to(at) < 45.0 and clock - _near > 14.0:
 		_near = clock
-		tell("По нам бьют!", "bad", ["near"])
+		tell("По нам бьют!", "bad", [_voice("near")])
 	if kind == "ground" or kind == "wall":
 		sound.play("explosion" if s.kind == "HE" else "bomb", at, 4.0 if s.kind == "HE" else -8.0, 1.0 if s.kind == "HE" else 1.5, 1800.0)
 		if s.kind == "HE":
@@ -805,6 +872,8 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 			var soot: Dictionary = t.marks[-1].duplicate()
 			soot.kind = "blast"
 			effects.mark(_view(t), soot)
+	_fright(t, r, float(s.shell.caliber) / 88.0)
+	if s.shooter != null and s.shooter.team != t.team: _calm(s.shooter, "hit")
 	if t == own:
 		tally.taken += 1
 		var hull: Node3D = own_view.frames.hull
@@ -859,7 +928,7 @@ func _tell(t: Tank, r: String, res: Dictionary, by: Tank = null) -> void:
 		else: tell("Рикошет!" if r == "ricochet" else "Попадание!", "plain", ["bounced" if r == "ricochet" else "hit"])
 		_tell_rest()
 		return
-	var keys: Array = [{"ricochet": "us_bounced", "nonpen": "us_held", "blast": "us_held"}.get(r, "us_pierced")]
+	var keys: Array = [_voice({"ricochet": "us_bounced", "nonpen": "us_held", "blast": "us_held"}.get(r, "us_pierced"))]
 	for e: String in res.events: if PARTS.has(e) and keys.size() < 3: keys.append(e)
 	var v := t.vitals
 	match r:
@@ -912,6 +981,9 @@ func _on_event(kind: String, data: Dictionary, t: Tank) -> void:
 	if kind in ["killed", "down", "broke", "fire", "cooks", "burst", "fled", "dazed", "burnt"] and not t.vitals.film.is_empty() and not t.vitals.film.has("after"):
 		_after.append([kind, data, t])       # the round comes first, then what it did
 		return
+	if kind in ["killed", "down", "fire"]: _fright(t, kind)
+	elif kind == "fire_out": _calm(t, "fire_out")
+	elif kind == "swap_done" and crew_of(t) != null: crew_of(t).fear.move(data.from, data.to)
 	match kind:
 		"fled":           # comes with "destroyed", once it is known who got out
 			if t == own and Player.ROLES[player.seat] in data.dead:
@@ -1015,6 +1087,10 @@ func pyre(t: Tank) -> Pyre:
 func _dies(t: Tank, data: Dictionary) -> void:
 	var blown: bool = data.blown
 	voices.hush(INF if t == own else 8.0)         # no word over the end of a tank: only the blow, the fire and the battle
+	for c: Crew in crews:
+		if c.me == t or not c.me.alive() or c.me.position.distance_to(t.position) > 700.0: continue
+		if c.me.team == t.team: c.fear.stir("mate")
+		elif c.sights.has(t): c.fear.ease("dead")
 	pyre(t)
 	# shot or burnt out from under him: that is the end of it for him too, whether he got out or not. He looks on from
 	# outside at once only if they left a tank that could do no more

@@ -97,6 +97,7 @@ var command := 1.0
 var traverse := 0.0     ## 0..1 of what the drive gives
 var pitch_speed := 0.0  ## 0..1 of what a fit gunner winds
 var load_time := 8.0    ## s this round takes a fit loader
+var fumble := 1.0        ## how much longer a frightened loader takes (Fear)
 var reload_time := 0.0
 var can_drive := true
 var drive := 1.0
@@ -217,7 +218,7 @@ func recount() -> void:
 	else:
 		traverse = 0.0
 		pitch_speed = 0.0
-	reload_time = (load_time + works.load_more) / maxf(0.5, hands) * (1.0 / (0.25 + 0.75 * able("loader", ["arm_l", "arm_r", "leg_l", "leg_r"])) if staffed("loader") else 2.0)
+	reload_time = (load_time + works.load_more) / maxf(0.5, hands) * (1.0 / (0.25 + 0.75 * able("loader", ["arm_l", "arm_r", "leg_l", "leg_r"])) * fumble if staffed("loader") else 2.0)
 	can_drive = alive and staffed("driver")
 	drive = 0.45 + 0.55 * able("driver", ["arm_l", "arm_r", "leg_l", "leg_r"]) if can_drive else 0.0
 	_sum()
@@ -538,7 +539,7 @@ func shaken(result: String, caliber: float) -> void:
 func break_module(key: String) -> void:
 	match key:
 		"engine": works.seizing = 1.0
-		"tracks": works.smash("track_l")
+		"tracks": works.smash("track_l" if works.tiger else "track_lower_l")
 		"transmission": works.smash("gearbox" if works.tiger else "gearbox_case")
 		"breech": works.smash("breech_block" if works.tiger else "gun_breech_block")
 		"barrel": works.smash("barrel" if works.tiger else "gun_barrel")

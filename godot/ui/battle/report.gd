@@ -117,6 +117,10 @@ func _crew() -> void:
 		elif h < 0.75:
 			text = who + " контужен"
 			col = Letters.WARM
+		var fear: float = battle.crew.fear.of(r) if r != me and h > 0.0 else 0.0
+		if fear >= Fear.LOUD:
+			text += ", не помнит себя от страха" if fear >= Fear.WILD else ", напуган"
+			if col == Letters.INK: col = Letters.WARM
 		if h > 0.0 and v.bleeds.has(r):
 			text += ", кровь идёт"
 			col = Letters.BAD
