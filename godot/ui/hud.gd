@@ -53,6 +53,8 @@ var show_fps := false
 var bare := false           ## only the glasses, for clean pictures
 var tips: Tips
 var report: Report
+var changes: ChangeList      ## another tank, in the campaign
+var _glass: Optic
 var _hurt := 0.0
 var _u := 1.0
 var _copy: BackBufferCopy
@@ -77,7 +79,8 @@ func setup(b: Battle) -> Hud:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.said.connect(say)
-	add_child(Optic.new().setup(player))
+	_glass = Optic.new().setup(player)
+	add_child(_glass)
 	_copy = BackBufferCopy.new()
 	_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
 	_copy.show_behind_parent = true
@@ -111,7 +114,27 @@ func setup(b: Battle) -> Hud:
 	_black.visible = false
 	add_child(_black)
 	tips = Tips.new(b)
+	if b.change != null:
+		changes = ChangeList.new().setup(self, b.change)
+		add_child(changes)
+		b.change.moved.connect(_follow)
 	return self
+
+
+## He sits in another tank now: all that is read is about that one.
+func _follow() -> void:
+	player = battle.player
+	_glass.player = player
+	_glass._ring = -1.0
+	report.follow()
+	tips.follow()
+	(_plan.material as ShaderMaterial).set_shader_parameter("plan", load("res://ui/battle/plan_%s_s.png" % battle.own.id))
+	(_plan.material as ShaderMaterial).set_shader_parameter("axis", Report.AXIS[battle.own.id])
+	feed.clear()
+	_was.clear()
+	_swung = 0.0
+	for k: String in _left: _left[k] = 0.0
+	for k: String in _up: _up[k] = 0.0
 
 
 ## He is told what to do: the words stand for a while, and in the report as long as they hold.
@@ -229,7 +252,7 @@ func _talk() -> void:
 			Letters.put(_over, Vector2(x, y1), rows[i], px, Color(f[1], k * dim), true)
 			up_ += 49 * _u
 		place += 1
-	if tips.k > 0.0 and battle.onlooker == null and result == "" and report.k <= 0.0 and player.dark() <= 0.0: _hint(tips.now, tips.k)
+	if tips.k > 0.0 and (changes == null or not changes.visible) and battle.onlooker == null and result == "" and report.k <= 0.0 and player.dark() <= 0.0: _hint(tips.now, tips.k)
 
 
 ## The key that is of use now, under everything.
@@ -320,7 +343,8 @@ func _process(dt: float) -> void:
 	var in_ := battle.onlooker == null and player.dead < 0.0
 	report.what = "keys" if help else "crew" if in_ and result == "" and not bare and Input.is_action_pressed("report") else ""
 	report.step(dt)
-	tips.step(dt, _task_t > 0.0 or result != "" or not in_ or report.k > 0.0 or bare)
+	if changes != null: changes.step(dt)
+	tips.step(dt, changes != null and changes.visible or _task_t > 0.0 or result != "" or not in_ or report.k > 0.0 or bare)
 	_end_k = move_toward(_end_k, 1.0 if result != "" else 0.0, dt * 1.6)
 	_plan.visible = _up.turret > 0.0 and not bare
 	if _plan.visible:
@@ -343,7 +367,7 @@ func _draw() -> void:
 	if battle == null or bare: return
 	if battle.onlooker != null:           # outside there are no instruments, only words
 		if result != "": _end()
-		elif not battle.over: Letters.put(self, Vector2(size.x * 0.5, size.y - 36 * _u), "Свои ещё в бою.  %s,  Esc — в ангар" % next if battle.far == null else "Свои ещё в бою.  Esc — выйти из боя", 25 * _u, Letters.DIM, false, 1)
+		elif not battle.over: Letters.put(self, Vector2(size.x * 0.5, size.y - 36 * _u), "Свои ещё в бою.  %s%s,  Esc — в ангар" % ["U — пересесть в другой танк (%s),  " % battle.change.words() if battle.change != null and battle.change.may() else "", next] if battle.far == null else "Свои ещё в бою.  Esc — выйти из боя", 25 * _u, Letters.DIM, false, 1)
 		return
 	var t := battle.own
 	var night := player.dark()

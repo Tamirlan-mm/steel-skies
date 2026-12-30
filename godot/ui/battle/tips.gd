@@ -15,7 +15,7 @@ const SEAT := [
 	[["fire", "Левая кнопка", "очередь из курсового"], ["zoom", "Правая кнопка", "приблизить"], ["sight", "Shift", "оторваться от прицела"]],
 ]
 const CHART := ["chart", "M", "карта: где ты и куда ехать"]
-const ANY := [CHART, ["report", "Tab", "доклад экипажа: люди, поломки, снаряды"], ["round", "Z X V", "какой снаряд следующий"], ["place", "1 2 3 4 5", "пересесть на другое место"], ["help", "F1", "все клавиши этого места"]]
+const ANY := [CHART, ["report", "Tab", "доклад экипажа: люди, поломки, снаряды"], ["round", "Z X V", "какой снаряд следующий"], ["place", "1 2 3 4 5", "пересесть на другое место"], ["change", "U", "пересесть в другой танк"], ["help", "F1", "все клавиши этого места"]]
 const MAP := [["look", "Мышь и колесо", "двигать карту, ближе и дальше"], ["fire", "Левая кнопка", "рисовать, правая меняет цвет"], ["chart", "M", "убрать карту"]]
 ## what the hands do -> the keys that count as having done it
 const DOES := {"range": ["farther", "nearer"], "up": ["up", "down"], "round": ["ap", "he", "third"], "place": ["seat", "seat_0", "seat_1", "seat_2", "seat_3", "seat_4"], "look": ["farther", "nearer"]}
@@ -53,11 +53,17 @@ func _rows() -> Array:
 	var out: Array = SEAT[player.seat].filter(func(r: Array) -> bool:
 		if r[0] in ["hatch", "lid"]: return player.view.OUT.has(player.seat)
 		return true)
-	return [CHART] + out + ANY.slice(1)
+	return [CHART] + out + ANY.slice(1).filter(func(r: Array) -> bool: return r[0] != "change" or battle.change != null and battle.change.may())
 
 
 func _name(id: String) -> String:
 	return "%s %s" % ["map" if player.chart.on else "any" if ANY.any(func(r: Array) -> bool: return r[0] == id) else str(player.seat), id]
+
+
+## He sits in another tank.
+func follow() -> void:
+	player = battle.player
+	_seat = -1
 
 
 ## What does not wait.
@@ -72,6 +78,7 @@ func pressing() -> Array:
 		for r: String in v.bleeds: if v.crew.get(r, 0.0) > 0.0: return ["H", "перевязать: %s истекает кровью" % battle.man(r)]
 	if t.fumes.toll(0.0).warn and t.hatches.count() == 0:
 		return ["L", "открыть люк: в танке дым, экипаж задыхается"] if t.hatches.of.has(me) else ["1, потом L", "открыть люк командира: экипаж задыхается"]
+	if battle.change != null and battle.change.offer > 0.0 and battle.change.may(): return ["U", "пересесть в другой танк (%s)" % battle.change.words()]
 	return []
 
 

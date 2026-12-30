@@ -43,12 +43,18 @@ func setup(h: Hud) -> Report:
 		box.material = m
 		add_child(box)
 	_hush.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var m2 := _plan.material as ShaderMaterial
-	m2.set_shader_parameter("plan", load("res://ui/battle/plan_%s.png" % battle.own.id))
-	m2.set_shader_parameter("axis", AXIS[battle.own.id])
-	m2.set_shader_parameter("shade", 0.55)
+	follow()
+	(_plan.material as ShaderMaterial).set_shader_parameter("shade", 0.55)
 	visible = false
 	return self
+
+
+## It is about the tank he sits in now.
+func follow() -> void:
+	player = battle.player
+	var m := _plan.material as ShaderMaterial
+	m.set_shader_parameter("plan", load("res://ui/battle/plan_%s.png" % battle.own.id))
+	m.set_shader_parameter("axis", AXIS[battle.own.id])
 
 
 func step(dt: float) -> void:
@@ -139,7 +145,10 @@ func _crew() -> void:
 	var left := size.x * 0.5 - 880.0 * _u
 	var say := "Огнетушитель %d, аптечка %d, дым %d" % [v.kit.fpe, v.kit.firstAid, v.kit.smoke]
 	Letters.put(self, Vector2(left, y), say, 25 * _u, _fade(Letters.DIM))
-	if t.fumes.toll(0.0).warn: Letters.put(self, Vector2(left, y - 40 * _u), "В танке дым: экипаж работает на %d %% медленнее" % roundi((1.0 - t.fumes.toll(0.0).hands) * 100.0), 25 * _u, _fade(Letters.BAD))
+	if battle.change != null:
+		var s := battle.change
+		Letters.put(self, Vector2(left, y - 40 * _u), "Другой танк: по приказу нельзя" if s.allowed == 0 else "Другой танк (U): %s" % s.words(), 25 * _u, _fade(Letters.DIM))
+	if t.fumes.toll(0.0).warn: Letters.put(self, Vector2(left, y - (80 if battle.change != null else 40) * _u), "В танке дым: экипаж работает на %d %% медленнее" % roundi((1.0 - t.fumes.toll(0.0).hands) * 100.0), 25 * _u, _fade(Letters.BAD))
 	if hud.task != "":
 		var rows := Letters.rows(hud.task, 29 * _u, 700 * _u, true)
 		for i in rows.size(): Letters.put(self, Vector2(size.x * 0.5 + 880.0 * _u, y - (rows.size() - 1 - i) * 38 * _u), rows[i], 29 * _u, _fade(Letters.INK), true, 2)
@@ -234,7 +243,7 @@ func _keys() -> void:
 	var left := size.x * 0.5 - 830.0 * _u
 	var right := size.x * 0.5 + 90.0 * _u
 	var y := _list(Vector2(left, 150 * _u), "Карта в руках" if player.chart.on else "Ты " + battle.man(Player.ROLES[player.seat]), hud.now().split("·"), 330.0, 420.0)
-	_list(Vector2(left, maxf(y + 44 * _u, 560 * _u)), "С любого места", Array(Hud.ALWAYS).map(func(s: String) -> String: return s % Hud.OWN[id][0] if "%s" in s else s), 330.0, 420.0)
+	_list(Vector2(left, maxf(y + 44 * _u, 560 * _u)), "С любого места", Array(Hud.ALWAYS).map(func(s: String) -> String: return s % Hud.OWN[id][0] if "%s" in s else s) + (["U — пересесть в другой танк"] if battle.change != null and battle.change.left() != 0 else []), 330.0, 420.0)
 	y = _list(Vector2(right, 150 * _u), "Дальность на глаз", Hud.RANGING[id], 0.0, 760.0)
 	y = _list(Vector2(right, y + 44 * _u), "Где что в танке", Hud.OWN[id].slice(1), 210.0, 540.0)
 	Letters.put(self, Vector2(right, size.y - 66 * _u), "F1 — закрыть", 25 * _u, _fade(Letters.DIM))

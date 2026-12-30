@@ -18,6 +18,7 @@ var men := {}                   ## name of a unit -> its Roster.Entry
 var time := 0.0
 var _left: Array = []           ## what has not happened yet
 var _done := {}                 ## name of a thing that has happened -> when
+var _told := {}                 ## name of a unit -> the last order it was given in this fight
 
 
 static func read(name_: String) -> Dictionary:
@@ -98,7 +99,34 @@ func step(dt: float) -> void:
 		if s.has("unless") and _done.has(s.unless):      # too late for that: the fight has moved on
 			_left.erase(s)
 			continue
+		# he sits in the tank that is to leave: for him that is an end of its own
+		if s.has("leave") and (s.leave as Array).any(func(k: String) -> bool: return tank(k) == battle.own): continue
 		if not s.has("when") or _is(s.when): _do(s)
+
+
+## What the crew of a tank goes on with that a person has left: the last it was told, or what it had to do from the
+## beginning, from the place where it stands now. What they have seen meanwhile they know: `look` and `late` are of no more use.
+func goes_on(t: Tank) -> Dictionary:
+	for k: String in men:
+		if battle.made[men[k]] != t: continue
+		var h := order(_told.get(k, data.units[k].get("does", {})))
+		h.erase("look")
+		h.erase("late")
+		if h.has("to"): h.to = _ahead(h.to, Vector2(t.position.x, t.position.z))
+		return h
+	return {}
+
+
+## What is left of a way for somebody who stands there: nobody goes back to where it began.
+static func _ahead(way: Array, at: Vector2) -> Array:
+	var best := way.size() - 1
+	var least := INF
+	for i in way.size() - 1:
+		var far := at.distance_to(Geometry2D.get_closest_point_to_segment(at, way[i], way[i + 1]))
+		if far < least:
+			least = far
+			best = i + 1 if at.distance_to(way[i]) < 12.0 or (at - (way[i] as Vector2)).dot(way[i + 1] - way[i]) > 0.0 else i
+	return way.slice(best)
 
 
 ## All that is asked of it holds. "any" is a list of which one is enough.
@@ -124,8 +152,11 @@ func _is(w: Dictionary) -> bool:
 	return true
 
 
-## "by": whose voice it is. The dead say nothing, what there is to do stays.
-static func _speaks(t: Tank) -> bool: return t.vitals.alive and not t.off
+## "by": whose voice it is. The dead say nothing, what there is to do stays. He whose tank the player has taken sits
+## in the one the player came from.
+func _speaks(t: Tank) -> bool:
+	if battle.change != null: t = battle.change.seat_of(t)
+	return t != null and t.vitals.alive and not t.off
 
 
 func _do(s: Dictionary) -> void:
@@ -133,9 +164,10 @@ func _do(s: Dictionary) -> void:
 	if s.has("name"): _done[s.name] = time
 	for k: String in s.get("bring", []): battle.bring(men[k])
 	for k: String in s.get("order", {}):
+		_told[k] = s.order[k]
 		for b: Bot in battle.bots: if b.me == tank(k) and b.me.alive(): b.told(order(s.order[k]))
 	for k: String in s.get("leave", []): battle.leave(tank(k))
-	if s.has("say") and (not s.has("by") or _speaks(tank(s.by))): for line: Variant in s.say if s.say is Array else [s.say]: battle.word(Chart.named(line, side), s.get("tone", "plain"))
+	if s.has("say") and (not s.has("by") or _speaks(tank(s.by))) and (not s.has("silent") or not _speaks(tank(s.silent)) and (battle.change == null or not tank(s.silent) in battle.change.had)): for line: Variant in s.say if s.say is Array else [s.say]: battle.word(Chart.named(line, side), s.get("tone", "plain"))
 	if s.has("task"):
 		task = s.task
 		tasked.emit(task)

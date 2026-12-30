@@ -247,9 +247,10 @@ func papers(on: bool) -> void:
 func tell_how_it_was() -> void:
 	if not battle.over: battle.finish(false)      # his tank is lost; whatever the others still do
 	chapter.result()
-	var had: Dictionary = menu.done.get_or_add(table.chapter, {})
-	if not (chapter.mine().ends.get(had.get(chapter.side, ""), {}) as Dictionary).get("won", false): had[chapter.side] = chapter.end
-	menu.save()
+	var ends: Dictionary = chapter.mine().ends
+	var before: String = (menu.done.get(table.chapter, {}) as Dictionary).get(chapter.side, "")
+	var fine: bool = ends[chapter.end].get("won", false)
+	menu.result(table.chapter, chapter.side, chapter.end, (ends.get(before, {}) as Dictionary).get("won", false), fine, battle.change.earned(fine))
 	glass.move_child(table, -1)
 	glass.move_child(menu, -1)
 	hud.visible = false
@@ -325,6 +326,7 @@ func begin(r: Roster = null) -> void:
 		var day := chapter.roster(world)
 		day.tanks[day.mine].racks = menu.racks.get(mine, {})
 		battle.setup_roster(world, 0, day)
+		Switch.new().setup(battle, Switch.CHOICES[menu.changes]).moved.connect(settle)
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
 	if r != null: hud.next = net.onward()
@@ -527,6 +529,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			battle.player.input(e)
 		elif e.is_action_pressed("show") and e is InputEventKey: time_goes((flow + 1) % 3)
 		else: wing.input(e)
+	elif battle and battle.change != null and not menu.visible and not get_tree().paused and battle.change.input(e): pass
 	elif battle and e.is_action_pressed("free"): fly(true)
 	elif e.is_action_pressed("ui_cancel"):
 		if hangar and desk.free: desk.fly(false)

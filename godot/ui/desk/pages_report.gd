@@ -13,10 +13,10 @@ static func figures(c: Chapter, b: Battle, then: Dictionary) -> Array:
 		var t: Tank = b.made[c.men[k]]
 		all[c.data.units[k].side] += 1
 		if not t.vitals.alive: lost[c.data.units[k].side] += 1
-	var got := b.reel.filter(func(f: Dictionary) -> bool: return f.shooter == b.own and f.target != b.own and not (f.target as Tank).vitals.alive).size()
+	var got := b.reel.filter(func(f: Dictionary) -> bool: return f.get("ours", false) and f.target != b.own and not (f.target as Tank).vitals.alive).size()
 	return [["Потеряно танков:", "", ""], ["  советских", "%d из %d" % [lost.ru, all.ru], then.get("ru", "")], ["  «Тигров»", "%d из %d" % [lost.de, all.de], then.get("de", "")],
 		["Бой длился", "%d мин %02d с" % [int(b.clock) / 60, int(b.clock) % 60], then.get("long", "")],
-		["Подбил экипаж", str(got), ""], ["Выстрелов", str(b.tally.shots), ""], ["Попаданий", str(b.tally.hits), ""], ["Пробитий", str(b.tally.pens), ""], ["Попали в тебя", str(b.tally.taken), ""]]
+		["Подбил экипаж", str(got), ""], ["Выстрелов", str(b.tally.shots), ""], ["Попаданий", str(b.tally.hits), ""], ["Пробитий", str(b.tally.pens), ""], ["Попали в тебя", str(b.tally.taken), ""]] + ([["Сменил танк", b.change.account(), ""]] if b.change != null else [])
 
 
 static func report(c: Chapter, b: Battle, again: Callable, other: Callable, back: Callable) -> Page:
@@ -54,14 +54,19 @@ static func report(c: Chapter, b: Battle, again: Callable, other: Callable, back
 	else: y += 2.0
 	var far := x + 22.0 * PITCH
 	var at := y
+	var step := 5.9 if de or b.change == null else 5.1            # his sheet is shorter, and the stamp wants its place
 	for row: Array in figures(c, b, {}):
 		if row[1] == "": p.typed(x, y, Bits.typist(row[0], side), de)
 		else:
 			p.typed(x, y, Pieces.Choice.line(Bits.typist(row[0], side), "", 21, "." if de else ". "))
 			p.typed(far, y, Bits.typist(row[1], side))
-		y += 5.9
+		y += step
+	if b.change != null:
+		p.typed(x, y + 1.2, Pieces.Choice.line("Звёзд за бой" if de else "Звезд за бой", "", 21, "." if de else ". "))
+		p.put(Stars.new(b.change.earned(e.get("won", false)), side, 5.4), far, y + 1.8)
+		y += 8.0 if de else 6.4
 	# whoever has read it has marked one figure only: what the other side has lost
-	var mark := at + (5.9 if de else 11.8) + 1.7
+	var mark := at + step * (1.0 if de else 2.0) + 1.7
 	p.draw(PackedVector2Array([Vector2(far - 2.0, mark + 0.4), Vector2(far + 4.0 * PITCH, mark - 0.2), Vector2(far + 9.0 * PITCH, mark)]), 1.2, Mark.RED)
 	var low := p.mm.y - 9.0
 	if de:                                           # the name goes over the typed rank

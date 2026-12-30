@@ -312,6 +312,7 @@ func order(k: String) -> void:
 	map = d.chart(Vector2(-62, -6) if k == "de" else Vector2(-78, -12), -2.0, 0, [], large)
 	main_ = d.put(CampaignPages.order(k, _data, chapter, CampaignPages.earlier(_data, menu.done, chapter, k), func() -> void: go.emit(chapter, k), _back), Vector2(110, 0), 1.3)
 	d.put(CampaignPages.lacks(k, _data), Vector2(-124, 78), -2.2)
+	d.row = [d.put(Stars.slip(k, menu), Vector2(-25, -87), 1.6), main_]
 	if map:
 		d.set_down(Things.pencil(d.side), Vector2(-32, 66) if k == "de" else Vector2(-34, 72), -68.0 if k == "de" else 58.0)
 		Bits.whole(map.page, "карта", _bend)
