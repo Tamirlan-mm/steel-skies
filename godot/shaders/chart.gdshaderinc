@@ -15,7 +15,7 @@ const float HATCH = 0.24;             // m, the radius of the opening
 // It is in his hands, so nothing stands before it: its depth is squeezed into the space just before the eye.
 vec4 before_all(mat4 projection, vec3 v) {
 	vec4 p = projection * vec4(v, 1.0);
-	p.z = 0.90 * p.w + 0.05 * p.z;
+	p.z = 0.90 * p.w + 0.02 * p.z;             // z / w is the near plane over the distance: no more than 1 comes out of it down to a fifth of that plane
 	return p;
 }
 

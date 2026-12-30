@@ -140,6 +140,7 @@ func _checks(b: Battle, p: Player, c: Chart) -> void:
 	var on_ := (c.tip - c.at) / half
 	for i in 5: button(p, MOUSE_BUTTON_WHEEL_UP)
 	ok(c.near and absf(c.reach() / far - Chart.SEES[1] / Chart.SEES[0]) < 0.001, "the wheel brings it nearer, one step and no more")
+	ok(0.90 + 0.02 * p.cam.near / (c.reach() * 0.6) < 1.0, "neither the sheet nor the pencil over it is cut off before his eye, %.0f mm" % (c.reach() * 1000.0))      # chart.gdshaderinc
 	ok(((c.tip - c.at) / c.half()).distance_to(on_) < 0.001, "what is under the pencil stays there")
 	c.tip = c.at + c.half() * 0.95
 	button(p, MOUSE_BUTTON_WHEEL_DOWN)
