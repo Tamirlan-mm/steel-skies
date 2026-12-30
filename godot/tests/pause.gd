@@ -102,7 +102,7 @@ func sheet() -> void:
 	ok("Esc: the sheet lies over the fight", paused and m.menu.visible and m.menu.board != null and m.menu.side == "de" and m.menu.where == "fight")
 	var sens: float = m.menu.sens
 	m.menu.pieces.sens.grab_focus()
-	await press(KEY_RIGHT)
+	await press(KEY_RIGHT if sens < 2.0 else KEY_LEFT)
 	ok("a setting goes to the fight at once", m.menu.sens != sens and b.player.sens == m.menu.sens)
 	for i in 60: await process_frame
 	ok("nothing has moved", state(b) == before)
