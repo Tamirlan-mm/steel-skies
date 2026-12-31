@@ -1,8 +1,11 @@
 extends SceneTree
 ## Writes godot/data/far.bin, the far shapes of both tanks (view/far.gd). To be run again whenever a model of them has changed:
 ## xvfb-run godot --path godot --script "$PWD/tools/godot/far.gd"
+## The models here and those in the packs of the finished game may differ by some triangles, and a shape fits only the very mesh it was
+## made from. So what the file holds already stays, and the tool is run over the packs too: by tests/with.gd, FAR_OUT=<file to write>.
 func _initialize() -> void:
-	var all := {}
+	var all: Dictionary = bytes_to_var(FileAccess.get_file_as_bytes(Far.FILE).decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)) if FileAccess.file_exists(Far.FILE) else {}
+	var before := all.size()
 	Far.off = true
 	for k: String in ["tiger", "t34"]:
 		var t := Tank.new().setup(k, Ground.flat(0.0), 1)
@@ -29,8 +32,9 @@ func _initialize() -> void:
 					for q: Array in all.get(name_, []): if is_equal_approx(q[0], Far.CELLS[i]): last = (q[1] as PackedByteArray).size() / wide / 3
 					now[i] += last * times
 		print(k, " triangles ", was, " far off ", now)
-	var f := FileAccess.open("res://data/far.bin", FileAccess.WRITE)
+	var out := OS.get_environment("FAR_OUT") if OS.has_environment("FAR_OUT") else Far.FILE
+	var f := FileAccess.open(out, FileAccess.WRITE)
 	f.store_buffer(var_to_bytes(all).compress(FileAccess.COMPRESSION_GZIP))
 	f.close()
-	print("far.bin ", FileAccess.get_file_as_bytes("res://data/far.bin").size())
+	print("far.bin ", FileAccess.get_file_as_bytes(out).size(), ", shapes ", before, " -> ", all.size())
 	quit()
