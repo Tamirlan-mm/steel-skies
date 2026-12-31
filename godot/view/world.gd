@@ -281,6 +281,8 @@ func settle(m: Menu) -> void:
 		sun.directional_shadow_max_distance = q[1]
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q[2] == 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_split_1 = 0.03 if q[2] == 4 else 0.12
+	growth.soften()
+	carpet.soften()
 	growth.sharpen(Gfx.FAR[m.trees])
 	thicken(Gfx.THICK[m.plants])
 

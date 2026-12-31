@@ -42,7 +42,7 @@ func leaf(kind: String) -> ShaderMaterial:
 	if not _leaf.has(kind):
 		var k: Dictionary = kit[kind]
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/%s.gdshader" % {"weed": "crop", "crop": "crop", "stand": "stand"}.get(k["class"], "leaf"))
+		m.shader = Gfx.crop() if k["class"] in ["weed", "crop"] else load("res://shaders/%s.gdshader" % ("stand" if k["class"] == "stand" else "leaf"))
 		m.set_shader_parameter("colour", Gfx.tex(DIR + String(k.leaf) + "_c.png"))
 		m.set_shader_parameter("relief", Gfx.tex(DIR + String(k.leaf) + "_n.png"))
 		m.set_shader_parameter("tint", Spec.v3(k.tint))
@@ -51,6 +51,10 @@ func leaf(kind: String) -> ShaderMaterial:
 			m.set_shader_parameter("stiff", float(k.get("stiff", 0.6)))
 		_leaf[kind] = m
 	return _leaf[kind]
+
+
+func soften() -> void:
+	for kind: String in _leaf: if kit[kind]["class"] in ["weed", "crop"] and (_leaf[kind] as ShaderMaterial).shader != Gfx.crop(): (_leaf[kind] as ShaderMaterial).shader = Gfx.crop()
 
 
 func bark(kind: String) -> ShaderMaterial:

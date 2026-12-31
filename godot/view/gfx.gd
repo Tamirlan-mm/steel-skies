@@ -54,6 +54,7 @@ static func screen(v: Viewport, m: Menu) -> void:
 		Engine.max_fps = CAPS[m.cap]
 		if DisplayServer.get_name() != "headless": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if m.vsync else DisplayServer.VSYNC_DISABLED)
 	drop = 2 - m.textures
+	soft = m.smooth == 3 and not second
 	Effects.halves = 1 if m.plants == 2 else 2
 
 
@@ -61,6 +62,24 @@ static func screen(v: Viewport, m: Menu) -> void:
 ## from a shed as far off as anybody else.
 static func keep_shape(tank: Node3D, m: Menu) -> void:
 	for o: Node in tank.find_children("*", "GeometryInstance3D", true, false): (o as GeometryInstance3D).lod_bias = LOD[m.trees]
+
+
+## The shader of corn and weeds. Its soft edges are reckoned out of four samples to a point of the picture and cost more than all
+## the rest of the field; with fewer samples there is next to nothing to be seen of them, and it is drawn without.
+static func crop() -> Shader:
+	var whole: Shader = load("res://shaders/crop.gdshader")
+	if soft: return whole
+	if _plain == null:
+		_plain = Shader.new()
+		var code := whole.code
+		for q: String in [", alpha_to_coverage", "	ALPHA_ANTIALIASING_EDGE = cut * 0.75;", "	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));"]:
+			assert(q in code)
+			code = code.replace(q, "")
+		_plain.code = code
+	return _plain
+
+static var soft := true
+static var _plain: Shader
 
 
 ## A picture from a file, as large as is wanted: of a compressed one only the smaller steps are read, so that the rest

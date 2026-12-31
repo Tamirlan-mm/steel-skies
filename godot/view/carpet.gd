@@ -59,7 +59,7 @@ func material(kind: String, ring: int) -> ShaderMaterial:
 	if not _mat.has(key):
 		var k: Dictionary = kit[kind]
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/crop.gdshader")
+		m.shader = Gfx.crop()
 		m.set_shader_parameter("colour", Gfx.tex("res://assets/flora/%s_c.png" % k.leaf))
 		m.set_shader_parameter("relief", Gfx.tex("res://assets/flora/%s_n.png" % k.leaf))
 		m.set_shader_parameter("tint", Vector3(k.tint[0], k.tint[1], k.tint[2]))
@@ -78,6 +78,9 @@ func material(kind: String, ring: int) -> ShaderMaterial:
 		m.set_shader_parameter("fade_in", g[3])
 		_mat[key] = m
 	return _mat[key]
+
+
+func soften() -> void: for m: ShaderMaterial in _mat.values(): if m.shader != Gfx.crop(): m.shader = Gfx.crop()
 
 
 func tufts(kind: String, ring: int, v: int, level: int) -> MultiMesh:
