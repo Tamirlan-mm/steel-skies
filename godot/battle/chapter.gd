@@ -63,6 +63,8 @@ static func _clear(world: World, near: Vector2, taken: Array[Vector2]) -> Vector
 		var p := near + Vector2(cos(i * 2.4), sin(i * 2.4)) * sqrt(float(i)) * 2.2
 		if not world.inside(p.x, p.y, 50.0) or taken.any(func(o: Vector2) -> bool: return o.distance_to(p) < 9.0): continue
 		var a := Vector3(p.x, world.ground.height(p.x, p.y) + 1.0, p.y)
+		# a line that begins within a house meets none of its walls: that is asked first, or he is set down in it and thrown out through the roof
+		if world.scenery.holds(a, 4.2): continue
 		var free := true
 		for k in 8:
 			var b := a + Vector3(cos(k * PI / 4.0), 0, sin(k * PI / 4.0)) * 5.5

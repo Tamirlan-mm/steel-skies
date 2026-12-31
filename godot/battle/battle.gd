@@ -194,7 +194,11 @@ func bring(e: Roster.Entry) -> void:
 	if not t.off: return
 	coming[e.team] = maxi(0, coming[e.team] - 1)
 	t.set_off(false)
-	t.place(e.at.x, e.at.y, e.face)
+	# somebody may have stopped there meanwhile, or have been left there burnt out
+	_taken.assign(tanks.filter(func(o: Tank) -> bool: return o != t and not o.off).map(func(o: Tank) -> Vector2: return Vector2(o.position.x, o.position.z)))
+	var spot := e.at
+	if _taken.any(func(o: Vector2) -> bool: return o.distance_to(spot) < 9.0): spot = _clear_spot(spot)
+	t.place(spot.x, spot.y, e.face)
 	for r: Dictionary in running: if r.tank == t: r.erase("was")
 	for b: Bot in bots:
 		if b.me.team != t.team: b.hear_of(t)
