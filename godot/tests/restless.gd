@@ -45,10 +45,9 @@ func tap(k: Key, frames := 2) -> void:
 	await process_frame
 
 func ready_() -> void:
-	var n := 0
+	var since := Time.get_ticks_msec()
 	while m._busy or (m.battle == null and m.hangar == null):
-		n += 1
-		if n > 4000:
+		if Time.get_ticks_msec() - since > 90000:
 			print("МИМО: загрузка не кончается")
 			quit(1)
 			return
@@ -74,6 +73,7 @@ func shoot_at(t: Tank, who: Tank) -> void:
 	strike(t, who, from, t.transform * Vector3(0, rng.randf_range(0.9, 2.3), rng.randf_range(-1.0, 1.0)))
 
 func act() -> String:
+	if m._busy: await ready_()
 	var r := rng.randf()
 	if m.hangar:
 		if m.menu.visible:
@@ -151,6 +151,7 @@ func ok(what: String, yes: bool) -> void:
 
 ## He lets go of everything.
 func rest() -> void:
+	if m._busy: await ready_()
 	for k: Key in held: _press(k, false)
 	held.clear()
 	_button(MOUSE_BUTTON_LEFT, false)
@@ -176,7 +177,7 @@ func rest() -> void:
 	else: ok("глаз в танке", root.get_camera_3d() == p.cam and b.watcher == null and not p.away)
 	ok("приборы на месте", m.hud.visible)
 	if not lost: ok("дым внутри едет с глазом", b.indoor.get_parent() == p.cam)
-	ok("тени как всегда", is_equal_approx(m.world.sun.directional_shadow_max_distance, 420.0))
+	ok("тени как всегда", m.menu.shadows == 0 or is_equal_approx(m.world.sun.directional_shadow_max_distance, Gfx.SUN[m.menu.shadows][1]))
 	for i in 3: await process_frame
 	if m.replay.on: return      # a tank that died a moment ago: its film has just begun, the next rest will see
 	for t: Tank in b.views:
@@ -202,6 +203,7 @@ func _run() -> void:
 	m.menu.films = 0
 	m.menu.foes = int(a[2]) if a.size() > 2 else 5
 	m.menu.tank = "t34" if a.has("t34") else "tiger"
+	m.opens = "hangar"
 	root.add_child(m)
 	await ready_()
 	var was: Object = null

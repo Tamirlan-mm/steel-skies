@@ -46,8 +46,11 @@ func on_paper(menu: Menu) -> bool:
 
 
 func until(what: Callable, frames: int) -> void:
-	for i in frames:
+	var since := Time.get_ticks_msec()
+	var i := 0
+	while i < frames or Time.get_ticks_msec() - since < 60000:       # files are read by the clock on the wall, not by frames
 		if what.call(): return
+		i += 1
 		await process_frame
 
 func _run() -> void:
@@ -55,6 +58,7 @@ func _run() -> void:
 	m = load("res://main.tscn").instantiate() if ResourceLoader.exists("res://main.tscn") else load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
 	m.menu.tank = "tiger"
 	m.menu.foes = 1          # whatever is left in the settings of whoever runs this
+	m.opens = "hangar"
 	root.add_child(m)
 	await until(func() -> bool: return m.hangar != null and not m._busy, 6000)
 	if "t34" in OS.get_cmdline_user_args():

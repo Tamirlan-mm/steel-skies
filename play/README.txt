@@ -8,6 +8,8 @@ t34.pck, t34_kit.pck, tiger_inside.pck, tiger_outside.pck, tiger_engine.pck. If 
 English: on the first sheet take the line "Язык/Language". It is also the first line of the settings. The change is made at once and remembered.
 If the game crashes, its last minutes stay in the folder %APPDATA%\Godot\app_userdata\Steel Skies- Tiger 131, in the files box_….txt:
 they show what went on before the crash. They are not sent anywhere.
+The first loading on a new computer takes longer than the next ones. The sheet beside the folder shows how far it has got.
+In the folder data there is also far.bin: simple shapes of tanks far away. The game runs without it, but slower.
 The game runs on DirectX 12: under Vulkan the video driver fell over on an RTX 5070 Ti. You can change that in the settings, line "Video driver"; the game then restarts.
 The folder data\motor holds the engine sounds of the Tiger and the T-34 from your videos. Without it the game uses the older sound.
 Whose recordings and pictures are in the game: АВТОРЫ.txt (in Russian).
@@ -126,5 +128,12 @@ THE REPLAY
 When a tank is knocked out the game looks through it and shows where the round went in and how the splinters flew.
 Space: skip it; at the end of the battle K: see it again, arrows: another tank.
 
-Esc → settings: language, the crew's speech, shake, deafness and ringing ears, white flash, replays, graphics ("best" is everything without cuts).
+Esc → settings: language, the crew's speech, shake, deafness and ringing ears, white flash, replays, graphics from 1 to 5.
+
+IF THE GAME RUNS SLOWLY
+Before the first fight the game measures the video card and picks a graphics level by itself. 5 is everything without cuts, 1 is the fastest.
+The settings also have a sheet of their own for the picture: sharpness, smoothing, shadows, grass, trees, surfaces, a frame limit. Each can be changed alone.
+Lower the sharpness first: it gives the most. Then the shade in corners and the smoothing.
+Video cards with 4 GB or less: take the coarsest surfaces. If that is not enough, try Vulkan as the video driver: it takes about 1 GB less.
+The enemy is seen equally well on every level: grass and corn are thinner but wider, and a tank far off keeps its shape.
 "Замер кадров.cmd" (frame-rate test) plays a minute of battle by itself and writes the file bench.txt beside it, with pictures from every seat.

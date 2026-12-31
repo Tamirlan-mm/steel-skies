@@ -35,8 +35,11 @@ func wheel(up: bool, notches: int) -> void:
 func wait(frames: int) -> void: for i in frames: await process_frame
 
 func until(what: Callable, frames: int) -> void:
-	for i in frames:
+	var since := Time.get_ticks_msec()
+	var i := 0
+	while i < frames or Time.get_ticks_msec() - since < 60000:       # files are read by the clock on the wall, not by frames
 		if what.call(): return
+		i += 1
 		await process_frame
 
 func last() -> String: return "" if said.is_empty() else said[-1]
@@ -46,6 +49,7 @@ func _run() -> void:
 	var id := "t34" if "t34" in OS.get_cmdline_user_args() else "tiger"
 	m = load("res://main.tscn").instantiate()
 	m.menu.tank = id
+	m.opens = "hangar"
 	root.add_child(m)
 	await until(func() -> bool: return m.hangar != null and not m._busy, 6000)
 	await _hangar(id)
