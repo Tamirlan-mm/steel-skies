@@ -69,6 +69,7 @@ func _parts() -> void:
 		print("   %-8s gpu %5.2f, %5.0f calls, %5.2f M" % [q[0], base[0] - c[0], base[1] - c[1], base[2] - c[2]])
 		if q[0] in ["own", "friends", "foes"]: tanks.call({"own": [b.own], "friends": b.friends, "foes": b.foes}[q[0]], true)
 		else: q[1].call(true)
+	await _foe()
 	paused = false
 
 
@@ -79,3 +80,40 @@ func _cost() -> Array:
 		await process_frame
 		gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()) / 40.0
 	return [gpu, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6]
+
+
+## What is drawn of the foes, part by part: over all of them, for each name.
+func _foe() -> void:
+	var b: Battle = m.battle
+	var by := {}
+	var cam := root.get_camera_3d()
+	for t: Tank in b.foes:
+		var v: Node3D = b.views[t]
+		var all := v.find_children("*", "GeometryInstance3D", true, false).filter(func(n: Node) -> bool: return (n as GeometryInstance3D).is_visible_in_tree())
+		var in_sight := cam.is_position_in_frustum(t.global_position)
+		print("   foe at %4.0f m, %s, %d nodes shown" % [cam.global_position.distance_to(t.global_position), "in the picture" if in_sight else "outside it", all.size()])
+		for n: Node in all:
+			if not by.has(n.name): by[n.name] = []
+			by[n.name].append(n)
+	print("   camera sees layers ", cam.cull_mask, ", fov ", cam.fov, ", size ", root.size)
+	var base := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+	var got := []
+	for k: StringName in by:
+		for n: Node in by[k]: (n as Node3D).visible = false
+		for i in 3: await process_frame
+		got.append([base - Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), k, by[k].size(), (by[k][0] as GeometryInstance3D).layers, _steps(by[k][0])])
+		for n: Node in by[k]: (n as Node3D).visible = true
+	got.sort_custom(func(p: Array, q: Array) -> bool: return p[0] > q[0])
+	for i in mini(22, got.size()): print("   ", got[i])
+
+
+func _steps(n: Node) -> Array:
+	var me: Mesh = null
+	if n is MeshInstance3D: me = (n as MeshInstance3D).mesh
+	elif n is MultiMeshInstance3D: me = (n as MultiMeshInstance3D).multimesh.mesh
+	var e := []
+	if me is ArrayMesh: for d: Dictionary in me.get("_surfaces"):
+		var l: Array = d.get("lods", [])
+		e.append(int(d.get("index_count", 0)) / 3)
+		for i in range(0, l.size(), 2): e.append([snappedf(l[i], 0.001), (l[i + 1] as PackedByteArray).size() / (6 if int(d.vertex_count) <= 65536 else 12)])
+	return e
