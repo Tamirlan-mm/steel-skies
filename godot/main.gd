@@ -290,6 +290,7 @@ func _build(steps: Steps, seed_n: int, r: Roster) -> void:
 		var t := Time.get_ticks_msec()
 		all[i].call()
 		if OS.has_environment("WITH_TEST"): print("     part %d of the fight: %d ms" % [i, Time.get_ticks_msec() - t])
+		if i > 0 and i <= r.tanks.size(): await steps.hand_over(battle)
 	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
 
 

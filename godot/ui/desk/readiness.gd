@@ -14,7 +14,7 @@ var _x := 0.0
 
 
 static func page(k: String) -> Readiness:
-	var p := Readiness.new(Vector2(112, 128), "de_form" if k == "de" else "ru_form", k)
+	var p := Readiness.new(Vector2(112, 138), "de_form" if k == "de" else "ru_form", k)
 	return p._write()
 
 
@@ -34,7 +34,7 @@ func _write() -> Readiness:
 		_rows.append(y)
 		y += 10.0
 	_bar = put(Pieces.Bar.new(88.0, 7.0, Mark.RED if not de else Mark.NAVY), 12, 102) as Pieces.Bar
-	_said = note(12, 111, "0 %", 8.0, Mark.LEAD, -2.0)
+	_said = note(12, 124, "0 %", 8.0, Mark.LEAD, -2.0)
 	return self
 
 
@@ -47,5 +47,5 @@ func got(share: float, line: int) -> void:
 		_ticks += 1
 	_bar.fill(share)
 	_said.queue_free()
-	_said = note(12, 111, "%d %%" % roundi(share * 100.0), 8.0, Mark.LEAD, -2.0)
+	_said = note(12, 124, "%d %%" % roundi(share * 100.0), 8.0, Mark.LEAD, -2.0)
 	stir()
