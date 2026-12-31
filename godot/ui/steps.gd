@@ -100,9 +100,15 @@ func hand_over(top: Node) -> void:
 		await main.get_tree().process_frame
 		t = Time.get_ticks_msec() - t
 		worst = maxi(worst, t)
+		if t > 80 and OS.has_environment("WITH_TEST"): print("     %d ms for %s" % [t, all.slice(maxi(0, i - many), i).map(func(o: MeshInstance3D) -> String: return "%s (%s)" % [o.name, _shader(o)])])
 		many = maxi(1, many / 2) if t > 80 else mini(many * 2, 64)
 	if OS.has_environment("WITH_TEST"): print("     %d parts handed over in %d ms, the longest %d ms" % [all.size(), Time.get_ticks_msec() - t0, worst])
 	_since = Time.get_ticks_msec()
+
+
+func _shader(o: MeshInstance3D) -> String:
+	var m := o.get_active_material(0)
+	return (m as ShaderMaterial).shader.resource_path.get_file() if m is ShaderMaterial else m.get_class() if m else "none"
 
 
 var _given := {}
