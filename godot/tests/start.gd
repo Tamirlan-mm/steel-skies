@@ -35,7 +35,10 @@ func _initialize() -> void:
 	gap = 0
 	last = t0
 	var where := 0.0
+	var dark := OS.has_environment("DARK")
+	var made := _made()
 	while m._busy:
+		if dark: root.disable_3d = true
 		var r: Readiness = m.table._ready_
 		if is_instance_valid(r) and (seen.is_empty() or r._bar.share != seen[-1]):
 			seen.append(r._bar.share)
@@ -46,7 +49,10 @@ func _initialize() -> void:
 			gap = ms
 			where = seen[-1] if not seen.is_empty() else 0.0
 		last = Time.get_ticks_msec()
-		if ms > 250: print("     %d ms without a picture at %.2f" % [ms, seen[-1] if not seen.is_empty() else 0.0])
+		var now := _made()
+		if ms > 250: print("     %d ms without a picture at %.2f; the land is %s, a camera %s; made meanwhile %s, asleep %d ms" % [ms, seen[-1] if not seen.is_empty() else 0.0, "shut" if root.disable_3d else "drawn",
+			root.get_camera_3d() != null, range(5).map(func(i: int) -> int: return now[i] - made[i]), roundi(RenderingServer.get_frame_setup_time_cpu())])
+		made = now
 	var grows := true
 	for i in range(1, seen.size()): if seen[i] < seen[i - 1]: grows = false
 	ok(grows and seen.size() > 12, "the fight: %d steps in %d ms, only upwards; the longest without a picture %d ms, at %.2f" % [seen.size(), Time.get_ticks_msec() - t0, gap, where])
@@ -58,3 +64,7 @@ func _initialize() -> void:
 func _shoot(f: String) -> void:
 	for i in 2: await process_frame
 	root.get_texture().get_image().save_png(f)
+
+
+## How many pipelines the card has been asked for so far: canvas, mesh, surface, draw, better ones later.
+func _made() -> Array: return range(5).map(func(i: int) -> int: return int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS + i)))

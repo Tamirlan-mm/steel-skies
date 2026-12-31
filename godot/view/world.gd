@@ -292,6 +292,7 @@ func thicken(level: float) -> void:
 	grass.clear()
 	_grass()
 	carpet.thicken(clampf(level, 0.35, 1.0))
+	follow(_eye)                     # at once, also while the fight stands still
 
 
 func _grass() -> void:
@@ -334,7 +335,10 @@ func _grass() -> void:
 		grass.append([side, tiles, Vector2i(1 << 20, 0)])
 
 
+var _eye := Vector3.ZERO
+
 func follow(eye: Vector3) -> void:
+	_eye = eye
 	RenderingServer.global_shader_parameter_set("land_eye", Vector4(eye.x, eye.y, eye.z, 0))
 	trail.follow(eye)
 	carpet.follow(eye)

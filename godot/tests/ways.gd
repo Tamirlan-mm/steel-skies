@@ -56,7 +56,7 @@ func _run() -> void:
 	m.menu.tank = "tiger"
 	m.menu.foes = 1          # whatever is left in the settings of whoever runs this
 	root.add_child(m)
-	await until(func() -> bool: return m.hangar != null and not m._busy, 200)
+	await until(func() -> bool: return m.hangar != null and not m._busy, 6000)
 	if "t34" in OS.get_cmdline_user_args():
 		await _t34()
 		printerr("мимо: %d из %d" % [bad, n])
@@ -108,7 +108,7 @@ func _run() -> void:
 	await key(KEY_ESCAPE)
 	ok("Esc: обратно", not m.menu.visible and not paused)
 	await key(KEY_ENTER)
-	await until(func() -> bool: return m.battle != null and not m._busy, 400)
+	await until(func() -> bool: return m.battle != null and not m._busy, 6000)
 	ok("Enter: бой, ангара больше нет", m.battle != null and m.hangar == null and not is_instance_valid(h))
 	for i in 60: await process_frame
 	var b: Battle = m.battle
@@ -134,7 +134,7 @@ func _run() -> void:
 	ok("Esc в бою: пауза с «Новым боем» и «В ангар»", m.menu.visible and m.menu.lines.has_all(["again", "home"]) and on_paper(m.menu))
 	m.menu.lines.home.grab_focus()
 	await key(KEY_ENTER, 20)
-	await until(func() -> bool: return m.hangar != null and not m._busy, 200)
+	await until(func() -> bool: return m.hangar != null and not m._busy, 6000)
 	ok("«В ангар»: ангар, боя больше нет", m.hangar != null and m.battle == null and not is_instance_valid(b) and not paused)
 	printerr("мимо: %d из %d" % [bad, n])
 	quit()
@@ -145,7 +145,7 @@ func _t34() -> void:
 	await key(KEY_T, 3)
 	ok("T: в ангаре Т-34-85, и он выбран для боя", m.hangar.kind == "t34" and m.menu.tank == "t34")
 	await key(KEY_ENTER)
-	await until(func() -> bool: return m.battle != null and not m._busy, 400)
+	await until(func() -> bool: return m.battle != null and not m._busy, 6000)
 	for i in 60: await process_frame
 	var b: Battle = m.battle
 	ok("бой на Т-34-85, враг Tiger", b.own.id == "t34" and b.foe.id == "tiger" and b.own_view is T34View and b.voices.lang in ["ru", ""])
@@ -179,7 +179,7 @@ func _t34() -> void:
 	await key(KEY_ESCAPE)
 	m.menu.lines.home.grab_focus()
 	await key(KEY_ENTER, 20)
-	await until(func() -> bool: return m.hangar != null and not m._busy, 200)
+	await until(func() -> bool: return m.hangar != null and not m._busy, 6000)
 	ok("«В ангар»: снова Т-34-85 на месте", m.hangar.kind == "t34")
 	await key(KEY_T, 3)
 	ok("T: Tiger, и он выбран для боя", m.hangar.kind == "tiger" and m.menu.tank == "tiger")

@@ -55,6 +55,7 @@ func _run() -> void:
 		for i in 240:
 			await physics_frame
 			if b.own == to or s._to == null: break
+		if b.own != to and b.filming: continue          # nobody is torn away from the film of a hit
 		if b.own != to:
 			ok("не пересел: цел %s, бой кончен %s, убит %s" % [to.alive(), b.over, b.player.dead >= 0.0], not to.alive() or b.over or b.player.dead >= 0.0)
 			continue

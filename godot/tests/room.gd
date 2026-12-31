@@ -578,7 +578,7 @@ func _guest() -> void:
 	# while the fight is made ready
 	heard.clear()
 	await _show("wait")
-	ok(t.desk._things.any(func(o: Node3D) -> bool: return not o.visible), "the pencil lies across the note of who is waited for")
+	ok(not t.desk._things.any(func(o: Node3D) -> bool: return o.visible and t.desk._touches(o, t._note)), "the pencil lies across the note of who is waited for")
 	for f: String in t._note.page.faults(): ok(false, "wait: " + f)
 	t.waits("")
 	ok(t.desk._things.all(func(o: Node3D) -> bool: return o.visible), "the pencil does not come back when nobody is waited for")

@@ -198,7 +198,7 @@ func _run() -> void:
 	OS.add_logger(ears)
 	var kept := FileAccess.get_file_as_string(Menu.FILE) if FileAccess.file_exists(Menu.FILE) else ""      # his own settings are not ours to change
 	await process_frame
-	m = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	m = load("res://main.tscn").instantiate()
 	m.menu.films = 0
 	m.menu.foes = int(a[2]) if a.size() > 2 else 5
 	m.menu.tank = "t34" if a.has("t34") else "tiger"

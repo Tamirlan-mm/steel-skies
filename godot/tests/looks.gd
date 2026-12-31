@@ -36,7 +36,9 @@ func _run() -> void:
 func _look(name_: String, set_: Dictionary) -> void:
 	for k: String in Gfx.LEVELS[5]: m.menu.set(k, set_.get(k, Gfx.LEVELS[5][k]))
 	m.settle()
-	for i in 20: await process_frame
+	for i in 60:
+		m.world.follow(root.get_camera_3d().global_position)          # the fields fill up step by step, and the fight stands still
+		await process_frame
 	var gpu := 0.0
 	for i in 30:
 		await process_frame

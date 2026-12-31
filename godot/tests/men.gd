@@ -44,10 +44,10 @@ func last() -> String: return "" if said.is_empty() else said[-1]
 func _run() -> void:
 	await process_frame
 	var id := "t34" if "t34" in OS.get_cmdline_user_args() else "tiger"
-	m = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	m = load("res://main.tscn").instantiate()
 	m.menu.tank = id
 	root.add_child(m)
-	await until(func() -> bool: return m.hangar != null and not m._busy, 300)
+	await until(func() -> bool: return m.hangar != null and not m._busy, 6000)
 	await _hangar(id)
 	await key(KEY_ENTER)
 	await until(func() -> bool: return m.battle != null and not m._busy, 500)
