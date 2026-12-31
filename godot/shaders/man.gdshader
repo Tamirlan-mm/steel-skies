@@ -17,5 +17,7 @@ void fragment() {
 	SPECULAR = mix(0.45, 0.2, cloth);
 	AO = UV.x;
 	AO_LIGHT_AFFECT = 0.35;
-	SSS_STRENGTH = (1.0 - cloth) * step(0.5, UV.y) * step(0.1, COLOR.r) * 0.25;
+	// light goes a little way through the edges of skin. Not SSS_STRENGTH: one face with it makes the engine draw the whole
+	// picture twice over, and translate all its shaders again for that
+	BACKLIGHT = ALBEDO * vec3(0.12, 0.04, 0.025) * (1.0 - cloth) * step(0.5, UV.y) * step(0.1, COLOR.r);
 }
