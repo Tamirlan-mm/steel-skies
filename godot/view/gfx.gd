@@ -56,6 +56,12 @@ static func screen(v: Viewport, m: Menu) -> void:
 	drop = 2 - m.textures
 
 
+## The land may be out by several points of the picture, a tank may not: who plays on a weak machine shall know a tank
+## from a shed as far off as anybody else.
+static func keep_shape(tank: Node3D, m: Menu) -> void:
+	for o: Node in tank.find_children("*", "GeometryInstance3D", true, false): (o as GeometryInstance3D).lod_bias = LOD[m.trees]
+
+
 ## A picture from a file, as large as is wanted: of a compressed one only the smaller steps are read, so that the rest
 ## never comes to the card at all.
 static func tex(path: String) -> Texture2D:

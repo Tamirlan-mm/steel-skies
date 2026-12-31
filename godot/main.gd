@@ -351,7 +351,8 @@ func begin(r: Roster = null) -> void:
 	if chapter != null: for u: String in chapter.data.units: kinds[chapter.data.units[u].tank] = true
 	elif r != null: for e: Roster.Entry in r.tanks: kinds[e.id] = true
 	else: kinds = {"tiger": true, "t34": true}
-	if land == World: await steps.fetch(["flora", "tex", "village", "places/malinava"] + kinds.keys(), 0.0, 0.38)
+	if land == World: await steps.fetch(["flora", "tex", "village", "places/malinava"] + kinds.keys(), 0.0, 0.32)
+	await steps.paint(0.32, 0.38)
 	world = land.new()
 	world.process_mode = Node.PROCESS_MODE_DISABLED        # nothing half made shall move
 	add_child(world)
@@ -464,6 +465,7 @@ func settle() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, menu.sound)))
 	gramophone.set_loud(0.0 if measuring else menu.music)
 	Gfx.screen(get_viewport(), menu)
+	if battle: for v: Node3D in battle.views.values(): Gfx.keep_shape(v, menu)
 	if measuring:
 		Engine.max_fps = 0
 		if DisplayServer.get_name() != "headless": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
