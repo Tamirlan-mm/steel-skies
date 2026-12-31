@@ -43,6 +43,7 @@ void vertex() {
 	tone = COLOR;
 	age = INSTANCE_CUSTOM.y;
 	wide = s;
+	if (tone.a < 0.003) VERTEX = vec3(0.0, 0.0, 1.0);      // nothing left to see: not a point of it is drawn
 }
 
 float from_side(vec4 a, vec4 b, vec3 d) {
@@ -51,13 +52,16 @@ float from_side(vec4 a, vec4 b, vec3 d) {
 }
 
 void fragment() {
-	if (!indoors && in_tank(at)) discard;
 	// it goes on boiling: the picture is bent a little, more as it grows old
 	vec2 uv = clamp(UV + 0.018 * vec2(sin(UV.y * 9.0 + age * 5.0 + cell.x), cos(UV.x * 8.0 - age * 4.0 + cell.y)), 0.004, 0.996);
 	vec4 a = texture(puff_a, (cell + uv) / 4.0);
 	vec4 b = texture(puff_b, (cell + uv) / 4.0);
 	float worn = smoothstep(0.15, 1.0, age);
 	float thick = a.a * smoothstep(worn * 0.55 - 0.15, worn * 0.55 + 0.35, b.a + 0.12);
+	// half of the square and more is empty, and a hundred and fifty of them lie one behind another before the gun:
+	// what cannot be seen goes before the light is reckoned and mixed in
+	if (thick * tone.a < 0.002) discard;
+	if (!indoors && in_tank(at)) discard;
 	float day = pow(from_side(a, b, sun_v), 1.25) * 1.12 + 0.06;
 	float dome = from_side(a, b, up_v);
 	vec3 c = tone.rgb * (sun * day + sky * dome + earth * (0.4 + 0.6 * b.r));
