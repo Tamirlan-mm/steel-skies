@@ -45,6 +45,24 @@ func _run() -> void:
 		"paper and glass": func(yes: bool) -> void: m.glass.visible = not yes, "fog": func(yes: bool) -> void: w.env.fog_enabled = not yes,
 		"glow": func(yes: bool) -> void: w.env.glow_enabled = not yes,
 	}
+	# what of the corn it is: the shader with parts of it left out
+	var crop: Shader = load("res://shaders/crop.gdshader")
+	var other := func(from: Array, to: Array) -> Callable:
+		var sh := Shader.new()
+		var code := crop.code
+		for i in from.size(): code = code.replace(from[i], to[i])
+		sh.code = code
+		return func(yes: bool) -> void: for q: ShaderMaterial in w.carpet._mat.values(): q.shader = sh if yes else crop
+	ways["corn: no coverage"] = other.call([", alpha_to_coverage", "	ALPHA_ANTIALIASING_EDGE = cut * 0.75;", "	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));"], ["", "", ""])
+	ways["corn: no light"] = other.call(["render_mode ", "	NORMAL = normalize(mix(face, stand, 0.65));", "	BACKLIGHT = vec3(0.34, 0.33, 0.15) * light;", "	AO = light;", "	AO_LIGHT_AFFECT = 0.5;"], ["render_mode unshaded, ", "", "", "", ""])
+	ways["corn: no shadow"] = other.call(["render_mode "], ["render_mode shadows_disabled, "])
+	ways["corn: no grain"] = other.call(["fl_cover(t.a, UV, vec2(textureSize(colour, 0)), ux, uy, grain, cut, -0.5, gr)", "float gr;"], ["t.a", "float gr = 0.0;"])
+	var tris := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6
+	w.carpet.visible = false
+	for i in 4: await process_frame
+	print("triangles %.2f M, without corn %.2f M" % [tris, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6])
+	w.carpet.visible = true
+	for i in 4: await process_frame
 	if OS.get_environment("TEMP") != "": root.get_texture().get_image().save_jpg(OS.get_environment("TEMP").path_join("spot_%s_%s.jpg" % [a[0], a[1]]), 0.92)
 	var line := "spot level %s at %s s:" % [a[0], a[1]]
 	for n: String in ways:
@@ -53,5 +71,10 @@ func _run() -> void:
 		var without := await _gpu()
 		(ways[n] as Callable).call(false)
 		line += "\n   %-18s %6.1f of %5.1f" % [n, before - without, before]
+	root.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	root.scaling_3d_scale = 0.5
+	var half := await _gpu()
+	w.carpet.visible = false
+	line += "\n   at half the size: corn %.1f of %.1f" % [half - await _gpu(), half]
 	print(line)
 	quit()

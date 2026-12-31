@@ -28,6 +28,7 @@ global uniform vec4 land_blast;   // where a gun has struck the ground with its 
 instance uniform vec4 single = vec4(1.0);       // as in card.gdshader
 varying vec3 shade;
 varying vec3 stands;                 // in the world
+varying flat float near_tank;        // only then does it matter where every point of it is
 
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -38,13 +39,25 @@ void vertex() {
 	vec2 fall = vec2(0.8, 0.6);
 	vec3 v = VERTEX - root;             // turned and as large as the instance is
 	shade = vec3(1.0);
+	near_tank = 0.0;
+	stands = vec3(0.0);
+	vec3 w = vec3(p.x, base - 50.0, p.y);      // a point: nothing is drawn
+	vec4 b = vec4(0.0);
+	if (field > 0) {
+		// most of the tufts of a tile do not grow, for the field ends there or the next ring has them: they go before anything else is
+		// asked, and every point of every tuft comes this way
+		float off = distance(land_eye.xz, p) * mix(0.93, 1.07, r2);
+		if (off > reach + 1.0 || off < fade_in * 0.97 - 1.0) keep = 0.0;      // to a metre: into its row it may yet be moved
+		else {
+			b = textureLod(land_b, land_uv(p + (vec2(r2, r3) - 0.5) * 0.6), 0.0);
+			if (land_kind(b.r) != field || b.g < 0.02 || max(abs(p.x), abs(p.y)) > land_frame.x - 2.0) keep = 0.0;
+			if (b.a < share.x || b.a >= share.y) keep = 0.0;
+		}
+	}
+	if (keep > 0.5) {
 	vec2 t = land_worn(p);
 	if (field > 0) {
-		vec2 uv = land_uv(p);
-		vec4 a = textureLod(land_a, uv, 0.0);
-		vec4 b = textureLod(land_b, land_uv(p + (vec2(r2, r3) - 0.5) * 0.6), 0.0);
-		if (land_kind(b.r) != field || b.g < 0.02 || max(abs(p.x), abs(p.y)) > land_frame.x - 2.0) keep = 0.0;
-		if (b.a < share.x || b.a >= share.y) keep = 0.0;
+		vec4 a = textureLod(land_a, land_uv(p), 0.0);
 		tall = high * mix(0.86, 1.04, r1) * mix(0.92, 1.05, vnoise(p * 0.09 + b.a * 40.0));
 		tall *= mix(0.80, 1.0, smoothstep(0.0, 0.14, b.g + (r2 - 0.5) * 0.06));      // the edge stands lower and thinner
 		if (b.g < 0.10) keep *= step(0.25, r3);
@@ -52,8 +65,8 @@ void vertex() {
 			// into the nearest row, whatever the tile says
 			float ra = b.b * 3.14159;
 			vec2 across = vec2(-sin(ra), cos(ra));
-			float w = dot(p, across);
-			float to = (floor(w / row) + 0.25) * row - w;
+			float along = dot(p, across);
+			float to = (floor(along / row) + 0.25) * row - along;
 			p += across * (to + (r1 - 0.5) * row * 0.12);
 			keep *= step(r2, 0.94);
 		}
@@ -96,9 +109,11 @@ void vertex() {
 		q += from / max(length(from), 0.3) * hit * up * tall * 0.8;
 		h *= 1.0 - 0.6 * abs(hit) * up;
 	}
-	vec3 w = vec3(q.x, base + h - 0.02 + (field > 0 ? land_y(q) - base : 0.0), q.y);
+	w = vec3(q.x, base + h - 0.02 + (field > 0 ? land_y(q) - base : 0.0), q.y);
 	w = shoved(w);
-	if (keep < 0.5) w = vec3(p.x, base - 50.0, p.y);         // a point: nothing is drawn
+	if (keep < 0.5) w = vec3(p.x, base - 50.0, p.y);
+	near_tank = close_to_tank(w) ? 1.0 : 0.0;
+	}
 	stands = w;
 	VERTEX = w;
 	vec3 gn = field > 0 ? land_normal(p, 1.5) : vec3(0.0, 1.0, 0.0);
@@ -106,7 +121,7 @@ void vertex() {
 }
 
 void fragment() {
-	if (in_tank(stands)) discard;          // nothing grows between the men's feet
+	if (near_tank > 0.5 && in_tank(stands)) discard;          // nothing grows between the men's feet
 	vec4 t = texture(colour, UV);
 	vec2 ux = dFdx(UV), uy = dFdy(UV);
 	float gr;

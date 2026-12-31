@@ -14,6 +14,11 @@ bool in_tank(vec3 w) {
 	return in_box(tank_hull_a, w, 0.985) || in_box(tank_turret_a, w, 0.985) || in_box(tank_hull_b, w, 0.95) || in_box(tank_turret_b, w, 0.95);
 }
 
+// is a corner of a leaf so near that a part of the leaf may be inside? The boxes are no thinner than two metres
+bool close_to_tank(vec3 w) {
+	return in_box(tank_hull_a, w, 3.0) || in_box(tank_turret_a, w, 3.0) || in_box(tank_hull_b, w, 3.0) || in_box(tank_turret_b, w, 3.0);
+}
+
 // what springs gives way to the nearest side of the armour, but no branch goes further than it can bend
 vec3 aside(mat4 m, vec3 w) {
 	if (m[3][3] < 0.5) return w;
