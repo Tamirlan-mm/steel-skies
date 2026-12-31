@@ -67,10 +67,13 @@ func _shots(to: String, which: PackedStringArray) -> void:
 func _show(name_: String, side: String) -> void:
 	match name_:
 		"front": await t.front()
-		"free", "settings", "note":
+		"free", "settings", "note", "picture":
 			await t.front()
 			if name_ == "note": t.tell("Вместе по сети пока нельзя: эту часть ещё делают. Остальное на столе готово.")
 			else: t._chosen("fight" if name_ == "free" else "settings")
+			if name_ == "picture":
+				await create_timer(0.8).timeout
+				t._turn_over()
 		"folders":
 			await t.folders()
 			t.row[0].page.first()
