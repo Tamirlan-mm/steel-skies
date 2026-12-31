@@ -173,6 +173,16 @@ static func scatter(to: Node3D, ground_: Ground, list: Array, levels: Array, cel
 		mid.y = ground_.height(mid.x, mid.z)
 		for l: Array in levels:
 			if l[0] == null: continue
+			if cells[k].size() <= FEW:
+				for e: Array in cells[k]:
+					var one := MeshInstance3D.new()
+					one.mesh = l[0]
+					one.transform = e[0]
+					one.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+					_reach(to, one, l)
+					if l[1] is ShaderMaterial: one.set_instance_shader_parameter("single", e[1])
+					if e[2] and slots.has(e[2]): slots[e[2]].append([one])
+				continue
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_custom_data = true
@@ -185,13 +195,32 @@ static func scatter(to: Node3D, ground_: Ground, list: Array, levels: Array, cel
 				if e[2] and slots.has(e[2]): slots[e[2]].append([mm, i, mid])
 			var o := MultiMeshInstance3D.new()
 			o.multimesh = mm
-			o.material_override = l[1]
 			o.position = mid
-			o.visibility_range_begin = l[2]
-			o.visibility_range_end = l[3]
-			if l[2] != 0.0 or l[3] != 0.0: o.set_meta("far", Vector2(l[2], l[3]))
-			o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l[4] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			to.add_child(o)
+			_reach(to, o, l)
+
+
+## So few of a kind in a cell stand there one by one: a MultiMesh of its own takes 64 KB of the card under DirectX 12,
+## however small it is, and there were 28 000 of them.
+const FEW := 3
+
+
+static func _reach(to: Node3D, o: GeometryInstance3D, l: Array) -> void:
+	o.material_override = l[1]
+	o.visibility_range_begin = l[2]
+	o.visibility_range_end = l[3]
+	if l[2] != 0.0 or l[3] != 0.0: o.set_meta("far", Vector2(l[2], l[3]))
+	o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l[4] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	to.add_child(o)
+
+
+## Another place for all shapes of a planted thing; `slot` as scatter() has filled it.
+static func move(slot: Array, t: Transform3D) -> void:
+	for s: Array in slot:
+		if s.size() == 1: (s[0] as Node3D).transform = t
+		else: s[0].set_instance_transform(s[1], Transform3D(t.basis, t.origin - s[2]))
+
+
+static func away(slot: Array) -> void: move(slot, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -100, 0)))
 
 
 ## The woods beyond the map: those within `near` metres of its middle like the trees on it, the rest as single crowns
@@ -247,7 +276,7 @@ func _process(dt: float) -> void:
 			_jolted.erase(key)
 			k = 0.0
 			if not scenery.find_tree(key).up: continue
-		for s: Array in _slots[key]: s[0].set_instance_transform(s[1], Transform3D(Basis(j[0], k) * at.basis, at.origin - s[2]))
+		move(_slots[key], Transform3D(Basis(j[0], k) * at.basis, at.origin))
 	for i in range(_bending.size() - 1, -1, -1):
 		var f: Array = _bending[i]
 		f[2] = minf(1.0, f[2] + dt / 0.45)
@@ -256,7 +285,7 @@ func _process(dt: float) -> void:
 		var h: float = b.h
 		# it goes over the way the tank goes, and spreads
 		var q := Basis(b.at.basis.x * (1.0 + 0.15 * k), b.at.basis.y * lerpf(1.0, 0.16, k) + (f[1] as Vector3) * h * 0.55 * k, b.at.basis.z * (1.0 + 0.15 * k))
-		for s: Array in _slots[b.key]: s[0].set_instance_transform(s[1], Transform3D(q, b.at.origin - s[2]))
+		move(_slots[b.key], Transform3D(q, b.at.origin))
 		if f[2] >= 1.0: _bending.remove_at(i)
 
 
@@ -280,7 +309,9 @@ func blown(at: Vector3, cal: float) -> Array:
 		var c: Color = _look[t.key].c
 		c.a *= 1.0 - share
 		_look[t.key].c = c
-		for s: Array in _slots[t.key]: s[0].set_instance_custom_data(s[1], c)
+		for s: Array in _slots[t.key]:
+			if s.size() == 1: (s[0] as GeometryInstance3D).set_instance_shader_parameter("single", c)
+			else: s[0].set_instance_custom_data(s[1], c)
 	return got
 
 
@@ -296,7 +327,7 @@ func settle() -> void:
 func _topple(key: int, push: Vector3, high := 0.0) -> void:
 	if not _slots.has(key): return
 	_jolted.erase(key)
-	for s: Array in _slots[key]: s[0].set_instance_transform(s[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -100, 0)))
+	away(_slots[key])
 	var q: Dictionary = _look[key]
 	var at: Transform3D = q.at
 	if push.length() < 0.1: push = Vector3.FORWARD

@@ -37,8 +37,45 @@ func _run() -> void:
 	for v: Node in root.find_children("*", "Viewport", true, false) + [root]:
 		var w := v as Viewport
 		print("   %s  %s  msaa %d  3d %s  shadows %d  %s" % [w.get_path(), w.get_visible_rect().size, w.msaa_3d, not w.disable_3d, w.positional_shadow_atlas_size, "" if not w is SubViewport else str((w as SubViewport).render_target_update_mode) + " " + str((w as SubViewport).size)])
+	if a.size() > 1: await _parts()
 	var d := RenderingServer.get_rendering_device()
 	if d:
 		print("textures %.2f, buffers %.2f, all %.2f of %.1f GB" % [d.get_memory_usage(RenderingDevice.MEMORY_TEXTURES) / 1e9, d.get_memory_usage(RenderingDevice.MEMORY_BUFFERS) / 1e9, d.get_memory_usage(RenderingDevice.MEMORY_TOTAL) / 1e9, d.get_device_total_memory() / 1e9])
 		print(d.get_driver_and_device_memory_report().substr(0, 3000))
 	quit()
+
+
+## What each part of the picture costs in the sight, while all stands.
+func _parts() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var b: Battle = m.battle
+	var w: World = m.world
+	b.player.take(Player.Seat.GUNNER)
+	b.player.sight = true
+	for i in 200: await process_frame
+	paused = true
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+	var tanks := func(all: Array, yes: bool) -> void: for t: Tank in all: b.views[t].visible = yes
+	var grass := func(yes: bool) -> void: for g: Array in w.grass: for t: Array in g[1]: t[0].visible = yes
+	var ground := func(yes: bool) -> void: for o: Node in w.get_children(): if o is MeshInstance3D: o.visible = yes
+	var base := await _cost()
+	print("   as it is: gpu %.2f, %.0f calls, %.2f M" % base)
+	for q: Array in [["own", null], ["friends", null], ["foes", null], ["grass", grass], ["ground", ground], ["corn", func(yes: bool) -> void: w.carpet.visible = yes], ["trees", func(yes: bool) -> void: w.growth.visible = yes],
+			["weeds", func(yes: bool) -> void: w.weeds.visible = yes], ["village", func(yes: bool) -> void: w.village.visible = yes], ["shadows", func(yes: bool) -> void: w.sun.shadow_enabled = yes], ["screen", func(yes: bool) -> void: m.glass.visible = yes]]:
+		if q[0] in ["own", "friends", "foes"]: tanks.call({"own": [b.own], "friends": b.friends, "foes": b.foes}[q[0]], false)
+		else: q[1].call(false)
+		var c := await _cost()
+		print("   %-8s gpu %5.2f, %5.0f calls, %5.2f M" % [q[0], base[0] - c[0], base[1] - c[1], base[2] - c[2]])
+		if q[0] in ["own", "friends", "foes"]: tanks.call({"own": [b.own], "friends": b.friends, "foes": b.foes}[q[0]], true)
+		else: q[1].call(true)
+	paused = false
+
+
+func _cost() -> Array:
+	for i in 12: await process_frame
+	var gpu := 0.0
+	for i in 40:
+		await process_frame
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()) / 40.0
+	return [gpu, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6]

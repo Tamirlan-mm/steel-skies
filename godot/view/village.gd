@@ -163,7 +163,7 @@ func skin(part: String) -> StandardMaterial3D:
 
 ## A house that is hit is drawn by Havoc from then on, piece by piece.
 func hide_house(n: int) -> void:
-	for s: Array in _slots[_homes[n][0]]: s[0].set_instance_transform(s[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -100, 0)))
+	Growth.away(_slots[_homes[n][0]])
 
 
 ## Its walls do not hold a tank any more, only the stove does.
@@ -213,5 +213,5 @@ func crush(at: Transform3D, half: Vector2, ahead := 1.0) -> int:
 				var fall := Basis(t.basis.x, way * t.basis.y.length() * 0.96 + Vector3.UP * 0.06, Vector3.UP * t.basis.z.length() * 0.6).rotated(Vector3.UP, randf_range(-0.12, 0.12))
 				# what is no fence is pressed into a heap of boards where it stood
 				if not f[4]: fall = t.basis * Basis(Vector3(1.12, 0, 0), Vector3(randf_range(-0.2, 0.2), randf_range(0.1, 0.2), randf_range(-0.2, 0.2)), Vector3(0, 0, 1.12))
-				for s: Array in _slots[f[0]]: s[0].set_instance_transform(s[1], Transform3D(fall, t.origin + Vector3.UP * 0.05 - s[2]))
+				Growth.move(_slots[f[0]], Transform3D(fall, t.origin + Vector3.UP * 0.05))
 	return n

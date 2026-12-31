@@ -11,6 +11,7 @@ uniform float many = 1.0;         // shapes one above the other in the picture (
 uniform float cut = 0.4;
 uniform float grain = 0.6;
 const float LOOKS = 8.0;
+instance uniform vec4 single = vec4(1.0);       // one that stands alone (Growth.scatter) has here what a group has in INSTANCE_CUSTOM
 varying vec3 own;
 varying flat vec3 turn_;      // the look before, the look after, how far between
 varying flat vec4 axes;       // the tree's own x and z axis on the ground
@@ -34,7 +35,7 @@ void vertex() {
 	vec3 w = foot + right * (UV.x - 0.5) * UV2.x * sx + vec3(0.0, up * sy, 0.0);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
 	NORMAL = normalize((inverse(MODEL_MATRIX) * vec4(to, 0.0)).xyz);
-	own = INSTANCE_CUSTOM.rgb;
+	own = (INSTANCE_CUSTOM.r > 0.0 ? INSTANCE_CUSTOM : single).rgb;
 	metres = UV2;
 }
 void look(float k, float off, vec2 uv, vec2 dx, vec2 dy, out vec4 c, out vec4 n) {

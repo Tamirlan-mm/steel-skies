@@ -8,6 +8,7 @@ uniform vec3 tint = vec3(1.0);
 uniform float cut = 0.4;
 uniform float grain = 1.0;
 uniform float round_ : hint_range(0.0, 1.0) = 0.55;     // how much the crown's swell counts against the leaf's own face
+instance uniform vec4 single = vec4(1.0);       // as in card.gdshader
 varying vec3 own;
 varying vec3 at;
 #ifdef PIECE
@@ -29,9 +30,10 @@ void vertex() {
 		VERTEX = (inverse(MODEL_MATRIX) * vec4(to, 1.0)).xyz;
 		at = to;
 	}
-	own = INSTANCE_CUSTOM.rgb;
+	vec4 mine = INSTANCE_CUSTOM.r > 0.0 ? INSTANCE_CUSTOM : single;
+	own = mine.rgb;
 	// a shell that has burst beside it leaves so much of its foliage
-	if (fract(COLOR.g * 7.13) > INSTANCE_CUSTOM.a) VERTEX = vec3(0.0);
+	if (fract(COLOR.g * 7.13) > mine.a) VERTEX = vec3(0.0);
 }
 void fragment() {
 	if (in_tank(at)) discard;

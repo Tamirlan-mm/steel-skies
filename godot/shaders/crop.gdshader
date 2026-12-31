@@ -25,6 +25,7 @@ uniform float lodge = 0.0;        // how much of it the rain has laid (rye)
 uniform float clock = 0.0;             // for pictures of the wind: seconds later
 global uniform vec4 land_eye;
 global uniform vec4 land_blast;   // where a gun has struck the ground with its breath: x, reach, z, seconds ago
+instance uniform vec4 single = vec4(1.0);       // as in card.gdshader
 varying vec3 shade;
 varying vec3 stands;                 // in the world
 
@@ -70,7 +71,7 @@ void vertex() {
 		v *= tall / high * vec3(mix(1.0, 1.15, r3) * broad, 1.0, mix(1.0, 1.15, r3) * broad);
 	}
 	else {
-		shade = INSTANCE_CUSTOM.rgb;
+		shade = (INSTANCE_CUSTOM.r > 0.0 ? INSTANCE_CUSTOM : single).rgb;
 		tall = high * length(MODEL_MATRIX[1].xyz);
 	}
 	float up = UV2.y;
