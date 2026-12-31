@@ -25,7 +25,7 @@ def run(i, line):
     w = line.split(); draw = w.pop(0) == 'draw' if w[0] == 'draw' else False; size = w.pop(0) if draw else ''
     fps, test, args = w[0], w[1], [a.replace('{out}', out) for a in w[2:]]; name = re.sub(r'[^\w.-]+', '_', '_'.join([test] + w[2:]))[:70]; home = os.path.join(out, 'home', str(i)); os.makedirs(home, exist_ok=True)
     env = dict(os.environ, APPDATA=home, XDG_DATA_HOME=home, LONG='1', WITH_DATA=data, WITH_TEST=os.path.join(tests, test + '.gd')); log = os.path.join(out, name + '.txt'); t = time.time()
-    cmd = [godot, '--main-pack', pck] + (['--resolution', size] if draw else ['--headless']) + ['--audio-driver', 'Dummy'] + (['--fixed-fps', fps] if fps != '0' else []) + ['--script', os.path.join(tests, 'with.gd'), '--'] + args
+    cmd = [godot, '--main-pack', pck] + (['--resolution', size] if draw else ['--headless']) + os.environ.get('EXTRA', '').split() + ['--audio-driver', 'Dummy'] + (['--fixed-fps', fps] if fps != '0' else []) + ['--script', os.path.join(tests, 'with.gd'), '--'] + args
     with open(log, 'w', encoding='utf-8') as f:
         p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, **LOW)
         long = quiet = 0; stop = max(time.time() + 5, end)

@@ -6,7 +6,7 @@ class_name Gfx extends RefCounted
 ## the parts, by their names in Menu; see WORDS in ui/desk/pages_settings.gd for what their numbers mean
 const KEYS := ["sharp", "upscale", "smooth", "shade", "shadows", "plants", "trees", "textures"]
 const LEVELS := {
-	1: {"sharp": 0.50, "upscale": 0, "smooth": 1, "shade": 0, "shadows": 1, "plants": 0, "trees": 0, "textures": 0},
+	1: {"sharp": 0.50, "upscale": 0, "smooth": 1, "shade": 0, "shadows": 0, "plants": 0, "trees": 0, "textures": 0},
 	2: {"sharp": 0.65, "upscale": 0, "smooth": 1, "shade": 0, "shadows": 1, "plants": 0, "trees": 1, "textures": 1},
 	3: {"sharp": 0.80, "upscale": 0, "smooth": 2, "shade": 1, "shadows": 2, "plants": 1, "trees": 1, "textures": 1},
 	4: {"sharp": 1.00, "upscale": 0, "smooth": 2, "shade": 1, "shadows": 3, "plants": 2, "trees": 2, "textures": 2},
