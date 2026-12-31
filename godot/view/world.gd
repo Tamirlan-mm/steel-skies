@@ -26,10 +26,47 @@ var _dir := ""
 
 
 func setup(level := 1.0, name_ := "malinava") -> World:
+	for p: Array in parts(level, name_): (p[1] as Callable).call()
+	return self
+
+
+## The same bit by bit, for whoever wants to show how far it is: [what is made, the way to make it] one after another.
+func parts(level := 1.0, name_ := "malinava") -> Array:
 	near_level = level
 	place = name_
 	_dir = PLACES + name_ + "/"
 	data = JSON.parse_string(FileAccess.get_file_as_string(_dir + "place.json"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var out: Array = [["land", _lay_out], ["land", _land], ["growth", func() -> void:
+		growth = Growth.new()
+		add_child(growth)
+		growth.setup(ground, scenery)]]
+	for kind: String in data.plants: out.append(["growth", func() -> void: growth.plant(kind, data.plants[kind], rng)])
+	out.append(["growth", func() -> void: growth.horizon(data.horizon, data.get("stands", []), rng, half + 420.0)])
+	for i in ROOTS: out.append(["growth", func() -> void: growth.root_some(i, ROOTS)])
+	out.append(["growth", func() -> void:
+		weeds = Weeds.new()
+		add_child(weeds)
+		weeds.setup(growth, _dir + "weeds.bin", data.get("weeds", []), half)])
+	out.append(["village", func() -> void:
+		village = Village.new()
+		add_child(village)
+		village.setup(self)])
+	out.append(["fields", func() -> void:
+		carpet = Carpet.new()
+		add_child(carpet)
+		carpet.ground = ground
+		carpet.thick = clampf(near_level, 0.35, 1.0)
+		carpet.setup(growth.kit, growth.meshes(), FileAccess.get_file_as_bytes(_dir + "kinds.bin").to_int32_array(), half)
+		_grass()])
+	return out
+
+
+const ROOTS := 8
+
+
+func _lay_out() -> void:
 	ground = Ground.from_map(_dir.trim_suffix("/"))
 	half = ground.half
 	scenery.ground = ground
@@ -45,28 +82,6 @@ func setup(level := 1.0, name_ := "malinava") -> World:
 	add_child(trail)
 	RenderingServer.global_shader_parameter_set("land_trail", trail.get_texture())
 	_sky()
-	_land()
-	growth = Growth.new()
-	add_child(growth)
-	growth.setup(ground, scenery)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	for kind: String in data.plants: growth.plant(kind, data.plants[kind], rng)
-	growth.horizon(data.horizon, data.get("stands", []), rng, half + 420.0)
-	growth.root_all()
-	weeds = Weeds.new()
-	add_child(weeds)
-	weeds.setup(growth, _dir + "weeds.bin", data.get("weeds", []), half)
-	village = Village.new()
-	add_child(village)
-	village.setup(self)
-	carpet = Carpet.new()
-	add_child(carpet)
-	carpet.ground = ground
-	carpet.thick = clampf(near_level, 0.35, 1.0)
-	carpet.setup(growth.kit, growth.meshes(), FileAccess.get_file_as_bytes(_dir + "kinds.bin").to_int32_array(), half)
-	_grass()
-	return self
 
 
 func _numbers(file: String) -> Image:
@@ -170,7 +185,7 @@ static func _grid_mesh(size: float, step: float, skirt: float, hole := 0.0) -> A
 
 func _layers(kind: String) -> Texture2DArray:
 	var pics: Array[Image] = []
-	for l: String in LAYERS: pics.append((load(TEX + l + "_" + kind + ".png") as Texture2D).get_image())
+	for l: String in LAYERS: pics.append(Gfx.tex(TEX + l + "_" + kind + ".png").get_image())
 	var t := Texture2DArray.new()
 	t.create_from_images(pics)
 	return t
@@ -183,7 +198,7 @@ func _land() -> void:
 	m.set_shader_parameter("tex_nr", _layers("nr"))
 	var means := PackedVector3Array()
 	for l: String in LAYERS:
-		var i := (load(TEX + l + "_ch.png") as Texture2D).get_image()
+		var i := Gfx.tex(TEX + l + "_ch.png").get_image()
 		if i.is_compressed(): i.decompress()
 		i.clear_mipmaps()
 		i.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
@@ -254,6 +269,31 @@ static func _tuft(blades: int, spread: float, width: float, rng: RandomNumberGen
 	return mesh
 
 
+## How much of the picture is wanted (Gfx), while the world stands: what changes is made anew at once.
+func settle(m: Menu) -> void:
+	env.ssao_enabled = m.shade > 0
+	env.glow_enabled = true
+	var q: Array = Gfx.SUN[m.shadows]
+	sun.shadow_enabled = not q.is_empty()
+	if not q.is_empty():
+		RenderingServer.directional_shadow_atlas_set_size(q[0], true)
+		RenderingServer.directional_soft_shadow_filter_set_quality(q[3])
+		sun.directional_shadow_max_distance = q[1]
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q[2] == 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_split_1 = 0.03 if q[2] == 4 else 0.12
+	growth.sharpen(Gfx.FAR[m.trees])
+	thicken(Gfx.THICK[m.plants])
+
+
+func thicken(level: float) -> void:
+	if is_equal_approx(level, near_level): return
+	near_level = level
+	for g: Array in grass: for t: Array in g[1]: (t[0] as Node).queue_free()
+	grass.clear()
+	_grass()
+	carpet.thicken(clampf(level, 0.35, 1.0))
+
+
 func _grass() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
@@ -268,6 +308,7 @@ func _grass() -> void:
 		m.shader = load("res://shaders/grass.gdshader")
 		m.set_shader_parameter("reach", g[3])
 		m.set_shader_parameter("fade_in", g[4])
+		m.set_shader_parameter("broad", 1.0 / near_level)
 		m.set_shader_parameter("carpet", carpet.fields.keys().reduce(func(a: int, k: int) -> int: return a | (1 << k), 0))
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D

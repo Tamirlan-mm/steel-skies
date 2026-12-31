@@ -14,6 +14,7 @@ const SEARCH := 24.0       ## s they look about, on the average, till they pick 
 const SHUT := 0.6          ## what a commander finds through his slits, against one who has his head out: by feel too
 const MG_FAR := 600.0      ## m to which a gunner tries for a head with his machine gun, and the man in the bow with his
 const BOW_FAR := 350.0
+const LOOK := 0.22         ## s between two looks for the same one
 const SPARE := 300         ## rounds he keeps
 const FLASH := 4.0         ## s a gun that has fired gives its place away
 
@@ -82,7 +83,8 @@ var _burst := 0.0
 var _pause := 0.0
 var _stray := Vector2.ZERO ## rad by which this burst goes astray
 var _bursts := 0
-var _look := 0.0
+var _look := 1.0           ## of how many of them he has yet to look for: the first one at once
+var _next := 0
 var _hand := Vector2.ZERO
 var _hand_t := 0.0
 
@@ -180,12 +182,16 @@ func watch(dt: float, sharp := 1.0) -> void:
 	# he looks through the glass of the turret: what is crazed shows him nothing
 	var glass := me.vitals.fittings
 	if not me.hatches.out.get("commander", false): sharp *= SHUT * (1.0 - 0.7 * float(glass.count("glass")) / maxi(1, glass.many("glass")))
-	_look -= dt
-	var again := _look <= 0.0
-	if again: _look = 0.22
-	for f: Tank in foes:
+	# each of them is looked for every LOOK seconds, but not all in the same tick: a dozen at once stopped the picture
+	_look += dt * foes.size() / LOOK
+	var turns := mini(int(_look), foes.size())
+	_look -= int(_look)
+	var from := _next
+	_next = (_next + turns) % maxi(1, foes.size())
+	for i in foes.size():
+		var f: Tank = foes[i]
 		var s: Sight = sights[f]
-		if again:
+		if posmod(i - from, foes.size()) < turns:
 			s.clear = battle.clear(eye(), f) if f.alive() else 0.0
 			s.hull = s.clear > 0.0 and battle.shown(eye(), middle(f)) > 0.0
 			s.seen = s.clear > 0.0

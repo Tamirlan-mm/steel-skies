@@ -113,9 +113,9 @@ func _checks(b: Battle, p: Player, c: Chart) -> void:
 	button(p, MOUSE_BUTTON_RIGHT, false)
 	# the sheet lies still, the mouse has the pencil
 	var middle := Chart.on_paper(Vector2.ZERO, side)
-	ok(c.at.distance_to(middle) < 0.01 and not c.near, "it opens with the village in the middle")
+	ok(c.at.distance_to(middle) < 0.01 and c.sees == Chart.SEES[0], "it opens with the village in the middle")
 	var half := c.half()
-	ok(half.x < Chart.CASE[side].window.z and half.y < Chart.CASE[side].window.w, "the case shows all of what he sees, %.0f x %.0f mm" % [half.x * 2.0, half.y * 2.0])
+	ok(half.y > 40.0, "far enough from his eyes: he sees %.0f x %.0f mm of it" % [half.x * 2.0, half.y * 2.0])
 	for q: Vector2 in [Vector2(-1024, -1024), Vector2(1024, -1024), Vector2(-1024, 1024), Vector2(1024, 1024)]:
 		var off := (Chart.on_paper(q, side) - c.at).abs()
 		ok(off.x < half.x * 0.9 and off.y < half.y * 0.9, "the corner of the field %s is before his eyes" % q)
@@ -134,22 +134,34 @@ func _checks(b: Battle, p: Player, c: Chart) -> void:
 	await wait(20)
 	Input.action_release("up")
 	ok(_still(c, seen), "E does not turn it")
-	# two steps of the wheel
+	# the wheel
 	c.tip = Chart.on_paper(Vector2(300, -200), side)
 	var far := c.reach()
 	var on_ := (c.tip - c.at) / half
-	for i in 5: button(p, MOUSE_BUTTON_WHEEL_UP)
-	ok(c.near and absf(c.reach() / far - Chart.SEES[1] / Chart.SEES[0]) < 0.001, "the wheel brings it nearer, one step and no more")
+	button(p, MOUSE_BUTTON_WHEEL_UP)
+	ok(absf(far / c.reach() - Chart.NOTCH) < 0.001, "the wheel brings it nearer, notch by notch")
+	ok(((c.tip - c.at) / c.half()).distance_to(on_) < 0.1 or c.at.distance_to(middle) < 0.01, "towards the pencil")
+	for i in 30: button(p, MOUSE_BUTTON_WHEEL_DOWN)
+	ok(c.half().y > Chart.CASE[side].size.y * 0.5 and c.half().y < Chart.CASE[side].size.y * 0.7 and c.at.distance_to(middle) < 0.01, "at the farthest he sees the whole case")
+	for i in 30: button(p, MOUSE_BUTTON_WHEEL_UP)
+	ok(is_equal_approx(c.sees, Chart.SEES[1]), "and there is a nearest")
 	ok(0.985 + 0.003 * p.cam.near / (c.reach() * 0.6) < 1.0, "neither the sheet nor the pencil over it is cut off before his eye, %.0f mm" % (c.reach() * 1000.0))      # chart.gdshaderinc
+	c.sees = Chart.FIELD
+	c.at = middle
+	c.tip = Chart.on_paper(Vector2(300, -200), side)
+	on_ = (c.tip - c.at) / c.half()
+	button(p, MOUSE_BUTTON_WHEEL_UP)
 	ok(((c.tip - c.at) / c.half()).distance_to(on_) < 0.001, "what is under the pencil stays there")
 	c.tip = c.at + c.half() * 0.95
-	button(p, MOUSE_BUTTON_WHEEL_DOWN)
-	button(p, MOUSE_BUTTON_WHEEL_DOWN)
-	ok(not c.near and c.at.distance_to(middle) < 0.01 and c.reach() == far, "and back to the whole of it")
+	for i in 9: button(p, MOUSE_BUTTON_WHEEL_DOWN)
+	ok(c.at.distance_to(middle) < 0.01, "and back to the whole of it")
+	c.sees = Chart.FIELD
+	half = c.half()
 	c.tip = middle + c.half() * 0.94
 	button(p, MOUSE_BUTTON_WHEEL_UP)
 	ok((c.at - middle + c.half()).x <= half.x + 0.01 and (c.at - middle + c.half()).y <= half.y + 0.01, "near he sees nothing that lies outside of the whole")
-	button(p, MOUSE_BUTTON_WHEEL_DOWN)
+	c.sees = Chart.SEES[0]
+	c.at = middle
 	await wait(60)
 	c.tip = middle
 	# pencils
@@ -326,7 +338,8 @@ func _pictures(a: Array, m: Node, b: Battle, p: Player, c: Chart) -> void:
 		for l: String in ["ru", "de", "en"]: if l in what: Chart.letters = l
 		c.put_down()
 		c.take_up()
-		c.bring("n" in what.replace("en", ""))
+		c.sees = Chart.SEES[0]
+		c.bring(9.0 if "n" in what.replace("en", "") else -9.0 if "f" in what else 0.0)
 		if "m" in what: _drawing(c)
 		if "g" in what: Input.action_press("sight")
 		for i in 105: await process_frame

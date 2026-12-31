@@ -3,6 +3,7 @@ class_name Bot extends RefCounted
 ## one drives. It halts to fire, keeps its bow to the gun, goes round houses and trees, and
 ## backs off when it is hurt. It only writes `Orders`, as a player does.
 
+var owed := 0.0             ## s since he last thought (Battle)
 var me: Tank
 var foe: Tank:
 	get: return crew.foe

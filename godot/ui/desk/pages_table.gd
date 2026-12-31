@@ -35,6 +35,7 @@ var _waited := ""                              ## and what is written on it
 var _scrap: Sheet                              ## what lies on the map and says how to come nearer to it
 var _after := Callable()                       ## what is done when `top` is put away
 var sound := DeskSound.new()
+var _ready_: Readiness                           ## how far the next fight has got
 var _way: Tween                                ## along the table
 var others: RoomPages                          ## the papers of those who play together
 
@@ -189,8 +190,15 @@ func _anew() -> void:
 
 func _settings() -> void:
 	var pieces := {}
-	_two(SettingsPage.pages(side, menu, "table", func(w: String) -> void: (_back if w == "go_on" else went.emit.bind(w)).call(), {}, pieces))
-	if still: (pieces.tongue as Control).grab_focus()
+	menu.pieces = pieces
+	_two(SettingsPage.pages(side, menu, "table", func(w: String) -> void: (_back if w == "go_on" else _turn_over if w == "picture" else went.emit.bind(w)).call(), {}, pieces))
+	if still and pieces.has("tongue"): (pieces.tongue as Control).grab_focus()
+
+
+## The other pair of the settings: those of the picture, or back.
+func _turn_over() -> void:
+	menu.picture = not menu.picture
+	_settings()
 
 
 func _page_of(d: Desk) -> Sheet:
@@ -243,6 +251,7 @@ func _slide(s: Sheet, by: Vector2, turn: float) -> void:
 ## Takes the top sheet away. `quiet`: something else follows at once.
 func _off(quiet := false) -> void:
 	var all := tops
+	if not quiet: menu.picture = false
 	top = null
 	tops = []
 	if scene == "front" and desk.on:
@@ -402,12 +411,18 @@ func wait(kind: String, text: String, lines: PackedStringArray, note: String) ->
 	_filled(d, k, at, -1.0)
 	var p := CampaignPages.cover(k, Vector2(150, 192), text, "22 июля 1944 года", lines, note)
 	d.put(p, at, -1.0, HIGH)
-	d.set_down(Things.pencil(k), Vector2(70, 76), 68.0)
+	d.set_down(Things.pencil(k), Vector2(168, 84), 68.0)
+	_ready_ = Readiness.page(k)
+	d.put(_ready_, Vector2(94, 12), 1.6, HIGH + 2)
 	main_ = null
 	row = []
 	_note = null
 	await _lay(d, "wait")
 	for i in 2: await get_tree().process_frame
+
+
+## How far it has got: 0..1, and which line of the sheet is being done.
+func got(share: float, line: int) -> void: if is_instance_valid(_ready_): _ready_.got(share, line)
 
 
 ## Who is still being waited for, pencilled on a scrap that lies on the folder.
@@ -424,7 +439,7 @@ func waits(text: String) -> void:
 	p.pitch = 3.3
 	p.note(12, 16, "\n".join(l), 7.3, Mark.LEAD if side == "ru" else Mark.NAVY, -1.0)
 	Bits.way(p, 12, p.mm.y - 9.0, "Выйти из комнаты", "Esc", func() -> void: went.emit("leave"), 30)
-	_note = desk.put(p, Vector2(66, 87), 2.5, HIGH + 6)
+	_note = desk.put(p, Vector2(82, 87), 2.5, HIGH + 9)
 	desk.make_room(_note)
 
 
@@ -432,7 +447,8 @@ func waits(text: String) -> void:
 
 func _back() -> void:
 	if scene == "": return
-	if top: _off()
+	if top and menu.picture: _turn_over()
+	elif top: _off()
 	elif scene == "wait": went.emit("leave")
 	elif others and others.here(): others.back()
 	elif desk.on and desk.on != desk.get_meta("frame", null): _straighten(desk)

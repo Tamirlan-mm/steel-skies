@@ -203,7 +203,10 @@ func wall_hit(a: Vector3, b: Vector3, but := {}) -> Dictionary:
 	for key: int in near:
 		var s: Solid = _solid.get(key)
 		if s == null or not s.up or but.has(key): continue
-		var t := Armour.segment_box(s.inv * a, s.inv * b, -s.half, s.half, n)
+		var la := s.inv * a
+		var lb := s.inv * b
+		if AABB(-s.half, s.half * 2.0).grow(0.001).intersects_segment(la, lb) == null: continue      # the engine says no far sooner than we do
+		var t := Armour.segment_box(la, lb, -s.half, s.half, n)
 		if t < 0.0 or t >= best: continue
 		best = t
 		out = {"point": a.lerp(b, t), "normal": s.at.basis * n[0], "rock": s.rock, "key": s.key, "t": t}

@@ -43,8 +43,8 @@ func leaf(kind: String) -> ShaderMaterial:
 		var k: Dictionary = kit[kind]
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/%s.gdshader" % {"weed": "crop", "crop": "crop", "stand": "stand"}.get(k["class"], "leaf"))
-		m.set_shader_parameter("colour", load(DIR + String(k.leaf) + "_c.png"))
-		m.set_shader_parameter("relief", load(DIR + String(k.leaf) + "_n.png"))
+		m.set_shader_parameter("colour", Gfx.tex(DIR + String(k.leaf) + "_c.png"))
+		m.set_shader_parameter("relief", Gfx.tex(DIR + String(k.leaf) + "_n.png"))
 		m.set_shader_parameter("tint", Spec.v3(k.tint))
 		if k["class"] in ["weed", "crop"]:
 			m.set_shader_parameter("high", float(k.high))
@@ -59,13 +59,13 @@ func bark(kind: String) -> ShaderMaterial:
 		var name_: String = k.get("bark", "bark")
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/bark.gdshader")
-		m.set_shader_parameter("colour", load(DIR + name_ + "_c.png"))
-		m.set_shader_parameter("relief", load(DIR + name_ + "_n.png"))
+		m.set_shader_parameter("colour", Gfx.tex(DIR + name_ + "_c.png"))
+		m.set_shader_parameter("relief", Gfx.tex(DIR + name_ + "_n.png"))
 		var young: String = k.get("bark_young", "")
 		if young != "":
 			m.set_shader_parameter("two", true)
-			m.set_shader_parameter("young", load(DIR + young + "_c.png"))
-			m.set_shader_parameter("young_relief", load(DIR + young + "_n.png"))
+			m.set_shader_parameter("young", Gfx.tex(DIR + young + "_c.png"))
+			m.set_shader_parameter("young_relief", Gfx.tex(DIR + young + "_n.png"))
 		if k.has("twig"): m.set_shader_parameter("twig", Color(k.twig[0], k.twig[1], k.twig[2]))
 		_bark[kind] = m
 	return _bark[kind]
@@ -78,8 +78,8 @@ func card(kind: String) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/card.gdshader")
 		m.set_shader_parameter("many", float(k.many))
-		m.set_shader_parameter("colour", load(DIR + String(k.card) + "_c.png"))
-		m.set_shader_parameter("relief", load(DIR + String(k.card) + "_n.png"))
+		m.set_shader_parameter("colour", Gfx.tex(DIR + String(k.card) + "_c.png"))
+		m.set_shader_parameter("relief", Gfx.tex(DIR + String(k.card) + "_n.png"))
 		m.set_shader_parameter("tint", Spec.v3(k.tint))
 		_card[kind] = m
 	return _card[kind]
@@ -117,8 +117,15 @@ func plant(kind: String, list: Array, rng: RandomNumberGenerator) -> void:
 
 
 ## Everything planted so far is handed over to be drawn.
-func root_all() -> void:
-	for name_: String in _groups:
+func root_all() -> void: root_some(0, 1)
+
+
+## The same in so many parts: the kinds that fall to part `i`.
+func root_some(i: int, of: int) -> void:
+	var names: Array = _groups.keys()
+	for n in names.size():
+		if n % of != i: continue
+		var name_: String = names[n]
 		var kind: String = _groups[name_][0]
 		var k: Dictionary = kit[kind]
 		var far: Array = k.far
@@ -133,7 +140,24 @@ func root_all() -> void:
 			if to == 0.0: break
 		if _mesh.has(name_ + "_card_3") and from > 0.0: levels.append([_mesh[name_ + "_card_3"], card(kind), from, 0.0, true])
 		scatter(self, ground, _groups[name_][1], levels, 64.0, _slots)
-	_groups.clear()
+		(_groups[name_] as Array)[1] = []
+
+
+## A tree keeps its better shape to this share of the distance that is right for it.
+func sharpen(k: float) -> void:
+	if is_equal_approx(k, _keen): return
+	_keen = k
+	for o: Node in get_children():
+		if not o.has_meta("far"): continue
+		var q: Vector2 = o.get_meta("far")
+		(o as GeometryInstance3D).visibility_range_begin = nearer(q.x, k)
+		(o as GeometryInstance3D).visibility_range_end = nearer(q.y, k)
+
+
+## The squares are 64 m wide: nothing turns coarse at one's feet.
+static func nearer(far: float, k: float) -> float: return minf(far, maxf(far * k, 42.0))
+
+var _keen := 1.0
 
 
 ## Many copies of a mesh, cut into cells, so far ones may be drawn simpler.
@@ -165,6 +189,7 @@ static func scatter(to: Node3D, ground_: Ground, list: Array, levels: Array, cel
 			o.position = mid
 			o.visibility_range_begin = l[2]
 			o.visibility_range_end = l[3]
+			if l[2] != 0.0 or l[3] != 0.0: o.set_meta("far", Vector2(l[2], l[3]))
 			o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l[4] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			to.add_child(o)
 

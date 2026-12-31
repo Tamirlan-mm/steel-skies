@@ -35,6 +35,14 @@ var rng := RandomNumberGenerator.new()
 var team := 0
 var mirror := false         ## the truth about it is reckoned in another game (net/): here it is only shown
 var off := false            ## not on the field: see set_off
+var stride := 1             ## ticks from one reckoning to the next: more than one only where nobody sits in it (Battle)
+var phase := 0
+var _owed := 0.0            ## s not reckoned yet
+var _slow := 0.0
+var _odd := false
+var _force := Vector3.ZERO  ## what the ground does to it, till the next reckoning
+var _twist := Vector3.ZERO
+var _along := Vector3.BACK
 var radius := 4.0
 var bound := 420.0      ## the edge of the map; the tests take it away
 
@@ -244,8 +252,58 @@ func _lie(x: float, z: float, fwd: Vector3) -> Dictionary:
 	return {"pitch": pitch, "slope": -pitch, "roll": atan2((fl + rl - fr - rr) * 0.5, hw * 2.0)}
 
 
-func _physics_process(dt: float) -> void:
-	if mirror or off or dt <= 0.0: return      # a tick without time in it: the clock was let go in the middle of one, after a film
+## Is it reckoned in this tick? One that nobody but the machine sits in is, every `stride` ticks, for the whole time since the last.
+func due() -> bool:
+	return stride <= 1 or (Engine.get_physics_frames() + phase) % stride == 0
+
+
+## A force that goes on acting till the next reckoning.
+func _push(f: Vector3, at: Vector3) -> void:
+	_force += f
+	_twist += (at - basis * center_of_mass).cross(f)
+
+
+func _physics_process(tick: float) -> void:
+	if mirror or off or tick <= 0.0: return      # a tick without time in it: the clock was let go in the middle of one, after a film
+	_owed += tick
+	if due():
+		var dt := _owed
+		_owed = 0.0
+		_force = Vector3.ZERO
+		_twist = Vector3.ZERO
+		_reckon(dt)
+	apply_central_force(_force)
+	apply_torque(_twist)
+
+
+func _reckon(dt: float) -> void:
+	# what goes on inside him changes slowly: with nobody aboard every other time is enough for that
+	_slow += dt
+	_odd = not _odd
+	var inner := stride <= 1 or _odd
+	var long := _slow
+	if inner:
+		_slow = 0.0
+		_inside(long)
+	var surf := ground.surface(position.x, position.z)
+	_springs(dt)
+	_drive(dt, surf)
+	if inner: gauges.step(self, long)
+	if not alive():
+		_leave(dt)
+		# the elevating gear holds by itself; burnt out or blown apart it lets the gun down on its stop
+		if burn.sag > 0.0: gun_pitch = lerpf(_hung, elev_min(turret_yaw), burn.sag * burn.sag)
+		return
+	_lay_gun(dt)
+	shake = maxf(0.0, shake - dt)
+	_recoil(dt)
+	if inner: _load(long)
+	if orders.fire: try_fire()
+	_machine_guns(dt)
+
+
+## The men, the machinery, the fire, the air.
+func _inside(dt: float) -> void:
 	vitals.speed = speed
 	vitals.works.starter = alive() and vitals.staffed("driver")
 	vitals.works.step(dt, revs / float(spec.engine.max), running)
@@ -261,19 +319,11 @@ func _physics_process(dt: float) -> void:
 	burn.step(dt)
 	orders.clear_buttons()
 	_air(dt)
-	var surf := ground.surface(position.x, position.z)
-	_springs()
-	_drive(dt, surf)
-	gauges.step(self, dt)
-	if not alive():
-		_leave(dt)
-		# the elevating gear holds by itself; burnt out or blown apart it lets the gun down on its stop
-		if burn.sag > 0.0: gun_pitch = lerpf(_hung, elev_min(turret_yaw), burn.sag * burn.sag)
-		return
-	_lay_gun(dt)
-	shake = maxf(0.0, shake - dt)
+
+
+## The round on its way into the gun.
+func _load(dt: float) -> void:
 	dispersion = float(spec.dispersion) * vitals.works.spread
-	_recoil(dt)
 	if loader != null: loader.step(dt)
 	if loader != null and loader.by_hand: pass
 	elif reload > 0.0 and vitals.can_load():
@@ -287,8 +337,6 @@ func _physics_process(dt: float) -> void:
 		reload = vitals.reload_time + (Loader.TAKE if loader != null and loader.hands != "" else 0.0)
 		reload_total = reload
 		if loader != null: loader.other()
-	if orders.fire: try_fire()
-	_machine_guns(dt)
 
 
 func _tell_burn(kind: String, data: Dictionary) -> void:
@@ -340,8 +388,7 @@ func _air(dt: float) -> void:
 
 # ---- the ground and the springs
 
-func _springs() -> void:
-	var dt := get_physics_process_delta_time()
+func _springs(dt: float) -> void:
 	var t := transform
 	var up := t.basis.y
 	var com := t * center_of_mass
@@ -352,8 +399,11 @@ func _springs() -> void:
 	# of the tank, where the ends lie level, would otherwise push it along with nothing taking that back
 	var along := _track_way()
 	floor_ = (floor_ - along * floor_.dot(along)).normalized()
+	_along = along
 	var sunk := vitals.works.sunk
 	shed.step()
+	var steep := maxf(0.3, floor_.dot(up)) / maxf(0.3, floor_.y)
+	var held := mass * G
 	for i in wheels.size():
 		var w: Dictionary = wheels[i]
 		if sunk.has(i):            # its spring is gone: the wheel hangs there and carries nothing
@@ -361,7 +411,7 @@ func _springs() -> void:
 			w.was = INF
 			continue
 		var p: Vector3 = t * Vector3(w.x, 0, w.z)
-		var d := _reach(p, up) - shed.drop(w.x, w.z)
+		var d := (_reach(p, up) if stride <= 1 else (ground.height(p.x, p.z) - p.y) / steep) - shed.drop(w.x, w.z)
 		if w.was == INF: w.was = d
 		var x := d + SAG
 		var f: float = _k * x + _c * (d - float(w.was)) / dt
@@ -369,17 +419,17 @@ func _springs() -> void:
 		w.was = d
 		w.d = clampf(-d, -TRAVEL, SAG)
 		if x <= 0.0 or f <= 0.0: continue
-		f = minf(f, mass * G)
+		f = minf(f, held)
 		sum += f
-		apply_force(floor_ * f, p - t.origin)
+		_push(floor_ * f, p - t.origin)
 	for b: Vector3 in _bumpers:
 		var p := t * Vector3(b.x, 0, b.z)
-		var x: float = _reach(p, up) - b.y
+		var x: float = (_reach(p, up) if stride <= 1 else (ground.height(p.x, p.z) - p.y) / steep) - b.y
 		if x <= 0.0: continue
 		var v := (linear_velocity + angular_velocity.cross(p - com)).dot(up)
 		var f := clampf(_k * 5.0 * x - _c * 2.0 * v, 0.0, mass * G * 2.0)
 		sum += f
-		apply_force(floor_ * f, p - t.origin)
+		_push(floor_ * f, p - t.origin)
 	bearing = clampf(sum / (mass * G), 0.0, 1.3)
 
 
@@ -413,7 +463,7 @@ func _drive(dt: float, surf: Array) -> void:
 	running = alive() and w.engine_ok and w.stall <= 0.0
 	var health := (1.0 - 0.45 * engine_heat) * vitals.drive * w.power * w.clutch if running and w.drive_ok else 0.0
 	# the tracks pull along the ground, however the hull squats on its springs
-	var fwd := _track_way()
+	var fwd := _along
 	speed = linear_velocity.dot(fwd)
 	var v := absf(speed)
 	var weight := mass * G
@@ -495,16 +545,16 @@ func _drive(dt: float, surf: Array) -> void:
 	var push := clampf(mass * ((next - speed) / dt + G * fwd.y), -hold, hold)
 	# the tracks pull at the ground, not at the middle of the tank: that offset IS the
 	# squat under power and the dive under the brakes, so nothing else has to fake it
-	apply_force(fwd * push, basis * Vector3(0, 0, center_of_mass.z))
+	_push(fwd * push, basis * Vector3(0, 0, center_of_mass.z))
 	accel_now = lerpf(accel_now, clampf((next - before) / dt, -14, 14), minf(1.0, dt * 40.0))
 	var side := floor_.cross(fwd).normalized()
 	var slide := linear_velocity.dot(side)
 	var side_hold := weight * SIDE_HOLD * bearing * float(surf[0])
-	apply_central_force(side * clampf(mass * (G * side.y - slide * 0.5 / dt), -side_hold, side_hold))
+	_force += side * clampf(mass * (G * side.y - slide * 0.5 / dt), -side_hold, side_hold)
 	var spin := angular_velocity.dot(basis.y)
 	var w_want := signf(wheel) * float(arc.w)
 	var grip := side_hold * float(spec.steer.contact) * 0.5
-	apply_torque(basis.y * clampf(inertia.y * (w_want - spin) * minf(1.0 / dt, 14.0), -grip, grip))
+	_twist += basis.y * clampf(inertia.y * (w_want - spin) * minf(1.0 / dt, 14.0), -grip, grip)
 
 	var half := gauge * 0.5 * spin
 	run_l = fmod(run_l + (speed - half) * dt, 500.0)

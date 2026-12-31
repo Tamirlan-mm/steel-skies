@@ -153,9 +153,24 @@ func segment(a: Vector3, b: Vector3) -> float:
 func look(from: Vector3, dir: Vector3, far := 2500.0) -> float:
 	var t := 0.0
 	var was := 0.0
+	var plain := n > 0 and heaps.is_empty()        # the same as height(), written out: this is where the crews' eyes spend their time
+	var most := n - 1.001
 	for i in 400:
 		var p := from + dir * t
-		var over := p.y - height(p.x, p.z)
+		var over: float
+		if plain:
+			var u := clampf(p.x + half, 0.0, most)
+			var v := clampf(p.z + half, 0.0, most)
+			var a := int(v) * n + int(u)
+			u -= int(u)
+			v -= int(v)
+			if u + v <= 1.0:
+				var h0 := h[a]
+				over = p.y - h0 - (h[a + 1] - h0) * u - (h[a + n] - h0) * v
+			else:
+				var h1 := h[a + n + 1]
+				over = p.y - h1 - (h[a + n] - h1) * (1.0 - u) - (h[a + 1] - h1) * (1.0 - v)
+		else: over = p.y - height(p.x, p.z)
 		if over <= 0.0:
 			var lo := was
 			var hi := t

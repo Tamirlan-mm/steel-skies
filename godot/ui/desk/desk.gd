@@ -17,6 +17,7 @@ const DROP := 1.2                 ## mm a sheet is held up for every mm it still
 const RAISE := 0.5                ## s to pull a sheet out from under others and lay it on them
 const TILT := 13.0                ## degrees the eye is off the plumb line
 
+static var plain := false         ## a card with little memory (Gfx): smaller shadows, coarser edges
 static var _maps := {}            ## it takes most of a second to make one small enough
 
 var side := "de"
@@ -66,8 +67,8 @@ func _init(whose := "de", board := false) -> void:
 	focus_mode = Control.FOCUS_ALL
 	view.own_world_3d = true
 	view.world_3d = World3D.new()
-	view.msaa_3d = Viewport.MSAA_4X
-	view.positional_shadow_atlas_size = 8192
+	view.msaa_3d = Viewport.MSAA_2X if plain else Viewport.MSAA_4X
+	view.positional_shadow_atlas_size = 4096 if plain else 8192
 	view.positional_shadow_atlas_16_bits = false
 	view.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE

@@ -278,7 +278,7 @@ func _sit_down(t: Tank, was: Player) -> void:
 	b.move_child(p, was.get_index())
 	# what he has drawn on his map goes with him
 	p.chart.lay(was.chart.marks)
-	p.chart.near = was.chart.near
+	p.chart.sees = was.chart.sees
 	if lid in h.fast or not t.vitals.staffed("commander"):
 		h.k[lid] = stood
 		h.want[lid] = wanted

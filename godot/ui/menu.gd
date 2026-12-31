@@ -15,11 +15,27 @@ const MOST := 5
 const FILE := "user://settings.cfg"
 const SIDE := {"tiger": "de", "t34": "ru"}
 const KEYS := {"show_fps": "fps"}       ## what has another name in the file
-const ALL := ["sens", "sound", "music", "quality", "show_fps", "speech", "foes", "skill", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "changes", "whose", "nick", "hud", "tips", "letters", "tongue"]
+const ALL := ["sens", "sound", "music", "level", "auto", "sharp", "upscale", "smooth", "shade", "shadows", "plants", "trees", "textures", "cap", "vsync", "show_fps", "speech", "foes", "skill", "tank", "shake", "ring", "flash", "films", "night", "own_film", "driver", "racks", "done", "changes", "whose", "nick", "hud", "tips", "letters", "tongue"]
 var sens := 1.0
 var sound := 0.8
 var music := 0.35           ## the gramophone at the table and in the hangar; 0: silent
-var quality := 2            ## 0 fast, 1 middle, 2 best
+var level := 5              ## how much of the picture is drawn, 1..5 (Gfx.LEVELS); 0: the parts below are the player's own choice
+var auto := false           ## the game has still to find the level for this machine (Main._suit)
+var sharp := 1.0            ## share of the screen's points that are really drawn, each way
+var upscale := 0            ## how the rest is filled in: FSR 1, FSR 2
+var smooth := 3             ## edges: as they are, FXAA, twice, four times
+var shade := 2              ## the soft darkness in corners: none, simple, full
+var shadows := 3            ## of the sun: none, near, middle, full
+var plants := 2             ## grass and corn: thin, middle, thick
+var trees := 2              ## how far off they keep their better shape
+var textures := 2           ## how fine the pictures on everything are: a quarter, half, full; from the next fight
+var cap := 0                ## frames a second and no more: a place in Gfx.CAPS
+var vsync := true
+var quality: int:           ## the three levels there used to be, for the tests
+	set(x):
+		take([2, 4, 5][x])
+		auto = false
+	get: return {1: 0, 2: 0, 3: 1, 4: 1}.get(level, 2)
 var show_fps := true
 var tank := "tiger"         ## which of the two is ours in the next fight; the other one is the enemy
 var foes := 1               ## how many stand against us there
@@ -54,10 +70,17 @@ var board: Desk             ## what they are clipped to
 func _init() -> void:
 	visible = false
 	var c := ConfigFile.new()
+	take(Gfx.guess())
+	auto = level != 5
 	if c.load(FILE) == OK:
+		if c.has_section_key("a", "quality") and not c.has_section_key("a", "level"):      # from before: the best stays the best
+			take([2, 4, 5][clampi(int(c.get_value("a", "quality")), 0, 2)])
+			auto = false
 		for k: String in ALL:
 			var v: Variant = c.get_value("a", KEYS.get(k, k), get(k))
 			if typeof(v) == typeof(get(k)) or v is float and get(k) is int or v is int and get(k) is float: set(k, v)
+		for k: String in PARTS: set(k, clamp(get(k), PARTS[k][0], PARTS[k][1]))
+		level = Gfx.level_of(parts())
 		foes = clampi(foes, 1, MOST)
 		skill = clampi(skill, 0, 2)
 		changes = clampi(changes, 0, Switch.CHOICES.size() - 1)
@@ -68,6 +91,23 @@ func _init() -> void:
 		music = clampf(music, 0.0, 1.0)
 		tongue = clampi(tongue, Tongue.RU, Tongue.EN)
 	Tongue.to = tongue
+
+
+## the least and the most of every part of the picture
+const PARTS := {"sharp": [0.4, 1.0], "upscale": [0, 1], "smooth": [0, 3], "shade": [0, 2], "shadows": [0, 3], "plants": [0, 2], "trees": [0, 2], "textures": [0, 2], "cap": [0, 5]}
+
+
+func parts() -> Dictionary:
+	var out := {}
+	for k: String in Gfx.KEYS: out[k] = get(k)
+	return out
+
+
+## All parts of the picture as one of the levels has them.
+func take(l: int) -> void:
+	if not Gfx.LEVELS.has(l): return
+	level = l
+	for k: String in Gfx.KEYS: set(k, Gfx.LEVELS[l][k])
 
 
 func save() -> void:
@@ -90,12 +130,38 @@ func result(chapter: String, whom: String, end: String, was_won: bool, won: bool
 ## One of the settings gets a new value: kept, and told to whoever goes by it.
 func put(key: String, v: Variant) -> void:
 	set(key, v)
+	if key == "level":
+		take(v)
+		auto = false
+	elif key in Gfx.KEYS:
+		level = Gfx.level_of(parts())
+		auto = false
 	save()
+	if key == "level" or key in Gfx.KEYS: _tell_all.call_deferred()
 	if key == "driver": other.emit.call_deferred()
 	if key == "tongue" and Tongue.to != tongue:
 		Tongue.to = tongue
 		translated.emit.call_deferred()
 		if board: _anew.call_deferred()
+
+
+## One of the parts brings the level with it, and the level all the parts: what else stands there says so.
+func _tell_all() -> void:
+	for k: String in pieces: if (k == "level" or k in Gfx.KEYS) and is_instance_valid(pieces[k]): SettingsPage.shows(pieces[k], k, self)
+
+
+## Over to the other pair of sheets, and back: what goes by the picture has two of its own.
+func turn_over() -> void:
+	picture = not picture
+	if board == null: return
+	board.queue_free()
+	board = null
+	lines = {}
+	pieces = {}
+	_turn()
+
+
+var picture := false        ## the sheets of the picture lie there
 
 
 ## The sheets in the other language, with the keys where they were.
@@ -106,7 +172,7 @@ func _anew() -> void:
 	lines = {}
 	pieces = {}
 	_turn()
-	(pieces.tongue as Control).grab_focus()
+	if pieces.has("tongue"): (pieces.tongue as Control).grab_focus()
 
 
 func choose_foes(n: int) -> void:
@@ -151,21 +217,27 @@ func _turn() -> void:
 	if visible == (board != null): return
 	hands.play("page" if not visible else "paper")
 	if not visible:
+		picture = false
 		board.queue_free()
 		board = null
 		pages = []
 		lines = {}
 		pieces = {}
 		return
+	lines = {}
+	pieces = {}
 	pages = SettingsPage.pages(side, self, where, _do, lines, pieces)
 	board = Desk.new(side, true)
 	SettingsPage.lay(board, pages)
 	board.heard.connect(hands.play)
-	board.back.connect(func() -> void: go_on.emit())
+	board.back.connect(func() -> void:
+		if picture: turn_over()
+		else: go_on.emit())
 	add_child(board)
 	pages[0].first()
 
 
 func _do(what: String) -> void:
 	if what == "quit": get_tree().quit()
+	elif what == "picture": turn_over.call_deferred()
 	else: emit_signal(what)

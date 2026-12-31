@@ -243,7 +243,7 @@ class Among extends Live:
 		if at_once: _ring.grown = 1.0
 		else: _ring.grow(1.0, ROUND)
 
-	func says() -> String: return words[index]
+	func says() -> String: return words[index] if index >= 0 else ""
 
 	func choose(i: int) -> void:
 		i = clampi(i, 0, words.size() - 1)
@@ -252,6 +252,13 @@ class Among extends Live:
 		_round(not is_inside_tree())
 		if hot and page: page.heard.emit("ring")
 		tell(i)
+
+	## Something else has changed it: it says so, and tells nobody. -1: none of them.
+	func set_to(i: int) -> void:
+		if i == index: return
+		index = i
+		_round(not is_inside_tree())
+		if page: page.stir()
 
 	func by_key(way: int) -> void: choose(posmod(index + (way if way != 0 else 1), words.size()))
 
@@ -371,6 +378,12 @@ class Scale extends Live:
 		if hot and page: page.heard.emit("pencil")
 		tell(v)
 
+	func set_to(v: float) -> void:
+		value = clampf(v, lo, hi)
+		_mark.position.x = _x()
+		queue_redraw()
+		if page: page.stir()
+
 	func by_key(way: int) -> void: put(value + way * maxf(notch, (hi - lo) / 20.0))
 
 	func by_mouse(e: InputEventMouse) -> void:
@@ -394,6 +407,45 @@ class Scale extends Live:
 			var l := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
 			draw_string(f, Vector2(clampf(w * i - l * 0.5, -8.0, w), rise + 44.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, PRINT)
 		if show_number: scrawl(Vector2(w + 66.0, rise + 12.0), says(), 62, LEAD, "quick")
+
+
+## A long printed box that is hatched in crayon as far as something has got.
+class Bar extends Mark:
+	var long := 80.0                ## mm
+	var tall := 6.0
+	var share := 0.0
+	var wax_ := RED
+
+	func _init(mm := 80.0, high := 6.0, wax := RED) -> void:
+		super()
+		long = mm
+		tall = high
+		wax_ = wax
+		size = Vector2(long, tall) * U
+		custom_minimum_size = size
+		chance.seed = 41
+
+	func fill(k: float) -> void:
+		share = clampf(k, 0.0, 1.0)
+		queue_redraw()
+
+	func wants() -> Vector2: return Vector2(long, tall) * U
+
+	func _draw() -> void:
+		var w := long * U
+		var h := tall * U
+		chance.seed = 41
+		# one stroke after another up and down between the lines, as one fills in a box
+		var line := PackedVector2Array()
+		var x := 3.0
+		var up := false
+		while x < w * share:
+			line.append(Vector2(minf(x + (5.0 if up else 0.0), w - 3.0), (4.0 if up else h - 4.0) + chance.randf_range(-3.0, 3.0)))
+			x += 4.6 + chance.randf_range(-0.9, 0.9)
+			up = not up
+		if line.size() > 1: draw_polyline(line, Color(wax_, 0.82), 6.5, true)
+		draw_rect(Rect2(Vector2.ZERO, size), PRINT, false, 2.4)
+		for i in range(1, 10): draw_line(Vector2(w * i / 10.0, h), Vector2(w * i / 10.0, h + (12.0 if i == 5 else 7.0)), PRINT, 1.6, true)
 
 
 ## A number written by hand. The old one is rubbed out when another is written.

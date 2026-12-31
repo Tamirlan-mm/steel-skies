@@ -44,7 +44,7 @@ func _run() -> void:
 	print("battle._process             %6.0f" % _took(func() -> void: b._process(0.03)))
 	print("battle._physics_process     %6.0f" % _took(func() -> void: b._physics_process(dt)))
 	print("shells.step                 %6.0f" % _took(func() -> void: b.shells.step(dt)))
-	for part: Array in [["_springs", func(t: Tank) -> void: t._springs()], ["_drive", func(t: Tank) -> void: t._drive(dt, t.ground.surface(t.position.x, t.position.z))], ["_lay_gun", func(t: Tank) -> void: t._lay_gun(dt)], ["_air", func(t: Tank) -> void: t._air(dt)], ["gauges", func(t: Tank) -> void: t.gauges.step(t, dt)], ["loader", func(t: Tank) -> void: if t.loader: t.loader.step(dt)], ["_mg", func(t: Tank) -> void: t._machine_guns(dt)]]:
+	for part: Array in [["_springs", func(t: Tank) -> void: t._springs(dt)], ["_drive", func(t: Tank) -> void: t._drive(dt, t.ground.surface(t.position.x, t.position.z))], ["_lay_gun", func(t: Tank) -> void: t._lay_gun(dt)], ["_air", func(t: Tank) -> void: t._air(dt)], ["gauges", func(t: Tank) -> void: t.gauges.step(t, dt)], ["loader", func(t: Tank) -> void: if t.loader: t.loader.step(dt)], ["_mg", func(t: Tank) -> void: t._machine_guns(dt)]]:
 		print("  %-10s %6.0f" % [part[0], _took(func() -> void: for t: Tank in on: (part[1] as Callable).call(t))])
 	for t: Tank in b.tanks: t.set_physics_process(false)
 	b.set_physics_process(false)

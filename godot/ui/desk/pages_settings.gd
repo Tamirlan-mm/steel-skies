@@ -23,12 +23,34 @@ const RIGHT := [
 	["own_film", "Показывать, что тебя убило", "yes"],
 	["films", "Повтор подбитых танков", "words", ["после каждого", "в конце боя", "нет"], 0],
 	["Картинка и бой"],
-	["quality", "Графика", "words", ["быстрая", "средняя", "лучшая"], 0],
-	["driver", "Видеодвижок", "words", ["Vulkan", "DirectX 12"], 0],
+	["level", "Графика, от 1 до 5", "words", ["1", "2", "3", "4", "5"], 1],
 	["show_fps", "Кадры в секунду на экране", "yes"],
 	["hud", "На экране в бою", "words", ["только экипаж", "ещё схема танка"], 0],
 	["foes", "Врагов в следующем бою", "words", ["1", "2", "3", "4", "5"], 1],
 	["skill", "Экипажи врага", "words", ["новички", "обычные", "опытные"], 0],
+]
+## The two sheets of the picture.
+const PICTURE := [
+	["Картинка"],
+	["level", "Всё сразу: 1 быстрее,\n5 красивее", "words", ["1", "2", "3", "4", "5"], 1],
+	["sharp", "Чёткость, доля\nточек экрана", "scale", 0.4, 1.0, 0.05, ["0,4", "1"]],
+	["upscale", "Как её дополнять", "words", ["FSR 1", "FSR 2"], 0],
+	["smooth", "Края без лесенок", "words", ["нет", "FXAA", "MSAA 2x", "MSAA 4x"], 0],
+	["cap", "Кадров не больше", "words", ["нет", "30", "60", "90", "120", "144"], 0],
+	["vsync", "Ждать экран (VSync)", "yes"],
+	["driver", "Видеодвижок", "words", ["Vulkan", "DirectX 12"], 0],
+]
+const FIELD := [
+	["Что видно вокруг"],
+	["shadows", "Тени от солнца", "words", ["нет", "рядом", "средние", "все"], 0],
+	["shade", "Тень в углах и щелях", "words", ["нет", "простая", "полная"], 0],
+	["plants", "Трава и хлеб", "words", ["редко", "средне", "густо"], 0],
+	["trees", "Деревья подробно", "words", ["вблизи", "средне", "далеко"], 0],
+	["textures", "Поверхности", "words", ["грубые", "средние", "чёткие"], 0],
+	["", "(со следующего боя)"],
+	["Что сколько стоит"],
+	["", "Дороже всего чёткость, тень\nв углах, хлеб и MSAA.\nПоверхности занимают память\nвидеокарты: до 4 ГБ бери\nгрубые, до 8 ГБ средние."],
+	["", "Врага на всех ступенях видно\nодинаково: хлеб реже, но шире."],
 ]
 ## What can be done from here: [name, words, at the right end], and where the page lies when it has them.
 const DO := [
@@ -41,6 +63,7 @@ const DO := [
 	["home", "Выйти из боя", "к столу", ["among"]],
 	["home", "Закончить бой для всех", "в комнату", ["host"]],
 	["table", "К столу", "бумаги", ["fight", "hangar"]],
+	["picture", "Настроить картинку", "подробно", ["fight", "hangar", "among", "host", "table"]],
 	["quit", "Выйти из игры", "", ["fight", "hangar", "among", "host"]],
 ]
 
@@ -71,10 +94,17 @@ static func pages(side: String, menu: Menu, where: String, then: Callable, lines
 		p.printed(x, 18, "ПАМЯТКА ЭКИПАЖУ", 9.4, "title")
 	_say(p, x, 32.0 if de else 27.0, "Бой остановлен." if where == "fight" else "Остальные воюют дальше: паузы тут нет." if paused else "Как настроить игру под себя.")
 	var y := 45.0 if de else 42.0
+	if menu.picture:
+		lines.back = p.choice(x, y, "К остальным настройкам", "Esc", then.bind("picture"), x + wide, 9.4, "." if de else ". ")
+		_rows(p, x, y + 20.0, wide, PICTURE, menu, pieces)
+		_rows(out[1], x, 18.0, wide, FIELD, menu, pieces)
+		for q: Page in out: Bits.chain(q.live())
+		return out
+	var step := 9.4 if DO.filter(func(a: Array) -> bool: return where in a[3]).size() < 7 else 8.2
 	for a: Array in DO: if where in a[3]:
-		lines[a[0]] = p.choice(x, y, a[1], a[2], then.bind(a[0]), x + wide, 9.4, "." if de else ". ")
-		y += 9.4
-	y = maxf(y + 9.0, 108.0 if paused else 68.0)
+		lines[a[0]] = p.choice(x, y, a[1], a[2], then.bind(a[0]), x + wide, step, "." if de else ". ")
+		y += step
+	y = maxf(y + 7.5, 108.0 if paused else 68.0)
 	_rows(p, x, y, wide, LEFT, menu, pieces)
 	_rows(out[1], x, 18.0, wide, RIGHT, menu, pieces)
 	for q: Page in out: Bits.chain(q.live())
@@ -100,6 +130,10 @@ static func _rows(p: Page, x: float, y: float, wide: float, rows: Array, menu: M
 				p.printed(x, y, r[0], 5.4, "book_bold")
 				p.table(x, y + 1.6, [wide], [0.01, 0.01], "=", false, false)
 			y += 12.0
+			continue
+		if r.size() == 2:                    # words only
+			_say(p, x, y, r[1])
+			y += 4.0 + 5.4 * ((r[1] as String).count("\n") + 1)
 			continue
 		var many: int = (r[1] as String).count("\n") + 1
 		var what := _say(p, x, y - (2.3 if many > 1 else 0.0), r[1])
@@ -132,6 +166,12 @@ static func _rows(p: Page, x: float, y: float, wide: float, rows: Array, menu: M
 						note.position.y += over
 						y += over / Mark.U
 				y += 10.0 if not long else 10.6
+
+
+## What a piece shows after its value has changed without it.
+static func shows(c: Control, key: String, menu: Menu) -> void:
+	if c is Pieces.Scale: (c as Pieces.Scale).set_to(float(menu.get(key)))
+	elif c is Pieces.Among: (c as Pieces.Among).set_to(int(menu.get(key)) - (1 if key == "level" else 0))
 
 
 static func _say(p: Page, x: float, y: float, text: String) -> Mark:

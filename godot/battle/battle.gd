@@ -70,6 +70,7 @@ var _doubt := 0.0           ## s till his men make up their minds whether to sta
 var flashed := {}           ## tank -> when its gun last went off
 var _lids := {}             ## how each lid stood a frame ago
 var _rustled := -10.0
+var _ticks := 0
 var _after: Array = []        ## what a round did to us, till it has been told that it came
 
 const APART := [850.0, 1450.0]     ## m between two sides that come on: nearer than that the first shots fall before anybody has got to his place
@@ -100,16 +101,12 @@ func setup(w: World, seed_n := 0, many := 1, id := "tiger", rounds := {}) -> Bat
 
 
 func setup_roster(w: World, seed_n: int, r: Roster) -> Battle:
-	world = w
-	coming = r.coming.duplicate()
-	effects = Effects.new().setup(w)
-	add_child(effects)
-	sound = Sound.new()
-	add_child(sound)
-	havoc = Havoc.new().setup(self)
-	add_child(havoc)
-	add_child(voices)
-	voices.shut = func() -> bool: return player.dead >= 0.0 or own != null and not own.alive()
+	for p: Callable in parts(w, seed_n, r): p.call()
+	return self
+
+
+## The same bit by bit, for whoever wants to show how far it is.
+func parts(w: World, seed_n: int, r: Roster) -> Array[Callable]:
 	var rng := RandomNumberGenerator.new()
 	if seed_n: rng.seed = seed_n
 	else: rng.randomize()
@@ -117,45 +114,61 @@ func setup_roster(w: World, seed_n: int, r: Roster) -> Battle:
 	var order: Array = range(r.tanks.size())
 	order.erase(r.mine)
 	order.push_front(r.mine)
-	var plan := _line_up(r, order, rng)
+	var plan := {}
 	var by := {}
-	for i: int in order:
+	var out: Array[Callable] = [func() -> void:
+		world = w
+		coming = r.coming.duplicate()
+		effects = Effects.new().setup(w)
+		add_child(effects)
+		sound = Sound.new()
+		add_child(sound)
+		havoc = Havoc.new().setup(self)
+		add_child(havoc)
+		add_child(voices)
+		voices.shut = func() -> bool: return player.dead >= 0.0 or own != null and not own.alive()
+		plan.merge(_line_up(r, order, rng))]
+	for i: int in order: out.append(func() -> void:
 		by[i] = _tank(r.tanks[i], plan[i][0], plan[i][1])
 		made[r.tanks[i]] = by[i]
-		_dress(by[i])
-	own = by[r.mine]
-	own_view = views[own]
-	for i in r.tanks.size(): _enlist(by[i])
-	if not foes.is_empty(): foe = foes[0]
-	shells.ground = w.ground
-	shells.scenery = w.scenery
-	shells.tanks = tanks
-	shells.ears = own
-	shells.impact.connect(_on_impact)
-	shells.passed.connect(func(p: Vector3, miss: float) -> void: sound.play("whiz", p, 4.0 - miss * 0.4, 1.0, 200.0, false))
-	for t: Tank in tanks: _run_up(t)
-	live_in(true)
-	effects.warm(own_view)
-	Replay.warm()
-	var warm := {own.id: true}
-	for t: Tank in foes + friends: if not warm.has(t.id):
-		warm[t.id] = true
-		effects.warm(views[t])
-	player = Player.new().setup(own, own_view, self)
-	indoor = Indoor.new().setup(player.cam)
-	add_child(player)
-	for t: Tank in foes + friends: _man(t, made.find_key(t))
-	crew = Crew.new(own, foes, self)
-	crew.trade = Crew.TRADE[(made.find_key(own) as Roster.Entry).trade]
-	crew.fear.trade = (made.find_key(own) as Roster.Entry).trade
-	mates[own] = Mates.new(crew, self)
-	mates[own].people = [player]
-	if r.seat != player.seat: player.take(r.seat as Player.Seat)
-	for e: Roster.Entry in r.tanks: if e.later:
-		var late: Tank = made[e]
-		coming[e.team] += 1
-		late.set_off(true)
-	return self
+		_dress(by[i]))
+	out.append(func() -> void:
+		own = by[r.mine]
+		own_view = views[own]
+		for i in r.tanks.size(): _enlist(by[i])
+		if not foes.is_empty(): foe = foes[0]
+		shells.ground = w.ground
+		shells.scenery = w.scenery
+		shells.tanks = tanks
+		shells.ears = own
+		shells.impact.connect(_on_impact)
+		shells.passed.connect(func(p: Vector3, miss: float) -> void: sound.play("whiz", p, 4.0 - miss * 0.4, 1.0, 200.0, false))
+		for t: Tank in tanks: _run_up(t)
+		live_in(true))
+	out.append(func() -> void: effects.warm(own_view))
+	out.append(Replay.warm)
+	out.append(func() -> void:
+		var warm := {own.id: true}
+		for t: Tank in foes + friends: if not warm.has(t.id):
+			warm[t.id] = true
+			effects.warm(views[t]))
+	out.append(func() -> void:
+		player = Player.new().setup(own, own_view, self)
+		indoor = Indoor.new().setup(player.cam)
+		add_child(player))
+	out.append(func() -> void:
+		for t: Tank in foes + friends: _man(t, made.find_key(t))
+		crew = Crew.new(own, foes, self)
+		crew.trade = Crew.TRADE[(made.find_key(own) as Roster.Entry).trade]
+		crew.fear.trade = (made.find_key(own) as Roster.Entry).trade
+		mates[own] = Mates.new(crew, self)
+		mates[own].people = [player]
+		if r.seat != player.seat: player.take(r.seat as Player.Seat)
+		for e: Roster.Entry in r.tanks: if e.later:
+			var late: Tank = made[e]
+			coming[e.team] += 1
+			late.set_off(true))
+	return out
 
 
 ## What is heard and seen of our own tank only, by those who sit in it: its breech, its loader, the smoke that leaves it.
@@ -501,12 +514,16 @@ func free_way(t: Tank, yaw: float, side: float) -> float:
 			var a := t.position + s * o + Vector3.UP * 1.0
 			var b := a + d * 24.0
 			b.y = world.ground.height(b.x, b.z) + 1.0
-			if not world.scenery.wall_hit(a, b).is_empty() or not world.scenery.tree_hit(a, b).is_empty(): ok = false
+			if not world.scenery.wall_hit(a, b).is_empty() or not world.scenery.tree_hit(a, b).is_empty():
+				ok = false
+				break
+		if not ok: continue
 		for o_: Tank in shells.tanks:
 			# round every other tank, whoever's it is and whether it burns: twenty-five tons are not to be pushed aside
 			if o_ == t or o_.off: continue
 			var near := Geometry3D.get_closest_point_to_segment(o_.position, t.position + d * 4.0, t.position + d * 22.0).distance_to(o_.position)
 			if near < 5.5 and near < t.position.distance_to(o_.position) - 1.0: ok = false
+		if not ok: continue
 		# round a fallen house too: its stove still stands in there. Who is on the heap already gets down as he can
 		if not mired:
 			for far: float in [7.0, 13.0, 19.0]:
@@ -658,9 +675,17 @@ func _physics_process(dt: float) -> void:
 	if manned:
 		player.command()
 		for t: Tank in mates: mates[t].step(dt)
-	if not over: for b: Bot in bots: b.step(dt)
-	_nerves(dt)
-	if chapter != null: chapter.step(dt)
+	_ticks += 1
+	if _ticks % 8 == 1: _strides()
+	if not over: for b: Bot in bots:
+		b.owed += dt
+		if not b.me.due(): continue
+		var s := b.owed
+		b.owed = 0.0
+		b.step(s)
+	if _ticks % 6 == 0:
+		_nerves(dt * 6.0)
+		if chapter != null: chapter.step(dt * 6.0)
 	if not mirror:
 		for t: Tank in tanks: _brush(t, dt)
 		shells.listener = eye()
@@ -683,6 +708,15 @@ func _physics_process(dt: float) -> void:
 			_bullets.remove_at(i)
 			if b.has("by"): sound.play("whiz", b.at, -9.0, 1.7, 120.0, false)
 			else: _bullet_strikes(b)
+
+
+## Those in which no person sits are reckoned every other tick, the dead ones every fourth: seventeen tanks at every
+## tick are more than a processor has time for, and then a picture brings the next one still more ticks to catch up with.
+func _strides() -> void:
+	for i in tanks.size():
+		var t: Tank = tanks[i]
+		t.phase = i
+		t.stride = 1 if t == own or not t.vitals.held.is_empty() else 2 if t.vitals.alive else 4
 
 
 ## A bullet at the end of its way: every one is heard, on what it struck. Armour it does nothing to; glass behind a slit

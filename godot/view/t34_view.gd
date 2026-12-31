@@ -166,15 +166,15 @@ func setup(t: Tank) -> T34View:
 func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/tiger_inside.gdshader" if inside else "res://shaders/tiger.gdshader")
-	m.set_shader_parameter("colour", load(DIR + s + "_c.webp"))
-	m.set_shader_parameter("orm", load(DIR + s + "_o.webp"))
-	m.set_shader_parameter("grain", load(TigerView.DIR + "grain.webp"))
+	m.set_shader_parameter("colour", Gfx.tex(DIR + s + "_c.webp"))
+	m.set_shader_parameter("orm", Gfx.tex(DIR + s + "_o.webp"))
+	m.set_shader_parameter("grain", Gfx.tex(TigerView.DIR + "grain.webp"))
 	if inside:
-		m.set_shader_parameter("light", load(DIR + s + "_g.webp"))
+		m.set_shader_parameter("light", Gfx.tex(DIR + s + "_g.webp"))
 		m.set_shader_parameter("layers", Spec.v3(meta.sets[s].layers))
 		inside_mats.append(m)
 	else:
-		m.set_shader_parameter("relief", load(DIR + s + "_n.webp"))
+		m.set_shader_parameter("relief", Gfx.tex(DIR + s + "_n.webp"))
 		m.set_shader_parameter("is_turret", 1.0 if s in ["turret", "cup"] else 0.0)
 		m.set_shader_parameter("links", 1.0 if s == "run" else 0.0)
 		for k: String in ["hull", "turret"]:
@@ -183,7 +183,7 @@ func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
 			m.set_shader_parameter(k + "_lo", lo)
 			m.set_shader_parameter(k + "_size", Spec.v3(meta["shade_" + k].hi) - lo)
 		if meta.sets[s].has("glow"):
-			m.set_shader_parameter("glow", load(DIR + s + "_g.webp"))
+			m.set_shader_parameter("glow", Gfx.tex(DIR + s + "_g.webp"))
 			glows.append([m, float(meta.sets[s].glow)])
 		mats.append(m)
 	var scene: Node = (load(DIR + s + ".glb") as PackedScene).instantiate()
@@ -344,6 +344,9 @@ func flues(list: Array[Vector4]) -> void:
 		m.set_shader_parameter("flue", list.slice(0, 9))
 
 
+var _idle_n := 0
+
+
 func _snap() -> void:
 	_was = _now
 	_now = {"at": tank.transform, "yaw": tank.turret_yaw, "pitch": tank.gun_pitch, "l": tank.belt_l, "r": tank.belt_r, "wl": tank.run_l, "wr": tank.run_r}
@@ -361,6 +364,9 @@ func _process(dt: float) -> void:
 	if not off: frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
 	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
 	frames.recoil.position.z = -TigerView.recoil_travel(shot_age, RECOIL, HOME)
+	var well := TigerView.shows(self, transform.origin)
+	_idle_n += 1
+	if well == 0 or well == 1 and _idle_n % 6: return
 	var way := [TigerView._between(_was.l, _now.l, f), TigerView._between(_was.r, _now.r, f)]
 	if absf(way[0] - ran[0]) + absf(way[1] - ran[1]) > 1e-5 or not visible or tracks.stirs():
 		ran = way

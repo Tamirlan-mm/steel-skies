@@ -20,13 +20,15 @@ const CASE := {
 const WAX := {"red": Color(0.70, 0.10, 0.08), "blue": Color(0.10, 0.20, 0.62)}
 const LOOK := -0.66              ## rad he bends his head down to it
 const FOV := 58.0                ## of his eye over the sheet, degrees from top to bottom
-const SEES := [1950.0, 1000.0]   ## m of the land from the middle of the picture to its top: the whole field with what lies round it, and near
+const SEES := [4200.0, 800.0]    ## m of the land from the middle of the picture to its top: as he takes it up, and nearest; farthest he has the whole case before him
+const FIELD := 1950.0            ## and so many with the whole field and what lies round it: no closer look goes past that
+const NOTCH := 1.25              ## times nearer or farther by one notch of the wheel
 const LINE := 0.62               ## mm, a pencil no longer sharp, on a sheet that lies on the table
 const EVERY := 15.0              ## m between two places of the way they have come
 const PAPER := {"rkka": Color(0.87, 0.84, 0.72), "heer": Color(0.865, 0.855, 0.815)}
 const TONGUES := {"de": "немецкие", "ru": "русские", "en": "английские"}
 const KEYS := ["мышь — вести карандаш   ·   левая кнопка — рисовать   ·   правая — другой цвет: %s   ·   нажать колёсико и вести — стереть",
-	"колесо — ближе или вся карта   ·   N — надписи: %s   ·   Shift — поднять глаза от карты   ·   M — убрать карту"]
+	"колесо — ближе или дальше   ·   N — надписи: %s   ·   Shift — поднять глаза от карты   ·   M — убрать карту"]
 
 static var _sheets := {}         ## army -> what the .json of its sheet says
 static var mine := "rkka"        ## whose sheet our crew reads: the reports go by it
@@ -39,7 +41,7 @@ var k := 0.0                     ## 0..1 how far it is up
 var glance := 0.0                ## 0..1 he looks over it at the field
 var colour := "red"
 var marks: Array = []            ## what is drawn: {"colour": "red" or "blue", "points": PackedVector2Array in metres of the game, x and z}
-var near := false                ## the wheel has brought it nearer
+var sees: float = SEES[0]         ## m from the middle of the picture to its top; he holds it next time as he did
 var at := Vector2.ZERO           ## mm on the sheet: what lies in the middle of the picture
 var tip := Vector2.ZERO          ## mm on the sheet: the point of the pencil
 var track := PackedVector2Array()  ## the way they have come since the fight began, metres of the game
@@ -309,7 +311,6 @@ func take_up() -> void:
 		player.battle.said.emit("Карта ещё в сумке, подожди" if not _waits.is_empty() else "Карты этого места нет", "plain")
 		return
 	on = true
-	near = false
 	at = on_paper(Vector2.ZERO, army)
 	_at = at
 	_reach = reach()
@@ -345,8 +346,8 @@ func input(e: InputEvent) -> bool:
 		if Input.is_action_pressed("sight"): _aside = (_aside + Vector2(-e.relative.x, -e.relative.y) * 0.0021 * player.sens).clamp(Vector2(-2.6, -1.0), Vector2(2.6, 1.2))
 		else: slide(e.relative)
 		return true
-	if e.is_action_pressed("farther"): bring(true)
-	elif e.is_action_pressed("nearer"): bring(false)
+	if e.is_action_pressed("farther"): bring(1)
+	elif e.is_action_pressed("nearer"): bring(-1)
 	elif e.is_action_pressed("fire"): touch(true)
 	elif e.is_action_released("fire"): touch(false)
 	elif e.is_action_pressed("zoom"): swap()
@@ -357,8 +358,8 @@ func input(e: InputEvent) -> bool:
 
 
 ## From the middle of the picture to its corner, mm on the sheet.
-func half(close := near) -> Vector2:
-	var h: float = SEES[int(close)] * 1000.0 / float(sheet(army).scale)
+func half(m := sees) -> Vector2:
+	var h: float = m * 1000.0 / float(sheet(army).scale)
 	var s := player.get_viewport().get_visible_rect().size if player.is_inside_tree() else Vector2(16, 9)
 	return Vector2(h * s.x / maxf(s.y, 1.0), h)
 
@@ -368,12 +369,16 @@ func reach() -> float:
 	return half().y * 0.001 / tan(deg_to_rad(FOV * 0.5))
 
 
-## Two steps and no more: the whole field, or half of it. What lies under the pencil stays under it, as far as the field goes.
-func bring(close: bool) -> void:
-	if close == near: return
+## Farthest: the whole case with some of the turret round it.
+func farthest() -> float: return (CASE[army].size as Vector2).y * 0.56 * float(sheet(army).scale) / 1000.0
+
+
+## So many notches of the wheel nearer, or farther. What lies under the pencil stays under it, as far as the field goes.
+func bring(notches: float) -> void:
 	var was := half()
-	near = close
-	var room := (half(false) - half()).max(Vector2.ZERO)
+	sees = clampf(sees * pow(NOTCH, -notches), SEES[1], farthest())
+	if is_equal_approx(half().y, was.y): return
+	var room := (half(FIELD) - half()).max(Vector2.ZERO)
 	var mid := on_paper(Vector2.ZERO, army)
 	at = (tip - (tip - at) * half().y / was.y).clamp(mid - room, mid + room)
 	tip = _seen(tip)
@@ -388,7 +393,8 @@ func slide(px: Vector2) -> void:
 
 ## The nearest place to it that he sees.
 func _seen(p: Vector2) -> Vector2:
-	var h := half() * 0.95
+	var w: Vector4 = CASE[army].window
+	var h := (half() * 0.95).min(Vector2(w.z, w.w) * 0.97)
 	return p.clamp(at - h, at + h)
 
 

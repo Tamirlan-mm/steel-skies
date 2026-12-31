@@ -31,14 +31,8 @@ var measuring := OS.get_cmdline_user_args().has("--bench")
 ## The packs lie in data beside the program, or in data of a folder beside its own
 ## (two archives unpacked each to a place of its own).
 func _init() -> void:
-	var home := OS.get_executable_path().get_base_dir()
-	var dirs := [home.path_join("data")]
-	for a in OS.get_cmdline_user_args(): if a.begins_with("--data="): dirs = [a.trim_prefix("--data=")]
-	var up := home.get_base_dir()
-	for d: String in DirAccess.get_directories_at(up):
-		if d.begins_with("Tiger131"): dirs.append(up.path_join(d).path_join("data"))
-	Sound.homes = dirs
-	Packs.mount(dirs)
+	Sound.homes = Packs.homes()
+	Packs.mount(Sound.homes)
 
 
 ## The way to the video card is chosen before the first picture: the game starts itself anew with the other one.
@@ -160,7 +154,7 @@ func front() -> void:
 	_busy = false
 	if box and box.fell:
 		box.fell = false
-		table.tell("В прошлый раз игра вылетела. Если повторится: Настройки, строка «Видеодвижок», DirectX 12." if Menu.can_drive() else "В прошлый раз игра вылетела.")
+		table.tell("В прошлый раз игра вылетела. Если повторится: Настройки → «Настроить картинку» → DirectX 12." if Menu.can_drive() else "В прошлый раз игра вылетела.")
 
 
 ## What was chosen on the table.
@@ -198,6 +192,10 @@ func enter() -> void:
 	_records()
 	await table.wait(menu.tank, "TIGER 131" if menu.tank == "tiger" else "Т-34-85", ["Осмотр танка"], "Открываю ангар")
 	await _clear()
+	var steps := Steps.new(self)
+	Gfx.screen(get_viewport(), menu)
+	await steps.fetch([menu.tank, "extra"], 0.0, 0.8)
+	await steps.at(0.8, 3)
 	hangar = Hangar.new()
 	hangar.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(hangar)
@@ -220,6 +218,8 @@ func enter() -> void:
 	desk.campaign.connect(papers.bind(true))
 	desk.foes_chosen.connect(func(n: int) -> void: menu.choose_foes(n))
 	if desk.has_signal("desk"): desk.connect("desk", front)
+	steps.done()
+	table.got(1.0, 6)
 	glass.move_child(table, -1)
 	glass.move_child(menu, -1)
 	table.put_away()
@@ -228,7 +228,7 @@ func enter() -> void:
 	_busy = false
 	if box and box.fell:
 		box.fell = false
-		hangar.say("В прошлый раз игра вылетела. Если повторится: Esc → «Видеодвижок» → DirectX 12")
+		hangar.say("В прошлый раз игра вылетела. Если повторится: Esc → «Настроить картинку» → DirectX 12")
 
 
 ## The papers of the campaign, asked for beside the tank: which day, which side.
@@ -262,7 +262,8 @@ func tell_how_it_was() -> void:
 
 ## Every seat and every kind of smoke and fire is drawn once behind the folder. Without it the
 ## first shot of a fight stopped the picture for more than a second.
-func _rehearse() -> void:
+func _rehearse(steps: Steps) -> void:
+	await steps.at(0.86, 5)
 	table.let_through()
 	hud.visible = false
 	var p := battle.player
@@ -272,12 +273,45 @@ func _rehearse() -> void:
 	for s: Player.Seat in [Player.Seat.GUNNER, Player.Seat.LOADER, Player.Seat.DRIVER, Player.Seat.RADIO, first]:
 		p.take(s)
 		for i in 3: await get_tree().process_frame
+		await steps.at(0.87 + 0.02 * int(s), 5)
 	battle.indoor.rehearse = false
 	p.chart.rehearse = false
 	p.chart.put_down(true)
 	battle.havoc.rehearse(p.cam)
 	await battle.effects.rehearse(p.cam)
 	hud.visible = true
+
+
+## The tanks one after another, and those in them.
+func _build(steps: Steps, seed_n: int, r: Roster) -> void:
+	var all := battle.parts(world, seed_n, r)
+	for i in all.size():
+		await steps.at(0.68 + 0.18 * i / all.size(), 3 if i <= r.tanks.size() else 4)
+		all[i].call()
+	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
+
+
+## The first fight on a machine: the picture is measured behind the folder, and a level that is too much for the card gives
+## way to the one below. Whoever sets something himself has the last word (Menu.put).
+func _suit() -> void:
+	var v := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(v, true)
+	while true:
+		settle()
+		for i in 6: await get_tree().process_frame
+		var ms := 0.0
+		for i in 10:
+			await get_tree().process_frame
+			ms += RenderingServer.viewport_get_measured_render_time_gpu(v) / 10.0
+		if box: box.note("level %d: the card takes %.1f ms" % [menu.level, ms])
+		if ms < Gfx.ENOUGH * 0.45 and menu.level == 4: menu.take(5)
+		elif ms > Gfx.ENOUGH and menu.level > 1:
+			menu.take(menu.level - 1)
+			continue
+		break
+	RenderingServer.viewport_set_measure_render_time(v, box != null)
+	menu.auto = false
+	menu.save()
 
 
 ## `r`: a fight with others (Online); else the plain one of the hangar.
@@ -309,23 +343,40 @@ func begin(r: Roster = null) -> void:
 	await table.wait(mine, "МАЛИНОВКА", about, "Загружаю карту.\nБой начнётся сам")
 	await _clear()
 	if _off(r): return
+	var steps := Steps.new(self)
+	Gfx.screen(get_viewport(), menu)          # before the first picture is read: how large they come goes by it
+	var kinds := {mine: true}
+	if chapter != null: for u: String in chapter.data.units: kinds[chapter.data.units[u].tank] = true
+	elif r != null: for e: Roster.Entry in r.tanks: kinds[e.id] = true
+	else: kinds = {"tiger": true, "t34": true}
+	if land == World: await steps.fetch(["flora", "tex", "village", "places/malinava"] + kinds.keys(), 0.0, 0.38)
 	world = land.new()
-	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	world.process_mode = Node.PROCESS_MODE_DISABLED        # nothing half made shall move
 	add_child(world)
-	world.setup([0.35, 0.7, 1.0][menu.quality])
+	if land == World:
+		var all := world.parts(Gfx.THICK[menu.plants])
+		for i in all.size():
+			await steps.at(0.38 + 0.30 * i / all.size(), {"land": 0, "growth": 1, "fields": 1, "village": 2}[all[i][0]])
+			(all[i][1] as Callable).call()
+	else: world.setup(Gfx.THICK[menu.plants])
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	if _off(r): return
 	battle = Battle.new()
-	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
+	battle.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(battle)
 	battle.skill = 1 if measuring else menu.skill
 	if measuring: seed(Bench.FIGHT)
 	if r != null:
 		net.takes(battle)
-		battle.setup_roster(world, 0, r)
-	elif chapter == null: battle.setup(world, Bench.FIGHT if measuring else 0, 1 if measuring else menu.foes, mine, {} if measuring else menu.racks.get(mine, {}))
+		await _build(steps, 0, r)
+		if _off(r): return
+	elif chapter == null:
+		battle.rumour = 300.0
+		await _build(steps, Bench.FIGHT if measuring else 0, Roster.duel(mine, 1 if measuring else menu.foes, {} if measuring else menu.racks.get(mine, {})))
 	else:
 		var day := chapter.roster(world)
 		day.tanks[day.mine].racks = menu.racks.get(mine, {})
-		battle.setup_roster(world, 0, day)
+		await _build(steps, 0, day)
 		Switch.new().setup(battle, Switch.CHOICES[menu.changes]).moved.connect(settle)
 	hud = Hud.new().setup(battle)
 	glass.add_child(hud)
@@ -342,7 +393,10 @@ func begin(r: Roster = null) -> void:
 	glass.move_child(table, -1)
 	glass.move_child(menu, -1)
 	settle()
-	if rehearsal and DisplayServer.get_name() != "headless": await _rehearse()
+	if rehearsal and DisplayServer.get_name() != "headless": await _rehearse(steps)
+	steps.done()
+	table.got(1.0, 6)
+	if menu.auto and not measuring and DisplayServer.get_name() != "headless": await _suit()
 	if r != null:
 		if _off(r): return
 		_busy = false
@@ -407,14 +461,16 @@ func settle() -> void:
 	if desk: desk.count(menu.foes)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, menu.sound)))
 	gramophone.set_loud(0.0 if measuring else menu.music)
-	var v := get_viewport()
-	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][menu.quality]
-	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if menu.quality == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
-	v.scaling_3d_scale = 0.77 if menu.quality == 0 else 1.0
-	if world and world.env:
-		world.env.ssao_enabled = menu.quality > 0
-		world.env.glow_enabled = true
-	if hangar: hangar.hall.settle(menu.quality)
+	Gfx.screen(get_viewport(), menu)
+	if measuring:
+		Engine.max_fps = 0
+		if DisplayServer.get_name() != "headless": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Desk.plain = menu.textures < 2
+	# a machine that falls behind has to catch up in the next picture, which then takes longer still: rather let the clock
+	# of the fight go slower below 20 pictures a second. Among others it may not
+	Engine.max_physics_steps_per_frame = 12 if net.room != null else 6
+	if world is World and world.carpet: world.settle(menu)
+	if hangar: hangar.hall.settle(menu.shade)
 
 
 ## Leave the seat and look on from anywhere. Time stands still at first.

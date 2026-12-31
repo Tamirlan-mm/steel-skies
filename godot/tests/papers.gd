@@ -388,7 +388,7 @@ func _pause(side: String, where: String) -> void:
 		for f: String in s.page.faults(): ok(false, "%s %s: %s" % [side, where, f])
 		menu.board.keys(s)
 		await _reached("%s %s" % [side, where], s.page, func(m: Control) -> Vector2: return _on_board(m))
-	ok(menu.lines.keys() == names + ["quit"], "%s %s: lines %s" % [side, where, menu.lines.keys()])
+	ok(menu.lines.keys() == names + ["picture", "quit"], "%s %s: lines %s" % [side, where, menu.lines.keys()])
 	for w: String in names:
 		var c: Pieces.Choice = menu.lines[w]
 		for by: String in ["mouse", "keys"]:
@@ -403,9 +403,14 @@ func _pause(side: String, where: String) -> void:
 	heard.clear()
 	_press(KEY_ESCAPE)
 	ok(heard == ["go_on"], "Esc over a fight gave %s" % [heard])
-	var want := ["sens", "sound", "speech", "shake", "ring", "night", "flash", "own_film", "films", "quality", "show_fps", "foes"]
-	if Menu.can_drive(): want.append("driver")
-	for w: String in want:
+	var want := ["sens", "sound", "speech", "shake", "ring", "night", "flash", "own_film", "films", "level", "show_fps", "foes"]
+	var two := ["sharp", "upscale", "smooth", "shade", "shadows", "plants", "trees", "textures", "cap", "vsync"]
+	if Menu.can_drive(): two.append("driver")
+	for w: String in want + two:
+		if w == two[0]:
+			menu.turn_over()
+			await _wait(Desk.DEAF + 0.1)
+			for s: Sheet in menu.board.row: for f: String in s.page.faults(): ok(false, "%s, the picture: %s" % [side, f])
 		ok(menu.pieces.has(w), "%s %s: %s cannot be set" % [side, where, w])
 		if not menu.pieces.has(w): continue
 		var c: Control = menu.pieces[w]
@@ -421,8 +426,17 @@ func _pause(side: String, where: String) -> void:
 			if not menu.get(w) in had: had.append(menu.get(w))
 			ok(_same(w), "%s: %s is not in the file" % [w, menu.get(w)])
 		ok(had.size() > 1, "%s %s: %s does not hear the mouse" % [side, where, w])
+	menu.put("level", 3)
+	await _wait(0.05)
+	ok(menu.level == 3 and menu.sharp == Gfx.LEVELS[3].sharp and is_equal_approx((menu.pieces.sharp as Pieces.Scale).value, menu.sharp), "a level brings all its parts")
+	menu.put("shade", 0)
+	await _wait(0.05)
+	ok(menu.level == 0 and (menu.pieces.level as Pieces.Among).index == -1, "a part of one's own is no level")
+	_press(KEY_ESCAPE)
+	await _wait(0.1)
+	ok(not menu.picture and menu.lines.has("go_on"), "Esc goes back to the other settings")
 	var again := Menu.new()
-	for w: String in want: ok(str(again.get(w)) == str(menu.get(w)), "%s is not read back: %s, not %s" % [w, again.get(w), menu.get(w)])
+	for w: String in want + two: ok(str(again.get(w)) == str(menu.get(w)), "%s is not read back: %s, not %s" % [w, again.get(w), menu.get(w)])
 	again.queue_free()
 	menu.visible = false
 	await _wait(0.1)
@@ -433,7 +447,9 @@ func _pause(side: String, where: String) -> void:
 ## The two sheets of the settings in every place where they can lie, on every screen, with the row that only Windows has
 ## and without it.
 func _settings(side: String) -> void:
-	for windows: bool in [true, false]:
+	for turn in 3:
+		var windows := turn < 2
+		menu.picture = turn > 0
 		Menu.drives = windows
 		for where: String in ["fight", "among", "host", "hangar", "table"]:
 			var what := "%s settings, %s%s" % [side, where, ", Windows" if windows else ""]
@@ -441,7 +457,7 @@ func _settings(side: String) -> void:
 			var d := Desk.new(side, where != "table")
 			var all := SettingsPage.lay(d, SettingsPage.pages(side, menu, where, func(_w: String) -> void: pass, {}, pieces))
 			root.add_child(d)
-			ok(pieces.has("driver") == windows, what + ": the row of the driver")
+			ok(pieces.has("driver") == (turn == 1), what + ": the row of the driver")
 			for screen: Vector2i in SCREENS + [Vector2i(1280, 720)]:
 				root.size = screen
 				await _wait(0.03)
@@ -451,6 +467,7 @@ func _settings(side: String) -> void:
 			d.queue_free()
 	root.size = SCREENS[0]
 	Menu.drives = true
+	menu.picture = false
 	await process_frame
 
 

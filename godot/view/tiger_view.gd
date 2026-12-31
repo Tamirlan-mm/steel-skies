@@ -195,15 +195,15 @@ static func _light(s: String) -> Texture2D:
 func _add_set(s: String, inside: bool, sky: Dictionary) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/tiger_inside.gdshader" if inside else "res://shaders/tiger.gdshader")
-	m.set_shader_parameter("colour", load(DIR + s + "_c.webp"))
-	m.set_shader_parameter("orm", load(DIR + s + "_o.webp"))
-	m.set_shader_parameter("grain", load(DIR + "grain.webp"))
+	m.set_shader_parameter("colour", Gfx.tex(DIR + s + "_c.webp"))
+	m.set_shader_parameter("orm", Gfx.tex(DIR + s + "_o.webp"))
+	m.set_shader_parameter("grain", Gfx.tex(DIR + "grain.webp"))
 	if inside:
 		m.set_shader_parameter("light", _light(s))
 		m.set_shader_parameter("layers", Spec.v3(meta.sets[s].layers))
 		inside_mats.append(m)
 	else:
-		m.set_shader_parameter("relief", load(DIR + s + "_n.webp"))
+		m.set_shader_parameter("relief", Gfx.tex(DIR + s + "_n.webp"))
 		m.set_shader_parameter("is_turret", 1.0 if s == "turret" else 0.0)
 		m.set_shader_parameter("links", 1.0 if s == "run" else 0.0)
 		for k: String in ["hull", "turret"]:
@@ -525,6 +525,9 @@ static func ride(v: Node3D) -> void:
 	v.process_priority = -10
 
 
+var _idle_n := 0
+
+
 static func midway(a: Transform3D, b: Transform3D, f: float) -> Transform3D:
 	return b if a.origin.distance_squared_to(b.origin) > 4.0 else a.interpolate_with(b, f)
 
@@ -536,6 +539,20 @@ func _snap() -> void:
 
 func _physics_process(_dt: float) -> void:
 	_snap()
+
+
+## How well a tank can be seen from where the picture is taken: 0 not at all, 1 so small that a link of its track is
+## less than half a point of the picture, 2 well. What nobody sees need not turn.
+static func shows(v: Node3D, at: Vector3) -> int:
+	var cam := v.get_viewport().get_camera_3d()
+	if cam == null: return 2
+	var p := cam.global_transform.affine_inverse() * at
+	if p.length_squared() < 900.0: return 2
+	if p.z > 0.0: return 0
+	var size_ := v.get_viewport().get_visible_rect().size
+	var up := tan(deg_to_rad(cam.fov) * 0.5)
+	if absf(p.y) > -p.z * up * 1.2 + 9.0 or absf(p.x) > -p.z * up * size_.x / maxf(size_.y, 1.0) * 1.2 + 9.0: return 0
+	return 2 if size_.y / (-2.0 * p.z * up) > 4.0 else 1
 
 
 static func _between(a: float, b: float, f: float) -> float:
@@ -552,6 +569,9 @@ func _process(dt: float) -> void:
 	if not off: frames.turret.rotation.y = lerp_angle(_was.yaw, _now.yaw, f)
 	frames.gun.rotation.x = -lerpf(_was.pitch, _now.pitch, f)
 	frames.recoil.position.z = -recoil_travel(shot_age)
+	var well := shows(self, transform.origin)
+	_idle_n += 1
+	if well == 0 or well == 1 and _idle_n % 6: return
 	var l := _between(_was.l, _now.l, f)
 	var r := _between(_was.r, _now.r, f)
 	var phase := [l / chains[0].pitch, r / chains[1].pitch]

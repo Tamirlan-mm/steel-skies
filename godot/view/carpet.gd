@@ -41,14 +41,27 @@ func setup(kit_: Dictionary, mesh_: Dictionary, cells: PackedInt32Array, half: f
 	return self
 
 
+## Sown anew, thinner or thicker. What is thinner is as much wider: who stands in it is hidden as well as before.
+func thicken(k: float) -> void:
+	if is_equal_approx(k, thick): return
+	thick = k
+	for all: Dictionary in _tiles + [_far]:
+		for list: Array in all.values(): for o: Node in list: o.queue_free()
+		all.clear()
+	_mm.clear()
+	_mat.clear()
+	for r in RINGS.size(): _at[r] = Vector2i(1 << 20, 0)
+	_far_t = 0
+
+
 func material(kind: String, ring: int) -> ShaderMaterial:
 	var key := "%s %d" % [kind, ring]
 	if not _mat.has(key):
 		var k: Dictionary = kit[kind]
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/crop.gdshader")
-		m.set_shader_parameter("colour", load("res://assets/flora/%s_c.png" % k.leaf))
-		m.set_shader_parameter("relief", load("res://assets/flora/%s_n.png" % k.leaf))
+		m.set_shader_parameter("colour", Gfx.tex("res://assets/flora/%s_c.png" % k.leaf))
+		m.set_shader_parameter("relief", Gfx.tex("res://assets/flora/%s_n.png" % k.leaf))
 		m.set_shader_parameter("tint", Vector3(k.tint[0], k.tint[1], k.tint[2]))
 		m.set_shader_parameter("field", int(k.field))
 		m.set_shader_parameter("mean", Spec.v3(k.mean))
@@ -60,6 +73,7 @@ func material(kind: String, ring: int) -> ShaderMaterial:
 		var list: Array = fields[int(k.field)]
 		m.set_shader_parameter("share", Vector2(float(list.find(kind)) / list.size(), float(list.find(kind) + 1) / list.size() + (0.01 if list[-1] == kind else 0.0)))
 		var g: Array = AFAR if ring == 3 else RINGS[ring]
+		m.set_shader_parameter("broad", 1.0 / thick)
 		m.set_shader_parameter("reach", g[2])
 		m.set_shader_parameter("fade_in", g[3])
 		_mat[key] = m

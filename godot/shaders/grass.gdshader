@@ -1,7 +1,7 @@
 shader_type spatial;
 // Tufts on a carpet of tiles that follows the eye; the vertex stage sets each on the
 // ground, and lets the field decide what it is.
-render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
+render_mode world_vertex_coords, cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
 #include "res://shaders/land.gdshaderinc"
 #include "res://shaders/tanks.gdshaderinc"
 uniform float reach = 27.0;
@@ -16,6 +16,7 @@ varying float up;
 
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec3 own_ = VERTEX - root;
 	vec2 cell = root.xz;
 	float r1 = hash21(cell * 3.17), r2 = hash21(cell * 5.71 + 11.0), r3 = hash21(cell * 2.33 + 29.0);
 	vec2 p = root.xz;
@@ -63,12 +64,12 @@ void vertex() {
 	float s = smoothstep(reach, reach * 0.72, d) * smoothstep(fade_in * 0.72, fade_in, d + 0.001);
 	if (keep < r1 * 0.9 + 0.08 || max(abs(p.x), abs(p.y)) > land_frame.x - 2.0) s = 0.0;
 	float ang = r2 * 6.2832;
-	vec2 v = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang))) * VERTEX.xz;
-	up = VERTEX.y;
+	vec2 v = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang))) * own_.xz;
+	up = own_.y;
 	// the belly presses down what stands under it
 	vec3 over = vec3(p.x, land_y(p) + 1.0, p.y);
 	if (in_box(tank_hull_a, over, 1.0) || in_box(tank_hull_b, over, 1.0)) tall = min(tall, 0.32);
-	float h = VERTEX.y * tall * s;
+	float h = own_.y * tall * s;
 	vec2 wind = vec2(0.8, 0.45) * (sin(TIME * 1.7 + p.x * 0.35 + p.y * 0.22) * 0.5 + sin(TIME * 3.9 + p.x * 1.3 - p.y * 0.9) * 0.22 + 0.35);
 	vec2 q = p + v * broad * mix(0.55, 1.0, tall) * step(0.001, s) + wind * up * up * tall * 0.28 * (1.0 - stiff * 0.7);
 	// the blast lays the grass away from it; it springs back and swings once or twice
@@ -81,9 +82,9 @@ void vertex() {
 	}
 	float y = land_y(q);
 	stands = vec3(q.x, y + h - 0.02, q.y);
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(stands, 1.0)).xyz;
+	VERTEX = stands;
 	vec3 gn = land_normal(p, 1.5);
-	NORMAL = normalize((inverse(MODEL_MATRIX) * vec4(normalize(gn + vec3(v.x, 0.0, v.y) * 1.2), 0.0)).xyz);
+	NORMAL = normalize(gn + vec3(v.x, 0.0, v.y) * 1.2);
 	shade = c * mix(0.80, 1.2, r3) * mix(vec3(1.0), vec3(1.18, 1.08, 0.9), up);
 }
 

@@ -3,7 +3,7 @@ shader_type spatial;
 // field > 0: a carpet of tiles that follows the eye, drawn only where the map says this crop stands (land.gdshaderinc);
 // field = 0: planted one by one, the instance says where and how big (weeds, garden rows).
 // Vertex data: uv; uv2 = (phase, share of the height); colour r = light down in the stand, g = phase.
-render_mode cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx, alpha_to_coverage;
+render_mode world_vertex_coords, cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx, alpha_to_coverage;
 #include "res://shaders/land.gdshaderinc"
 #include "res://shaders/tanks.gdshaderinc"
 #include "res://shaders/foliage.gdshaderinc"
@@ -17,6 +17,7 @@ uniform int field = 0;            // the kind of ground it grows on
 uniform float high = 1.0;         // how high the tuft was built, m
 uniform float reach = 1e6;        // ring of the carpet: up to
 uniform float fade_in = 0.0;      // and from
+uniform float broad = 1.0;         // thinner sown, as much wider
 uniform float stiff = 0.4;
 uniform vec2 share = vec2(0.0, 2.0);   // of the fields of its kind it has those with numbers from, to
 uniform float row = 0.0;          // metres between rows (potatoes, beds)
@@ -34,7 +35,7 @@ void vertex() {
 	float keep = 1.0, tall = high, base = root.y;
 	float s = 1.0, lay = 0.0;
 	vec2 fall = vec2(0.8, 0.6);
-	vec3 v = VERTEX;
+	vec3 v = VERTEX - root;             // turned and as large as the instance is
 	shade = vec3(1.0);
 	vec2 t = land_worn(p);
 	if (field > 0) {
@@ -66,11 +67,10 @@ void vertex() {
 		keep *= step(0.01, s);
 		float ang = r2 * 6.2832;
 		v.xz = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang))) * v.xz;
-		v *= tall / high * vec3(mix(1.0, 1.15, r3), 1.0, mix(1.0, 1.15, r3));
+		v *= tall / high * vec3(mix(1.0, 1.15, r3) * broad, 1.0, mix(1.0, 1.15, r3) * broad);
 	}
 	else {
 		shade = INSTANCE_CUSTOM.rgb;
-		v = (mat3(MODEL_MATRIX) * v);
 		tall = high * length(MODEL_MATRIX[1].xyz);
 	}
 	float up = UV2.y;
@@ -99,10 +99,9 @@ void vertex() {
 	w = shoved(w);
 	if (keep < 0.5) w = vec3(p.x, base - 50.0, p.y);         // a point: nothing is drawn
 	stands = w;
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
+	VERTEX = w;
 	vec3 gn = field > 0 ? land_normal(p, 1.5) : vec3(0.0, 1.0, 0.0);
-	vec3 n = field > 0 ? NORMAL : normalize(mat3(MODEL_MATRIX) * NORMAL);
-	NORMAL = normalize((inverse(MODEL_MATRIX) * vec4(normalize(n + gn * 0.6), 0.0)).xyz);
+	NORMAL = normalize(normalize(NORMAL) + gn * 0.6);
 }
 
 void fragment() {
