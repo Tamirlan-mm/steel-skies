@@ -3,7 +3,7 @@ class_name Far extends RefCounted
 ## pieces, so a tank half a kilometre off, ten points wide, was still a hundred thousand triangles, and several times over for the shadows.
 ## Here whatever lies in one cell of a grid becomes one point: cells of 3, 8, 20 and 50 cm. The engine takes such a shape when a
 ## cell is well under a point of the picture (SPARE, Viewport.mesh_lod_threshold).
-## data/far.bin is written by make(): tools/godot/far.gd.
+## data/far.bin is written by make(): tools/godot/far.gd; what else the models in the packs need lies beside them, a far.bin too.
 
 const CELLS := [0.03, 0.08, 0.2, 0.5]
 const SPARE := 2.5                  ## a cell has to be so many times smaller than a point: at exactly one, wheels and tracks fray
@@ -23,8 +23,9 @@ static func give(mesh: Mesh) -> void:
 	if m == null or off or _done.has(m.get_instance_id()) or DisplayServer.get_name() == "headless": return
 	_done[m.get_instance_id()] = true
 	if _all.is_empty():
-		if not FileAccess.file_exists(FILE): return
-		_all = bytes_to_var(FileAccess.get_file_as_bytes(FILE).decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP))
+		_all = read(FILE)
+		_all.merge(read(Packs.beside("far.bin")))
+		_all[""] = []
 	var shade := m.shadow_mesh
 	if shade: give(shade)
 	var list: Array = m.get("_surfaces")
@@ -51,6 +52,12 @@ static func give(mesh: Mesh) -> void:
 	if not any: return
 	m.set("_surfaces", list)
 	m.shadow_mesh = shade
+
+
+static func read(f: String) -> Dictionary:
+	if f == "" or not FileAccess.file_exists(f): return {}
+	var d: Variant = bytes_to_var(FileAccess.get_file_as_bytes(f).decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP))
+	return d if d is Dictionary else {}
 
 
 static func give_all(top: Node) -> void:

@@ -7,6 +7,12 @@ class_name Packs
 static func mount(dirs: Array) -> void: for f: String in find(dirs): take(f)
 
 
+## A plain file that lies among the packs taken so far, or "".
+static func beside(f: String) -> String:
+	for p in _in: if FileAccess.file_exists(p.get_base_dir().path_join(f)): return p.get_base_dir().path_join(f)
+	return ""
+
+
 ## One of them; never the same twice.
 static func take(f: String) -> void:
 	if f in _in: return
