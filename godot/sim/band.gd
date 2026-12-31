@@ -131,6 +131,18 @@ func step(dt: float, at: Transform3D) -> void:
 		if k == 3 or k == 5: _touch(dt, at, 1)
 	_touch(dt, at, 2)
 	_jams(dt)
+	for i in n:
+		if p[i].is_finite() and _q[i].is_finite(): continue
+		# it has got out of all measure: it lies where it lay, for from here on nothing would ever bring it back
+		p = was.duplicate()
+		_q = was.duplicate()
+		_pile.fill(-INF)
+		rim = 0.0
+		roll = 0.0
+		push_warning("a thrown track has lost its measure")
+		asleep = true
+		_h0 = at
+		return
 	_across(at)
 	_count(dt, moved)
 	_h0 = at

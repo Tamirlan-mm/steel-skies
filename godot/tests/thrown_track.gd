@@ -142,6 +142,12 @@ func _run() -> void:
 			t.orders.throttle = 0.0
 			t.orders.steer = 0.0
 			await hold(6.5)
+			# a tick with no time in it, as when a film is cut short: nothing may be divided by it
+			v.tracks._physics_process(0.0)
+			await hold(0.1)
+			var sound := true
+			for q: Vector3 in v.tracks.sides[w[4]].band.p: sound = sound and q.is_finite()
+			ok(name_ + ": a tick without time leaves it whole", sound)
 			look(name_ + " at the end", t, v, w[4], true)
 			print("        %.2f ms a tick with all else" % cost)
 			if w[0] == "ahead": film(name_, t, v, w[4])

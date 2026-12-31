@@ -112,7 +112,7 @@ func spun(s: int, sprocket: bool) -> float:
 # ---- the reckoning
 
 func _physics_process(dt: float) -> void:
-	if not view.is_physics_processing(): return        # a film: the world stands still
+	if not view.is_physics_processing() or dt <= 0.0: return        # a film: the world stands still; and a tick without time (Tank)
 	var at := tank.transform
 	var run := [tank.run_l, tank.run_r]
 	for s in 2:
