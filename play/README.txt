@@ -111,7 +111,7 @@ After a shot powder fumes hang in the turret. The fan draws them out while the e
 with a hatch open they go faster. If they gather, the crew cough and work worse.
 
 BEING HIT AND LOSING THE TANK
-After a heavy blow you go deaf, the picture swims, the lamps go out. Hearing comes back in about half a minute.
+After a heavy blow you go deaf, the picture swims, the lamps go out. Hearing comes back in about half a minute. For a moment nobody aboard can do anything: about half a second after a ricochet, a second and a half when the armour has held, four seconds when a round has come through. It is the same for you, the bots and people on the net; blows that follow one another hold the crew half as long.
 What is smashed inside looks smashed: glass, sight, lamps, radio, instruments.
 A round goes through the real layout: who sits where, where the fuel tank is, a cable, a rod, the turret ring, a round in the rack. What breaks is
 what stood in the way. Tab: the report: what does not work, which part is to blame and what can still be done. Only what can be mended from inside is mended, and only while the tank stands.

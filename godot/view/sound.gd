@@ -10,6 +10,8 @@ var ears := Vector3.ZERO
 var deaf := 0.0                    ## 0..1: his ears after a blow on the tank
 var mute := 0.0                    ## 1: for a second he hears nothing at all
 var sings := 0.0                   ## the ringing in them
+var _struck := 0.0                 ## 1 as a round strikes the tank he sits in: beside that nothing else is heard,
+var _back := 1.0                   ## and how many seconds it takes the rest to come back
 var _ringing: AudioStreamPlayer
 ## The worst passing loss that was measured on men after shell bursts (Murray and Reid, 1946), dB,
 ## for every band of the equaliser: 31 62 125 250 500 1000 2000 4000 8000 16000 Hz
@@ -94,6 +96,32 @@ func _ready() -> void:
 		var lp := AudioEffectLowPassFilter.new()
 		lp.cutoff_hz = 20000.0
 		AudioServer.add_bus_effect(AudioServer.bus_count - 1, lp)
+	if AudioServer.get_bus_index("Blow") < 0:
+		# the blow itself has a way of its own: it is what makes him deaf, and is not cut short by that
+		AudioServer.add_bus()
+		var n := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(n, "Blow")
+		AudioServer.set_bus_volume_db(n, -2.0)
+		# an ear and a loudspeaker both give way under the first of it: that is what makes it thick and not a click
+		var thick := AudioEffectDistortion.new()
+		thick.mode = AudioEffectDistortion.MODE_ATAN
+		thick.drive = 0.4
+		thick.post_gain = 12.0
+		AudioServer.add_bus_effect(n, thick)
+		var bell := AudioEffectReverb.new()
+		bell.room_size = 0.30
+		bell.damping = 0.25
+		bell.spread = 0.8
+		bell.predelay_msec = 6.0
+		bell.hipass = 0.05
+		bell.dry = 1.0
+		bell.wet = 0.24
+		AudioServer.add_bus_effect(n, bell)
+		# all together may be louder than a loudspeaker can be: that is held down instead of cut off
+		var most := AudioEffectHardLimiter.new()
+		most.ceiling_db = -0.4
+		most.release = 0.03
+		AudioServer.add_bus_effect(0, most)
 	if FileAccess.file_exists(RAW + "ears.bin"):
 		_ringing = AudioStreamPlayer.new()
 		_ringing.stream = _ring(RAW + "ears.bin", 2)
@@ -124,11 +152,13 @@ func muffle(inside: bool) -> void:
 	(AudioServer.get_bus_effect(b, 0) as AudioEffectLowPassFilter).cutoff_hz = 1700.0 if inside else 20000.0
 	var n := AudioServer.get_bus_index("Inside")
 	(AudioServer.get_bus_effect(n, 0) as AudioEffectLowPassFilter).cutoff_hz = 20000.0 if inside else 1100.0
-	var hush := -50.0 * mute
+	_struck = maxf(0.0, _struck - get_process_delta_time() / _back)
+	var hush := -50.0 * mute - 22.0 * _struck * _struck
 	AudioServer.set_bus_volume_db(b, hush)
 	AudioServer.set_bus_volume_db(n, (0.0 if inside else -9.0) + hush)
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Intercom"), hush)
 	for bus: String in ["Outside", "Inside", "Intercom"]: _deafen(bus, deaf * (0.8 if bus == "Intercom" else 1.0))     # the phones lie on the ears
+	_deafen("Blow", 0.22 * deaf)
 	if _ringing == null: return
 	if sings > 0.03 and not _ringing.playing: _ringing.play()
 	elif sings <= 0.03 and _ringing.playing: _ringing.stop()
@@ -153,7 +183,7 @@ func _deafen(bus: String, how: float) -> void:
 
 
 ## A sound made inside the tank, close by; it goes along with whatever made it.
-func near(kind: String, on: Node3D, at: Vector3, db := 0.0, pitch := 1.0) -> void:
+func near(kind: String, on: Node3D, at: Vector3, db := 0.0, pitch := 1.0, bus := "Inside") -> void:
 	if not _bank.has(kind): return
 	var p := AudioStreamPlayer3D.new()
 	var list: Array = _bank[kind]
@@ -161,13 +191,29 @@ func near(kind: String, on: Node3D, at: Vector3, db := 0.0, pitch := 1.0) -> voi
 	p.volume_db = db
 	p.pitch_scale = pitch * randf_range(0.96, 1.04)
 	p.unit_size = 2.2
+	if bus == "Blow": p.max_db = 14.0        # the engine holds every other sound at 3 at the most
 	p.max_distance = 60.0
 	p.panning_strength = 0.7
-	p.bus = "Inside"
+	p.bus = bus
 	on.add_child(p)
 	p.position = at
 	p.finished.connect(p.queue_free)
 	p.play()
+
+
+## A round has struck the tank he sits in: the ring of the plate, and under it the shove of tons of steel, which is a gun
+## heard slowly. `hard`: 0 far from his head .. 1 beside it; `through`: it has come in.
+func blow(on: Node3D, at: Vector3, how: String, hard: float, weight: float) -> void:
+	var through := how == "pen"
+	_struck = 1.0 if through else maxf(_struck, lerpf(0.45, 0.95, hard) * (0.6 if how == "ricochet" else 1.0))
+	_back = 2.2 if through else 1.1
+	near("hit_in", on, at, (3.0 if through else lerpf(-5.0, 2.0, hard) - (4.0 if how == "ricochet" else 0.0)) * weight, 1.0 / weight, "Blow")
+	near("cannon_near", on, at, 6.0 if through else lerpf(-5.0, 4.0, hard) - (6.0 if how == "ricochet" else 0.0), 0.5 / sqrt(weight), "Blow")
+	if how == "blast": near("burst", on, at, lerpf(0.0, 7.0, hard), 1.0, "Blow")
+	else: near("bell", on, at, linear_to_db(hard) + {"ricochet": -1.0, "nonpen": 1.0}.get(how, -3.0) * weight, 1.0 / sqrt(weight), "Blow")
+	if through:
+		near("pen_in", on, at, 6.0, 1.0, "Blow")
+		near("rip", on, at, 7.0, 1.0, "Blow")
 
 
 ## The oil drive of the turret, as long as it turns.

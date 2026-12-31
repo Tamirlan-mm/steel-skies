@@ -304,7 +304,7 @@ func _watch(dt: float) -> void:
 func _answer(dt: float) -> void:
 	_asked = maxf(0.0, _asked - dt)
 	var t := battle.own
-	if _asked > 0.0 or not battle.manned or battle.over or not t.alive() or not player.able() or player.away or player.chart.on: return
+	if _asked > 0.0 or not battle.manned or battle.over or not t.alive() or not player.able() or player.numb() or player.away or player.chart.on: return
 	var v := t.vitals
 	if player.seat == Player.Seat.GUNNER and Input.is_action_just_pressed("fire") and not t.can_fire():
 		_asked = 2.5

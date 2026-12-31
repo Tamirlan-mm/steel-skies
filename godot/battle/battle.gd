@@ -1050,7 +1050,7 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 	if kind != "tank": return
 	var t: Tank = info.target
 	var r: String = info.result.result
-	sound.play({"ricochet": "ricochet", "nonpen": "clang"}.get(r, "pen"), at, 8.0, 1.0, 1500.0)
+	sound.play({"ricochet": "ricochet", "nonpen": "clang"}.get(r, "pen"), at, 13.0, 1.0, 1800.0)
 	if not t.marks.is_empty():
 		var hole: Breach = effects.mark(_view(t), t.marks[-1], s.kind != "HE") if info.hit.zone != "gear" else null
 		if r == "pen" or r == "kill": _film("hit", info, hole)
@@ -1069,16 +1069,11 @@ func _on_impact(kind: String, info: Dictionary) -> void:
 		var far := player.cam.global_position.distance_to(at)
 		var loud := Shock.close_to(far)            # at the other end of the tank it is a thud, hardly heard over the engine
 		var how := "blast" if s.kind == "HE" and not through else "pen" if through else r
-		sound.near("hit_in", hull, there, (lerpf(-7.0, 5.0, loud) if not through else 5.0) * weight, 1.0 / weight)
-		if how == "blast": sound.near("burst", hull, there, lerpf(0.0, 8.0, loud))
-		else: sound.near("bell", hull, there, linear_to_db(loud) + {"ricochet": 5.0, "nonpen": 9.0}.get(r, 6.0) * weight, 1.0 / sqrt(weight))
-		if through:
-			sound.near("pen_in", hull, there, 6.0)
-			sound.near("rip", hull, there, 11.0)
+		sound.blow(hull, there, how, loud, weight)
 		player.flash_at(at)
 		player.shock.blow(how, weight, far, player.head_out())
 		if (player.inside() or player.sight) and (through or loud > 0.3): effects.inside_hit(own_view, at, info.dir, r, weight)
-		player.knock(info.dir, {"ricochet": 0.65, "nonpen": 1.15}.get(r, 1.6) * weight)
+		player.knock(info.dir, {"ricochet": 0.9, "nonpen": 1.6}.get(r, 2.3) * weight)
 	else:
 		if s.shooter == own and t.team != own.team:
 			tally.hits += 1

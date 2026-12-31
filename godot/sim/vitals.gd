@@ -90,6 +90,8 @@ var hands := 1.0        ## how well the men can work: fouled air takes it down
 var fittings: Fittings  ## the sight, the glass, the lamps, the radio
 var blaze_at := "bay"   ## and where
 var blaze := 0.0        ## 0..1 how big the fire is, as Burn has it
+var numb := 0.0         ## s for which nobody aboard can do anything yet: hands and feet do not obey after a blow
+var _worn := 0.0        ## s for which the next blow finds them ready for it
 var stun := 0.0         ## 0..1: a blow on the armour has knocked the wits out of them for a while
 
 # what the crew and the machinery leave of the tank's abilities
@@ -240,6 +242,8 @@ func step(dt: float, orders: Orders) -> void:
 	if not alive: return
 	_wait = maxf(0.0, _wait - dt)
 	stun = maxf(0.0, stun - dt / STUN)
+	numb = maxf(0.0, numb - dt)
+	_worn = maxf(0.0, _worn - dt)
 	_bleed(dt)
 	if not alive: return
 	_plan_swaps()
@@ -540,6 +544,17 @@ func pierced() -> void:
 ## The blow of a round on the plates is felt by everyone inside, more when it came through.
 func shaken(result: String, caliber: float) -> void:
 	stun = minf(1.0, stun + {"ricochet": 0.08, "nonpen": 0.22, "pen": 0.7, "kill": 0.7}.get(result, 0.0) * clampf(caliber / 88.0, 0.3, 1.2))
+	benumb(float(NUMB.get(result, 0.0)) * clampf(caliber / 88.0, 0.4, 1.2))
+
+
+## Both sides, people and machines alike. Whoever is struck again soon after it is out for half the time only: rounds coming
+## one upon the other must not keep a crew from ever doing anything.
+const NUMB := {"ricochet": 0.5, "nonpen": 1.6, "pen": 4.0, "kill": 4.0}      ## s, by a round of 88 mm: my own measure
+
+func benumb(secs: float) -> void:
+	if secs <= 0.0: return
+	numb = maxf(numb, secs * (0.5 if _worn > 0.0 else 1.0))
+	_worn = numb + 7.0
 
 
 ## The coarse names, for what breaks something without a round: an engine run too hot, the tests.

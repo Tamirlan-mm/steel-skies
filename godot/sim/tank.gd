@@ -264,6 +264,7 @@ func _push(f: Vector3, at: Vector3) -> void:
 
 
 func _physics_process(tick: float) -> void:
+	if mirror: vitals.numb = maxf(0.0, vitals.numb - tick)       # the host says it seldom
 	if mirror or off or tick <= 0.0: return      # a tick without time in it: the clock was let go in the middle of one, after a film
 	_owed += tick
 	if due():
@@ -309,6 +310,7 @@ func _inside(dt: float) -> void:
 	vitals.works.step(dt, revs / float(spec.engine.max), running)
 	vitals.step(dt, orders)
 	hatches.fast = vitals.lids_fast() if vitals.works.by.has("lid") else []
+	if vitals.numb > 0.0: orders.clear_buttons()
 	if alive() and orders.smoke and vitals.kit.smoke > 0:
 		vitals.kit.smoke -= 1
 		# grenades off the turret go ahead of it; a T-34 has canisters on its stern and hides by driving on
@@ -324,6 +326,7 @@ func _inside(dt: float) -> void:
 ## The round on its way into the gun.
 func _load(dt: float) -> void:
 	dispersion = float(spec.dispersion) * vitals.works.spread
+	if vitals.numb > 0.0: return
 	if loader != null: loader.step(dt)
 	if loader != null and loader.by_hand: pass
 	elif reload > 0.0 and vitals.can_load():
@@ -457,7 +460,7 @@ func _drive(dt: float, surf: Array) -> void:
 	var e: Dictionary = spec.engine
 	var g: Dictionary = spec.gears
 	var dead_side: int = 0 if w.side[0] and w.side[1] else 1 if w.side[1] else -1 if w.side[0] else 2      # the track that does not pull: 1 the left one, -1 the right, 2 both
-	var on := alive() and dead_side != 2 and vitals.can_drive
+	var on := alive() and dead_side != 2 and vitals.can_drive and vitals.numb <= 0.0
 	var throttle := clampf(orders.throttle, -1, 1) if on else 0.0
 	engine_heat = clampf((gauges.water - float(e.hot)) / 25.0, 0.0, 1.0)
 	running = alive() and w.engine_ok and w.stall <= 0.0
@@ -777,6 +780,9 @@ func _lay_gun(dt: float) -> void:
 	elif not orders.hold_gun:
 		want = lay_solution(orders.aim, spec.shells[shell].speed)
 		if _asked != INF: lead = clampf(wrapf(want.yaw - _asked, -PI, PI) / dt, -0.4, 0.4)
+	if vitals.numb > 0.0:
+		want = {"yaw": turret_yaw, "pitch": gun_pitch}
+		lead = 0.0
 	_asked = want.yaw if not orders.by_hand and not orders.hold_gun else INF
 	if not orders.by_hand:
 		var free := hatches.aside(turret_yaw, gun_pitch)
@@ -883,7 +889,7 @@ func chambered() -> bool:
 
 
 func can_fire() -> bool:
-	return alive() and reload <= 0.0 and vitals.works.gun_ok and ammo.get(shell, 0) > 0 and vitals.staffed("gunner")
+	return alive() and vitals.numb <= 0.0 and reload <= 0.0 and vitals.works.gun_ok and ammo.get(shell, 0) > 0 and vitals.staffed("gunner")
 
 
 func try_fire() -> bool:
@@ -926,7 +932,7 @@ func _machine_guns(dt: float) -> void:
 	_bow_t -= dt
 	_coax_heat = maxf(0.0, _coax_heat - 8.0 * dt)
 	_bow_heat = maxf(0.0, _bow_heat - 8.0 * dt)
-	if mg_ammo <= 0: return
+	if mg_ammo <= 0 or vitals.numb > 0.0: return
 	if orders.coax and _coax_t <= 0.0 and vitals.works.coax_ok and vitals.staffed("gunner") and spec.mgMounts.has("coax"):
 		var m: Dictionary = spec.mgMounts.coax
 		var type := Spec.mg(m.type)
@@ -1196,5 +1202,6 @@ func blast(at: Vector3, r: float) -> Dictionary:
 	if position.distance_to(at) > r + radius: return {"result": "none", "events": [], "losses": []}
 	var res := vitals.apply_blast(transform.affine_inverse() * at, r)
 	_close_film(res)
+	if res.result in ["nonpen", "pen", "kill"]: vitals.benumb(1.2)
 	if res.result != "none" and res.result != "dead": add_shake(1.0 + 2.0 * (1.0 - minf(1.0, position.distance_to(at) / (r + radius))))
 	return res

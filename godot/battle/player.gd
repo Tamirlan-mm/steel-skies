@@ -54,6 +54,7 @@ var _fov := 55.0
 var _jar := Vector3.ZERO    ## the head knocked about: nod, turn, lean, rad
 var _jar_v := Vector3.ZERO
 var _ring := 0.0            ## rad, how strongly everything rattles just now
+var _numbed := false        ## he has been told why nothing happens
 var shock := Shock.new()    ## what a blow on the tank leaves in his ears and eyes
 var ring := 1.0             ## how much of the deafness and the ringing he wants to hear
 var dazzle := true          ## and whether he can bear a white flash
@@ -166,12 +167,17 @@ func leans() -> bool:
 
 ## He sits at the breech and has his hands free for it.
 func works() -> bool:
-	return seat == Seat.LOADER and hands != null and way < 0.12 and able()
+	return seat == Seat.LOADER and hands != null and way < 0.12 and able() and not numb()
 
 
 ## He is at his place and alive: his hands do what the keys say.
 func able() -> bool:
 	return dead < 0.0 and not idle and tank.vitals.staffed(ROLES[seat])
+
+
+## The blow has left him with nothing but his eyes: nothing he wants to do is done yet.
+func numb() -> bool:
+	return tank.vitals.numb > 0.0 and tank.alive()
 
 
 ## Up or down in the hatch, as far as the lid and the barrel let him.
@@ -358,8 +364,19 @@ func input(e: InputEvent) -> void:
 		if dead > 0.6 and e is InputEventKey and e.pressed and e.physical_keycode == KEY_SPACE: dead = maxf(dead, night)
 		return
 	if chart.input(e): return
+	if numb() and not e is InputEventMouseMotion:
+		if e.is_pressed() and not e.is_echo() and not _numbed:
+			for a: String in ["fire", "ahead", "back", "left", "right", "seat", "sight", "hatch", "ap", "he"]:
+				if not _numbed and e.is_action_pressed(a):
+					_numbed = true
+					battle.said.emit("Оглушён: руки не слушаются", "warn")
+		return
+	_numbed = false
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var k := 0.0021 * sens * (_fov / 55.0) * (0.75 if works() and tank.loader.hands != "" else 1.0) * (1.0 - 0.5 * shock.daze)
+		if numb():
+			if sight: return
+			k *= 0.2           # his head hardly obeys him either
 		var by := Vector2(-e.relative.x, -e.relative.y) * k
 		if sight and seat == Seat.GUNNER: lay += by
 		elif sight and seat == Seat.RADIO: bow += by
@@ -563,7 +580,7 @@ func command() -> void:
 	_nod(get_physics_process_delta_time())
 	_cough(get_physics_process_delta_time())
 	var o := tank.orders
-	var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not away and able()
+	var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not away and able() and not numb()
 	o.throttle = Input.get_axis("back", "ahead") if live else 0.0
 	o.steer = Input.get_axis("right", "left") if live else 0.0
 	o.fire = false
@@ -578,6 +595,7 @@ func command() -> void:
 			battle.said.emit("С головой снаружи не поехать: сиденье не держится. O — спрячься", "warn")
 	if up and climb != null and (rise[seat] > climb.rim or climb.rim == INF): tank.hatches.climb(ROLES[seat], tank.turret_yaw, tank.gun_pitch)
 	if away or not able(): return
+	if numb(): lay = Vector2(tank.turret_yaw, tank.gun_pitch)
 	if seat == Seat.GUNNER:
 		# the pedal and the two wheels: the mouse says where the gun should lie against the
 		# hull, and the turret follows as fast as the oil drive goes

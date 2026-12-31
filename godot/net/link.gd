@@ -14,7 +14,7 @@ signal joined(me: int)                           ## at a guest: the host has let
 signal lost(why: String)                         ## and has turned us away, closed the room, or is gone
 
 ## Goes up with every change of what the bytes mean.
-const PROTOCOL := 2
+const PROTOCOL := 3
 const MAGIC := 0x54333431            ## "T341"
 const PORT := 27341
 const MOST := 16                     ## people in a room, the host too

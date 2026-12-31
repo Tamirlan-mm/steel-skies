@@ -330,6 +330,7 @@ static func _men_out(w: Wire, v: Vitals) -> void:
 	w.u8(v.hurt_out)
 	w.u8(v.holes)
 	w.u8(roundi(v.stun * 20.0))
+	w.u8(roundi(minf(v.numb, 12.0) * 20.0))
 	w.u8(roundi(clampf(v.hands, 0.0, 1.0) * 20.0))
 	w.any(v.repairing)
 	w.u16(roundi(maxf(0.0, v.left) * 2.0))
@@ -358,6 +359,7 @@ static func _men_in(r: Wire, v: Vitals) -> void:
 	v.hurt_out = r.r8()
 	v.holes = r.r8()
 	v.stun = r.r8() / 20.0
+	v.numb = r.r8() / 20.0
 	v.hands = r.r8() / 20.0
 	v.repairing = str(r.rany())
 	if not v.a.units.has(v.repairing): v.repairing = ""

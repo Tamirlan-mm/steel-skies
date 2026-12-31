@@ -5,10 +5,10 @@ class_name Shock extends RefCounted
 ## comes up after the bang; nobody tells of double pictures or of time slowed down. The ears
 ## need hours or days in truth: here half a minute, and a little stays till the fight is over.
 
-const WORST := {"ricochet": 0.24, "nonpen": 0.34, "pen": 1.0, "blast": 0.50}     ## how much of the worst loss that was measured
-const BLUR := {"ricochet": 0.10, "nonpen": 0.36, "pen": 1.0, "blast": 0.60}
-const SOFT := 0.017        ## the worst of it
-const DAZE := {"ricochet": 0.05, "nonpen": 0.18, "pen": 0.95, "blast": 0.45}
+const WORST := {"ricochet": 0.40, "nonpen": 0.70, "pen": 1.0, "blast": 0.75}     ## how much of the worst loss that was measured
+const BLUR := {"ricochet": 0.28, "nonpen": 0.75, "pen": 1.2, "blast": 0.85}
+const SOFT := 0.021        ## the worst of it
+const DAZE := {"ricochet": 0.18, "nonpen": 0.55, "pen": 1.0, "blast": 0.65}
 
 var ears := 0.0        ## 1: speech is a dull noise without words
 var mute := 0.0        ## the second of silence after a round has come in
@@ -37,7 +37,7 @@ var _dim_t := 0.0
 
 ## How loud a blow is to him: 1 beside his head, little at the other end of the tank.
 static func close_to(far: float) -> float:
-	return clampf(1.25 - far * 0.30, 0.12, 1.0)
+	return clampf(1.30 - far * 0.24, 0.35, 1.0)
 
 
 ## `kind`: "ricochet", "nonpen", "pen", "blast" (high explosive, on the tank or beside it);
@@ -67,9 +67,9 @@ func step(dt: float) -> void:
 	if _dead: dead_t += dt
 	_loss = maxf(_left, _loss - dt * ((0.015 + 0.045 * _loss) if not _dead else 0.0 if _since < 1.4 else 0.24))      # in the dark the fight comes back to the ear, from far away
 	if _since > _onset: ears = move_toward(ears, _loss, dt * 8.0)
-	mute = 0.0 if not _pierced or _since < _onset else 1.0 - smoothstep(0.85, 2.4, _since)
+	mute = 0.0 if not _pierced or _since < _onset else 1.0 - smoothstep(1.3, 3.6, _since)
 	ring = lerpf(ring, ears, 1.0 - exp(-dt / (1.1 if ears > ring else 0.4)))
-	daze = maxf(0.0, daze - dt * (0.03 + 0.16 * daze))
+	daze = maxf(0.0, daze - dt * (0.03 + 0.11 * daze))
 	# the eye hunts for it: nearly there, and lost again
 	_focus = maxf(0.0, _focus - dt * (0.035 + 0.20 * _focus))
 	_torn *= exp(-dt / 0.10)
@@ -87,7 +87,7 @@ func step(dt: float) -> void:
 
 ## The slow swaying of a man who has lost his balance: nod, turn, lean, rad.
 func sway() -> Vector3:
-	return Vector3(sin(t * 2.1) + 0.5 * sin(t * 3.7 + 1.0), sin(t * 1.5 + 0.7) + 0.4 * sin(t * 2.9), sin(t * 1.1 + 2.0)) * Vector3(0.012, 0.015, 0.022) * daze * daze
+	return Vector3(sin(t * 2.1) + 0.5 * sin(t * 3.7 + 1.0), sin(t * 1.5 + 0.7) + 0.4 * sin(t * 2.9), sin(t * 1.1 + 2.0)) * Vector3(0.018, 0.023, 0.036) * daze * daze
 
 
 ## It was a round that did it, not the fire or the wounds.
