@@ -33,6 +33,9 @@ func _initialize() -> void:
 					for q: Array in all.get(name_, []): if is_equal_approx(q[0], Far.CELLS[i]): last = (q[1] as PackedByteArray).size() / wide / 3
 					now[i] += last * times
 		print(k, " triangles ", was, " far off ", now)
+		var man := Boss.shape(k)
+		if not all.has(Far.key(man, 0)): all[Far.key(man, 0)] = Far.make(man, 0)
+		print("  its commander ", man.surface_get_array_index_len(0) / 3, " ", (man.get("_surfaces")[0].get("lods", []) as Array).size() / 2, " steps of the engine, ", (all[Far.key(man, 0)] as Array).map(func(q: Array) -> Array: return [q[0], (q[1] as PackedByteArray).size() / 6]))
 	var out := OS.get_environment("FAR_OUT") if OS.has_environment("FAR_OUT") else Far.FILE
 	if out != Far.FILE: for k: String in Far.read(Far.FILE): all.erase(k)          # only what the game's own file lacks
 	var f := FileAccess.open(out, FileAccess.WRITE)

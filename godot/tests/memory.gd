@@ -51,8 +51,9 @@ func _parts() -> void:
 	Engine.max_fps = 0
 	var b: Battle = m.battle
 	var w: World = m.world
-	b.player.take(Player.Seat.GUNNER)
-	b.player.sight = true
+	var out := OS.get_cmdline_user_args().size() > 2          # "eye": the commander, not the sight
+	b.player.take(Player.Seat.COMMANDER if out else Player.Seat.GUNNER)
+	b.player.sight = not out
 	for i in 200: await process_frame
 	paused = true
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
@@ -69,7 +70,7 @@ func _parts() -> void:
 		print("   %-8s gpu %5.2f, %5.0f calls, %5.2f M" % [q[0], base[0] - c[0], base[1] - c[1], base[2] - c[2]])
 		if q[0] in ["own", "friends", "foes"]: tanks.call({"own": [b.own], "friends": b.friends, "foes": b.foes}[q[0]], true)
 		else: q[1].call(true)
-	await _foe()
+	if not out: await _foe()
 	paused = false
 
 

@@ -40,8 +40,12 @@ static func shape(id: String) -> ArrayMesh:
 	a[Mesh.ARRAY_COLOR] = col
 	a[Mesh.ARRAY_TEX_UV] = uv
 	a[Mesh.ARRAY_INDEX] = ix
-	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	# simpler shapes for farther off, as the engine makes them for a model, and those of Far after them
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a)
+	im.generate_lods(60.0, 25.0, [])
+	var out := im.get_mesh()
+	Far.give(out)
 	var s := ShaderMaterial.new()
 	s.shader = load("res://shaders/man.gdshader")
 	out.surface_set_material(0, s)
