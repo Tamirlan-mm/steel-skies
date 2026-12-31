@@ -165,6 +165,7 @@ func setup(t: Tank) -> TigerView:
 	tracks = ThrownTrack.new().setup(self)
 	add_child(tracks)
 	t.fired.connect(func(_r: Dictionary) -> void: shot_age = 0.0)
+	Far.give_all(self)
 	_snap()
 	_was = _now
 	return self

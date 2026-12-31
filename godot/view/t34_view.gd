@@ -158,6 +158,7 @@ func setup(t: Tank) -> T34View:
 	_belts()
 	tracks = ThrownTrack.new().setup(self)
 	add_child(tracks)
+	Far.give_all(self)
 	_snap()
 	_was = _now
 	return self
