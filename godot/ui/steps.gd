@@ -41,20 +41,4 @@ func fetch(dirs: Array, from: float, to: float) -> void:
 	_since = Time.get_ticks_msec()
 
 
-## The shaders one by one. The first time on a machine the driver has to translate each of them, seconds in all; from then on
-## they lie in its cache.
-func paint(from: float, to: float, tell := false) -> void:
-	if DisplayServer.get_name() == "headless": return
-	var all: PackedStringArray = []
-	for f: String in ResourceLoader.list_directory("res://shaders/"): if f.get_extension() == "gdshader" and not f.begins_with("desk_"): all.append(f)
-	for i in all.size():
-		await at(lerpf(from, to, float(i) / all.size()), 0)
-		var t := Time.get_ticks_msec()
-		var s: Shader = load("res://shaders/" + all[i])
-		var m := ShaderMaterial.new()
-		m.shader = s
-		_held.append(m)
-		if tell and Time.get_ticks_msec() - t > 40: print("     shader %s %d ms" % [all[i], Time.get_ticks_msec() - t])
-
-
 func done() -> void: _held.clear()

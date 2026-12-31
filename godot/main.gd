@@ -287,7 +287,9 @@ func _build(steps: Steps, seed_n: int, r: Roster) -> void:
 	var all := battle.parts(world, seed_n, r)
 	for i in all.size():
 		await steps.at(0.68 + 0.18 * i / all.size(), 3 if i <= r.tanks.size() else 4)
+		var t := Time.get_ticks_msec()
 		all[i].call()
+		if OS.has_environment("WITH_TEST"): print("     part %d of the fight: %d ms" % [i, Time.get_ticks_msec() - t])
 	battle.process_mode = Node.PROCESS_MODE_PAUSABLE
 
 
@@ -349,8 +351,7 @@ func begin(r: Roster = null) -> void:
 	if chapter != null: for u: String in chapter.data.units: kinds[chapter.data.units[u].tank] = true
 	elif r != null: for e: Roster.Entry in r.tanks: kinds[e.id] = true
 	else: kinds = {"tiger": true, "t34": true}
-	if land == World: await steps.fetch(["flora", "tex", "village", "places/malinava"] + kinds.keys(), 0.0, 0.32)
-	await steps.paint(0.32, 0.38, OS.has_environment("WITH_TEST"))
+	if land == World: await steps.fetch(["flora", "tex", "village", "places/malinava"] + kinds.keys(), 0.0, 0.38)
 	world = land.new()
 	world.process_mode = Node.PROCESS_MODE_DISABLED        # nothing half made shall move
 	add_child(world)
