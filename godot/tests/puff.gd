@@ -33,27 +33,20 @@ func _run() -> void:
 	var end := Time.get_ticks_msec() + 3000
 	while Time.get_ticks_msec() < end: await process_frame
 	# the same moment with one thing changed after another, twice round: the card changes its pace from run to run
-	var focus: CameraAttributes = b.player.cam.attributes
-	var smoke: Shader = b.effects._smoke_mat.shader
+	var smoke: Shader = b.effects._wide_mat.shader
 	var heavy := Shader.new()
 	heavy.code = smoke.code.replace("if (thick * tone.a < 0.002) discard;", "").replace("if (tone.a < 0.003)", "if (false)")
 	var ways := {
 		"as it is": func() -> void: pass,
-		"every point of a puff": func() -> void: b.effects._smoke_mat.shader = heavy,
-		"no blur near by": func() -> void: b.player.cam.attributes = null,
-		"blur, low": func() -> void: RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_LOW, false),
-		"blur, very low": func() -> void: RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_VERY_LOW, false),
-		"blur, box": func() -> void: RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_BOX),
-		"blur, circle": func() -> void: RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_CIRCLE),
-		"edges twice": func() -> void: root.msaa_3d = Viewport.MSAA_2X,
+		"every point of a puff": func() -> void: b.effects._wide_mat.shader = heavy,
+		"every puff": func() -> void: Effects.halves = 0,
+		"half": func() -> void: Effects.halves = 1,
+		"a quarter": func() -> void: Effects.halves = 2,
 		"no shade": func() -> void: m.world.env.ssao_enabled = false,
 	}
 	var was := {}
 	var back := func() -> void:
-		b.effects._smoke_mat.shader = smoke
-		b.player.cam.attributes = focus
-		RenderingServer.camera_attributes_set_dof_blur_quality(int(ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_bokeh_quality")) as RenderingServer.DOFBlurQuality, bool(ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_use_jitter")))
-		RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(int(ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_bokeh_shape")) as RenderingServer.DOFBokehShape)
+		b.effects._wide_mat.shader = smoke
 		m.settle()
 	for turn in 2:
 		for w: String in ways:
@@ -80,7 +73,7 @@ func _run() -> void:
 				sum += g
 				n += 1
 				peak = maxf(peak, g)
-				if photo and Time.get_ticks_usec() - t0 > 1500000:
+				if photo and Time.get_ticks_usec() - t0 > 2300000:
 					photo = false
 					if OS.get_environment("TEMP") != "": root.get_texture().get_image().save_jpg(OS.get_environment("TEMP").path_join("puff_%s_%s_%s.jpg" % [a[0], a[1], w.replace(" ", "_").replace(",", "")]), 0.92)
 			var hush := Time.get_ticks_msec() + 900

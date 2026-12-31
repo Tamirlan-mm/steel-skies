@@ -15,6 +15,7 @@ uniform vec3 sky = vec3(0.50, 0.60, 0.80);
 uniform vec3 earth = vec3(0.20, 0.20, 0.13);
 uniform float heat = 0.0;
 uniform float soft = 0.8;
+uniform int halves = 0;           // so many times half of the puffs go while they thin out, and the others grow as much thicker
 varying vec4 tone;
 varying flat vec2 cell;
 varying flat vec3 sun_v;
@@ -41,6 +42,17 @@ void vertex() {
 	v = VIEW_MATRIX[1].xyz;
 	up_v = vec3(back * v.xy, v.z);
 	tone = COLOR;
+	// a big cloud ends as a hundred and more wide faint sheets one behind another. All together hide as much when some
+	// are gone and the rest have what those took of the light. The puff's own length of life tells which one goes
+	float lot = fract(INSTANCE_CUSTOM.w * 977.3);
+	float share = 1.0;
+	for (int i = 0; i < halves; i++) {
+		float gone = smoothstep(0.10 + 0.16 * float(i), 0.28 + 0.16 * float(i), INSTANCE_CUSTOM.y);
+		lot *= 2.0;
+		share *= lot >= 1.0 ? 1.0 - gone : 1.0 + gone;
+		lot = fract(lot);
+	}
+	tone.a = 1.0 - pow(1.0 - min(tone.a, 0.98), share);
 	age = INSTANCE_CUSTOM.y;
 	wide = s;
 	if (tone.a < 0.003) VERTEX = vec3(0.0, 0.0, 1.0);      // nothing left to see: not a point of it is drawn

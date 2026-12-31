@@ -8,6 +8,8 @@ const SPAN := {"pen": Vector2(4.4, 4.4), "hole": Vector2(4.4, 4.4), "nonpen": Ve
 
 var world: World
 var _smoke_mat: ShaderMaterial
+var _wide_mat: ShaderMaterial          ## the same smoke for the big clouds: the gun's and a burst's
+static var halves := 1      ## how often half of a big cloud's puffs go while it thins out; Gfx sets it
 var _fire_mat: ShaderMaterial
 var _spark_mat: StandardMaterial3D
 var _flame_mat: ShaderMaterial
@@ -31,6 +33,7 @@ func setup(w: World) -> Effects:
 	_smoke_mat = ShaderMaterial.new()
 	_smoke_mat.shader = load("res://shaders/smoke.gdshader")
 	for k: String in ["puff_a", "puff_b"]: _smoke_mat.set_shader_parameter(k, raw_picture(k))
+	_wide_mat = _smoke_mat.duplicate()
 	_fire_mat = _smoke_mat.duplicate()
 	_fire_mat.set_shader_parameter("heat", 1.6)
 	_spark_mat = _glow(Color(1.0, 0.62, 0.25), 14.0, null)
@@ -291,21 +294,22 @@ func inside_hit(view: Node3D, at: Vector3, dir: Vector3, how: String, weight: fl
 ## and the grass lies flat. The brake of the 88 throws part of the gas to both sides.
 func shot(at: Vector3, dir: Vector3, caliber: float, brake: bool) -> void:
 	var k := caliber / 88.0
+	_wide_mat.set_shader_parameter("halves", halves)
 	var side := dir.cross(Vector3.UP).normalized()
 	var fade := [Vector2(0, 0.62), Vector2(0.05, 0.48), Vector2(0.25, 0.20), Vector2(0.55, 0.07), Vector2(1, 0.0)]
 	_tongue(at + dir * 0.15, dir, 2.2 * k, 0.8 * k)
 	light(at + dir * 0.6, 26.0 * k, 24.0, 0.06)
-	_once(_cloud({"n": 52, "life": 4.4, "dir": dir, "spread": 13.0, "speed": [4.0, 120.0 * k], "size": [1.2 * k, 2.4 * k], "damp": 900.0, "stop": 0.05, "colour": POWDER, "g": 0.10, "grow": [Vector2(0, 0.35), Vector2(0.01, 0.85), Vector2(0.06, 1.15), Vector2(1, 2.7)], "fade": fade}), at)
+	_once(_cloud({"n": 52, "life": 4.4, "dir": dir, "spread": 13.0, "speed": [4.0, 120.0 * k], "size": [1.2 * k, 2.4 * k], "damp": 900.0, "material": _wide_mat, "stop": 0.05, "colour": POWDER, "g": 0.10, "grow": [Vector2(0, 0.35), Vector2(0.01, 0.85), Vector2(0.06, 1.15), Vector2(1, 2.7)], "fade": fade}), at)
 	if brake:
 		for s: float in [1.0, -1.0]:
 			var out_ := (side * s - dir * 0.22).normalized()
 			_tongue(at - dir * 0.28 + side * s * 0.12, out_, 1.3 * k, 0.55 * k, 10)
-			_once(_cloud({"n": 30, "life": 3.8, "dir": out_, "spread": 15.0, "speed": [4.0, 88.0 * k], "size": [1.0 * k, 2.0 * k], "damp": 900.0, "stop": 0.04, "colour": POWDER, "g": 0.10, "grow": [Vector2(0, 0.35), Vector2(0.01, 0.85), Vector2(0.06, 1.15), Vector2(1, 2.7)], "fade": fade}), at - dir * 0.28)
+			_once(_cloud({"n": 30, "life": 3.8, "dir": out_, "spread": 15.0, "speed": [4.0, 88.0 * k], "size": [1.0 * k, 2.0 * k], "damp": 900.0, "material": _wide_mat, "stop": 0.04, "colour": POWDER, "g": 0.10, "grow": [Vector2(0, 0.35), Vector2(0.01, 0.85), Vector2(0.06, 1.15), Vector2(1, 2.7)], "fade": fade}), at - dir * 0.28)
 	var y := world.ground.height(at.x, at.z)
 	var high := at.y - y
 	if high < 6.0:
 		var a := 0.34 * (1.0 - high / 8.0)
-		_once(_cloud({"n": 64, "life": 5.0, "box": Vector3(0.9, 0.15, 0.9), "dir": Vector3.RIGHT, "spread": 180.0, "flat": true, "speed": [3.0, 66.0], "size": [1.6 * k, 3.2 * k], "damp": 420.0, "stop": 0.05, "colour": DUST, "g": 0.05, "grow": [Vector2(0, 0.25), Vector2(0.03, 0.75), Vector2(0.12, 1.1), Vector2(1, 2.6)], "fade": [Vector2(0, 0.0), Vector2(0.012, a), Vector2(0.35, a * 0.5), Vector2(1, 0.0)]}), Vector3(at.x, y + 0.45, at.z) + dir * 1.6)
+		_once(_cloud({"n": 64, "life": 5.0, "box": Vector3(0.9, 0.15, 0.9), "dir": Vector3.RIGHT, "spread": 180.0, "flat": true, "speed": [3.0, 66.0], "size": [1.6 * k, 3.2 * k], "damp": 420.0, "material": _wide_mat, "stop": 0.05, "colour": DUST, "g": 0.05, "grow": [Vector2(0, 0.25), Vector2(0.03, 0.75), Vector2(0.12, 1.1), Vector2(1, 2.6)], "fade": [Vector2(0, 0.0), Vector2(0.012, a), Vector2(0.35, a * 0.5), Vector2(1, 0.0)]}), Vector3(at.x, y + 0.45, at.z) + dir * 1.6)
 		_blast = Vector4(at.x + dir.x * 1.5, 9.0 * k * (1.0 - high / 8.0), at.z + dir.z * 1.5, 0.0)
 
 
@@ -358,10 +362,11 @@ func _dirt(at: Vector3, n: Vector3, k: float) -> void:
 
 
 func _burst(at: Vector3, n: Vector3, k: float, hole := true) -> void:
+	_wide_mat.set_shader_parameter("halves", halves)
 	_flash(at + n * 0.6, 5.0 * k, 0.09)
 	light(at + n * 1.2, 40.0 * k, 34.0, 0.14)
 	_once(_cloud({"n": 14, "life": 0.55, "dir": n, "spread": 70.0, "speed": [2.0, 12.0], "size": [1.2 * k, 2.6 * k], "damp": 9.0, "alpha": 0.9, "colour": Color(0.1, 0.09, 0.08), "g": 1.0, "material": _fire_mat}), at + n * 0.5)
-	_once(_cloud({"n": 34, "life": 5.5, "dir": n, "spread": 55.0, "speed": [2.0, 16.0], "size": [1.8 * k, 3.6 * k], "damp": 6.0, "alpha": 0.62, "colour": Color(0.2, 0.18, 0.16), "g": 0.7, "grow": [Vector2(0, 0.35), Vector2(0.15, 1.0), Vector2(1, 2.4)]}), at + n * 0.5)
+	_once(_cloud({"material": _wide_mat, "n": 34, "life": 5.5, "dir": n, "spread": 55.0, "speed": [2.0, 16.0], "size": [1.8 * k, 3.6 * k], "damp": 6.0, "alpha": 0.62, "colour": Color(0.2, 0.18, 0.16), "g": 0.7, "grow": [Vector2(0, 0.35), Vector2(0.15, 1.0), Vector2(1, 2.4)]}), at + n * 0.5)
 	if hole:
 		_dirt(at, n, 1.6 * k)
 		world.trail.burn(at, 2.6 * k)

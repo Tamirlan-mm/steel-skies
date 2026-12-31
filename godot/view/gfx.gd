@@ -54,6 +54,7 @@ static func screen(v: Viewport, m: Menu) -> void:
 		Engine.max_fps = CAPS[m.cap]
 		if DisplayServer.get_name() != "headless": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if m.vsync else DisplayServer.VSYNC_DISABLED)
 	drop = 2 - m.textures
+	Effects.halves = 1 if m.plants == 2 else 2
 
 
 ## The land may be out by several points of the picture, a tank may not: who plays on a weak machine shall know a tank
