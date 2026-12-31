@@ -1,7 +1,7 @@
 extends SceneTree
 ## What every part of the picture costs on the card it runs on: the same stretch of a fight is driven again and again,
 ## each time with one thing left out. Needs a screen and a real card.
-## godot --path godot --resolution 3440x1440 --script res://tests/weigh.gd -- <tiger|t34> <sight|eye|glass> [foes] [x z yaw] [quality]
+## godot --path godot --resolution 3440x1440 --script res://tests/weigh.gd -- <tiger|t34> <sight|eye|glass> [foes] [x z yaw] [level 1..5]
 var m: Node
 var b: Battle
 var at := Vector3(-110.0, -34.0, 3.05)
@@ -52,7 +52,8 @@ func _run() -> void:
 	m.menu.tank = a[0]
 	m.menu.foes = int(a[2]) if a.size() > 2 else 3
 	if a.size() > 5: at = Vector3(float(a[3]), float(a[4]), float(a[5]))
-	m.menu.quality = int(a[6]) if a.size() > 6 else 2
+	m.menu.quality = 2
+	if a.size() > 6: m.menu.take(int(a[6]))
 	m.menu.sound = 0.0
 	root.add_child(m)
 	while m._busy or m.battle == null or m.hud == null: await process_frame
