@@ -132,10 +132,10 @@ paper:Чертежи/01_tiger1_blueprints_with_dimensions/04 | Сбоку, ра�
 paper:Чертежи/01_tiger1_blueprints_with_dimensions/05 | Сверху, размеры | Top, dimensions
 paper:Чертежи/01_tiger1_blueprints_with_dimensions/06 | «Тигр» H1, четыре вида | Tiger H1, four views
 paper:Чертежи/01_tiger1_blueprints_with_dimensions/07 | Разрез сбоку, цветной | Side cut open, in colour
-photo:Повреждения/01_photos_battle_damage_and_trials/30 | Разрез с подписями | Cut open, with names
-photo:Повреждения/01_photos_battle_damage_and_trials/32 | Разрез сбоку, чёрный | Side cut open, black
-photo:Повреждения/01_photos_battle_damage_and_trials/53 | Двигатель в разрезе | The engine cut open
-photo:Повреждения/01_photos_battle_damage_and_trials/43 | Труба для брода, рисунок | The fording pipe, drawn
+paper:Повреждения/01_photos_battle_damage_and_trials/30 | Разрез с подписями | Cut open, with names
+paper:Повреждения/01_photos_battle_damage_and_trials/32 | Разрез сбоку, чёрный | Side cut open, black
+paper:Повреждения/01_photos_battle_damage_and_trials/53 | Двигатель в разрезе | The engine cut open
+paper:Повреждения/01_photos_battle_damage_and_trials/43 | Труба для брода, рисунок | The fording pipe, drawn
 
 ## moving | НА ХОДУ | ON THE MOVE | раскачка, гусеницы, грязь, звук на ходу | how it rocks, tracks, mud, the sound of driving
 film:Видео/01_driving_and_turning/02_tiger131_driving | Грязь и дождь | Mud and rain
