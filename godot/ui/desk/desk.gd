@@ -309,11 +309,11 @@ func _up_by(o: Node3D) -> float:
 	return h
 
 
-## What lies on a sheet, and on that, and so on.
-func _on_it(s: Sheet) -> Array[Node3D]:
+## What lies on a sheet, and on that, and so on. `by`: mm beside it that still count.
+func _on_it(s: Sheet, by := 3.0) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	var under_: Array[Sheet] = [s]
-	for q: Sheet in sheets.slice(sheets.find(s) + 1): if under_.any(func(u: Sheet) -> bool: return q.over(u, 3.0)):
+	for q: Sheet in sheets.slice(sheets.find(s) + 1): if under_.any(func(u: Sheet) -> bool: return q.over(u, by)):
 		under_.append(q)
 		out.append(q)
 	for o: Node3D in _things: if under_.any(func(u: Sheet) -> bool: return _touches(o, u)): out.append(o)
@@ -330,7 +330,8 @@ func _over_all(s: Sheet, but: Array = []) -> float:
 
 ## Takes a sheet up by so many mm with whatever lies on it, or lets it down again.
 func hoist(s: Sheet, up: float, time := 0.16) -> void:
-	if not _held.has(s): _held[s] = {"mm": 0.0, "with": _on_it(s)}
+	if not _held.has(s): _held[s] = {"mm": 0.0, "with": []}
+	_held[s].with = _on_it(s, 0.0)           # what only lies beside it stays where it is
 	var h: Dictionary = _held[s]
 	if h.has("way"): (h.way as Tween).kill()
 	var t := s.create_tween()
@@ -670,6 +671,10 @@ func under(at: Vector2) -> Array:
 
 ## Where a point of a sheet is on the screen.
 func on_screen(s: Sheet, p: Vector2) -> Vector2: return eye.unproject_position(s.at(p)) / Vector2(view.size) * size
+
+
+## Whatever lies under the pointer is found anew when it moves next.
+func forget() -> void: _leave(null)
 
 
 func _leave(to: Sheet) -> void:

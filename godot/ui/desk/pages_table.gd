@@ -235,6 +235,8 @@ func _over(p: Page, at: Vector2, turn: float, after := Callable()) -> void:
 	if top: _off(true)
 	top = desk.put(p, at, turn)
 	tops = [top]
+	for s: Sheet in row:                   # what was held up goes down under it
+		if s.page and s.page.gui_get_focus_owner(): s.page.gui_get_focus_owner().release_focus()
 	desk.make_room(top)
 	_after = after
 	desk.keys(top)
@@ -272,6 +274,7 @@ func _off(quiet := false) -> void:
 		desk.give_back()
 		if not quiet: desk.heard.emit("page")
 	desk.keys(main_)
+	desk.forget()
 	if main_ and main_.page: for m: Control in main_.page.live(): if m is Pieces.Choice: (m as Pieces.Choice).pick(false)
 	var then := _after
 	_after = Callable()
@@ -329,11 +332,13 @@ func _filled(d: Desk, k: String, at: Vector2, turn: float) -> void:
 		d.put(p, at + Vector2(1.8 - n * 3.0, 3.4 - n * 1.6), turn + 0.9 - n * 1.5)
 
 
-## A folder that is meant comes up a little from the table.
+## A folder that is meant comes up a little from the table: one at a time, and none while something lies over them.
 func _lift(on: bool, d: Desk, s: Sheet, line: Mark.Stroke) -> void:
-	if on: d.keys(s)
+	if on:
+		for q: Sheet in row: if q != s and q.page and q.page.gui_get_focus_owner(): q.page.gui_get_focus_owner().release_focus()
+		if top == null: d.keys(s)
 	line.grow(1.0 if on else 0.0)
-	d.hoist(s, 6.0 if on else 0.0)
+	d.hoist(s, 6.0 if on and top == null else 0.0)
 
 
 func _open(k: String) -> void:
@@ -457,7 +462,7 @@ func _two_folders(name_: String, whose: String, all: Array, slip_: Page) -> void
 func _file(k: String, key: String, title: String) -> void:
 	_parts = ArchivePages.parts(key)
 	if _parts.is_empty():
-		tell("Эту папку ещё не разобрали. Пока для образца открыт «Тигр»." if ArchivePages.home() != "" else "Здесь пусто: рядом с игрой нет папки «Архив».")
+		tell("Эту папку ещё не разобрали." if ArchivePages.home() != "" else "Здесь пусто: рядом с игрой нет папки «Архив».")
 		return
 	_file_ = [k, key, title]
 	var d := Desk.new(k)

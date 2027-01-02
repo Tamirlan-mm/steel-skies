@@ -82,7 +82,7 @@ func _show(name_: String, side: String) -> void:
 			await t._shelf("tanks" if name_ == "shelf" else "days")
 			t.row[0].page.first()
 		"file", "part", "look", "near", "film":              # needs --archive=<folder>
-			await t._file("de", "tiger", "\"ТИГР\"")
+			await t._file(side, "tiger" if side == "de" else "t34", "\"ТИГР\"" if side == "de" else "Т-34-85")
 			if name_ == "file": return
 			await create_timer(0.6).timeout
 			var k := 0
@@ -310,32 +310,39 @@ func _archive(side: String) -> void:
 		await _wait(1.0)
 		ok(t.scene == "shelf" and t.row[0].page.side == "de" and t.row[1].page.side == "ru", side + ": not a folder of each side for " + which)
 		await _readable("%s shelf, %s" % [side, which])
+		await _one_meant("%s shelf, %s" % [side, which])
 		for s: Sheet in t.row: for f: String in s.page.faults(): ok(false, "shelf: " + f)
-		_click(_on_table(t.row[1], t.row[1].page.live()[0]))
-		await _wait(0.8)
-		ok(t.scene == "shelf" and t.top != null, side + ": an empty folder says nothing")
-		_press(KEY_ESCAPE)
-		await _wait(0.6)
-		ok(t.scene == "shelf" and t.top == null, side + ": the note does not go away")
+		for i in 2:
+			if which == "tanks" and ArchivePages.parts(["tiger", "t34"][i]).size() > 0: continue
+			_click(_on_table(t.row[i], t.row[i].page.live()[0]))
+			await _wait(0.8)
+			ok(t.scene == "shelf" and t.top != null, side + ": an empty folder says nothing")
+			_uncovered("%s empty folder %d, %s" % [side, i, which])
+			_press(KEY_ESCAPE)
+			await _wait(0.6)
+			ok(t.scene == "shelf" and t.top == null, side + ": the note does not go away")
 		if which == "days":
 			_press(KEY_ESCAPE)
 			await _wait(1.0)
 			ok(t.scene == "archive", side + ": Esc does not lead back to the archive")
-	if ArchivePages.home() != "":
-		_click(_on_table(t.row[0], t.row[0].page.live()[0]))
+	for k in 2:
+		var tank: String = ["tiger", "t34"][k]
+		if ArchivePages.parts(tank).is_empty(): continue
+		_click(_on_table(t.row[k], t.row[k].page.live()[0]))
 		await _wait(1.0)
-		ok(t.scene == "file" and t.desk.side == "de" and t.row.size() == ArchivePages.parts("tiger").size(), side + ": the folder of the Tiger does not open")
-		await _readable(side + " file")
+		ok(t.scene == "file" and t.desk.side == ["de", "ru"][k] and t.row.size() == ArchivePages.parts(tank).size(), "%s: the folder of %s does not open" % [side, tank])
+		await _readable("%s file of %s" % [side, tank])
+		await _one_meant("%s file of %s" % [side, tank])
 		for i in t.row.size():
 			for f: String in t.row[i].page.faults(): ok(false, "a small folder: " + f)
 			for j in i: ok(not _lies(t.row[i]).intersects(_lies(t.row[j])), "%s: the folders %d and %d lie on one another" % [side, j, i])
 		for i in t._parts.size():
 			_click(_on_table(t.row[i], t.row[i].page.live()[0], Vector2(0.5, 0.5)))
 			await _wait(1.0)
-			await _part(side, i)
+			await _part("%s, %s" % [side, tank], i)
 			_press(KEY_ESCAPE)
 			await _wait(1.0)
-			ok(t.scene == "file", "%s: Esc does not lead back to the folders of the Tiger" % side)
+			ok(t.scene == "file", "%s: Esc does not lead back to the folders of %s" % [side, tank])
 		_press(KEY_ESCAPE)
 		await _wait(1.0)
 	ok(t.scene == "shelf", side + ": Esc does not lead back to the two folders")
@@ -343,6 +350,25 @@ func _archive(side: String) -> void:
 		_press(KEY_ESCAPE)
 		await _wait(1.0)
 	ok(t.scene == "front", side + ": Esc does not lead back to the table")
+
+
+## Of the folders on the table only the one that is meant comes up, and only it is underlined; be it by the pointer or by the keys.
+func _one_meant(what: String) -> void:
+	for i in t.row.size() * 2:
+		var s: Sheet = t.row[i / 2]
+		if i % 2 == 0: _move(_on_table(s, s.page.live()[0], Vector2(0.5, 0.5)))
+		else: _press(KEY_RIGHT)            # the keys go on while the pointer lies there
+		await _wait(0.45)
+		var meant := t.row.filter(func(q: Sheet) -> bool: return q.page.gui_get_focus_owner() != null)
+		var up := t.row.filter(func(q: Sheet) -> bool: return q.position.y > q.base * Desk.MM + 0.0005)
+		ok(meant.size() <= 1 and up == meant and (i % 2 == 1 or meant == [s]), "%s, step %d: %d are meant, %d come up" % [what, i, meant.size(), up.size()])
+
+
+## Nothing lies over the note.
+func _uncovered(what: String) -> void:
+	for p: Vector2 in [Vector2(0.03, 0.05), Vector2(0.97, 0.05), Vector2(0.5, 0.5), Vector2(0.03, 0.95), Vector2(0.97, 0.95)]:
+		var u := t.desk.under(t.desk.on_screen(t.top, t.top.mm * p))
+		ok(not u.is_empty() and u[0] == t.top, "%s: something lies over the note at %s" % [what, p])
 
 
 func _lies(s: Sheet) -> Rect2:
