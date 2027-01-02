@@ -79,7 +79,7 @@ film:Видео/03_turret_gun_and_parts/09 | Вокруг и внутри | Arou
 
 ## engine | ДВИГАТЕЛЬ | ENGINE | двигатель под люком, запуск и звук мотора | the engine under its hatch, its start and sound
 photo:Фото/04_interior_engine_and_drivetrain/02 | В-2-34, Кубинка | V-2-34, Kubinka
-paper:Фото/04_interior_engine_and_drivetrain/03 | Табличка к В-2-34 | The plate of the V-2-34
+photo:Фото/04_interior_engine_and_drivetrain/03 | Табличка к В-2-34 | The plate of the V-2-34
 photo:Фото/04_interior_engine_and_drivetrain/07 | В-2, вид сбоку | V-2, from the side
 photo:Фото/04_interior_engine_and_drivetrain/08 | В-2, вид с торца | V-2, from its end
 photo:Фото/04_interior_engine_and_drivetrain/04 | В-2 в разрезе, Парола | V-2 cut open, Parola
