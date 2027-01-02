@@ -135,7 +135,26 @@ def film(job):
     run = lambda *q: subprocess.run([FFMPEG, "-v", "error", "-y", *q], check=True, creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
     if not os.path.exists(to):
         tmp = to + ".part.ogv"
-        run("-i", a["path"], "-map", "0:v:0", "-map", "0:a:0?", "-vf", "fps='min(30,source_fps)',scale='trunc(iw*sar/2)*2':'trunc(ih/2)*2',setsar=1", "-pix_fmt", "yuv420p", "-c:v", "libtheora", "-q:v", "7", "-g", "30", "-c:a", "libvorbis", "-q:a", "5", "-ar", "48000", "-ac", "2", tmp)
+        sees = ["-pix_fmt", "yuv420p", "-c:v", "libtheora", "-q:v", "7", "-g", "30"]
+        hears = ["-c:a", "libvorbis", "-q:a", "5", "-ar", "48000", "-ac", "2"]
+        flat = "scale='trunc(iw*sar/2)*2':'trunc(ih/2)*2',setsar=1"
+        about = subprocess.run([FFMPEG, "-hide_banner", "-i", a["path"]], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+        h, m, s = re.search(r"Duration: (\d+):(\d+):([\d.]+)", about).groups()
+        long = int(h) * 3600 + int(m) * 60 + float(s)
+        if long < 240: run("-i", a["path"], "-map", "0:v:0", "-map", "0:a:0?", "-vf", "fps='min(30,source_fps)'," + flat, *sees, *hears, tmp)
+        else:                                  # one film takes one core: a long one is cut by the minute, and put together again
+            fps = min(30.0, float(re.search(r"([\d.]+) fps", about).group(1)))
+            n = round(fps * 60)
+            cut = os.path.join(WORK, "cut", a["id"]); os.makedirs(cut, exist_ok=True)
+            def bit(i):
+                f = os.path.join(cut, "%03d.ogv" % i)
+                if os.path.exists(f): return
+                run("-ss", "%.4f" % (i * n / fps), "-i", a["path"], "-map", "0:v:0", "-vf", "fps=%g,%s" % (fps, flat), *sees, "-frames:v", str(n), f + ".part.ogv")
+                os.replace(f + ".part.ogv", f)
+            many = int((long - 0.5) * fps // n) + 1
+            with cf.ThreadPoolExecutor(16) as ex: list(ex.map(bit, range(many)))
+            with open(os.path.join(cut, "all.txt"), "w") as f: f.writelines("file '%03d.ogv'\n" % i for i in range(many))
+            run("-f", "concat", "-safe", "0", "-i", os.path.join(cut, "all.txt"), "-i", a["path"], "-map", "0:v:0", "-map", "1:a:0?", "-c:v", "copy", *hears, tmp)
         os.replace(tmp, to)
     o = subprocess.run([FFMPEG, "-hide_banner", "-i", to], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
     h, m, s = re.search(r"Duration: (\d+):(\d+):([\d.]+)", o).groups()
@@ -166,7 +185,7 @@ def main():
     jobs = [(p[0], a) for p in parts for a in p[-1] if a["kind"] == "film"]
     if "films" in STEPS or "list" in STEPS:
         jobs.sort(key=lambda j: -os.path.getsize(j[1]["path"]))
-        with cf.ThreadPoolExecutor(16) as ex: list(ex.map(film, jobs))
+        with cf.ThreadPoolExecutor(1 if "one" in STEPS else 16) as ex: list(ex.map(film, jobs))
         print("films, min:", round(sum(a["long"] for _, a in jobs) / 60))
     if "list" in STEPS:
         info = json.load(open(os.path.join(WORK, "commons_w.json"), encoding="utf-8"))
