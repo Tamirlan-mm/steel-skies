@@ -1,0 +1,223 @@
+# What lies in the folders of the T-34-85. How to read it: see tiger.txt.
+
+## outside | СНАРУЖИ | OUTSIDE | форма корпуса и башни, катки, швы, краска | the shape of hull and turret, wheels, welds, paint
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/07 | Кубинка, № 340: справа | Kubinka, No. 340: right
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/08 | Кубинка, № 340: слева | Kubinka, No. 340: left
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/12 | Кубинка: корма, выхлоп | Kubinka: rear, exhausts
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/09 | № 340 зимой | No. 340 in winter
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/10 | № 340: левый борт | No. 340: left side
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/11 | № 340: спереди слева | No. 340: front left
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/02 | Кубинка, № 35: сбоку | Kubinka, No. 35: side
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/03 | Кубинка, № 35: спереди | Kubinka, No. 35: front
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/01 | № 35 в старом зале | No. 35 in the old hall
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/15 | № 101: прямо спереди | No. 101: head on
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/14 | № 101: правый борт | No. 101: right side
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/16 | № 101: спереди слева | No. 101: front left
+photo:Чертежи/05_kubinka_t34_85_35_340_and_details/13 | «Димитрий Донской» | The Dimitry Donskoy
+photo:Фото/01_exterior_museums/06 | № 70 во дворе музея | No. 70 in the yard
+photo:Фото/01_exterior_museums/11 | Мунстер: общий вид | Munster: the whole
+photo:Фото/01_exterior_museums/09 | Мунстер: спереди сбоку | Munster: front and side
+photo:Фото/01_exterior_museums/15 | Мунстер: левый борт | Munster: left side
+photo:Фото/01_exterior_museums/14 | Мунстер: катки, траки | Munster: wheels, tracks
+photo:Фото/01_exterior_museums/12 | Мунстер: люк и пулемёт | Munster: hatch, gun ball
+photo:Фото/01_exterior_museums/13 | Мунстер: маска пушки | Munster: the mantlet
+photo:Фото/01_exterior_museums/16 | Бовингтон: башня | Bovington: the turret
+photo:Фото/01_exterior_museums/17 | Лондон, № 181 | London, No. 181
+photo:Фото/03_interior_crew_and_turret/16 | № 181: спереди справа | No. 181: front right
+photo:Фото/03_interior_crew_and_turret/14 | № 181: лоб и маска | No. 181: front, mantlet
+photo:Фото/03_interior_crew_and_turret/18 | № 181: сверху | No. 181: from above
+photo:Фото/03_interior_crew_and_turret/19 | № 181: корма | No. 181: the rear
+photo:Фото/03_interior_crew_and_turret/12 | № 181: бак и катки | No. 181: fuel drum, wheels
+photo:Фото/03_interior_crew_and_turret/24 | № 181: бак вблизи | No. 181: the fuel drum
+photo:Фото/03_interior_crew_and_turret/13 | № 181: бревно на борту | No. 181: the log
+photo:Фото/03_interior_crew_and_turret/15 | № 181: гусеница | No. 181: the track
+photo:Фото/01_exterior_museums/18 | № 181: катки и траки | No. 181: wheels, track
+photo:Фото/01_exterior_museums/19 | Сомюр: с экипажем | Saumur: with a crew
+photo:Фото/01_exterior_museums/20 | Лоб и башня, в пустыне | Front, turret, in a desert
+photo:Фото/01_exterior_museums/21 | Борт, в пустыне | Side, in a desert
+photo:Фото/01_exterior_museums/22 | Корма, в пустыне | Rear, in a desert
+photo:Фото/01_exterior_museums/23 | Курсовой пулемёт | The hull machine gun
+photo:Фото/01_exterior_museums/24 | Замосць: башня сверху | Zamosc: turret from above
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/17 | Башня № 300 | Turret No. 300
+photo:Фото/01_exterior_museums/26 | Москва: литьё башни | Moscow: turret casting
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/14 | Крыша башни: вентилятор | Turret roof: ventilator
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/15 | Крыша башни: люки | Turret roof: hatches
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/16 | Башня и борт: поручни | Turret, side: handrails
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/07 | Крыша башни и моторная | Turret roof, engine deck
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/08 | Башня сзади | The turret from behind
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/09 | Башня и правый борт | Turret and right side
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/10 | Башня, камуфляж | Turret, camouflage
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/13 | Корма в грязи | The rear in mud
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/02 | Лоб, запасные траки | Front, spare track links
+photo:Фото/04_interior_engine_and_drivetrain/15 | Каток и ленивец | Road wheel and idler
+photo:Фото/04_interior_engine_and_drivetrain/16 | Гусеница сверху | The track from above
+photo:Фото/01_exterior_museums/27 | Черноголовка: катки | Chernogolovka: wheels
+photo:Фото/01_exterior_museums/28 | Черноголовка: общий вид | Chernogolovka: the whole
+photo:Фото/01_exterior_museums/30 | Казахстан, № 101 | Kazakhstan, No. 101
+
+## inside | ВНУТРИ | INSIDE | места экипажа, пушка, укладки, приборы | the places of the crew, the gun, racks and gauges
+photo:Фото/03_interior_crew_and_turret/01 | Казённик пушки снизу | The breech from below
+photo:Фото/03_interior_crew_and_turret/04 | С места мехвода назад | Back from the driver
+photo:Фото/03_interior_crew_and_turret/02 | Боевое отделение | The fighting space
+photo:Фото/03_interior_crew_and_turret/05 | Сиденье, вид в башню | Seat, up to the turret
+photo:Фото/03_interior_crew_and_turret/03 | Место мехвода, приборы | Driver's place, gauges
+photo:Фото/03_interior_crew_and_turret/09 | Левый борт у мехвода | Left side by the driver
+photo:Фото/03_interior_crew_and_turret/10 | Рычаги мехвода | The driver's levers
+photo:Фото/03_interior_crew_and_turret/08 | Место пулемётчика | The hull gunner's seat
+photo:Фото/03_interior_crew_and_turret/06 | Сиденья и ящики | Seats and boxes
+photo:Фото/03_interior_crew_and_turret/07 | Сиденья, светлый кадр | Seats, a brighter shot
+photo:Фото/03_interior_crew_and_turret/11 | Люк мехвода открыт | The driver's hatch open
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/03 | Мехвод в люке | The driver in his hatch
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/11 | Крышка люка изнутри | The hatch lid, inside
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/12 | Сверху через люк башни | Down the turret hatch
+photo:Фото/01_exterior_museums/29 | Башня в разрезе | The turret cut open
+photo:Повреждения/01_photos_battle_damage_and_trials/43 | Т-34-76: к мотору | T-34-76: to the engine
+photo:Повреждения/01_photos_battle_damage_and_trials/49 | Т-34-76: место мехвода | T-34-76: driver's place
+film:Видео/03_turret_gun_and_parts/07 | Осмотр, часть 1 (англ.) | A tour, part 1
+film:Видео/03_turret_gun_and_parts/08 | Осмотр, часть 1 (рус.) | A tour, part 1 (Russian)
+film:Видео/03_turret_gun_and_parts/09 | Вокруг и внутри | Around and inside
+
+## engine | ДВИГАТЕЛЬ | ENGINE | двигатель под люком, запуск и звук мотора | the engine under its hatch, its start and sound
+photo:Фото/04_interior_engine_and_drivetrain/02 | В-2-34, Кубинка | V-2-34, Kubinka
+paper:Фото/04_interior_engine_and_drivetrain/03 | Табличка к В-2-34 | The plate of the V-2-34
+photo:Фото/04_interior_engine_and_drivetrain/07 | В-2, вид сбоку | V-2, from the side
+photo:Фото/04_interior_engine_and_drivetrain/08 | В-2, вид с торца | V-2, from its end
+photo:Фото/04_interior_engine_and_drivetrain/04 | В-2 в разрезе, Парола | V-2 cut open, Parola
+photo:Фото/04_interior_engine_and_drivetrain/05 | В-2 с вентилятором | V-2 with its fan
+photo:Фото/04_interior_engine_and_drivetrain/06 | Цилиндры в разрезе | The cylinders cut open
+photo:Фото/04_interior_engine_and_drivetrain/10 | Поршень в разрезе | A piston cut open
+photo:Фото/04_interior_engine_and_drivetrain/09 | Верхняя Пышма, музей | Verkhnyaya Pyshma
+photo:Повреждения/01_photos_battle_damage_and_trials/44 | Картер и шатуны, США | Crankcase, rods, USA
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/01 | Двигатель, люк открыт | The engine, hatch open
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/05 | Заливают воду | Filling the water
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/04 | Осмотр отсека | A look into the bay
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/06 | Ведро и люк отсека | A bucket at the bay
+photo:Фото/04_interior_engine_and_drivetrain/01 | Отсек изнутри башни | The bay from inside
+photo:Фото/04_interior_engine_and_drivetrain/11 | Шестерни коробки | The gears of the gearbox
+photo:Фото/04_interior_engine_and_drivetrain/12 | Вентилятор и фрикцион | Fan and side clutch
+photo:Фото/04_interior_engine_and_drivetrain/13 | Коробка передач, сверху | Gearbox, from above
+photo:Фото/04_interior_engine_and_drivetrain/14 | Коробка передач, стартёр | Gearbox and starter
+photo:Повреждения/01_photos_battle_damage_and_trials/45 | Коробка передач, США | The gearbox, USA
+film:Видео/04_engine_start_and_mechanics/01 | Запуск и задний ход | Start and reverse
+film:Видео/04_engine_start_and_mechanics/03 | Первый запуск, музей | First start, a museum
+film:Видео/04_engine_start_and_mechanics/04 | Запуск и выезд | Start and driving out
+film:Видео/04_engine_start_and_mechanics/05 | Запуск, Ленобласть 1 | Start, Leningrad 1
+film:Видео/04_engine_start_and_mechanics/06 | Запуск, Ленобласть 2 | Start, Leningrad 2
+film:Видео/04_engine_start_and_mechanics/07 | Первый запуск, ремонт | First start after repair
+film:Видео/04_engine_start_and_mechanics/08 | Запуск в цеху | Started in a workshop
+film:Видео/04_engine_start_and_mechanics/09 | Стартёр и маховик | Starter and flywheel
+film:Видео/04_engine_start_and_mechanics/10 | Запись звука танка | Recording its sound
+film:Видео/04_engine_start_and_mechanics/11 | В-2 без танка | The V-2 on its own
+
+## plans | ЧЕРТЕЖИ | DRAWINGS | размеры модели | the dimensions of the model
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/01 | Четыре вида, размеры | Four views, dimensions
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/02_t34_85_turret | Башня, размеры | Turret, dimensions
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/03_t34_85_side | Сбоку, размеры | Side, dimensions
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/04_t34_85_top | Сверху, размеры | Top, dimensions
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/05_t34_85_front | Спереди, размеры | Front, dimensions
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/06_t34_85_rear | Сзади, размеры | Rear, dimensions
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/07_t34_85_4view | Четыре вида | Four views
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/08_t34_85_4view | Четыре вида, масштаб | Four views, a scale
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/08_t34_russian | Размеры в мм, детали | In millimetres, details
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/09_t34_85_color | № 183, в цвете | No. 183, in colour
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/07_t34_85_vozilo | Югославский «Возило А» | The Yugoslav Vozilo A
+paper:Чертежи/03_t34_85_blueprints_with_dimensions/09_t34_russian | Т-34 1940 г., разрез | T-34 of 1940, cut open
+paper:Повреждения/01_photos_battle_damage_and_trials/57 | Пушка Д-5: места, 1943 | D-5 gun: places, 1943
+paper:Повреждения/01_photos_battle_damage_and_trials/58 | Д-5: наводчик, 1943 | D-5: the gunner, 1943
+paper:Повреждения/01_photos_battle_damage_and_trials/42 | Т-34-76: США, разрез | T-34-76: US, cut open
+paper:Повреждения/01_photos_battle_damage_and_trials/47 | Т-34-76: США, сбоку | T-34-76: US, from side
+paper:Повреждения/01_photos_battle_damage_and_trials/40 | Т-34-76: США, виды | T-34-76: US, two views
+paper:Повреждения/01_photos_battle_damage_and_trials/46 | Коробка передач, США | The gearbox, US drawing
+paper:Повреждения/01_photos_battle_damage_and_trials/39 | Ведущее колесо, США | Driving wheel, US sketch
+paper:Чертежи/05_kubinka_t34_85_35_340_and_details/17 | Табличка музея, Кубинка | The museum's plate
+paper:Фото/01_exterior_museums/10 | Табличка музея, Мунстер | The plate at Munster
+
+## moving | НА ХОДУ | ON THE MOVE | раскачка, гусеницы, грязь, звук на ходу | how it rocks, tracks, mud, the sound of driving
+film:Видео/01_driving_and_turning/01 | Задний ход | In reverse
+film:Видео/01_driving_and_turning/02 | Проба после ремонта | A trial after repair
+film:Видео/01_driving_and_turning/03 | День Тигра 2021 | Tiger Day 2021
+film:Видео/01_driving_and_turning/04 | Парола: в тумане | Parola: in the mist
+film:Видео/01_driving_and_turning/05 | Заезд на платформу | Onto a trailer
+film:Видео/01_driving_and_turning/07 | После реставрации | After its restoration
+film:Видео/01_driving_and_turning/08 | Снег, у музея | Snow, by a museum
+film:Видео/01_driving_and_turning/09 | Дым и манёвры | Smoke and manoeuvres
+film:Видео/01_driving_and_turning/10 | С места экипажа | From the crew's place
+film:Видео/01_driving_and_turning/11 | Через грязь и воду | Through mud and water
+film:Видео/01_driving_and_turning/12 | Парола: три машины | Parola: three vehicles
+film:Видео/02_firing_and_combat/13 | Полоса препятствий | An obstacle course
+
+## gun | БАШНЯ И ОГОНЬ | TURRET AND GUN | поворот башни, вспышка и дым выстрела | how the turret turns, flash and smoke of a shot
+film:Видео/02_firing_and_combat/03 | Выстрел, замедленно | A shot, slowed down
+film:Видео/02_firing_and_combat/01 | Стрельба, США | Firing, USA
+film:Видео/02_firing_and_combat/02 | Езда и выстрел | Driving and a shot
+film:Видео/02_firing_and_combat/04 | Показ в Англии, 2012 | A show in England, 2012
+film:Видео/02_firing_and_combat/05 | Холостой выстрел | A blank shot
+film:Видео/02_firing_and_combat/06 | Выстрел изнутри | A shot from inside
+film:Видео/02_firing_and_combat/07 | Выстрел 1 | Shot 1
+film:Видео/02_firing_and_combat/08 | Выстрел 2 | Shot 2
+film:Видео/02_firing_and_combat/09 | Выстрел 3 | Shot 3
+film:Видео/02_firing_and_combat/10 | Выстрел 4: вспышка | Shot 4: the flash
+film:Видео/02_firing_and_combat/11 | Выстрел 5 | Shot 5
+film:Видео/02_firing_and_combat/14 | Белый танк, 2 выстрела | White tank, two shots
+film:Видео/03_turret_gun_and_parts/06 | Поворот и выстрел | Turning and firing
+film:Видео/03_turret_gun_and_parts/03 | Поворот башни | The turret turning
+film:Видео/03_turret_gun_and_parts/01 | Электропривод, изнутри | Electric drive, inside
+film:Видео/03_turret_gun_and_parts/02 | Рукоятка поворота | The turning handle
+film:Видео/03_turret_gun_and_parts/04 | Электропривод, вблизи | Electric drive, close
+film:Видео/03_turret_gun_and_parts/05 | Механизм поворота | The turning gear
+
+## war | ХРОНИКА | IN THE WAR | вид танка на фронте: навеска, грязь, экипаж | the tank at the front: kit, dirt, crew
+photo:Фото/02_exterior_wwii_archive/07 | Ранний, пушка Д-5Т | An early one, D-5T gun
+photo:Повреждения/01_photos_battle_damage_and_trials/52 | Два ранних танка | Two early tanks
+photo:Повреждения/01_photos_battle_damage_and_trials/53 | Ранние танки, сбоку | Early tanks, side
+photo:Повреждения/01_photos_battle_damage_and_trials/54 | Опытный, 1943: слева | Trial tank, 1943: left
+photo:Повреждения/01_photos_battle_damage_and_trials/55 | Опытный, 1943: борт | Trial tank, 1943: side
+photo:Повреждения/01_photos_battle_damage_and_trials/56 | Опытный, 1943: справа | Trial tank, 1943: right
+photo:Повреждения/01_photos_battle_damage_and_trials/59 | Опытный, 1943: ствол | Trial tank, 1943: barrel
+photo:Повреждения/01_photos_battle_damage_and_trials/60 | Опытный, 1943: спереди | Trial tank, 1943: front
+photo:Фото/02_exterior_wwii_archive/11 | Колонна, Люблин-Брест | A column, Lublin-Brest
+photo:Фото/02_exterior_wwii_archive/13 | Белград: встреча | Belgrade: the welcome
+photo:Фото/02_exterior_wwii_archive/15 | Чехословацкая бригада | The Czechoslovak brigade
+photo:Фото/02_exterior_wwii_archive/06 | Будапешт, 1945 | Budapest, 1945
+photo:Фото/02_exterior_wwii_archive/12 | Бой за Прудник, 1945 | Prudnik, 1945
+photo:Фото/02_exterior_wwii_archive/09 | Колонна, 1945 | A column, 1945
+photo:Фото/02_exterior_wwii_archive/10 | Танк в лесу, 1945 | In a forest, 1945
+photo:Фото/02_exterior_wwii_archive/08 | «Владимир Маяковский» | The Vladimir Mayakovsky
+photo:Фото/02_exterior_wwii_archive/04 | На пути к Берлину | On the way to Berlin
+photo:Фото/02_exterior_wwii_archive/03 | Берлин, улица | Berlin, a street
+photo:Фото/02_exterior_wwii_archive/02 | Берлин, пехота и танки | Berlin, men and tanks
+photo:Фото/02_exterior_wwii_archive/01 | Бранденбургские ворота | The Brandenburg Gate
+photo:Фото/02_exterior_wwii_archive/05 | Дрезден | Dresden
+photo:Фото/02_exterior_wwii_archive/16 | Одолена-Вода, май 1945 | Odolena Voda, May 1945
+photo:Фото/02_exterior_wwii_archive/17 | Встреча с американцами | Meeting the Americans
+photo:Фото/02_exterior_wwii_archive/14 | Дорога на Триест | The road to Trieste
+photo:Фото/02_exterior_wwii_archive/18 | Корея: захваченные | Korea: captured
+photo:Повреждения/01_photos_battle_damage_and_trials/12 | Будапешт, 1956 | Budapest, 1956
+film:Видео/02_firing_and_combat/12 | Хроника: завод и бой | Newsreel: works, battle
+film:Повреждения/02_videos_real_damage_and_trials/04 | Хроника: испытания | Newsreel: the trials
+
+## damage | ПОВРЕЖДЕНИЯ | DAMAGE | пробоины, вмятины, копоть на модели | holes, dents and soot on the model
+photo:Повреждения/01_photos_battle_damage_and_trials/02 | Пробоина в башне | A hole in the turret
+photo:Повреждения/01_photos_battle_damage_and_trials/01 | Осмотр подбитого | A look at a wreck
+photo:Повреждения/01_photos_battle_damage_and_trials/03 | Подбитый, в реке | Knocked out, in a river
+photo:Повреждения/01_photos_battle_damage_and_trials/04 | Т-34-76: след в броне | T-34-76: a mark of a hit
+photo:Повреждения/01_photos_battle_damage_and_trials/15 | Неммерсдорф: башня 1 | Nemmersdorf: turret 1
+photo:Повреждения/01_photos_battle_damage_and_trials/16 | Неммерсдорф: башня 2 | Nemmersdorf: turret 2
+photo:Повреждения/01_photos_battle_damage_and_trials/14 | Неммерсдорф: мост 1 | Nemmersdorf: bridge 1
+photo:Повреждения/01_photos_battle_damage_and_trials/18 | Неммерсдорф: мост 2 | Nemmersdorf: bridge 2
+photo:Повреждения/01_photos_battle_damage_and_trials/23 | Т-34-76: башня сорвана | T-34-76: turret torn off
+photo:Повреждения/01_photos_battle_damage_and_trials/28 | Тали-Ихантала, 1944 | Tali-Ihantala, 1944
+photo:Повреждения/01_photos_battle_damage_and_trials/26 | Т-34-76: горит, 1 | T-34-76: on fire, 1
+photo:Повреждения/01_photos_battle_damage_and_trials/27 | Т-34-76: горит, 2 | T-34-76: on fire, 2
+photo:Повреждения/01_photos_battle_damage_and_trials/24 | Волгоград: без башни 1 | Volgograd: no turret 1
+photo:Повреждения/01_photos_battle_damage_and_trials/25 | Волгоград: без башни 2 | Volgograd: no turret 2
+photo:Повреждения/01_photos_battle_damage_and_trials/07 | Корея: сгоревший, 1950 | Korea: burnt, 1950
+photo:Повреждения/01_photos_battle_damage_and_trials/09 | Корея: надпись, 1950 | Korea: painted, 1950
+photo:Повреждения/01_photos_battle_damage_and_trials/06 | Корея: Ёнсан | Korea: Yongsan
+photo:Повреждения/01_photos_battle_damage_and_trials/08 | Корея: осмотр | Korea: examined
+photo:Повреждения/01_photos_battle_damage_and_trials/10 | Корея, сентябрь 1950 | Korea, September 1950
+photo:Повреждения/01_photos_battle_damage_and_trials/11 | Будапешт, 1956 | Budapest, 1956
+photo:Повреждения/01_photos_battle_damage_and_trials/20 | Исмаилия, Египет 1 | Ismailia, Egypt 1
+photo:Повреждения/01_photos_battle_damage_and_trials/21 | Исмаилия, Египет 2 | Ismailia, Egypt 2
+photo:Повреждения/01_photos_battle_damage_and_trials/22 | Голаны | The Golan Heights
+photo:Повреждения/01_photos_battle_damage_and_trials/05 | Карловац, Хорватия | Karlovac, Croatia

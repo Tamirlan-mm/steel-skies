@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageOps
 HOME, WORK, FFMPEG, LIST, TEXT = sys.argv[1:6]
 STEPS = sys.argv[6:] or ["fetch", "photos", "films", "list", "look"]
 TANK = os.path.splitext(os.path.basename(TEXT))[0]
-PACKS = os.path.join(HOME, "Материалы", "Германия", "Тигр")
+PACKS = os.path.join(HOME, "Материалы", *{"tiger": ("Германия", "Тигр"), "t34": ("СССР", "Т-34-85")}[TANK])
 GOT = os.path.join(HOME, "Архив игры (черновик)", "files")
 FULL, OUT = os.path.join(WORK, "full"), os.path.join(WORK, "Архив")
 LARGE, SMALL, WIDE = 5000, 960, 3840
@@ -38,7 +38,7 @@ def told():
             for y in x: walk(y)
         elif isinstance(x, dict):
             n = x.get("filename") or x.get("file")
-            if n: d[os.path.basename(n)] = (x.get("source_page") or x.get("source_url") or x.get("source") or "", x.get("channel") or "")
+            if n: d[os.path.basename(n)] = (x.get("source_page") or x.get("source_url") or x.get("source") or x.get("src") or "", x.get("channel") or "")
             else:
                 for y in x.values(): walk(y)
     for base in (PACKS, os.path.join(HOME, "Материалы", "Чертежи, описание набора")):
@@ -211,7 +211,9 @@ def main():
                 items.append(b)
             mine.append({"key": k, "name": ru, "name_en": en, "made": why, "made_en": why_en, "items": items})
         f = os.path.join(OUT, "list.json")
-        json.dump({TANK: mine}, open(f, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        every = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}      # the other tanks stay as they are
+        every[TANK] = mine
+        json.dump(every, open(f, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         for r, _, fs in os.walk(os.path.join(OUT, TANK)):
             for x in fs:
                 if os.path.normpath(os.path.relpath(os.path.join(r, x), OUT)) not in used: print("not in the list, taken away:", x); os.remove(os.path.join(r, x))
@@ -224,7 +226,7 @@ def main():
                 if not os.path.exists(f): continue
                 q = Image.open(f); q.thumbnail((206, 156)); im.paste(q, (i % 9 * 210, i // 9 * 176))
                 d.text((i % 9 * 210 + 2, i // 9 * 176 + 158), "%d %s" % (i + 1, a["title_en"]), fill="white")
-            im.save(os.path.join(WORK, "look_%s.jpg" % p[0]), quality=82)
+            im.save(os.path.join(WORK, "look_%s_%s.jpg" % (TANK, p[0])), quality=82)
 
 
 main()
