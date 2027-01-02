@@ -10,7 +10,7 @@ TANK = os.path.splitext(os.path.basename(TEXT))[0]
 PACKS = os.path.join(HOME, "Материалы", "Германия", "Тигр")
 GOT = os.path.join(HOME, "Архив игры (черновик)", "files")
 FULL, OUT = os.path.join(WORK, "full"), os.path.join(WORK, "Архив")
-LARGE, SMALL = 5000, 960
+LARGE, SMALL, WIDE = 5000, 960, 3840
 UA = {"User-Agent": "asset-fetch/1.0"}
 Image.MAX_IMAGE_PIXELS = None
 for d in (FULL, OUT): os.makedirs(d, exist_ok=True)
@@ -81,21 +81,21 @@ def ask(url): return urllib.request.urlopen(urllib.request.Request(url, headers=
 def fetch(parts):
     """The largest picture Commons has of each, who took it and on what terms."""
     names = sorted({a["wiki"] for p in parts for a in p[-1] if a["wiki"] and a["kind"] == "photo"})
-    f = os.path.join(WORK, "commons.json")
+    f = os.path.join(WORK, "commons_w.json")
     info = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
     todo = [n for n in names if n not in info]
     for i in range(0, len(todo), 40):
-        q = urllib.parse.urlencode({"action": "query", "format": "json", "prop": "imageinfo", "iiprop": "url|size|extmetadata", "iiextmetadatafilter": "Artist|LicenseShortName", "titles": "|".join("File:" + n for n in todo[i:i + 40])})
+        q = urllib.parse.urlencode({"action": "query", "format": "json", "prop": "imageinfo", "iiprop": "url|size|extmetadata", "iiurlwidth": WIDE, "iiextmetadatafilter": "Artist|LicenseShortName", "titles": "|".join("File:" + n for n in todo[i:i + 40])})
         r = json.load(ask("https://commons.wikimedia.org/w/api.php?" + q))["query"]
         back = {b["to"]: b["from"] for b in r.get("normalized", [])}
         for p in r["pages"].values():
             if "imageinfo" not in p: print("not at Commons:", p["title"]); continue
             e, m = p["imageinfo"][0], p["imageinfo"][0].get("extmetadata", {})
             said = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", m.get("Artist", {}).get("value", "")))).strip()
-            info[back.get(p["title"], p["title"])[5:].replace(" ", "_")] = {"url": e["url"], "w": e["width"], "by": said, "terms": m.get("LicenseShortName", {}).get("value", "")}
+            info[back.get(p["title"], p["title"])[5:].replace(" ", "_")] = {"url": e["url"] if e["width"] <= WIDE else e["thumburl"], "w": min(WIDE, e["width"]), "by": said, "terms": m.get("LicenseShortName", {}).get("value", "")}
         time.sleep(1)
     json.dump(info, open(f, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
-    end, got = time.time() + 480, 0
+    end, got = time.time() + 540, 0
     for p in parts:
         for a in p[-1]:
             e = info.get(a["wiki"])
@@ -109,8 +109,8 @@ def fetch(parts):
                 except urllib.error.HTTPError as x:
                     print(x.code, a["wiki"][:60])
                     if x.code != 429: break
-                    time.sleep(15 * (n + 1))
-            time.sleep(1.5)
+                    time.sleep(max(30, int(x.headers.get("Retry-After") or 0)))
+            time.sleep(4)
     print("fetched", got, "of", len(names))
 
 
@@ -120,8 +120,8 @@ def place(part, a, end, small=False): return os.path.join(OUT, TANK, part, "smal
 def photo(job):
     part, a = job
     to = place(part, a, ".jpg")
-    if os.path.exists(to): return
     src = os.path.join(FULL, key(a["wiki"])) if a["wiki"] else ""
+    if os.path.exists(to) and not (src and os.path.exists(src) and os.path.getmtime(src) > os.path.getmtime(to)): return
     im = ImageOps.exif_transpose(Image.open(src if src and os.path.exists(src) else a["path"])).convert("RGBA")
     flat = Image.new("RGBA", im.size, "white"); flat.alpha_composite(im); im = flat.convert("RGB")
     im.thumbnail((LARGE, LARGE), Image.LANCZOS); im.save(to, quality=91)
@@ -169,7 +169,7 @@ def main():
         with cf.ThreadPoolExecutor(16) as ex: list(ex.map(film, jobs))
         print("films, min:", round(sum(a["long"] for _, a in jobs) / 60))
     if "list" in STEPS:
-        info = json.load(open(os.path.join(WORK, "commons.json"), encoding="utf-8"))
+        info = json.load(open(os.path.join(WORK, "commons_w.json"), encoding="utf-8"))
         mine, used = [], set()
         for k, ru, en, why, why_en, all_ in parts:
             items = []
