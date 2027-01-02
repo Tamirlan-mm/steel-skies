@@ -45,6 +45,10 @@ def told():
         for r, _, fs in os.walk(base):
             for f in fs:
                 if f.endswith(".json"): walk(json.load(open(os.path.join(r, f), encoding="utf-8")))
+                if not f.endswith(".md"): continue
+                for l in open(os.path.join(r, f), encoding="utf-8"):      # a table: | `file` | ... | [who](address) |
+                    n, u = re.search(r"`([^`]+\.\w{3,4})`", l), re.search(r"\]\((https?://[^)\s]+)\)", l)
+                    if n and u: d.setdefault(os.path.basename(n.group(1)), (u.group(1), ""))
     return d
 
 
