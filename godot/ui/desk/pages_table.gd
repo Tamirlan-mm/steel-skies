@@ -10,7 +10,7 @@ const FRAME := Vector2(362.0, 201.8)           ## mm of the table that is looked
 const FADE := 0.28                             ## s from one table to another that lies in the same place
 const GLIDE := 0.46                            ## s along the table to the next papers
 const APART := 60.0                            ## mm of bare wood between the two pictures
-const WHERE := {"front": Vector2(0, 0), "folders": Vector2(1, 0), "order": Vector2(2, 0), "report": Vector2(3, 0), "door": Vector2(-1, 0), "room": Vector2(-2, 0), "wait": Vector2(0, 1)}      ## where which papers lie on the long table
+const WHERE := {"front": Vector2(0, 0), "folders": Vector2(1, 0), "order": Vector2(2, 0), "report": Vector2(3, 0), "door": Vector2(-1, 0), "room": Vector2(-2, 0), "wait": Vector2(0, 1), "archive": Vector2(0, -1), "shelf": Vector2(1, -1), "file": Vector2(2, -1)}      ## where which papers lie on the long table
 const HIGH := 12                               ## sheets under the cover of a folder that nobody sees
 const SLIDE := 0.34                            ## s a sheet takes to come from the edge
 
@@ -19,7 +19,7 @@ static var still := false                      ## no sheet slides and no line gr
 var menu: Menu
 var desk: Desk
 var side := "de"
-var scene := ""                                ## "front", "door", "room", "folders", "order", "report", "wait"; "": nothing lies there
+var scene := ""                                ## "front", "door", "room", "folders", "order", "report", "wait", "archive", "shelf", "file"; "": nothing lies there
 var chapter := "malinava"
 var from_hangar := false                       ## the campaign was asked for beside the tank: Esc goes back there
 var main_: Sheet                               ## the sheet that has the keys here
@@ -37,6 +37,8 @@ var _after := Callable()                       ## what is done when `top` is put
 var sound := DeskSound.new()
 var _ready_: Readiness                           ## how far the next fight has got
 var _way: Tween                                ## along the table
+var _shelf_ := ""                               ## whose two folders of the archive lie here: "tanks", "days"
+var _bits: Array[Sheet] = []                   ## the pieces out of a folder of the archive
 var others: RoomPages                          ## the papers of those who play together
 
 
@@ -66,6 +68,7 @@ func _lay(d: Desk, what: String) -> void:
 	if _old: _old.queue_free()
 	_old = desk
 	if _old: _still(_old)
+	_films_off()
 	desk = d
 	scene = what
 	side = d.side
@@ -131,6 +134,7 @@ func _fade(d: Desk) -> void:
 
 ## Everything off the screen: the fight or the hangar has the picture again.
 func put_away() -> void:
+	_films_off()
 	scene = ""
 	top = null
 	tops = []
@@ -213,6 +217,7 @@ func _chosen(what: String) -> void:
 		"campaign": folders()
 		"fight": _over(FreePage.page(side, menu, func() -> void: went.emit("fight"), _back), Vector2(-24, -16), 2.2, func() -> void:
 			if menu.table_side() != side: front())
+		"archive": archive()
 		"settings": _settings()
 		"tongue": menu.put("tongue", Tongue.EN if Tongue.to == Tongue.RU else Tongue.RU)
 		_: went.emit(what)
@@ -376,6 +381,7 @@ func _scrap_says(what: String, key: String) -> void:
 
 
 func _straighten(d: Desk) -> void:
+	_films_off()
 	if d.has_meta("frame"): d.lean(d.get_meta("frame"), 0.0, still)
 	else: d.rest()
 	d.keys(main_)
@@ -396,6 +402,89 @@ func report(c: Chapter, b: Battle) -> void:
 	d.keys(main_)
 	_frame(d)
 	await _lay(d, "report")
+
+
+# ---- the archive
+
+## First: tanks or the campaign.
+func archive() -> void:
+	var k := menu.table_side()
+	await _two_folders("archive", k, [
+		[k, ArchivePages.cover(k, "ТАНКИ", "фото, фильмы, чертежи", ["ТАНКИ НАШЕЙ ИГРЫ", "", "\"Тигр\"", "Т-34-85"], "Panzerkampfwagen", "1"), _shelf.bind("tanks")],
+		[k, ArchivePages.cover(k, "КАМПАНИЯ", "карты, приказы, фото", ["МЕСТА И ДНИ", "", "Малиновка", "22 июля 1944 года"], "Lagekarten, Befehle", "2"), _shelf.bind("days")]],
+		ArchivePages.slip(k, "Архив: из чего сделана игра.", "Что смотрим: танки или кампанию?", "Назад к столу", _back))
+
+
+## Then whose: each folder is as its own army had it.
+func _shelf(which: String) -> void:
+	_shelf_ = which
+	var tanks := which == "tanks"
+	var all := []
+	for k: String in ["de", "ru"]:
+		var key: String = ("tiger" if k == "de" else "t34") if tanks else "malinava_" + k
+		var n := ArchivePages.pieces(key).size()
+		var lines := ["ТЯЖЁЛЫЙ ТАНК" if k == "de" else "СРЕДНИЙ ТАНК", "", "Tiger 131, Ausf. E" if k == "de" else "№ 340, Кубинка"] if tanks else ["ГЕРМАНСКАЯ СТОРОНА" if k == "de" else "СОВЕТСКАЯ СТОРОНА", "", "22 июля 1944 года"]
+		var what := ("\"ТИГР\"" if k == "de" else "Т-34-85") if tanks else "МАЛИНОВКА"
+		all.append([k, ArchivePages.cover(k, what, "фото, фильмы, чертежи" if tanks else "карты, приказы, фото", lines, "Pz.Kpfw. VI" if tanks else "Lagekarten, Befehle", "34" if tanks else "17", "" if n > 0 else "ещё не разобрано"), _file.bind(k, key, what)])
+	await _two_folders("shelf", menu.table_side(), all, ArchivePages.slip(menu.table_side(), "Архив: танки." if tanks else "Архив: кампания.", "Чью папку возьмёшь?", "Назад к папкам", _back))
+
+
+## `all`: [whose, its cover, what happens when it is taken], twice.
+func _two_folders(name_: String, whose: String, all: Array, slip_: Page) -> void:
+	var d := Desk.new(whose)
+	row = []
+	for i in 2:
+		var at := Vector2(-86.0 + 172.0 * i, -17.0 - 3.0 * i)
+		var turn: float = [-1.7, 1.2][i]
+		_filled(d, all[i][0], at, turn)
+		var p: Page = all[i][1]
+		var s := d.put(p, at, turn, HIGH)
+		var line := p.draw(PackedVector2Array([Vector2(40, 57.0), Vector2(75, 56.2), Vector2(112, 56.5)]), 1.9, Mark.RED)
+		line.grow(0.0, 0.0)
+		Bits.whole(p, ["левая папка", "правая папка"][i], all[i][2], _lift.bind(d, s, line))
+		row.append(s)
+	main_ = d.put(slip_, Vector2(-14, 98), -0.4)
+	d.set_down(Things.pencil(d.side), Vector2(0, -20), 93.0)
+	d.keys(row[0] if d.side == "de" else row[1])
+	await _lay(d, name_)
+
+
+## An open folder: the list of what is in it, and the things themselves beside it.
+func _file(k: String, key: String, title: String) -> void:
+	var all := ArchivePages.pieces(key)
+	if all.is_empty():
+		tell("Эту папку ещё не разобрали. Пока для образца открыт «Тигр»." if ArchivePages.home() != "" else "Здесь пусто: рядом с игрой нет папки «Архив».")
+		return
+	var d := Desk.new(k)
+	row = []
+	var under_ := Page.new(Vector2(134, 206), CampaignPages.CARD[k], k)
+	under_.dense(2.0)
+	d.put(under_, Vector2(-137, 2), -0.9)
+	main_ = d.put(ArchivePages.contents(k, title, all, _look_at, _back), Vector2(-135, 1), 0.6)
+	_bits = []
+	for i in all.size():
+		var p := ArchivePages.piece(k, i, all[i], _look_at.bind(i))
+		_bits.append(d.put(p, ArchivePages.PLACES[i], ArchivePages.TURNS[i]))
+	d.keys(main_)
+	await _lay(d, "file")
+
+
+## Down to a piece; a film begins to run. Once more: up again.
+func _look_at(i: int) -> void:
+	if scene != "file" or i >= _bits.size(): return
+	var s := _bits[i]
+	if desk.on == s:
+		if desk.gone() > 0.4: _straighten(desk)
+		return
+	_films_off()
+	desk.lean(s, -1.0, still)
+	var f := ArchivePages.strip(s.page)
+	if f: f.start()
+
+
+func _films_off() -> void:
+	if scene != "file": return
+	for s: Sheet in _bits: if is_instance_valid(s) and ArchivePages.strip(s.page): ArchivePages.strip(s.page).stop()
 
 
 # ---- while the land is fetched
@@ -451,8 +540,11 @@ func _back() -> void:
 	elif top: _off()
 	elif scene == "wait": went.emit("leave")
 	elif others and others.here(): others.back()
-	elif desk.on and desk.on != desk.get_meta("frame", null): _straighten(desk)
+	elif desk.on and not (desk.has_meta("frame") and desk.on == desk.get_meta("frame")): _straighten(desk)
 	elif scene == "order": folders()
+	elif scene == "archive": front()
+	elif scene == "shelf": archive()
+	elif scene == "file": _shelf(_shelf_)
 	elif scene == "front":                 # nowhere to go back to: the way out is shown
 		var all := main_.page.live()
 		all[-1].grab_focus()
@@ -461,7 +553,10 @@ func _back() -> void:
 
 func _input(e: InputEvent) -> void:
 	if not visible or desk == null or top or not e is InputEventKey or not e.is_pressed(): return
-	if scene == "folders": _between(e)
+	if scene in ["folders", "archive", "shelf"]: _between(e)
+	elif scene == "file" and desk.on in _bits and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right")):
+		get_viewport().set_input_as_handled()
+		_look_at(posmod(_bits.find(desk.on) + (1 if e.is_action_pressed("ui_right") else -1), _bits.size()))
 	elif others and others.here() and others.input(e): get_viewport().set_input_as_handled()
 	elif scene == "order" and (e as InputEventKey).physical_keycode == KEY_M and not e.is_echo():
 		get_viewport().set_input_as_handled()

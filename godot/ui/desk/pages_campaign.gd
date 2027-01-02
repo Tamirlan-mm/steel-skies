@@ -37,7 +37,7 @@ static func short_day(day: String) -> String:
 # ---- the folder
 
 ## The cover: the print of the office, a label with the place and the day, and whose papers they are. `number`: by hand.
-static func cover(side: String, size_mm: Vector2, place: String, when: String, lines: PackedStringArray, pencil := "", number := "") -> Page:
+static func cover(side: String, size_mm: Vector2, place: String, when: String, lines: PackedStringArray, pencil := "", number := "", file := "Gefechtsberichte 2. Kp.") -> Page:
 	var p := Page.new(size_mm, CARD[side], side)
 	p.paper = CARD[side].duplicate()
 	p.pitch = 3.35
@@ -47,7 +47,7 @@ static func cover(side: String, size_mm: Vector2, place: String, when: String, l
 		p.printed(12, 17, "Schwere Panzer-Abteilung 502", 6.6, "title")
 		p.table(12, 22, [w - 24.0], [0.01, 0.01], "=", false, false)
 		p.printed(12, 31, "Akte:", 4.4, "book")
-		p.typed(28, 31, "Gefechtsberichte 2. Kp.")
+		p.typed(28, 31, file)
 	else:
 		p.printed(6, 14, "НАРОДНЫЙ КОМИССАРИАТ ОБОРОНЫ", 4.4, "book", w - 12.0, HORIZONTAL_ALIGNMENT_CENTER)
 		p.printed(w * 0.5 - 40.0, 29, "Д Е Л О  №", 10.0, "title")
@@ -69,7 +69,7 @@ static func cover(side: String, size_mm: Vector2, place: String, when: String, l
 		p.printed(14, size_mm.y - 21.0, "Начато", 4.4, "book")
 		p.printed(14, size_mm.y - 12.0, "Окончено", 4.4, "book")
 		p.table(36, size_mm.y - 20.0, [42.0], [9.0, 0.01], "..", false, false)
-		p.note(37, size_mm.y - 22.0, short_day(when.get_slice(",", 0)).replace(".", ". ") + " г.", 6.0, Mark.VIOLET, -1.0)
+		if "19" in when: p.note(37, size_mm.y - 22.0, short_day(when.get_slice(",", 0)).replace(".", ". ") + " г.", 6.0, Mark.VIOLET, -1.0)
 	if pencil != "": p.note(14, size_mm.y - 46.0, pencil, 7.4, Mark.LEAD, -2.0)
 	return p
 

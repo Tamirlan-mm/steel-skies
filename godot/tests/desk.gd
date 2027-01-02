@@ -170,7 +170,7 @@ func _check(side: String) -> void:
 	var s := _main(d)
 	var p := s.page
 	var lines := p.live()
-	ok(lines.size() == 7, "%s: seven lines, not %d" % [side, lines.size()])
+	ok(lines.size() == 8, "%s: eight lines, not %d" % [side, lines.size()])
 	for f: String in p.faults(): ok(false, side + ": " + f)
 	for screen: Vector2i in [Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440)]:
 		root.size = screen
@@ -196,7 +196,7 @@ func _check(side: String) -> void:
 	_move(Vector2(5, 5))
 	await _wait(0.1)
 	said.clear()
-	lines[6].release_focus()
+	lines[7].release_focus()
 	for i in lines.size():
 		_press(KEY_DOWN)
 		await _wait(0.2)
@@ -206,7 +206,7 @@ func _check(side: String) -> void:
 		ok(said.size() == i + 1 and said[i] == FrontPage.NAMES[i], "%s: Enter on line %d gave %s" % [side, i + 1, said])
 		(lines[i] as Pieces.Choice).pick(false)
 	_press(KEY_UP)
-	ok(p.gui_get_focus_owner() == lines[5], side + ": the arrow does not go up")
+	ok(p.gui_get_focus_owner() == lines[6], side + ": the arrow does not go up")
 	_press(KEY_ESCAPE)
 	ok(gone[0] == 1, side + ": Esc is not heard")
 	await _wait(0.4)

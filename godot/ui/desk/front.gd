@@ -2,10 +2,10 @@ class_name FrontPage extends RefCounted
 ## The first page of the game, for each side on its own table. It is also the pattern for the others:
 ## page() writes the sheet, desk() lays the table round it.
 
-const NAMES := ["campaign", "fight", "net", "hangar", "settings", "tongue", "quit"]
+const NAMES := ["campaign", "fight", "net", "hangar", "archive", "settings", "tongue", "quit"]
 const LINES := {
-	"de": [["1.) Кампания", "Малиновка"], ["2.) Свободный бой", "на выбор"], ["3.) Вместе по сети", "до 16"], ["4.) Осмотр танка", "ангар"], ["5.) Настройки", "звук, мышь"], ["6.) Язык/Language", "English"], ["7.) Выход", ""]],
-	"ru": [["1. Кампания", "МАЛИНОВКА"], ["2. Свободный бой", "на выбор"], ["3. Вместе по сети", "до 16"], ["4. Осмотр танка", "ангар"], ["5. Настройки", "памятка"], ["6. Язык/Language", "English"], ["7. Выход", ""]],
+	"de": [["1.) Кампания", "Малиновка"], ["2.) Свободный бой", "на выбор"], ["3.) Вместе по сети", "до 16"], ["4.) Осмотр танка", "ангар"], ["5.) Архив игры", "фото, видео"], ["6.) Настройки", "звук, мышь"], ["7.) Язык/Language", "English"], ["8.) Выход", ""]],
+	"ru": [["1. Кампания", "МАЛИНОВКА"], ["2. Свободный бой", "на выбор"], ["3. Вместе по сети", "до 16"], ["4. Осмотр танка", "ангар"], ["5. Архив игры", "фото, видео"], ["6. Настройки", "памятка"], ["7. Язык/Language", "English"], ["8. Выход", ""]],
 }
 
 
@@ -13,7 +13,7 @@ const LINES := {
 static func page(side: String, then: Callable) -> Page:
 	var p := Page.new(Page.A5, "de") if side == "de" else Page.new(Page.RU_HALF, "ru")
 	var first := 82.0
-	var step := 13.0
+	var step := 11.5
 	if side == "de":
 		p.pitch = 3.3
 		p.paper.folds = [["h", 0.497, 1.0], ["v", 0.505, 0.7]]

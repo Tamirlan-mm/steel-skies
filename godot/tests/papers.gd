@@ -3,7 +3,7 @@ extends SceneTree
 ## All checks: godot --headless --path godot --script res://tests/papers.gd
 ## Pictures: xvfb-run ... godot --path godot --resolution 1920x1080 --fixed-fps 30 --script res://tests/papers.gd -- <folder> [which ...]
 
-const ALL := ["front_de", "front_ru", "free_de", "free_ru", "folders", "order_de", "order_ru", "map_de", "map_ru", "report_de", "report_ru", "settings_de", "settings_ru", "pause_de", "pause_ru", "wait_de", "wait_ru", "note_de", "note_ru"]
+const ALL := ["front_de", "front_ru", "free_de", "free_ru", "folders", "order_de", "order_ru", "map_de", "map_ru", "report_de", "report_ru", "settings_de", "settings_ru", "pause_de", "pause_ru", "wait_de", "wait_ru", "note_de", "note_ru", "archive_de", "archive_ru", "shelf_de", "days_ru", "file_de", "look_de", "film_de"]
 const SCREENS := [Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440)]
 var menu: Menu
 var t: TablePages
@@ -33,7 +33,7 @@ func _run() -> void:
 	t = TablePages.new().setup(menu)
 	root.add_child(t)
 	root.move_child(menu, -1)
-	var a := OS.get_cmdline_user_args()
+	var a := PackedStringArray(Array(OS.get_cmdline_user_args()).filter(func(w: String) -> bool: return not w.begins_with("--")))
 	if a.size() > 0: await _shots(a[0], a.slice(1) if a.size() > 1 else PackedStringArray(ALL))
 	else: await _checks()
 	quit(1 if bad else 0)
@@ -77,6 +77,13 @@ func _show(name_: String, side: String) -> void:
 		"folders":
 			await t.folders()
 			t.row[0].page.first()
+		"archive": await t.archive()
+		"shelf", "days":
+			await t._shelf("tanks" if name_ == "shelf" else "days")
+			t.row[0].page.first()
+		"file", "look", "film":              # needs --archive=<folder>
+			await t._file("de", "tiger", "\"ТИГР\"")
+			if name_ != "file": t._look_at(0 if name_ == "look" else 3)
 		"order": await t.order(side)
 		"map":
 			await t.order(side)
@@ -172,6 +179,7 @@ func _readable(what: String) -> void:
 					ok(Rect2(Vector2.ZERO, t.desk.size).has_point(_on_table(s, c, at)), "%s: \"%s\" is off a screen of %s" % [what, c.call("says"), screen])
 			var o := s.page.mm * 0.5
 			var px := (t.desk.on_screen(s, o + Vector2(0, 5)) - t.desk.on_screen(s, o - Vector2(0, 5))).length() / 10.0 * 1080.0 / t.desk.size.y
+			if t.scene == "file" and s in t._bits: continue            # those are read when he bends over them
 			for m: Node in s.page.body.get_children(): if m is Pieces.Typed:
 				ok((m as Pieces.Typed).pitch * 1.03 * px >= 14.8, "%s: \"%s\" has capitals of %.1f px" % [what, (m as Pieces.Typed).says().left(20), (m as Pieces.Typed).pitch * 1.03 * px])
 	root.size = SCREENS[0]
@@ -206,6 +214,7 @@ func _checks() -> void:
 		await _day(side)
 		for where: String in ["fight", "hangar"]: await _pause(side, where)
 		await _settings(side)
+		await _archive(side)
 	await _nothing_left()
 	if kept.is_empty(): DirAccess.remove_absolute(ProjectSettings.globalize_path(Menu.FILE))
 	else: FileAccess.open(Menu.FILE, FileAccess.WRITE).store_buffer(kept)
@@ -219,7 +228,7 @@ func _first(side: String) -> void:
 	ok(t.desk.side == side, "the table is not that of the tank: " + side)
 	var p := t.main_.page
 	var lines := p.live()
-	ok(lines.size() == 7, "%s: %d lines on the first page" % [side, lines.size()])
+	ok(lines.size() == 8, "%s: %d lines on the first page" % [side, lines.size()])
 	for w: String in ["net", "hangar", "quit"]:
 		heard.clear()
 		_click(_on_table(t.main_, lines[FrontPage.NAMES.find(w)]))
@@ -227,7 +236,7 @@ func _first(side: String) -> void:
 		ok(heard == [w], "%s: the line %s gave %s" % [side, w, heard])
 	_press(KEY_ESCAPE)
 	await _wait(0.1)
-	ok(t.scene == "front" and p.gui_get_focus_owner() == lines[6], side + ": Esc on the first page does not show the way out")
+	ok(t.scene == "front" and p.gui_get_focus_owner() == lines[7], side + ": Esc on the first page does not show the way out")
 	t.tell("Проверка записки от руки, несколько строк подряд, чтобы их сложить.")
 	await _wait(0.6)
 	await _reached(side + " note", t.top.page, func(m: Control) -> Vector2: return _on_table(t.top, m))
@@ -264,7 +273,7 @@ func _first(side: String) -> void:
 	await t.front()
 	await _wait(0.4)
 	# the settings
-	_click(_on_table(t.main_, t.main_.page.live()[4]))
+	_click(_on_table(t.main_, t.main_.page.live()[5]))
 	await _wait(1.0)
 	ok(t.top != null, side + ": no settings")
 	await _readable(side + " settings")
@@ -276,6 +285,62 @@ func _first(side: String) -> void:
 	_click(_on_table(t.top, _find(t.top.page, "Обратно")))
 	await _wait(1.0)
 	ok(t.top == null and t.scene == "front", side + ": the settings do not go away")
+
+
+## Tanks or campaign, whose folder, what is in it. With --archive=<folder> it is opened and every piece looked at.
+func _archive(side: String) -> void:
+	await t.front()
+	await _wait(0.4)
+	_click(_on_table(t.main_, t.main_.page.live()[FrontPage.NAMES.find("archive")]))
+	await _wait(1.0)
+	ok(t.scene == "archive" and t.row.size() == 2, side + ": no archive")
+	for which: String in ["days", "tanks"]:
+		await _readable("%s archive, %s" % [side, which])
+		for s: Sheet in t.row: for f: String in s.page.faults(): ok(false, "archive: " + f)
+		_click(_on_table(t.row[1 if which == "days" else 0], t.row[1 if which == "days" else 0].page.live()[0]))
+		await _wait(1.0)
+		ok(t.scene == "shelf" and t.row[0].page.side == "de" and t.row[1].page.side == "ru", side + ": not a folder of each side for " + which)
+		await _readable("%s shelf, %s" % [side, which])
+		for s: Sheet in t.row: for f: String in s.page.faults(): ok(false, "shelf: " + f)
+		_click(_on_table(t.row[1], t.row[1].page.live()[0]))
+		await _wait(0.8)
+		ok(t.scene == "shelf" and t.top != null, side + ": an empty folder says nothing")
+		_press(KEY_ESCAPE)
+		await _wait(0.6)
+		ok(t.scene == "shelf" and t.top == null, side + ": the note does not go away")
+		if which == "days":
+			_press(KEY_ESCAPE)
+			await _wait(1.0)
+			ok(t.scene == "archive", side + ": Esc does not lead back to the archive")
+	if ArchivePages.home() != "":
+		_click(_on_table(t.row[0], t.row[0].page.live()[0]))
+		await _wait(1.0)
+		ok(t.scene == "file" and t.desk.side == "de" and t._bits.size() == ArchivePages.pieces("tiger").size(), side + ": the folder of the Tiger does not open")
+		await _readable(side + " file")
+		for s: Sheet in t._bits: for f: String in s.page.faults(): ok(false, "piece: " + f)
+		await _reached(side + " file", t.main_.page, func(m: Control) -> Vector2: return _on_table(t.main_, m))
+		for i in t._bits.size():
+			var s := t._bits[i]
+			_click(_on_table(s, s.page.live()[0], Vector2(0.5, 0.4)))
+			await _wait(0.9)
+			ok(t.desk.on == s, "%s: piece %d is not looked at" % [side, i])
+			var o := s.page.mm * 0.5
+			ok((t.desk.on_screen(s, o + Vector2(0, 5)) - t.desk.on_screen(s, o - Vector2(0, 5))).length() / 10.0 * 1080.0 / t.desk.size.y * 1.95 * 1.03 >= 14.8, "%s: the words of piece %d are small" % [side, i])
+			for c: Vector2 in [Vector2.ZERO, s.page.mm]: ok(Rect2(Vector2.ZERO, t.desk.size).has_point(t.desk.on_screen(s, c)), "%s: piece %d is not all on the screen" % [side, i])
+			var film := ArchivePages.strip(s.page)
+			if film:
+				ok(film.runs() and film.picture != film.still, "%s: film %d does not run" % [side, i])
+				ok(AudioServer.get_bus_index("Music") < 0 or AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")), "the gramophone plays into the film")
+			_press(KEY_ESCAPE)
+			await _wait(0.9)
+			ok(t.desk.on == null and (film == null or not film.runs()), "%s: piece %d is not put back" % [side, i])
+		_press(KEY_ESCAPE)
+		await _wait(1.0)
+	ok(t.scene == "shelf", side + ": Esc does not lead back to the two folders")
+	for i in 2:
+		_press(KEY_ESCAPE)
+		await _wait(1.0)
+	ok(t.scene == "front", side + ": Esc does not lead back to the table")
 
 
 ## Folders, order, the map, off; the report and where one goes from it.
