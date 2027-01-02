@@ -58,9 +58,9 @@ def rows():
         l = l.strip()
         if l.startswith("## "): parts.append([x.strip() for x in l[3:].split("|")] + [[]]); continue
         if not l or l.startswith("#"): continue
-        where, ru, en = [x.strip() for x in l.split(" | ")]
+        where, ru, en, whose = ([x.strip() for x in l.split(" | ")] + [""])[:4]
         kind, where = where.split(":", 1)
-        a = {"kind": kind, "title": ru, "title_en": en, "wiki": "", "by": ""}
+        a = {"kind": kind, "title": ru, "title_en": en, "wiki": "", "by": "", "whose": whose}
         if "/" in where:
             d, n = where.rsplit("/", 1)
             d = os.path.join(PACKS, *d.split("/"))
@@ -173,6 +173,7 @@ UNKNOWN = ("в наборе не указано", "the pack does not say")
 
 
 def origin(a, info):
+    if a["whose"]: return a["whose"], a["whose"]
     e = info.get(a["wiki"])
     if e:
         who = e["by"] if 0 < len(e["by"]) < 60 else ""

@@ -1,4 +1,4 @@
-# What lies in the folders of the T-34-85. How to read it: see tiger.txt.
+# What lies in the folders of the T-34-85. How to read it: see tiger.txt. A fourth word, where there is one: whose name is printed on the photograph.
 
 ## outside | СНАРУЖИ | OUTSIDE | форма корпуса и башни, катки, швы, краска | the shape of hull and turret, wheels, welds, paint
 photo:Чертежи/05_kubinka_t34_85_35_340_and_details/07 | Кубинка, № 340: справа | Kubinka, No. 340: right
@@ -38,17 +38,17 @@ photo:Фото/01_exterior_museums/21 | Борт, в пустыне | Side, in a
 photo:Фото/01_exterior_museums/22 | Корма, в пустыне | Rear, in a desert
 photo:Фото/01_exterior_museums/23 | Курсовой пулемёт | The hull machine gun
 photo:Фото/01_exterior_museums/24 | Замосць: башня сверху | Zamosc: turret from above
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/17 | Башня № 300 | Turret No. 300
+photo:Фото/01_exterior_museums/25 | Башня № 300 | Turret No. 300
 photo:Фото/01_exterior_museums/26 | Москва: литьё башни | Moscow: turret casting
 photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/14 | Крыша башни: вентилятор | Turret roof: ventilator
 photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/15 | Крыша башни: люки | Turret roof: hatches
 photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/16 | Башня и борт: поручни | Turret, side: handrails
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/07 | Крыша башни и моторная | Turret roof, engine deck
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/08 | Башня сзади | The turret from behind
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/09 | Башня и правый борт | Turret and right side
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/10 | Башня, камуфляж | Turret, camouflage
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/13 | Корма в грязи | The rear in mud
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/02 | Лоб, запасные траки | Front, spare track links
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/07 | Крыша башни и моторная | Turret roof, engine deck | © Ivan Kurečka, 2007
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/08 | Башня сзади | The turret from behind | © Ivan Kurečka, 2007
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/09 | Башня и правый борт | Turret and right side | © Pavel Šenk, 2007
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/10 | Башня, камуфляж | Turret, camouflage | © Petr Koliba, 2007
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/13 | Корма в грязи | The rear in mud | © Ivan Kurečka, 2008
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/02 | Лоб, запасные траки | Front, spare track links | © Pavel Šenk, 2007
 photo:Фото/04_interior_engine_and_drivetrain/15 | Каток и ленивец | Road wheel and idler
 photo:Фото/04_interior_engine_and_drivetrain/16 | Гусеница сверху | The track from above
 photo:Фото/01_exterior_museums/27 | Черноголовка: катки | Chernogolovka: wheels
@@ -67,9 +67,9 @@ photo:Фото/03_interior_crew_and_turret/08 | Место пулемётчик�
 photo:Фото/03_interior_crew_and_turret/06 | Сиденья и ящики | Seats and boxes
 photo:Фото/03_interior_crew_and_turret/07 | Сиденья, светлый кадр | Seats, a brighter shot
 photo:Фото/03_interior_crew_and_turret/11 | Люк мехвода открыт | The driver's hatch open
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/03 | Мехвод в люке | The driver in his hatch
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/11 | Крышка люка изнутри | The hatch lid, inside
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/12 | Сверху через люк башни | Down the turret hatch
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/03 | Мехвод в люке | The driver in his hatch | © Pavel Šenk, 2007
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/11 | Крышка люка изнутри | The hatch lid, inside | © Pavel Šenk, 2007
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/12 | Сверху через люк башни | Down the turret hatch | © Pavel Šenk, 2007
 photo:Фото/01_exterior_museums/29 | Башня в разрезе | The turret cut open
 photo:Повреждения/01_photos_battle_damage_and_trials/43 | Т-34-76: к мотору | T-34-76: to the engine
 photo:Повреждения/01_photos_battle_damage_and_trials/49 | Т-34-76: место мехвода | T-34-76: driver's place
@@ -88,10 +88,10 @@ photo:Фото/04_interior_engine_and_drivetrain/06 | Цилиндры в раз
 photo:Фото/04_interior_engine_and_drivetrain/10 | Поршень в разрезе | A piston cut open
 photo:Фото/04_interior_engine_and_drivetrain/09 | Верхняя Пышма, музей | Verkhnyaya Pyshma
 photo:Повреждения/01_photos_battle_damage_and_trials/44 | Картер и шатуны, США | Crankcase, rods, USA
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/01 | Двигатель, люк открыт | The engine, hatch open
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/05 | Заливают воду | Filling the water
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/04 | Осмотр отсека | A look into the bay
-photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/06 | Ведро и люк отсека | A bucket at the bay
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/01 | Двигатель, люк открыт | The engine, hatch open | © Pavel Šenk, 2007
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/05 | Заливают воду | Filling the water | © Petr Koliba, 2007
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/04 | Осмотр отсека | A look into the bay | © Ivan Kurečka, 2008
+photo:Чертежи/04_t34_85_top_down_roof_and_engine_deck/06 | Ведро и люк отсека | A bucket at the bay | © Pavel Šenk, 2007
 photo:Фото/04_interior_engine_and_drivetrain/01 | Отсек изнутри башни | The bay from inside
 photo:Фото/04_interior_engine_and_drivetrain/11 | Шестерни коробки | The gears of the gearbox
 photo:Фото/04_interior_engine_and_drivetrain/12 | Вентилятор и фрикцион | Fan and side clutch
@@ -209,8 +209,8 @@ photo:Повреждения/01_photos_battle_damage_and_trials/23 | Т-34-76: �
 photo:Повреждения/01_photos_battle_damage_and_trials/28 | Тали-Ихантала, 1944 | Tali-Ihantala, 1944
 photo:Повреждения/01_photos_battle_damage_and_trials/26 | Т-34-76: горит, 1 | T-34-76: on fire, 1
 photo:Повреждения/01_photos_battle_damage_and_trials/27 | Т-34-76: горит, 2 | T-34-76: on fire, 2
-photo:Повреждения/01_photos_battle_damage_and_trials/24 | Волгоград: без башни 1 | Volgograd: no turret 1
-photo:Повреждения/01_photos_battle_damage_and_trials/25 | Волгоград: без башни 2 | Volgograd: no turret 2
+photo:Повреждения/01_photos_battle_damage_and_trials/24 | Т-34-76, Волгоград 1 | T-34-76, Volgograd 1
+photo:Повреждения/01_photos_battle_damage_and_trials/25 | Т-34-76, Волгоград 2 | T-34-76, Volgograd 2
 photo:Повреждения/01_photos_battle_damage_and_trials/07 | Корея: сгоревший, 1950 | Korea: burnt, 1950
 photo:Повреждения/01_photos_battle_damage_and_trials/09 | Корея: надпись, 1950 | Korea: painted, 1950
 photo:Повреждения/01_photos_battle_damage_and_trials/06 | Корея: Ёнсан | Korea: Yongsan
