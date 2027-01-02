@@ -109,7 +109,9 @@ def fetch(parts):
                 except urllib.error.HTTPError as x:
                     print(x.code, a["wiki"][:60])
                     if x.code != 429: break
-                    time.sleep(max(30, int(x.headers.get("Retry-After") or 0)))
+                    wait = max(30, int(x.headers.get("Retry-After") or 0))
+                    if time.time() + wait > end: print("asked to wait", wait, "s: run again after that; fetched", got); return
+                    time.sleep(wait)
             time.sleep(4)
     print("fetched", got, "of", len(names))
 
