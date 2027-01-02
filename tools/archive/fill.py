@@ -169,16 +169,19 @@ def film(job):
     if not os.path.exists(still): run("-ss", str(a["long"] * 0.3), "-i", to, "-vf", "thumbnail=60,scale='min(%d,iw)':-2" % SMALL, "-frames:v", "1", "-q:v", "2", still)
 
 
+UNKNOWN = ("в наборе не указано", "the pack does not say")
+
+
 def origin(a, info):
     e = info.get(a["wiki"])
     if e:
         who = e["by"] if 0 < len(e["by"]) < 60 else ""
         t = ", ".join(x for x in (who, "Wikimedia Commons", e["terms"]) if x)
         return t, t
-    if a["kind"] == "film": return ("YouTube, канал " + a["by"], "YouTube, channel " + a["by"]) if a["by"] else ("", "")
+    if a["kind"] == "film": return ("YouTube, канал " + a["by"], "YouTube, channel " + a["by"]) if a["by"] else UNKNOWN
     if "tankmuseum" in a["page"]: return "© Танковый музей, Бовингтон", "© The Tank Museum, Bovington"
     host = urllib.parse.urlparse(a["page"]).netloc.replace("www.", "")
-    return host, host
+    return (host, host) if host else UNKNOWN
 
 
 def main():
@@ -212,7 +215,7 @@ def main():
         for r, _, fs in os.walk(os.path.join(OUT, TANK)):
             for x in fs:
                 if os.path.normpath(os.path.relpath(os.path.join(r, x), OUT)) not in used: print("not in the list, taken away:", x); os.remove(os.path.join(r, x))
-        print("MB:", sum(os.path.getsize(os.path.join(r, x)) for r, _, fs in os.walk(OUT) for x in fs) >> 20, "without a source:", [b["title"] for p in mine for b in p["items"] if not b["from"]])
+        print("MB:", sum(os.path.getsize(os.path.join(r, x)) for r, _, fs in os.walk(OUT) for x in fs) >> 20, "without a source:", [b["title"] for p in mine for b in p["items"] if b["from"] == UNKNOWN[0]])
     if "look" in STEPS:
         for p in parts:
             n = len(p[-1]); im = Image.new("RGB", (9 * 210, (n + 8) // 9 * 176)); d = ImageDraw.Draw(im)
