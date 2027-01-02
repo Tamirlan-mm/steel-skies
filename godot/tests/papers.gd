@@ -3,7 +3,7 @@ extends SceneTree
 ## All checks: godot --headless --path godot --script res://tests/papers.gd
 ## Pictures: xvfb-run ... godot --path godot --resolution 1920x1080 --fixed-fps 30 --script res://tests/papers.gd -- <folder> [which ...]
 
-const ALL := ["front_de", "front_ru", "free_de", "free_ru", "folders", "order_de", "order_ru", "map_de", "map_ru", "report_de", "report_ru", "settings_de", "settings_ru", "pause_de", "pause_ru", "wait_de", "wait_ru", "note_de", "note_ru", "archive_de", "archive_ru", "shelf_de", "days_ru", "file_de", "look_de", "film_de"]
+const ALL := ["front_de", "front_ru", "free_de", "free_ru", "folders", "order_de", "order_ru", "map_de", "map_ru", "report_de", "report_ru", "settings_de", "settings_ru", "pause_de", "pause_ru", "wait_de", "wait_ru", "note_de", "note_ru", "archive_de", "archive_ru", "shelf_de", "days_ru", "file_de", "part_de", "look_de", "near_de", "film_de"]
 const SCREENS := [Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440)]
 var menu: Menu
 var t: TablePages
@@ -81,9 +81,18 @@ func _show(name_: String, side: String) -> void:
 		"shelf", "days":
 			await t._shelf("tanks" if name_ == "shelf" else "days")
 			t.row[0].page.first()
-		"file", "look", "film":              # needs --archive=<folder>
+		"file", "part", "look", "near", "film":              # needs --archive=<folder>
 			await t._file("de", "tiger", "\"ТИГР\"")
-			if name_ != "file": t._look_at(0 if name_ == "look" else 3)
+			if name_ == "file": return
+			await create_timer(0.6).timeout
+			var k := 0
+			for i in t._parts.size(): if t._parts[i].key == ("moving" if name_ == "film" else "outside"): k = i
+			await t._inside(k)
+			if name_ == "part": return
+			await create_timer(1.0).timeout
+			t._take_up(0)
+			while not t.loupe.fetched(): await process_frame
+			if name_ == "near": for i in 6: t.loupe.zoom(Loupe.STEP, t.size * Vector2(0.55, 0.4))
 		"order": await t.order(side)
 		"map":
 			await t.order(side)
@@ -179,7 +188,7 @@ func _readable(what: String) -> void:
 					ok(Rect2(Vector2.ZERO, t.desk.size).has_point(_on_table(s, c, at)), "%s: \"%s\" is off a screen of %s" % [what, c.call("says"), screen])
 			var o := s.page.mm * 0.5
 			var px := (t.desk.on_screen(s, o + Vector2(0, 5)) - t.desk.on_screen(s, o - Vector2(0, 5))).length() / 10.0 * 1080.0 / t.desk.size.y
-			if t.scene == "file" and s in t._bits: continue            # those are read when he bends over them
+			if t.scene == "part" and s in t._bits: continue            # those are read in the hands
 			for m: Node in s.page.body.get_children(): if m is Pieces.Typed:
 				ok((m as Pieces.Typed).pitch * 1.03 * px >= 14.8, "%s: \"%s\" has capitals of %.1f px" % [what, (m as Pieces.Typed).says().left(20), (m as Pieces.Typed).pitch * 1.03 * px])
 	root.size = SCREENS[0]
@@ -315,25 +324,18 @@ func _archive(side: String) -> void:
 	if ArchivePages.home() != "":
 		_click(_on_table(t.row[0], t.row[0].page.live()[0]))
 		await _wait(1.0)
-		ok(t.scene == "file" and t.desk.side == "de" and t._bits.size() == ArchivePages.pieces("tiger").size(), side + ": the folder of the Tiger does not open")
+		ok(t.scene == "file" and t.desk.side == "de" and t.row.size() == ArchivePages.parts("tiger").size(), side + ": the folder of the Tiger does not open")
 		await _readable(side + " file")
-		for s: Sheet in t._bits: for f: String in s.page.faults(): ok(false, "piece: " + f)
-		await _reached(side + " file", t.main_.page, func(m: Control) -> Vector2: return _on_table(t.main_, m))
-		for i in t._bits.size():
-			var s := t._bits[i]
-			_click(_on_table(s, s.page.live()[0], Vector2(0.5, 0.4)))
-			await _wait(0.9)
-			ok(t.desk.on == s, "%s: piece %d is not looked at" % [side, i])
-			var o := s.page.mm * 0.5
-			ok((t.desk.on_screen(s, o + Vector2(0, 5)) - t.desk.on_screen(s, o - Vector2(0, 5))).length() / 10.0 * 1080.0 / t.desk.size.y * 1.95 * 1.03 >= 14.8, "%s: the words of piece %d are small" % [side, i])
-			for c: Vector2 in [Vector2.ZERO, s.page.mm]: ok(Rect2(Vector2.ZERO, t.desk.size).has_point(t.desk.on_screen(s, c)), "%s: piece %d is not all on the screen" % [side, i])
-			var film := ArchivePages.strip(s.page)
-			if film:
-				ok(film.runs() and film.picture != film.still, "%s: film %d does not run" % [side, i])
-				ok(AudioServer.get_bus_index("Music") < 0 or AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")), "the gramophone plays into the film")
+		for i in t.row.size():
+			for f: String in t.row[i].page.faults(): ok(false, "a small folder: " + f)
+			for j in i: ok(not _lies(t.row[i]).intersects(_lies(t.row[j])), "%s: the folders %d and %d lie on one another" % [side, j, i])
+		for i in t._parts.size():
+			_click(_on_table(t.row[i], t.row[i].page.live()[0], Vector2(0.5, 0.5)))
+			await _wait(1.0)
+			await _part(side, i)
 			_press(KEY_ESCAPE)
-			await _wait(0.9)
-			ok(t.desk.on == null and (film == null or not film.runs()), "%s: piece %d is not put back" % [side, i])
+			await _wait(1.0)
+			ok(t.scene == "file", "%s: Esc does not lead back to the folders of the Tiger" % side)
 		_press(KEY_ESCAPE)
 		await _wait(1.0)
 	ok(t.scene == "shelf", side + ": Esc does not lead back to the two folders")
@@ -341,6 +343,118 @@ func _archive(side: String) -> void:
 		_press(KEY_ESCAPE)
 		await _wait(1.0)
 	ok(t.scene == "front", side + ": Esc does not lead back to the table")
+
+
+func _lies(s: Sheet) -> Rect2:
+	var r := Rect2(t.desk.on_screen(s, Vector2.ZERO), Vector2.ZERO)
+	for c: Vector2 in [Vector2(s.page.mm.x, 0), s.page.mm, Vector2(0, s.page.mm.y)]: r = r.expand(t.desk.on_screen(s, c))
+	return r.grow(-4.0)
+
+
+## One folder inside the folder: every leaf of it, and its first and last piece in the hands.
+func _part(side: String, i: int) -> void:
+	var items: Array = t._parts[i].items
+	var what := "%s, %s" % [side, t._parts[i].key]
+	ok(t.scene == "part" and t._part == i, what + ": it does not open")
+	var seen_ := 0
+	var leaves := (items.size() - 1) / 6 + 1
+	for leaf in leaves:
+		ok(t._from == leaf * 6 and t._bits.size() == mini(6, items.size() - t._from), "%s: leaf %d is not the right one" % [what, leaf])
+		for s: Sheet in t._bits + ([t.main_] as Array[Sheet]): for f: String in s.page.faults(): ok(false, "%s, leaf %d: %s" % [what, leaf, f])
+		for s: Sheet in t._bits: ok(Rect2(Vector2.ZERO, t.desk.size).encloses(_lies(s)), "%s: a piece of leaf %d is not all on the screen" % [what, leaf])
+		seen_ += t._bits.size()
+		if leaf == 0: await _readable(what)
+		if leaves > 1:
+			_press(KEY_PAGEDOWN)
+			await _wait(0.9)
+	ok(seen_ == items.size() and t._from == 0, what + ": not every piece is come to")
+	var b := t._bits[0]
+	_click(_on_table(b, b.page.live()[0], Vector2(0.5, 0.4)))
+	await _wait(0.6)
+	ok(t.loupe != null and t.loupe.i == 0, what + ": the piece is not taken up")
+	if t.loupe == null: return
+	await _hands(what)
+	_press(KEY_LEFT)                        # from the first to the last of all
+	await _wait(0.5)
+	ok(t.loupe.i == items.size() - 1, what + ": the arrows do not lead on")
+	await _hands(what)
+	_press(KEY_ESCAPE)
+	await _wait(1.0)
+	ok(t.loupe == null and t.scene == "part" and t._from == (leaves - 1) * 6, what + ": it is not put back among its own")
+	ok(AudioServer.get_bus_index(Gramophone.BUS) < 0 or not AudioServer.is_bus_mute(AudioServer.get_bus_index(Gramophone.BUS)), what + ": the gramophone stays silent")
+
+
+## What can be done with a piece in the hands.
+func _hands(what: String) -> void:
+	var l := t.loupe
+	while not l.fetched(): await process_frame
+	await _wait(0.5)
+	var a: Dictionary = l.all[l.i]
+	what += ", \"%s\"" % a.title
+	var screen := Rect2(Vector2.ZERO, l.size)
+	for f: String in l._words.faults(): ok(false, what + ": " + f)
+	ok(screen.encloses(l.shown()) and screen.encloses(l._slip.get_rect()) and not l.shown().intersects(l._slip.get_rect()), what + ": it is not all on the screen")
+	ok(l._slip.size.x / l._words.mm.x * 2.54 * 1.03 * 1080.0 / l.size.y >= 13.4, what + ": what is written is small")
+	if a.kind == "film":
+		await _wait(0.5)
+		ok(l.run.is_playing() and l.run.stream_position > 0.0 and l.picture == l.run.get_video_texture(), what + ": the film does not run")
+		_press(KEY_SPACE)
+		await _wait(0.2)
+		var was := l.run.stream_position
+		await _wait(0.4)
+		ok(absf(l.run.stream_position - was) < 0.05, what + ": it does not stop")
+		var r := l.line()
+		_click(Vector2(r.position.x + r.size.x * 0.5, r.get_center().y))
+		await _wait(0.3)
+		ok(absf(l.run.stream_position / l.long() - 0.5) < 0.15, "%s: the line leads to %.1f of %.1f s" % [what, l.run.stream_position, l.long()])
+		_press(KEY_SPACE)
+		await _wait(0.2)
+		ok(not l.halted and not l.run.paused, what + ": it does not go on")
+	else:
+		ok(l.picture.get_width() == Image.load_from_file(a.file).get_width(), what + ": not all its points are shown")
+	var at := l.size * Vector2(0.5, 0.35)
+	var on := (at - l.shown().position) / l.shown().size
+	for i in 5: _wheel(at, MOUSE_BUTTON_WHEEL_UP)
+	await _wait(0.8)
+	ok(l.near() > 2.2, what + ": the wheel does not bring it nearer")
+	ok((l.shown().position + l.shown().size * on).distance_to(at) < 3.0, what + ": it moves away under the pointer")
+	var c := l.shown().position
+	_drag(at, at + Vector2(-90, 30))
+	await _wait(0.3)
+	ok((l.shown().position - c).distance_to(Vector2(-90, 30)) < 3.0, "%s: the hand does not move it: %s" % [what, l.shown().position - c])
+	for i in 40: _drag(at, at + Vector2(500, 300))
+	await _wait(0.3)
+	ok(l.shown().intersects(screen.grow(-60.0)), what + ": it can be lost beyond the edge")
+	for i in 9: _wheel(at, MOUSE_BUTTON_WHEEL_DOWN)
+	await _wait(0.9)
+	ok(is_equal_approx(l.near(), 1.0) and screen.encloses(l.shown()), what + ": it does not go back to its size")
+
+
+func _wheel(at: Vector2, way: MouseButton) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = way
+		e.pressed = down
+		e.position = at
+		e.global_position = at
+		root.push_input(e, true)
+
+
+func _drag(from: Vector2, to_: Vector2) -> void:
+	for down: bool in [true, false]:
+		if not down:
+			var m := InputEventMouseMotion.new()
+			m.position = to_
+			m.global_position = to_
+			m.relative = to_ - from
+			m.button_mask = MOUSE_BUTTON_MASK_LEFT
+			root.push_input(m, true)
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = from if down else to_
+		e.global_position = e.position
+		root.push_input(e, true)
 
 
 ## Folders, order, the map, off; the report and where one goes from it.
