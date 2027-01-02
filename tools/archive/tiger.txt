@@ -2,13 +2,13 @@
 # its name is enough) or the key of a fetched photograph. A line with ## begins a folder: key | name | used for, twice.
 
 ## outside | СНАРУЖИ | OUTSIDE | форма корпуса и башни, катки, швы, краска | the shape of hull and turret, wheels, welds, paint
-photo:2ce5ae8bc476 | Спереди, три четверти | Front, three quarters
+photo:2ce5ae8bc476 | Прямо спереди | Head on
 photo:26b00a3c93d8 | Спереди сбоку | Front and side
 photo:4634d4229f42 | На ходу, с экипажем | Moving, with its crew
 photo:1d40c7b8c1da | В зале музея, вид 1 | In the hall, view 1
 photo:13a22bada96e | В зале музея, вид 2 | In the hall, view 2
 photo:21900df6414d | В зале музея, вид 3 | In the hall, view 3
-photo:9630b3138092 | Корма башни, крест | Turret rear, cross
+photo:9630b3138092 | Корма башни и крест | Turret and cross
 photo:8a3fa76dd1c1 | Ствол в сторону | The gun to one side
 photo:365b249be6af | Вид сбоку | From the side
 photo:4d7090d85817 | Вид сбоку, второй | From the side, again
@@ -29,19 +29,13 @@ photo:51c3f98ce9a9 | Сомюр: циммерит вблизи | Saumur: zimmeri
 photo:93e4f3c1fc57 | Сомюр: общий вид | Saumur: wide view
 photo:483750ca0825 | Кубинка: вид спереди | Kubinka: front
 photo:6b0525a922a2 | Кубинка: вид сбоку | Kubinka: from the side
-photo:56315a43d3f0 | Снегири: общий вид | Snegiri: whole tank
-photo:1244b13c1ab8 | Снегири: вид сбоку | Snegiri: from the side
 photo:fdbe97edaaf8 | Мунстер: борт | Munster: its side
 photo:3a34007a253d | Мунстер: лоб вблизи | Munster: front close up
 photo:82d5193f3eef | Мунстер: три четверти | Munster: three quarters
 photo:f844b41a161a | Вимутье: вид спереди | Vimoutiers: front
-photo:3e179695246e | Вимутье: катки, гусеница | Vimoutiers: wheels and track
+photo:3e179695246e | Вимутье: катки и трак | Vimoutiers: wheels, track
 photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/01 | Крыша башни и люк сверху | Turret roof and hatch
-photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/02 | Сверху с балкона 1 | From the balcony 1
-photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/03 | Сверху с балкона 2 | From the balcony 2
-photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/04 | Общий вид сверху | The whole from above
-photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/05 | Сомюр: корма сверху | Saumur: rear from above
-photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/06 | Сомюр: моторная плита | Saumur: engine deck
+photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/03 | Спереди, чуть сверху | Front, a little from above
 photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/07 | Корма, фильтры Файфель | Rear deck, Feifel filters
 photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/08 | Моторная плита сверху | Engine deck from above
 photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/09 | Решётки, открытый отсек | Grilles and open bay
@@ -49,9 +43,10 @@ photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/11 | Башенка
 photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/12 | Башенка и люк вблизи 2 | Cupola and hatch 2
 photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/13 | Люк заряжающего сверху | Loader's hatch from above
 photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/14 | Башня и корма сверху | Turret and deck from above
-photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/15 | Лоб корпуса сверху | Hull front from above
+photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/15 | Корма на ходу | The rear, moving
 photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/16 | Защёлка люка двигателя | Latch of the engine hatch
 photo:Чертежи/02_tiger1_top_down_roof_and_engine_deck/17 | Колпак на моторной плите | Dome on the engine deck
+photo:Повреждения/01_photos_battle_damage_and_trials/42 | В новом зале музея | In the new hall
 
 ## inside | ВНУТРИ | INSIDE | места экипажа, казённик, приборы, укладки | the crew's places, breech, dials, stowage
 photo:0d761ec23c75 | Место мехвода | The driver's place
@@ -63,7 +58,7 @@ photo:dd7a421237f3 | Место наводчика | The gunner's place
 photo:5f2f6b778ec7 | Пол башни и приводы | Turret floor and drives
 photo:06519b081428 | Кормовой люк башни | The rear turret hatch
 photo:12a3c6ffb13c | Пол и сиденье | Floor and seat
-photo:3b3dc7c9356b | Башня до реставрации | The turret before its repair
+photo:3b3dc7c9356b | Башня до реставрации | Turret before its repair
 photo:2743133f331f | Пушка снята с танка | The gun out of the tank
 photo:0efe10dd835d | Цапфы и маска изнутри | Trunnions, mantlet inside
 photo:c5e6dfce0991 | Нарезы ствола 88 мм | The rifling, 88 mm
@@ -82,6 +77,14 @@ photo:3727e8a54d1f | Курсоуказатель | The direction gyroscope
 photo:e46a251c1f95 | Прицел TZF 9c | The TZF 9c sight
 photo:e11b3d8083f1 | Дульный тормоз | The muzzle brake
 photo:f5e412ecd177 | Казённик сбоку | The breech from the side
+photo:Повреждения/01_photos_battle_damage_and_trials/22 | Отчёт: башня, сиденье | Report: turret, a seat
+photo:Повреждения/01_photos_battle_damage_and_trials/25 | Отчёт: прицел наводчика | Report: the gunner's sight
+photo:Повреждения/01_photos_battle_damage_and_trials/26 | Отчёт: борт, прибор | Report: side, vision block
+photo:Повреждения/01_photos_battle_damage_and_trials/27 | Отчёт: укладка снарядов | Report: the rounds
+photo:Повреждения/01_photos_battle_damage_and_trials/28 | Отчёт: стенка башни | Report: turret wall
+photo:Повреждения/01_photos_battle_damage_and_trials/29 | Отчёт: место мехвода | Report: the driver's place
+photo:Повреждения/01_photos_battle_damage_and_trials/23 | Отчёт: обзор командира | Report: commander's view
+photo:Повреждения/01_photos_battle_damage_and_trials/24 | Отчёт: обзор экипажа | Report: the crew's view
 film:Видео/03_turret_gun_and_parts/12 | Внутри и снаружи | Inside and out
 
 ## engine | ДВИГАТЕЛЬ | ENGINE | двигатель под люком, запуск и звук мотора | the engine under its hatch, its start and sound
@@ -114,13 +117,12 @@ film:Видео/04_engine_start_and_mechanics/03_tiger131_startup | Запуск
 film:Видео/04_engine_start_and_mechanics/04 | Запуск и прогрев, 2018 | Start and warming, 2018
 film:Видео/04_engine_start_and_mechanics/05 | Первый запуск, ремонт | First start after repair
 film:Видео/04_engine_start_and_mechanics/06 | Запуск и выезд | Start and driving out
-film:Видео/04_engine_start_and_mechanics/07 | Звук двигателя | The engine's sound
 film:Видео/04_engine_start_and_mechanics/08 | Прогазовка вблизи | Revving, close up
 film:Видео/04_engine_start_and_mechanics/09 | HL 230 на стенде | HL 230 on the stand
 film:Видео/04_engine_start_and_mechanics/10 | Как управлять «Тигром» | How to run a Tiger
 film:Видео/04_engine_start_and_mechanics/11 | Проверка перед пуском | Checks before the start
 film:Видео/04_engine_start_and_mechanics/12 | Звук, День Тигра 2017 | The sound, Tiger Day 2017
-film:Видео/04_engine_start_and_mechanics/13 | Запуск и прогрев | Start and warming
+film:Видео/04_engine_start_and_mechanics/13 | «Тигр» 912 на выставке | Tiger No. 912 on show
 
 ## plans | ЧЕРТЕЖИ | DRAWINGS | размеры модели | the dimensions of the model
 paper:Чертежи/01_tiger1_blueprints_with_dimensions/01 | Четыре вида, размеры | Four views, dimensions
@@ -130,6 +132,10 @@ paper:Чертежи/01_tiger1_blueprints_with_dimensions/04 | Сбоку, ра�
 paper:Чертежи/01_tiger1_blueprints_with_dimensions/05 | Сверху, размеры | Top, dimensions
 paper:Чертежи/01_tiger1_blueprints_with_dimensions/06 | «Тигр» H1, четыре вида | Tiger H1, four views
 paper:Чертежи/01_tiger1_blueprints_with_dimensions/07 | Разрез сбоку, цветной | Side cut open, in colour
+photo:Повреждения/01_photos_battle_damage_and_trials/30 | Разрез с подписями | Cut open, with names
+photo:Повреждения/01_photos_battle_damage_and_trials/32 | Разрез сбоку, чёрный | Side cut open, black
+photo:Повреждения/01_photos_battle_damage_and_trials/53 | Двигатель в разрезе | The engine cut open
+photo:Повреждения/01_photos_battle_damage_and_trials/43 | Труба для брода, рисунок | The fording pipe, drawn
 
 ## moving | НА ХОДУ | ON THE MOVE | раскачка, гусеницы, грязь, звук на ходу | how it rocks, tracks, mud, the sound of driving
 film:Видео/01_driving_and_turning/02_tiger131_driving | Грязь и дождь | Mud and rain
@@ -152,10 +158,8 @@ film:Видео/01_driving_and_turning/16 | День Тигра 2015 | Tiger Day
 
 ## gun | БАШНЯ И ОГОНЬ | TURRET AND GUN | поворот башни, вспышка и дым выстрела | how the turret turns, flash and smoke of a shot
 film:Видео/02_firing_and_combat/01 | Выстрел вблизи | A shot, close up
-film:Видео/02_firing_and_combat/02 | Несколько выстрелов | Several shots
-film:Видео/02_firing_and_combat/03 | Ход и огонь, без музыки | Moving, firing, no music
-film:Видео/02_firing_and_combat/08 | Выстрел, коротко | A shot, short
-film:Видео/02_firing_and_combat/09 | Работа пушки KwK 36 | The KwK 36 at work
+film:Видео/02_firing_and_combat/02 | Выстрелы, хроника | Shots, newsreel
+film:Видео/02_firing_and_combat/03 | Хроника, раскрашена | Newsreel, coloured
 film:Видео/03_turret_gun_and_parts/01 | Поворот башни, звук | Turret turning, sound
 film:Видео/03_turret_gun_and_parts/02 | Башня и ствол вблизи | Turret and barrel
 film:Видео/03_turret_gun_and_parts/04 | Башня вращается на ходу | Turning on the move
@@ -186,17 +190,19 @@ photo:5d97364ef035 | Погрузка снарядов 2 | Loading rounds 2
 photo:4fe005a1e36e | Ствол над полем | The gun over a field
 photo:Повреждения/01_photos_battle_damage_and_trials/03 | Тунис, 1943: захваченный | Tunisia, 1943: captured
 photo:Повреждения/01_photos_battle_damage_and_trials/04 | Тунис, 1943: осмотр | Tunisia, 1943: examined
-photo:Повреждения/01_photos_battle_damage_and_trials/05 | В Британии, изучение | In Britain, examined
+photo:Повреждения/01_photos_battle_damage_and_trials/05 | Лондон: осмотр «Тигра» | London: a look at it
 photo:Повреждения/01_photos_battle_damage_and_trials/06 | Тунис: «Тигр» № 712 | Tunisia: Tiger No. 712
 photo:Повреждения/01_photos_battle_damage_and_trials/20 | Харьков, Вост. фронт | Kharkov, eastern front
+photo:Повреждения/01_photos_battle_damage_and_trials/21 | Общий вид, ретушь | The whole, retouched
+photo:Повреждения/01_photos_battle_damage_and_trials/31 | Лондон: показ публике | London: shown to all
+photo:Повреждения/01_photos_battle_damage_and_trials/33 | Борт и номер на башне | Side, number on turret
 film:Видео/02_firing_and_combat/04 | Хроника: Курск, 1943 | Newsreel: Kursk, 1943
-film:Видео/02_firing_and_combat/05 | Хроника: бой и марш | Newsreel: fight and march
-film:Видео/02_firing_and_combat/06 | Хроника: ход, наводка | Newsreel: moving, aiming
-film:Видео/02_firing_and_combat/07 | Хроника: марш, огонь | Newsreel: march and fire
-film:Видео/03_turret_gun_and_parts/03 | Хроника: башня вращается | Newsreel: the turret turns
+film:Видео/02_firing_and_combat/05 | Фильм: история «Тигра» | Film: the Tiger's story
+film:Видео/02_firing_and_combat/06 | Хроника: пехота, танки | Newsreel: men and tanks
+film:Видео/02_firing_and_combat/07 | Хроника: башня и ход | Newsreel: turret, moving
 film:Повреждения/02_videos_real_damage_and_trials/01 | Хроника: Италия, 1944 | Newsreel: Italy, 1944
 film:Повреждения/02_videos_real_damage_and_trials/02 | С самолёта P-47 | From a P-47
-film:Повреждения/02_videos_real_damage_and_trials/03 | Курск, 1943: попадание | Kursk, 1943: a hit
+film:Повреждения/02_videos_real_damage_and_trials/03 | Бой, раскрашен | A fight, coloured
 
 ## damage | ПОВРЕЖДЕНИЯ | DAMAGE | пробоины, вмятины, копоть на модели | holes, dents and soot on the model
 photo:Повреждения/01_photos_battle_damage_and_trials/01 | След попадания | The mark of a hit
@@ -214,57 +220,14 @@ photo:Повреждения/01_photos_battle_damage_and_trials/16 | Итали�
 photo:Повреждения/01_photos_battle_damage_and_trials/17 | Брошенный, Лацио, 1944 | Abandoned, Latium, 1944
 photo:Повреждения/01_photos_battle_damage_and_trials/18 | Брошенный, Сицилия, 1943 | Abandoned, Sicily, 1943
 photo:Повреждения/01_photos_battle_damage_and_trials/19 | Брошенный, Франция, 1944 | Abandoned, France, 1944
-photo:Повреждения/01_photos_battle_damage_and_trials/21 | Кубинка, 1943: лист 1 | Kubinka, 1943: sheet 1
-photo:Повреждения/01_photos_battle_damage_and_trials/22 | Кубинка, 1943: лист 2 | Kubinka, 1943: sheet 2
-photo:Повреждения/01_photos_battle_damage_and_trials/23 | Кубинка, 1943: лист 3 | Kubinka, 1943: sheet 3
-photo:Повреждения/01_photos_battle_damage_and_trials/24 | Кубинка, 1943: лист 4 | Kubinka, 1943: sheet 4
-photo:Повреждения/01_photos_battle_damage_and_trials/25 | Кубинка, 1943: лист 5 | Kubinka, 1943: sheet 5
-photo:Повреждения/01_photos_battle_damage_and_trials/26 | Кубинка, 1943: лист 6 | Kubinka, 1943: sheet 6
-photo:Повреждения/01_photos_battle_damage_and_trials/27 | Кубинка, 1943: лист 7 | Kubinka, 1943: sheet 7
-photo:Повреждения/01_photos_battle_damage_and_trials/28 | Кубинка, 1943: лист 8 | Kubinka, 1943: sheet 8
-photo:Повреждения/01_photos_battle_damage_and_trials/29 | Кубинка, 1943: лист 9 | Kubinka, 1943: sheet 9
-photo:Повреждения/01_photos_battle_damage_and_trials/30 | Кубинка, 1943: лист 10 | Kubinka, 1943: sheet 10
-photo:Повреждения/01_photos_battle_damage_and_trials/31 | Кубинка, 1943: лист 11 | Kubinka, 1943: sheet 11
-photo:Повреждения/01_photos_battle_damage_and_trials/32 | Кубинка, 1943: лист 12 | Kubinka, 1943: sheet 12
-photo:Повреждения/01_photos_battle_damage_and_trials/33 | Кубинка, 1943: лист 13 | Kubinka, 1943: sheet 13
-photo:Повреждения/01_photos_battle_damage_and_trials/34 | Кубинка, 1943: лист 14 | Kubinka, 1943: sheet 14
-photo:Повреждения/01_photos_battle_damage_and_trials/35 | Кубинка, 1943: лист 15 | Kubinka, 1943: sheet 15
-photo:Повреждения/01_photos_battle_damage_and_trials/36 | Кубинка, 1943: лист 16 | Kubinka, 1943: sheet 16
-photo:Повреждения/01_photos_battle_damage_and_trials/37 | Кубинка, 1943: лист 17 | Kubinka, 1943: sheet 17
-photo:Повреждения/01_photos_battle_damage_and_trials/38 | Кубинка, 1943: лист 18 | Kubinka, 1943: sheet 18
-photo:Повреждения/01_photos_battle_damage_and_trials/39 | Кубинка, 1943: лист 19 | Kubinka, 1943: sheet 19
-photo:Повреждения/01_photos_battle_damage_and_trials/40 | Испытания СССР: лист 1 | Soviet trials: sheet 1
-photo:Повреждения/01_photos_battle_damage_and_trials/41 | Испытания СССР: лист 2 | Soviet trials: sheet 2
-photo:Повреждения/01_photos_battle_damage_and_trials/42 | Испытания СССР: лист 3 | Soviet trials: sheet 3
-photo:Повреждения/01_photos_battle_damage_and_trials/43 | Испытания СССР: лист 4 | Soviet trials: sheet 4
-photo:Повреждения/01_photos_battle_damage_and_trials/44 | Испытания СССР: лист 5 | Soviet trials: sheet 5
-photo:Повреждения/01_photos_battle_damage_and_trials/45 | Испытания СССР: лист 6 | Soviet trials: sheet 6
-photo:Повреждения/01_photos_battle_damage_and_trials/46 | Испытания СССР: лист 7 | Soviet trials: sheet 7
-photo:Повреждения/01_photos_battle_damage_and_trials/47 | Испытания СССР: лист 8 | Soviet trials: sheet 8
-photo:Повреждения/01_photos_battle_damage_and_trials/48 | Испытания СССР: лист 9 | Soviet trials: sheet 9
-photo:Повреждения/01_photos_battle_damage_and_trials/49 | Испытания СССР: лист 10 | Soviet trials: sheet 10
-photo:Повреждения/01_photos_battle_damage_and_trials/50 | Испытания СССР: лист 11 | Soviet trials: sheet 11
-photo:Повреждения/01_photos_battle_damage_and_trials/51 | Испытания СССР: лист 12 | Soviet trials: sheet 12
-photo:Повреждения/01_photos_battle_damage_and_trials/52 | Испытания СССР: лист 13 | Soviet trials: sheet 13
-photo:Повреждения/01_photos_battle_damage_and_trials/53 | Испытания СССР: лист 14 | Soviet trials: sheet 14
-photo:Повреждения/01_photos_battle_damage_and_trials/54 | Подбитый «Тигр»: лист 1 | A lost Tiger: sheet 1
-photo:Повреждения/01_photos_battle_damage_and_trials/55 | Подбитый «Тигр»: лист 2 | A lost Tiger: sheet 2
-photo:Повреждения/01_photos_battle_damage_and_trials/56 | Подбитый «Тигр»: лист 3 | A lost Tiger: sheet 3
-photo:Повреждения/01_photos_battle_damage_and_trials/57 | Подбитый «Тигр»: лист 4 | A lost Tiger: sheet 4
-photo:Повреждения/01_photos_battle_damage_and_trials/58 | Подбитый «Тигр»: лист 5 | A lost Tiger: sheet 5
-photo:Повреждения/01_photos_battle_damage_and_trials/59 | Подбитый «Тигр»: лист 6 | A lost Tiger: sheet 6
-photo:Повреждения/01_photos_battle_damage_and_trials/60 | Подбитый «Тигр»: лист 7 | A lost Tiger: sheet 7
-photo:Повреждения/01_photos_battle_damage_and_trials/61 | Подбитый «Тигр»: лист 8 | A lost Tiger: sheet 8
-photo:Повреждения/01_photos_battle_damage_and_trials/62 | Подбитый «Тигр»: лист 9 | A lost Tiger: sheet 9
-photo:Повреждения/01_photos_battle_damage_and_trials/63 | Подбитый «Тигр»: лист 10 | A lost Tiger: sheet 10
-photo:Повреждения/01_photos_battle_damage_and_trials/64 | Подбитый «Тигр»: лист 11 | A lost Tiger: sheet 11
-photo:Повреждения/01_photos_battle_damage_and_trials/65 | Подбитый «Тигр»: лист 12 | A lost Tiger: sheet 12
-photo:Повреждения/01_photos_battle_damage_and_trials/66 | Подбитый «Тигр»: лист 13 | A lost Tiger: sheet 13
-photo:Повреждения/01_photos_battle_damage_and_trials/67 | Подбитый «Тигр»: лист 14 | A lost Tiger: sheet 14
-photo:Повреждения/01_photos_battle_damage_and_trials/68 | Подбитый «Тигр»: лист 15 | A lost Tiger: sheet 15
-photo:Повреждения/01_photos_battle_damage_and_trials/69 | Подбитый «Тигр»: лист 16 | A lost Tiger: sheet 16
-photo:Повреждения/01_photos_battle_damage_and_trials/70 | Подбитый «Тигр»: лист 17 | A lost Tiger: sheet 17
-photo:Повреждения/01_photos_battle_damage_and_trials/71 | Памятка бойцам: лист 1 | Leaflet for troops: sheet 1
-photo:Повреждения/01_photos_battle_damage_and_trials/72 | Памятка бойцам: лист 2 | Leaflet for troops: sheet 2
-film:Повреждения/02_videos_real_damage_and_trials/04 | Кубинка, 1943: рассказ | Kubinka, 1943: the story
-film:Повреждения/02_videos_real_damage_and_trials/06 | «Тигр» 231: 250 попаданий | Tiger 231: 250 hits
+photo:Повреждения/01_photos_battle_damage_and_trials/36 | Опыт: пожар тушат | A trial: the fire put out
+photo:Повреждения/01_photos_battle_damage_and_trials/37 | Опыт: пробита укладка | A trial: the rounds are hit
+photo:Повреждения/01_photos_battle_damage_and_trials/38 | Опыт: лопнул шов борта | A trial: the seam burst
+photo:Повреждения/01_photos_battle_damage_and_trials/39 | Опыт: сорванный каток | A trial: a wheel torn off
+photo:Повреждения/01_photos_battle_damage_and_trials/44 | Опыт: трещина в борту | A trial: a crack in the side
+photo:Повреждения/01_photos_battle_damage_and_trials/45 | Опыт: пробоины изнутри | A trial: holes from inside
+photo:Повреждения/01_photos_battle_damage_and_trials/49 | У дороги, союзники идут | By the road, men passing
+photo:Повреждения/01_photos_battle_damage_and_trials/50 | Пробоина в борту | A hole in the side
+photo:Повреждения/01_photos_battle_damage_and_trials/51 | Подбитый, в кювете | Knocked out, in the ditch
+photo:Повреждения/01_photos_battle_damage_and_trials/52 | Солдат у подбитого | A soldier beside it
+film:Повреждения/02_videos_real_damage_and_trials/04 | Кубинка: испытания | Kubinka: the trials
