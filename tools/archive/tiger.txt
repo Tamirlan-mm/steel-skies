@@ -172,11 +172,9 @@ photo:21a65c8e5483 | Тунис: сразу после захвата | Tunisia:
 photo:eb6751740f20 | Король Георг VI у танка | King George VI at the tank
 photo:e85b34667265 | На выставке, 1944 | On show, 1944
 photo:8199c4593584 | Подбитый, Италия, 1944 | Knocked out, Italy, 1944
-photo:190888f9ea7b | На улице, Греция | In a street, Greece
-photo:3d26373ae1c4 | Осмотр бронетехники | Inspection of armour
 photo:c6c11667d04a | В поле | In the field
-photo:3a80fbf8face | Восточный фронт | Eastern front
-photo:92e2f52361b7 | Северная Франция, 1944 | Northern France, 1944
+photo:3a80fbf8face | Экипаж, Восточный фронт | The crew, eastern front
+photo:92e2f52361b7 | Вид в лоб, Франция, 1944 | Head on, France, 1944
 photo:8be4beba66dd | Нормандия, 1944 | Normandy, 1944
 photo:7d567c81ab1a | Виллер-Бокаж, 1944 | Villers-Bocage, 1944
 photo:146768a2507a | Рим, 1944 | Rome, 1944
