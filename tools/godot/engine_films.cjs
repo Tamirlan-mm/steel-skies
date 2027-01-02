@@ -8,14 +8,14 @@
 // (mud, a slope, full pedal). Every loop holds the same number of engine cycles and begins at
 // the same place in the cycle, so any two of them can be faded into each other without beating.
 //
-// usage (in the folder that holds tiger1_video_pack, t34_85_video_pack and steel-skies):
+// usage (in the folder that holds Материалы and steel-skies):
 //   node steel-skies/tools/godot/engine_films.cjs <out folder> [tiger|t34]
 const path = require('path');
 const fs = require('fs');
 const { chromium } = require(path.resolve('steel-skies/tools/tiger131/tools_js/node_modules/playwright-core'));
 const OUT = process.argv[2], WHO = process.argv[3] || 'tiger';
 const SETS = { tiger: {}, t34: {} };
-const E = 'tiger1_video_pack/04_engine_start_and_mechanics/', D = 'tiger1_video_pack/01_driving_and_turning/';
+const E = 'Материалы/Германия/Тигр/Видео/04_engine_start_and_mechanics/', D = 'Материалы/Германия/Тигр/Видео/01_driving_and_turning/';
 SETS.tiger.F = {
   crank: E + '02_tiger131_hand_crank_engine_startup.mp4', runout: E + '06_tiger131_starting_engines_for_runout.mp4', rev: E + '08_tiger131_maybach_revving_closeup.mp4',
   day17: E + '12_tiger131_engine_sound_tiger_day_2017.mp4', mud: D + '02_tiger131_driving_in_mud_and_rain.mp4', full17: D + '09_tiger131_driving_tiger_day_2017_full.mp4',
@@ -42,7 +42,7 @@ SETS.tiger.NAME = 'film';
 
 // The V-2 of the T-34-85. Its films tell the revolutions at half their worth, for the two banks
 // sound so much alike that only every second line of the cycle is heard: 860 at idle, not 430.
-const A = 't34_85_video_pack/01_driving_and_turning/', B = 't34_85_video_pack/04_engine_start_and_mechanics/';
+const A = 'Материалы/СССР/Т-34-85/Видео/01_driving_and_turning/', B = 'Материалы/СССР/Т-34-85/Видео/04_engine_start_and_mechanics/';
 SETS.t34.F = {
   m44: B + '04_t34_85_mod1944_startup.mp4', rev: B + '01_t34_85_engine_startup_and_reversing.mp4', cold: B + '02_t34_85_cold_start_loud_sound.mp4',
   len1: B + '05_t34_85_engine_start_leningrad_museum_1.mp4', ramp: A + '05_t34_85_climbing_truck_ramp.mp4', man2: A + '09_t34_85_driving_maneuvers_2.mp4', test: A + '02_t34_85_testing_fully_restored.mp4',
